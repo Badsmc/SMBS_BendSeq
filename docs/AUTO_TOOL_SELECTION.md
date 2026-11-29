@@ -158,3 +158,15 @@ bounds, gap, installed sections, orientations and assignments. Strict decoding
 rejects invalid dimensions, overlap and stale operation IDs. Existing files
 without this field continue in single-pair mode. Restored draft remains
 unverified; stock and clamps must be revalidated in the active library.
+
+## Station FAST
+
+The station editor can search sequences for an existing complete assignment.
+FAST selects each operation's own proxy tooling and adds an 8-point penalty
+for changes of station. The top candidates are validated by building isolated
+station cycles (actual stroke and placement), then the operator selects one.
+Application uses the normal FAST order/orientation path, with the installed
+setup unchanged. Neighbor collisions are NOT eliminated by FAST; run the
+station Mesh afterward. The search is bounded, not a joint global optimum over
+all station allocations and sequences. STATION_FAST_* logs inputs, report,
+rejected candidates and application.

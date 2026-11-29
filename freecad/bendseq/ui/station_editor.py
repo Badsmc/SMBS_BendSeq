@@ -472,6 +472,62 @@ def show_station_editor(workspace, embed):
             mesh_button.setEnabled(True)
     mesh_button.clicked.connect(check_stations)
     layout.addWidget(mesh_button)
+    fast_button = qt.QPushButton(tr("station_fast_search"))
+    fast_choices = qt.QComboBox()
+    fast_apply = qt.QPushButton(tr("apply_unverified_sequence"))
+    fast_apply.setEnabled(False)
+    fast_state = {}
+    def search_station_fast():
+        if auto_timer.isActive():
+            return
+        stop_transfer()
+        fast_choices.clear()
+        fast_apply.setEnabled(False)
+        fast_state.clear()
+        try:
+            snap=auto_snapshot()
+            result,operations,pinned,run=workspace._run_station_fast_search()
+            fast_state.update(snapshot=snap,result=result,operations=operations,pinned=pinned,run=run)
+            for candidate in result.candidates:
+                fast_choices.addItem(" → ".join(candidate.operation_ids)+f" | {candidate.estimated_cost:g}")
+            fast_apply.setEnabled(bool(result.candidates))
+            feedback.setText(tr("station_fast_scope")+"\n"+str(result.report.status)
+                             +"\n"+"; ".join(str(x) for x in result.rejected))
+        except Exception as exc:
+            feedback.setText(str(exc))
+    def apply_station_fast():
+        try:
+            if not fast_state or auto_snapshot()!=fast_state["snapshot"]:
+                raise ValueError(tr("auto_tool_stale"))
+            from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations
+            if pinned_orientations(fast_state["operations"],workspace._manual_operation_orientation_overrides,
+                workspace._manual_orientation_overrides,workspace._fast_advisory_orientation_keys)!=fast_state["pinned"]:
+                raise ValueError(tr("auto_tool_stale"))
+            idx=fast_choices.currentIndex()
+            if idx<0:
+                return
+            candidate=fast_state["result"].candidates[idx]
+            setup=session.station_draft
+            operations=fast_state["operations"]
+            pinned=fast_state["pinned"]
+            run=fast_state["run"]
+            dialog.accept()
+            def apply():
+                try:
+                    ok=workspace._apply_fast_sequence_candidate(candidate,session.controller,
+                        operations,pinned,idx,station_setup=setup)
+                    debug_event("STATION_FAST_APPLY",run_id=run,success=ok is True,
+                                candidate=candidate.to_dict(),evidence="UNVERIFIED")
+                except Exception as exc:
+                    debug_event("STATION_FAST_APPLY_ERROR",run_id=run,error=str(exc),traceback=traceback.format_exc())
+            core.QTimer.singleShot(0,apply)
+        except Exception as exc:
+            feedback.setText(str(exc))
+    fast_button.clicked.connect(search_station_fast)
+    fast_apply.clicked.connect(apply_station_fast)
+    layout.addWidget(fast_button)
+    layout.addWidget(fast_choices)
+    layout.addWidget(fast_apply)
     selected.currentIndexChanged.connect(load_fields)
     operation.currentIndexChanged.connect(refresh_assignment)
     if saved is not None:

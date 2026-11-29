@@ -301,6 +301,9 @@ def search_fast_candidates(
     transition_penalties: Mapping[tuple[int, str, bool], float] | None = None,
     forbidden_transitions: Sequence[tuple[int, str, bool]] | None = None,
     tooling_setup=None,
+    tooling_by_operation=None,
+    station_by_operation=None,
+    station_change_weight=8.0,
     backgauge_model=None,
     clock=perf_counter,
 ) -> FastSearchReport:
@@ -466,8 +469,26 @@ def search_fast_candidates(
         prepare_proxy_tools, screen_proxy_transition,
     )
     proxy_tools = prepare_proxy_tools(tooling_setup)
+    station_map = dict(station_by_operation or {})
+    if station_map and (set(station_map) != set(ids) or any(not isinstance(v,str) or not v for v in station_map.values())):
+        raise FastSearchError("Station assignment must cover all operations")
+    if not isfinite(station_change_weight) or station_change_weight < 0:
+        raise FastSearchError("Invalid station change weight")
+    if tooling_by_operation is not None:
+        if set(tooling_by_operation) != set(ids):
+            raise FastSearchError("Operation tooling must cover all operations")
+        by_tooling = {}
+        proxy_by_index = []
+        for op_id in ids:
+            selected_tooling = tooling_by_operation[op_id]
+            key = id(selected_tooling)
+            if key not in by_tooling:
+                by_tooling[key] = prepare_proxy_tools(selected_tooling)
+            proxy_by_index.append(by_tooling[key])
+    else:
+        proxy_by_index = [proxy_tools] * len(ids)
     proxy_screen_available = (
-        proxy_tools is not None
+        any(p is not None for p in proxy_by_index)
         and isinstance(panel_vertices_xy,Mapping)
         and all(len(panel_vertices_xy.get(pid,()))>=3
                 for pid in fold_state.graph.panels)
@@ -531,11 +552,14 @@ def search_fast_candidates(
         if not proxy_screen_available:
             return 0.0
         key = (node.mask & ~(1<<node.last),node.last,node.reverse)
+        current_proxy = proxy_by_index[node.last]
+        if current_proxy is None:
+            return 0.0
         result = proxy_cache.get(key)
         if result is None:
             result = screen_proxy_transition(
                 fold_state,panel_vertices_xy,operations,
-                key[0],key[1],key[2],proxy_tools,
+                key[0],key[1],key[2],current_proxy,
                 deadline=axis_deadline,clock=clock,
                 full_angle_probe=True,
             )
@@ -672,6 +696,8 @@ def search_fast_candidates(
                         None if node.last<0 else axis[node.last],axis[index],
                         node.reverse,reverse,weights=w,risk=pair_risk,
                     )
+                    if station_map and node.last >= 0 and station_map[ids[node.last]] != station_map[ids[index]]:
+                        edge_cost += station_change_weight
                     prefer = preferences.get(op.bend_id)
                     ergonomic = 0.0
                     if not setup_available and prefer is not None and reverse != prefer[0]:
@@ -855,7 +881,7 @@ def search_fast_candidates(
                 break
             poses=diagnose_four_loading_poses(
                 fold_state,panel_vertices_xy,operations,
-                mask,index,proxy_tools,deadline=axis_deadline,clock=clock,
+                mask,index,proxy_by_index[index],deadline=axis_deadline,clock=clock,
             )
             orientation_25d_findings.append({
                 "operation_id":operations[index].operation_id,

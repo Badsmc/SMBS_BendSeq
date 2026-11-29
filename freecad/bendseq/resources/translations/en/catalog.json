@@ -963,6 +963,8 @@
   "stage_order_is_invalid_press_reset": "Stage order is invalid. Press Reset.",
   "start": "Start",
   "state_frozen_use_reset_or_change_mode_to_restart": " | State frozen; use Reset or change mode to restart.",
+  "station_fast_scope": "Assigned-tool proxy and station poses only. Run station Mesh to check mounted neighbors.",
+  "station_fast_search": "Find station sequence (FAST)",
   "station_mesh_check": "Check all mounted station tools (Mesh)",
   "station_mesh_scope": "Sampled approach, forming, retract and transfers only. Grouped forming, clamps, gauge, machine body, tool-tool contact, containment and continuous motion are not verified.",
   "stations_add": "Add station",

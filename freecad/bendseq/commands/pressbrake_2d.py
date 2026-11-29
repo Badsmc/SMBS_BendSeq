@@ -5150,14 +5150,17 @@ class _PreviewPanel:
 
             def _apply_fast_sequence_candidate(
                     self, selected, controller, operations, pinned, index,
-                    visible_number=None):
+                    visible_number=None, station_setup=None):
                 """Commit a shortlist candidate outside the Qt dialog loop."""
                 if not self._playback_alive():
                     _desktop_debug_event(
                         "FAST_APPLY_SKIPPED", reason="workspace_destroyed"
                     )
                     return
-                if self._block_legacy_station_check("FAST_APPLY"):
+                if station_setup is None:
+                    if self._block_legacy_station_check("FAST_APPLY"):
+                        return False
+                elif self.session is None or self.session.station_draft != station_setup:
                     return False
                 required_widgets = (
                     self.operations, self.status, self.tooling_status,
@@ -5237,6 +5240,9 @@ class _PreviewPanel:
                         "FAST", "done", tr("bend_sequence_applied"),
                         tr("sequence_d3eaa949", order=" → ".join(selected.operation_ids)) + "\n" + details,
                     )
+                    if station_setup is not None:
+                        self._invalidate_station_draft_evidence()
+                        self._update_station_assignment_column()
                     _desktop_debug_event(
                         "FAST_CANDIDATE_APPLIED",
                         selected=selected.to_dict(),
@@ -6488,6 +6494,49 @@ class _PreviewPanel:
                 timer._smbs_frame = frame
                 timer.timeout.connect(frame)
                 timer.start(33)
+
+            def _run_station_fast_search(self):
+                from uuid import uuid4
+                from freecad.bendseq.core.kinematics2d.station_fast_search import search_station_candidates
+                from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations
+                from freecad.bendseq.core.kinematics2d.station_layout import validate_station_layout
+                from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
+                from freecad.bendseq.core.kinematics2d.segment_assembly_planner import read_inventory
+
+                session = self.session
+                setup = getattr(session, "station_draft", None)
+                if setup is None or not setup.stations:
+                    raise ValueError(tr("stations_preview_requires_layout"))
+                if self._task_progress_busy or self.playing or self.timer.isActive() or not session.can_reorder():
+                    raise ValueError(tr("auto_tool_stale"))
+                run = uuid4().hex
+                def trace(event, **data):
+                    _desktop_debug_event("STATION_FAST_" + event, run_id=run, **data)
+                self._set_task_busy(True)
+                try:
+                    profiles,stock={},{}
+                    for station in setup.stations:
+                        for kind,tool_id in (("punch",station.punch_id),("die",station.die_id)):
+                            key=kind,tool_id
+                            if key not in profiles:
+                                profile=self.tool_library.load_tool(tool_id,kind.upper(),use_cache=False)
+                                path=_source_path(profile)
+                                if path is None:
+                                    raise ValueError(tr("stations_preview_requires_cad",tool=tool_id))
+                                profiles[key]=profile
+                                stock[key]=read_inventory(path)
+                    validate_station_layout(setup,stock,self._current_clamp_config())
+                    operations=tuple(session.controller.operation_steps)
+                    pinned=pinned_orientations(operations,self._manual_operation_orientation_overrides,
+                        self._manual_orientation_overrides,self._fast_advisory_orientation_keys)
+                    result=search_station_candidates(session,setup,profiles,pinned,
+                        self._selected_operation_weights().to_dict(),self.cycle_config,trace=trace)
+                    return result, operations, pinned, run
+                except Exception as exc:
+                    trace("ERROR",error=str(exc),traceback=traceback.format_exc())
+                    raise
+                finally:
+                    self._set_task_busy(False)
 
             def _run_station_mesh_check(self):
                 from uuid import uuid4
