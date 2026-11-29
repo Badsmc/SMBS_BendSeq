@@ -240,3 +240,21 @@ The manual table/banner, single-pair shortlist and station planner use the
 same V/2 helper. FLANGE_DIE_CHECK, AUTO_TOOL_FLANGE_SUPPORT and
 AUTO_TOOL_STATION_FLANGE_SUPPORT record the full opening, flat flange and
 nominal threshold. A passed geometric screen is not a forming guarantee.
+
+## One-click FAST fallback
+
+FAST first runs its existing selected-tool beam, multi-side and recovery
+stages. When no candidate is returned, or no candidate has a complete sampled
+2D clear status after Stage B, it automatically opens the library shortlist
+and starts searching. A timeout/incomplete result is not proof of infeasibility.
+The original FAST page remains available. Each alternative first replays up to
+five existing pinned-compatible sequences using its own tool profiles, then
+runs fresh FAST if none passes. The separate Auto Tool Selection button starts
+immediately as well. Advanced controls are collapsed by default; no material
+entry is required, no library-default punch reversal is changed, and Mesh is
+opt-in. In simple mode only sampled-clear alternatives are applicable.
+Existing stock and clamp data are still required; missing data is logged rather
+than invented. The user explicitly applies the selected pair and sequence.
+FAST_LIBRARY_FALLBACK_* and AUTO_TOOL_SIMPLE_ENTRY/SEED_REPLAY_* record the
+branch decision and every alternative. Changing tooling invalidates the old
+FAST page's apply action. Multi-station workflow remains independent.

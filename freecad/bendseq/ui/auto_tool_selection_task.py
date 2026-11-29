@@ -9,7 +9,7 @@ import traceback
 
 from freecad.bendseq.core.geometry_backend.io.tooling_library import ToolingLibrary
 from freecad.bendseq.core.kinematics2d.auto_tool_selection import BendRequirement, shortlist
-from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import review_pair, PairFastReview
+from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import review_pair, PairFastReview, SAMPLED_CLEAR
 from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations, verify_candidate_layout
 from freecad.bendseq.core.kinematics2d.bending_technology import Material, TechnologyInputs, assess_technology
 from freecad.bendseq.ui.native_preferences import NativePreferences
@@ -61,14 +61,15 @@ def _snapshot(workspace):
             tuple(sorted(workspace._selected_operation_weights().to_dict().items())),
             repr(workspace.backgauge_model), files, repr(workspace.cycle_config),
             bool(workspace.tooling_setup.allow_end_zone_collision),
-            float(workspace.tooling_setup.end_zone_length_mm), tuple(mesh_defaults()))
+            float(workspace.tooling_setup.end_zone_length_mm), tuple(mesh_defaults()),
+            workspace._current_native_tooling_identity())
 
 
-def show_auto_tool_selection(workspace, qt, embed, tool_kind):
+def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None):
     QtCore, _, widgets = qt()
     dialog = widgets.QDialog(workspace)
     layout = widgets.QVBoxLayout(dialog)
-    note = widgets.QLabel(tr("auto_tool_note"))
+    note = widgets.QLabel(tr("auto_tool_fallback_note" if fallback_reason else "auto_tool_simple_note"))
     note.setWordWrap(True)
     layout.addWidget(note)
     material_box = widgets.QGroupBox(tr("auto_tool_materials"))
@@ -103,7 +104,10 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
     form.addRow(tr("auto_tool_data_source"), source_edit)
     form.addRow(save_material)
     form.addRow(tr("auto_tool_machine_limit"), machine)
+    advanced = widgets.QCheckBox(tr("advanced"))
+    layout.addWidget(advanced)
     layout.addWidget(material_box)
+    material_box.hide()
 
     def pick_material(*_):
         item = materials.get(material.currentData())
@@ -153,12 +157,19 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
     apply.setEnabled(False)
     layout.addWidget(apply)
     run_mesh = widgets.QCheckBox(tr("run_mesh"))
-    run_mesh.setChecked(True)
+    run_mesh.setChecked(False)
     layout.addWidget(run_mesh)
     retry_mesh = widgets.QCheckBox(tr("auto_tool_retry_collision"))
     retry_mesh.setChecked(False)
     run_mesh.toggled.connect(retry_mesh.setEnabled)
     layout.addWidget(retry_mesh)
+    for control in (both_orientations, run_mesh, retry_mesh):
+        control.hide()
+    retry_mesh.setEnabled(False)
+    def show_advanced(checked):
+        for control in (material_box, both_orientations, run_mesh, retry_mesh):
+            control.setVisible(checked)
+    advanced.toggled.connect(show_advanced)
     timer = QtCore.QTimer(dialog)
     timer.setInterval(100)
     state = {"snapshot": None, "result": None, "cancel": None, "queue": None,
@@ -202,7 +213,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
         result = state["result"]
         review = state["reviews"].get(key(candidate)) if candidate else None
         apply.setEnabled(candidate is not None and not busy()
-                         and review is not None and review.candidate is not None)
+                         and review is not None and review.candidate is not None
+                         and (advanced.isChecked() or review.status in SAMPLED_CLEAR))
         if result is None:
             return
         lines = [tr("auto_tool_examined") + ": " + str(result.examined),
@@ -229,6 +241,14 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
         lines += ["", tr("auto_tool_rejected")]
         lines += [" / ".join(filter(None, (p, d))) + ": " + reason
                   for p, d, reason in result.rejected[:100]]
+        if not advanced.isChecked():
+            lines = lines[:2] + ([tr("auto_tool_simple_no_clear")] if
+                not any(r.status in SAMPLED_CLEAR and r.candidate is not None for r in state["reviews"].values())
+                and not busy() else []) + ([tr("punch") + ": " + candidate.punch_id,
+                  tr("die") + ": " + candidate.die_id,
+                  "FAST / 2D: " + (review.status if review else "NOT_CHECKED"),
+                  " → ".join(review.candidate.operation_ids) if review and review.candidate else ""]
+                  if candidate else [])
         details.setPlainText("\n".join(lines))
 
     def finish_reviews(reason):
@@ -299,7 +319,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
             pinned = pinned_orientations(operations, dict(snap[7]), dict(snap[8]), set(snap[9]))
             review = review_pair(snap[0].fold_state, operations, snap[0].panel_vertices_xy,
                                  setup, pinned=pinned, weights=dict(snap[10]),
-                                 backgauge_model=workspace.backgauge_model, trace=pair_log)
+                                 backgauge_model=workspace.backgauge_model, trace=pair_log,
+                                 seed_candidates=seed_candidates)
             if review.candidate is not None:
                 try:
                     strokes = verify_candidate_layout(review.candidate, operations,
@@ -372,6 +393,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
         try:
             snap = _snapshot(workspace)
             state["technology"] = read_technology()
+            log("SIMPLE_ENTRY", fallback_reason=fallback_reason, seed_count=len(seed_candidates),
+                advanced=advanced.isChecked())
             if not snap[4].centres_mm:
                 raise ValueError(tr("set_clamp_centres_or_their_count_in_the_clamps"))
             if not snap[0].can_reorder():
@@ -427,7 +450,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
         if c is None or busy():
             return
         review = state["reviews"].get(key(c))
-        if review is None or review.candidate is None:
+        if (review is None or review.candidate is None
+                or (not advanced.isChecked() and review.status not in SAMPLED_CLEAR)):
             return
         try:
             snap = valid_snapshot()
@@ -464,10 +488,12 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind):
     search.clicked.connect(start)
     stop.clicked.connect(cancel_search)
     choices.currentIndexChanged.connect(refresh)
+    advanced.toggled.connect(refresh)
     apply.clicked.connect(apply_pair)
     dialog.finished.connect(close)
     dialog.destroyed.connect(close)
     embed(workspace, dialog, tr("auto_tool_title"), "auto_tool_selection")
+    QtCore.QTimer.singleShot(0, lambda: start() if not state["closed"] else None)
 
 
 def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mesh):

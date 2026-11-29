@@ -4,6 +4,41 @@ from .fast_bfm_beam_search import search_fast_candidates
 from .fast_shortlist_screening import screen_fast_shortlist
 from .panel_kinematics import FoldState
 
+SAMPLED_CLEAR = frozenset(("SAMPLED_2D_TOOLS_GAUGE_CLEAR", "SAMPLED_2D_TOOLS_ONLY"))
+
+
+def library_fallback_reason(*, have_tools, candidate_count, screen=None):
+    """No positive current-tool evidence; never equate timeout with impossibility."""
+    if not have_tools:
+        return "CURRENT_TOOLING_MISSING"
+    if not candidate_count:
+        return "NO_CURRENT_FAST_CANDIDATES"
+    if screen is None:
+        return "CURRENT_2D_UNAVAILABLE"
+    if any(check.status in SAMPLED_CLEAR for check in screen.checks):
+        return None
+    return "NO_CURRENT_SAMPLED_CLEAR_CANDIDATE"
+
+
+def usable_seed_candidates(seeds, operations, pinned):
+    expected = {op.operation_id for op in operations}
+    result, seen = [], set()
+    for candidate in seeds:
+        order = tuple(candidate.operation_ids)
+        orientations = candidate.orientations()
+        if (len(order) != len(expected) or set(order) != expected
+                or set(orientations) != expected
+                or any(type(v) is not bool for v in orientations.values())
+                or any(orientations.get(k) != v for k, v in pinned.items())):
+            continue
+        key = (order, tuple(sorted(orientations.items())))
+        if key not in seen:
+            seen.add(key)
+            result.append(candidate)
+        if len(result) == 5:
+            break
+    return tuple(result)
+
 
 @dataclass(frozen=True)
 class PairFastReview:
@@ -26,9 +61,21 @@ class PairFastReview:
 
 def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
                 backgauge_model, fast_s=4.0, screen_s=2.0,
-                trace=lambda *a, **k: None):
+                trace=lambda *a, **k: None, seed_candidates=()):
     # Never temporarily fold the live simulation's geometry.
     state = FoldState(fold_state.graph, fold_state.fixed_panel)
+    seeds = usable_seed_candidates(seed_candidates, operations, pinned)
+    seed_review = None
+    if seeds:
+        trace("SEED_REPLAY_STARTED", count=len(seeds), budget_s=screen_s)
+        seed_screen = screen_fast_shortlist(state, operations, seeds, outlines, tooling,
+            backgauge_model=backgauge_model, budget_seconds=screen_s)
+        trace("SEED_REPLAY_RESULT", report=seed_screen.to_dict())
+        best = seed_screen.ranked_indices[0]
+        seed_review = PairFastReview(seed_screen.checks[best].status,
+                                    seeds[best], screen_report=seed_screen)
+        if seed_review.status in SAMPLED_CLEAR:
+            return seed_review
     trace("FAST_STARTED", operation_ids=[o.operation_id for o in operations],
           pinned=pinned, weights=weights, budget_s=fast_s)
     report = search_fast_candidates(
@@ -38,11 +85,12 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
         limit_seconds=fast_s, beam_width=32, max_candidates=3)
     trace("FAST_RESULT", report=report.to_dict())
     if not report.candidates:
-        return PairFastReview("NO_FAST_CANDIDATE", fast_report=report)
+        return seed_review or PairFastReview("NO_FAST_CANDIDATE", fast_report=report)
     trace("2D_STARTED", budget_s=screen_s, candidate_count=len(report.candidates))
     screen = screen_fast_shortlist(
         state, operations, report.candidates, outlines, tooling,
         backgauge_model=backgauge_model, budget_seconds=screen_s)
     trace("2D_RESULT", report=screen.to_dict())
     best = screen.ranked_indices[0]
-    return PairFastReview(screen.checks[best].status, report.candidates[best], report, screen)
+    fresh = PairFastReview(screen.checks[best].status, report.candidates[best], report, screen)
+    return min((seed_review, fresh), key=lambda r: r.rank()) if seed_review else fresh

@@ -3816,16 +3816,21 @@ class _PreviewPanel:
                 if self.session is not None:
                     self._update_3d_preview(force=True)
 
-            def _show_auto_tool_selection(self):
+            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None):
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
-                if self.session is None or self._task_progress_busy or self.timer.isActive() or self.playing:
+                if (self.session is None or self._task_progress_busy or self.timer.isActive()
+                        or self.playing or not self.session.can_reorder()):
                     self.status.setText(tr("load_a_part_before_calculating_a_layout") if self.session is None
                                         else tr("stop_the_simulation_or_wait_for_the_check_to"))
                     return
+                if self._block_legacy_station_check("AUTO_TOOL"):
+                    return
                 if activate_task_dialog(self, "auto_tool_selection"):
                     return
-                if self._apply_typed_manual_order():
-                    show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind)
+                if fallback_reason is not None or self._apply_typed_manual_order():
+                    show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind,
+                        seed_candidates=seed_candidates, fallback_reason=fallback_reason)
+
 
             def _show_manual_tooling_assembly(self):
                 """Show per-bend proposals and an explicit common layout for native OCC."""
@@ -4267,8 +4272,28 @@ class _PreviewPanel:
                 from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import (
                     search_fast_candidates, FastSearchError,
                 )
+                from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import library_fallback_reason
                 controller = self.session.controller
                 operations = tuple(controller.operation_steps)
+                original_tooling = self._current_native_tooling_identity()
+                have_tools = self.tooling_setup.punch is not None and self.tooling_setup.die is not None
+                fallback_started = [False]
+
+                def try_library(reason, seeds=()):
+                    if reason is None or fallback_started[0]:
+                        return
+                    if (not self._playback_alive() or self.session is None
+                            or self.session.controller is not controller
+                            or tuple(controller.operation_steps) != operations
+                            or self._current_native_tooling_identity() != original_tooling):
+                        _desktop_debug_event("FAST_LIBRARY_FALLBACK_SKIPPED", reason="INPUT_CHANGED")
+                        return
+                    fallback_started[0] = True
+                    _desktop_debug_event("FAST_LIBRARY_FALLBACK_STARTED", reason=reason,
+                        selected_tooling=original_tooling, seed_count=len(seeds),
+                        evidence="NO_POSITIVE_2D_RESULT_NOT_PROOF_OF_IMPOSSIBILITY")
+                    self._show_auto_tool_selection(seed_candidates=tuple(seeds), fallback_reason=reason)
+
                 pinned = {}
                 for step in operations:
                     if step.operation_id in self._fast_advisory_orientation_keys:
@@ -4369,6 +4394,7 @@ class _PreviewPanel:
                     self.status.setText(
                         tr("fast_no_candidates_found_in_s_this_does_not", seconds=report.elapsed_seconds)
                     )
+                    try_library(library_fallback_reason(have_tools=have_tools, candidate_count=0))
                     return
 
                 # The native Tasks host owns this contextual results page.
@@ -4724,6 +4750,7 @@ class _PreviewPanel:
                         )
 
                 def check_fast_shortlist_2d():
+                    fallback_reason = None
                     # Start after the native Tasks page is shown; Stage B
                     # ranking remains separate from the initial FAST search.
                     if (not self._qt_is_valid(dialog)
@@ -4732,7 +4759,8 @@ class _PreviewPanel:
                         return
                     if (self.session is None or
                             self.session.controller is not controller or
-                            tuple(controller.operation_steps) != operations):
+                            tuple(controller.operation_steps) != operations
+                            or self._current_native_tooling_identity() != original_tooling):
                         hint.setText(
                             tr("2d_the_operation_list_changed_run_fast_again")
                         )
@@ -5027,6 +5055,12 @@ class _PreviewPanel:
                         if not self._qt_is_valid(choices):
                             return
                         populate_fast_choices(screen)
+                        fallback_reason = library_fallback_reason(have_tools=have_tools,
+                            candidate_count=len(all_candidates), screen=screen)
+                        _desktop_debug_event("FAST_LIBRARY_FALLBACK_DECISION",
+                            reason=fallback_reason or "CURRENT_SAMPLED_2D_RESULT_FOUND",
+                            current_candidate_count=len(all_candidates),
+                            status=[check.status for check in screen.checks])
                         clear = sum(
                             entry.status.startswith("SAMPLED_2D_TOOLS")
                             for entry in screen.checks
@@ -5084,6 +5118,10 @@ class _PreviewPanel:
                     finally:
                         if self._qt_is_valid(screen_button):
                             screen_button.setEnabled(True)
+                    if fallback_reason is not None:
+                        # Retain the current FAST page for inspection or Cancel.
+                        seeds = tuple(all_candidates[i] for i in screen.ranked_indices)
+                        QtCore.QTimer.singleShot(0, lambda: try_library(fallback_reason, seeds))
 
                 screen_button.clicked.connect(check_fast_shortlist_2d)
                 buttons = QtWidgets.QDialogButtonBox(
@@ -5128,13 +5166,19 @@ class _PreviewPanel:
                             or not 0 <= index < len(all_candidates)):
                         return
                     selected = all_candidates[index]
+                    if (self.session is None or self._current_native_tooling_identity() != original_tooling):
+                        _desktop_debug_event("FAST_APPLY_SKIPPED", reason="TOOLING_CHANGED")
+                        self.status.setText(tr("auto_tool_stale"))
+                        return
                     # Apply AFTER the native dialog closes and FreeCAD
                     # finishes its overlay/task bookkeeping.
                     QtCore.QTimer.singleShot(
                         0, lambda: self._apply_fast_sequence_candidate(
                             selected, controller, operations, pinned, index,
                             visible_number,
-                        )
+                        ) if self.session is not None and
+                        self._current_native_tooling_identity() == original_tooling else
+                        _desktop_debug_event("FAST_APPLY_SKIPPED", reason="TOOLING_CHANGED")
                     )
 
                 dialog.finished.connect(on_finished)

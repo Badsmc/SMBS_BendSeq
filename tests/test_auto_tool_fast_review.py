@@ -48,3 +48,41 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertLess(PairFastReview("SAMPLED_2D_TOOLS_ONLY", candidate).rank(),
                         PairFastReview("POTENTIAL_2D_INTERFERENCE", NS(estimated_cost=1)).rank())
         self.assertLess(PairFastReview("NOT_CHECKED").rank(), PairFastReview("ERROR").rank())
+
+
+    def test_fallback_only_without_current_sampled_clear(self):
+        from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import library_fallback_reason
+        self.assertIsNone(library_fallback_reason(have_tools=True,candidate_count=2,
+            screen=NS(checks=[NS(status="POTENTIAL_2D_INTERFERENCE"),NS(status="SAMPLED_2D_TOOLS_ONLY")])))
+        self.assertEqual(library_fallback_reason(have_tools=True,candidate_count=1,
+            screen=NS(checks=[NS(status="BUDGET_EXCEEDED")])), "NO_CURRENT_SAMPLED_CLEAR_CANDIDATE")
+        self.assertEqual(library_fallback_reason(have_tools=True,candidate_count=0),"NO_CURRENT_FAST_CANDIDATES")
+        self.assertEqual(library_fallback_reason(have_tools=False,candidate_count=2),"CURRENT_TOOLING_MISSING")
+
+    def test_existing_sequence_is_replayed_before_new_fast_search(self):
+        live=NS(graph=object(),fixed_panel="P0")
+        ops=(NS(operation_id="B01"),)
+        seed=NS(operation_ids=("B01",),orientations=lambda:{"B01":False},estimated_cost=1)
+        blocked_pin=NS(operation_ids=("B01",),orientations=lambda:{"B01":True},estimated_cost=0)
+        screen=Mock(ranked_indices=(0,),checks=(NS(status="SAMPLED_2D_TOOLS_ONLY"),))
+        with patch(MODULE+".FoldState"),patch(MODULE+".search_fast_candidates") as search, \
+             patch(MODULE+".screen_fast_shortlist",return_value=screen) as check:
+            result=review_pair(live,ops,{},object(),pinned={"B01":False},weights={},
+                backgauge_model=None,seed_candidates=(blocked_pin,seed,seed))
+        search.assert_not_called()
+        self.assertEqual(check.call_args.args[2],(seed,))
+        self.assertIs(result.candidate,seed)
+
+    def test_failed_seed_triggers_fresh_search(self):
+        live=NS(graph=object(),fixed_panel="P0")
+        ops=(NS(operation_id="B01"),)
+        seed=NS(operation_ids=("B01",),orientations=lambda:{"B01":False},estimated_cost=1)
+        fresh=NS(estimated_cost=3)
+        failed=Mock(ranked_indices=(0,),checks=(NS(status="POTENTIAL_2D_INTERFERENCE"),))
+        clear=Mock(ranked_indices=(0,),checks=(NS(status="SAMPLED_2D_TOOLS_ONLY"),))
+        with patch(MODULE+".FoldState"),patch(MODULE+".search_fast_candidates",return_value=Mock(candidates=(fresh,))) as search, \
+             patch(MODULE+".screen_fast_shortlist",side_effect=(failed,clear)):
+            result=review_pair(live,ops,{},object(),pinned={},weights={},backgauge_model=None,
+                seed_candidates=(seed,))
+        search.assert_called_once()
+        self.assertIs(result.candidate,fresh)
