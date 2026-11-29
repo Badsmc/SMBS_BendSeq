@@ -92,3 +92,33 @@ class StationCycleTests(unittest.TestCase):
         self.assertEqual(dict(plan.setup.assignments), {"A.1": "S2", "A.2": "S2"})
         self.assertEqual((plan.station_changes, plan.travel_mm), (0, 0))
         self.assertEqual(draft.assignments, (("A.2", "S2"),))
+
+
+    def test_fast_search_keeps_stages_and_pins_and_excludes_sampled_hits(self):
+        from unittest.mock import patch
+
+        from freecad.bendseq.core.kinematics2d.station_fast_search import search_station_candidates
+
+        class Sampler:
+            samples = 0
+
+            def sample(self, state, placement, ram_z, *, active_station, active_bend, phase):
+                self.samples += 1
+                if active_station == "S2" and abs(state.angles[active_bend]) < 0.1:
+                    return SimpleNamespace(station_id="S1", tool_id="P", sheet_component="base", volume_mm3=2)
+
+        session = SimpleNamespace(controller=self.source, panel_build=None, panel_vertices_xy=self.outlines)
+        draft = replace(self.setup, assignments=(("A.2", "S2"),))
+        with patch("freecad.bendseq.core.kinematics2d.station_fast_search.StationCollisionSampler",
+                   return_value=Sampler()):
+            report = search_station_candidates(
+                draft, session, self.profiles, (), CycleConfig(),
+                fixed_orientations={"A.2": True}, limit_seconds=2,
+            )
+        self.assertTrue(any(case["status"] == "TOOL_HIT" for case in report.checks))
+        self.assertTrue(report.candidates, report.checks)
+        for candidate in report.candidates:
+            self.assertEqual(candidate.operation_ids, ("A.1", "A.2"))
+            self.assertEqual(dict(candidate.station_assignments), {"A.1": "S1", "A.2": "S2"})
+            self.assertTrue(candidate.orientations()["A.2"])
+        self.assertEqual(self.source.fold_state.angles, {"A": 0.0})

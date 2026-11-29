@@ -67,7 +67,8 @@ selector to assign each step, including staged bends, independently.
 
 The operation table shows the assignments. FCStd saves the station layout
 with the part, and the dedicated station cycle uses these assignments.
-Standard FAST and standalone Mesh still use the single tool pair. The
+An installed station layout selects the multi-station FAST path. Standalone
+Mesh still uses the single tool pair. The
 layout editor checks longitudinal clamp support. Height, mating datums
 and motion clearance are outside the layout check.
 
@@ -185,8 +186,8 @@ from the same Coin3D geometry and mounting offsets, even when the frame is
 hidden. Missing obstacle geometry is listed in the cycle result and debug log.
 The backgauge follows the existing static positioning model. Its own motion
 between positions is outside this check, as is the isolated transfer preview.
-A result without collisions applies only to the sampled positions. FAST and
-the standalone Mesh command still use the existing single-pair path.
+A result without collisions applies only to the sampled positions. FAST uses its own shortlist of tool-solid samples from the same cycle. The
+standalone Mesh command still uses the existing single-pair path.
 
 Native tests cover a neighboring tool strike, shared punch movement, absolute
 obstacle offsets and the clamp/beam/finger coordinate mapping. The packaged
@@ -202,8 +203,7 @@ assignments, fills unassigned operations, and ranks feasible choices first by
 number of station changes and then by longitudinal movement. It reuses the
 station cycle's angle, available span, tool datum and pose checks. Its result
 is a proposal with no collision verdict. Run the station cycle for sampled
-checks. The station suggestion keeps the current operation order. Standard
-FAST does not evaluate the station assignment plan. The debug log records
+checks. The station suggestion keeps the current operation order. The debug log records
 the ranked plan and exclusions.
 
 Save the FreeCAD document normally to keep station geometry settings and
@@ -222,8 +222,44 @@ the overview, visible tooling, segment text, views and gauge information.
 Incomplete assignments or unavailable geometry leave the setup views out and
 give the reason. Station-cycle collision findings are not exported here.
 
-The headless suite ran 142 tests, with four native/OCC tests and two Qt PDF tests
-requiring the local FreeCAD and Qt installations. All six passed separately. An
-offscreen smoke test also used native PropertyFileIncluded to save and reopen
-FCStd. Interactive FreeCAD 1.1.3 acceptance and end-to-end station search
-benchmarks remain pending.
+### FAST search across stations
+
+With a loaded station layout, the FAST toolbar action opens the station FAST
+search. It can also be run directly from **Tooling → Stations**. The existing
+beam search ranks combinations of operation order, loading orientation and
+station while retaining explicit station assignments and manual orientation
+locks. Stage prerequisites remain mandatory. Tool coverage and forming model
+compatibility filter candidate transitions. The extra ranking terms default
+to 4 points per station change and 1 point per 100 mm of longitudinal travel.
+The search keeps alternatives with different recent stations in its beam.
+
+The native shortlist screen runs the same station cycle as the viewer.
+It excludes routes with confirmed tool penetration and retains routes only
+after a completed sampled tool check. Each phase boundary and approximately
+every 0.5 seconds of simulated motion are checked. The result covers installed
+punches and dies at those samples, with the frame, beam, clamps and fingers
+available in the separate station cycle preview. Missing inputs, failed
+screens and timeouts are logged rather than counted as clear. The overall
+search budget allows 30 seconds for the beam and 15 seconds for verification,
+in addition to reading and mounting the tool library.
+
+A headless FreeCAD 1.0 run on a synthetic 10-bend part used real OCC sheet
+solids and out-of-contact proxy solids to measure the tool broad phase. This
+does not measure a shop part or complex imported tooling. The shortlist had
+eight routes in each configuration. Verification reached its time budget
+after the routes below had passed.
+
+| Stations | Beam search (s) | Total search and sampled verification (s) | Routes passed |
+|---:|---:|---:|---:|
+| 1 | 0.44 | 15.47 | 2 |
+| 2 | 0.28 | 15.34 | 2 |
+| 3 | 0.26 | 15.29 | 3 |
+| 5 | 0.31 | 15.33 | 3 |
+
+The headless suite ran 144 tests. Five native/OCC tests and two Qt PDF tests
+required the local FreeCAD and Qt installations and all passed separately.
+The native tests include a two-station preliminary and finish bend with
+sampled OCC verification. An offscreen smoke test used native
+PropertyFileIncluded to save and reopen FCStd. Real machine/tooling timings,
+interactive FreeCAD 1.1.3 acceptance, shared-stroke grouping and standalone
+multi-station Mesh remain open.

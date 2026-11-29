@@ -11,7 +11,7 @@ different set of completed operation IDs.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import atan2, degrees, hypot, isfinite
 from time import perf_counter
 from typing import Mapping, Sequence
@@ -44,6 +44,7 @@ class FastCandidate:
     gauge_penalty: float = 0.0
 
     machine_setups: tuple[tuple[str, MachineSetup], ...] = ()
+    station_assignments: tuple[tuple[str, str], ...] = ()
 
     def orientations(self) -> dict[str, bool]:
         return dict(self.orientation_by_operation)
@@ -55,6 +56,7 @@ class FastCandidate:
             "machine_setup_by_operation": {
                 op: setup.diagnostics() for op, setup in self.machine_setups
             },
+            **({"station_assignments": dict(self.station_assignments)} if self.station_assignments else {}),
             "estimated_cost": self.estimated_cost,
             "proximity_risk": self.proximity_risk,
             "ergonomic_penalty": self.ergonomic_penalty,
@@ -154,6 +156,8 @@ class _Node:
     feedback_penalty: float = 0.0
     proxy_tool_penalty: float = 0.0
     gauge_penalty: float = 0.0
+    station_path: tuple[str, ...] = ()
+    station_x_mm: float = 0.0
 
 
 def _axis_data(fold_state, operations):
@@ -302,6 +306,7 @@ def search_fast_candidates(
     forbidden_transitions: Sequence[tuple[int, str, bool]] | None = None,
     tooling_setup=None,
     backgauge_model=None,
+    station_options=None,
     clock=perf_counter,
 ) -> FastSearchReport:
     """Return probable (never physically certified) bend operation orders.
@@ -309,6 +314,8 @@ def search_fast_candidates(
     Any explicit user 0/180 choice is locked. Unspecified orientations are
     considered in both directions. Time budget includes matrix preparation.
     The solver does no native work; rendering and verifying are separate.
+    The optional station_options callback returns (station ID, midpoint X)
+    pairs for a loading state, operation index and 0/180 orientation.
     """
     start = clock()
     if not isinstance(limit_seconds, (int,float)) or not isfinite(limit_seconds) or not 0 < limit_seconds <= 30:
@@ -414,7 +421,8 @@ def search_fast_candidates(
     w = dict(weights or {})
     allowed_weights = ("turn_fixed","turn_per_90_deg","length_change_fixed",
                        "length_delta_per_100_mm","operator_short_side_fixed",
-                       "operator_short_side_per_100_mm")
+                       "operator_short_side_per_100_mm", "station_change",
+                       "station_travel_per_100_mm")
     for name in allowed_weights:
         val = w.get(name, 1.0)
         if isinstance(val,bool) or not isinstance(val,(int,float)) or not isfinite(val) or val < 0:
@@ -632,6 +640,7 @@ def search_fast_candidates(
     operation_orientations = [
         loading_orientations(pins.get(op.operation_id)) for op in operations
     ]
+    station_cache = {}
     for depth in range(len(operations)):
         if clock()-start >= limit_seconds:
             exhausted = True
@@ -639,7 +648,7 @@ def search_fast_candidates(
         layer = []
         # Key is exact operation-completion mask, last operation and
         # orientation; previous staged angles are implied by the mask.
-        seen: dict[tuple[int,int,bool],int] = {}
+        seen = {}
         for node in beam:
             if clock()-start >= limit_seconds:
                 exhausted = True
@@ -697,8 +706,23 @@ def search_fast_candidates(
                         node.proxy_tool_penalty,
                         node.gauge_penalty,
                     )
-                    layer.append(candidate)
-                    expanded += 1
+                    if station_options is None:
+                        layer.append(candidate)
+                        expanded += 1
+                        continue
+                    key = node.mask, index, reverse
+                    if key not in station_cache:
+                        station_cache[key] = tuple(station_options(*key))
+                    previous = node.station_path[-1] if node.station_path else None
+                    for station_id, midpoint in station_cache[key]:
+                        transfer = 0.0
+                        if previous is not None:
+                            transfer = (float(w.get("station_change", 4.0)) * (previous != station_id)
+                                        + float(w.get("station_travel_per_100_mm", 1.0))
+                                        * abs(midpoint - node.station_x_mm) / 100.0)
+                        layer.append(replace(candidate, cost=candidate.cost + transfer,
+                                             station_path=(*node.station_path, station_id), station_x_mm=midpoint))
+                        expanded += 1
                 if exhausted:
                     break
             if exhausted:
@@ -708,7 +732,7 @@ def search_fast_candidates(
         layer.sort(key=lambda n:(n.cost,n.risk,n.path,n.reversed_flags))
         deduped = []
         for n in layer:
-            key=(n.mask,n.last,n.reverse)
+            key=(n.mask,n.last,n.reverse,n.station_path[-2:])
             if seen.get(key,0)>=2:
                 duplicates += 1
                 continue
@@ -754,6 +778,7 @@ def search_fast_candidates(
                 n.axis_penalty + penalty, n.feedback_penalty,
                 n.proxy_tool_penalty + proxy_penalty,
                 n.gauge_penalty + gauge_penalty,
+                n.station_path, n.station_x_mm,
             ))
         if exhausted:
             break
@@ -828,7 +853,7 @@ def search_fast_candidates(
     for n in completed:
         if len(selected) >= max_candidates:
             break
-        if n not in selected and n.path not in {x.path for x in selected}:
+        if n not in selected and (station_options is not None or n.path not in {x.path for x in selected}):
             selected.append(n)
     # Explain suspected tool contacts for a *complete* FAST candidate.
     # Legacy 2.5D has four view combinations: yaw 0/180 and roll 0/180.
@@ -882,6 +907,7 @@ def search_fast_candidates(
             proxy_tool_penalty=round(n.proxy_tool_penalty,4),
             gauge_penalty=round(n.gauge_penalty,4),
             machine_setups=selected_setups(n),
+            station_assignments=tuple((ids[i], sid) for i, sid in zip(n.path, n.station_path)),
         ) for n in selected
     )
     status = ("TIME_BUDGET_UNVERIFIED" if exhausted else

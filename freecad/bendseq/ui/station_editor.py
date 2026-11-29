@@ -11,7 +11,7 @@ from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 
 
-def show_station_editor(workspace, embed):
+def show_station_editor(workspace, embed, *, run_search=False):
     from freecad.bendseq.commands.pressbrake_2d import _qt
     from freecad.bendseq.user_data_migration import relocated_path
 
@@ -210,6 +210,81 @@ def show_station_editor(workspace, embed):
             for i in range(field.count())
         }
 
+    def profiles():
+        return {
+            (kind, field.itemData(i).tool_id): field.itemData(i)
+            for kind, field in (("punch", punch), ("die", die))
+            for i in range(field.count())
+        }
+
+    def search_stations():
+        from freecad.bendseq.core.kinematics2d.mounted_station_preview import mounted_station_meshes
+        from freecad.bendseq.core.kinematics2d.station_fast_search import search_station_candidates
+
+        if workspace.session is not session:
+            dialog.reject()
+            return
+        if (workspace.playing or workspace._task_progress_busy or workspace.timer.isActive()
+                or not session.can_reorder()):
+            feedback.setText(tr("fast_stop_and_reset_the_simulation_before_changing_or"))
+            return
+        controller = session.controller
+        operations = tuple(controller.operation_steps)
+        pinned = workspace._fast_orientation_pins(operations)
+        original = session.station_draft
+        qt.QApplication.setOverrideCursor(core.Qt.WaitCursor)
+        try:
+            setup = draft()
+            if not setup.stations:
+                raise ValueError(tr("stations_preview_requires_layout"))
+            validate_station_layout(setup, stock(), workspace._current_clamp_config())
+            tools = profiles()
+            meshes = mounted_station_meshes(setup.stations, tools)
+            report = search_station_candidates(
+                setup, session, tools, meshes, workspace.cycle_config, fixed_orientations=pinned,
+                weights=workspace._selected_operation_weights().to_dict(),
+            )
+        except (OSError, ValueError, RuntimeError, KeyError, AttributeError, TypeError) as exc:
+            debug_event("STATION_FAST_FAILED", error=str(exc))
+            feedback.setText(tr("fast_search_failed", error=str(exc)))
+            return
+        finally:
+            qt.QApplication.restoreOverrideCursor()
+        debug_event("STATION_FAST_RESULT", search=report.search.to_dict(), station_checks=report.checks,
+                    elapsed_seconds=report.elapsed_seconds)
+        if not report.candidates:
+            details = next((entry for entry in report.checks
+                            if entry["status"] != "FILTERED_GEOMETRY"),
+                           report.checks[0] if report.checks else {})
+            reason = details.get("reason", " ".join(str(details[key]) for key in ("operation", "tool", "phase")
+                                                   if key in details))
+            feedback.setText(tr("stations_fast_empty", status=details.get("status", report.search.status),
+                                reason=reason))
+            return
+
+        station_names = {station.station_id: station.name for station in setup.stations}
+        labels = [
+            f"{i + 1}. " + " → ".join(f"{op} · {station_names[sid]}" for op, sid in candidate.station_assignments)
+            for i, candidate in enumerate(report.candidates)
+        ]
+        selected_label, accepted = qt.QInputDialog.getItem(
+            dialog, tr("stations_fast"), tr("stations_fast_sampled"), labels, 0, False,
+        )
+        if not accepted or workspace.session is not session:
+            return
+        if session.station_draft is not original:
+            feedback.setText(tr("fast_part_or_operations_changed_run_the_search_again"))
+            return
+        index = labels.index(selected_label)
+        candidate = report.candidates[index]
+        chosen = replace(setup, assignments=candidate.station_assignments)
+        if workspace._apply_fast_sequence_candidate(
+            candidate, controller, operations, pinned, index, station_setup=chosen,
+        ):
+            workspace._update_station_assignment_column()
+            refresh()
+            feedback.setText(tr("stations_fast_sampled"))
+
     def save(action):
         if workspace.session is not session:
             dialog.reject()
@@ -226,13 +301,8 @@ def show_station_editor(workspace, embed):
                 from freecad.bendseq.core.kinematics2d.station_assignment import suggest_station_assignments
 
                 validate_station_layout(setup, inventory, clamps)
-                profiles = {
-                    (kind, field.itemData(i).tool_id): field.itemData(i)
-                    for kind, field in (("punch", punch), ("die", die))
-                    for i in range(field.count())
-                }
                 result = suggest_station_assignments(
-                    setup, session.controller, profiles, workspace._effective_operation_orientation_map(),
+                    setup, session.controller, profiles(), workspace._effective_operation_orientation_map(),
                     session.panel_vertices_xy,
                 )
                 setup = result.setup
@@ -306,6 +376,10 @@ def show_station_editor(workspace, embed):
         button = qt.QPushButton(tr(key))
         button.clicked.connect(lambda _checked=False, action=action: save(action))
         layout.addWidget(button)
+    search = qt.QPushButton(tr("stations_fast"))
+    search.clicked.connect(search_stations)
+    layout.addWidget(search)
+
     def template(load):
         import json
         from pathlib import Path
@@ -405,3 +479,5 @@ def show_station_editor(workspace, embed):
         refresh()
     embed(workspace, dialog, tr("stations_title"), "station_editor")
     draw()
+    if run_search:
+        core.QTimer.singleShot(0, search.click)

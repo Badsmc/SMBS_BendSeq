@@ -84,3 +84,28 @@ class NativeStationCollisionTests(unittest.TestCase):
         moved = tuple(CoinMachineScene.collision_obstacles(scene))[2]
         self.assertIs(moved[2], clamp[2])
         self.assertEqual(moved[3], (0.0, 0.0, 107.0))
+
+    def test_native_shortlist_runs_both_stages_without_mutating_the_part(self):
+        import test_station_cycle
+        from freecad.bendseq.core.kinematics2d.press_cycle import CycleConfig
+        from freecad.bendseq.core.kinematics2d.station_fast_search import search_station_candidates
+
+        fixture = test_station_cycle.StationCycleTests()
+        fixture.setUp()
+        vertices = dict(fixture.outlines, flange=((0, 3), (20, 3), (20, 22), (0, 22)))
+        panels = tuple(SimpleNamespace(panel_id=pid) for pid in vertices)
+        faces = tuple(
+            Part.Face(Part.makePolygon([App.Vector(x, y, 0) for x, y in (*loop, loop[0])]))
+            for loop in vertices.values()
+        )
+        session = SimpleNamespace(controller=fixture.source, panel_vertices_xy=vertices,
+                                  panel_build=SimpleNamespace(panels=panels, panel_faces=faces))
+        witness = self.box(110, -200, -100, 10)
+        meshes = (("S2", "die", SimpleNamespace(tool_id="fixture", machine_shape=witness), ()),)
+        report = search_station_candidates(
+            fixture.setup, session, fixture.profiles, meshes, CycleConfig(),
+            fixed_orientations={"A.1": False, "A.2": True}, limit_seconds=2,
+        )
+        self.assertEqual(report.candidates[0].station_assignments, fixture.setup.assignments)
+        self.assertGreater(report.checks[0]["samples"], 10)
+        self.assertEqual(fixture.source.fold_state.angles, {"A": 0.0})

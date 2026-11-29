@@ -4878,6 +4878,21 @@ Solids: {solids} | Faces: {faces}
       <translation>Дублировать станцию в позиции X</translation>
     </message>
     <message>
+      <source>FAST search across stations</source>
+      <comment>stations_fast</comment>
+      <translation>Поиск FAST по станциям</translation>
+    </message>
+    <message>
+      <source>No route passed the sampled tooling check ({status}). {reason}</source>
+      <comment>stations_fast_empty</comment>
+      <translation>Ни один маршрут не прошёл проверку оснастки в отдельных положениях ({status}). {reason}</translation>
+    </message>
+    <message>
+      <source>Select a route. Sampled checks found no penetration of the installed punches or dies. Other machine components and motion between samples were not checked.</source>
+      <comment>stations_fast_sampled</comment>
+      <translation>Выберите маршрут. В проверенных положениях пересечений с пуансонами и матрицами не найдено. Остальные элементы станка и движение между точками не проверялись.</translation>
+    </message>
+    <message>
       <source>Rear edges need different depths. The fingers share one depth axis.</source>
       <comment>stations_gauge_different_depths</comment>
       <translation>Задние кромки требуют разной глубины. Пальцы используют общую ось глубины.</translation>

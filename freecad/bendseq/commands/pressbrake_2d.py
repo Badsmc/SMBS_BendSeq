@@ -4230,26 +4230,7 @@ class _PreviewPanel:
                     path=stored["path"],
                 )
 
-            def _run_fast_sequence_search(self):
-                """Opt-in bounded shortlist; NEVER claim 3D clearance."""
-                import FreeCADGui as Gui
-                if self.session is None:
-                    self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
-                    return
-                if (self._task_progress_busy or self.playing or self.timer.isActive()
-                        or not self.session.can_reorder()):
-                    self.status.setText(
-                        tr("fast_stop_and_reset_the_simulation_before_changing_or")
-                    )
-                    return
-                if activate_task_dialog(self, "fast_results"):
-                    return
-                self._set_task_result("FAST", "running", tr("searching_for_a_sequence"))
-                from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import (
-                    search_fast_candidates, FastSearchError,
-                )
-                controller = self.session.controller
-                operations = tuple(controller.operation_steps)
+            def _fast_orientation_pins(self, operations):
                 pinned = {}
                 for step in operations:
                     if step.operation_id in self._fast_advisory_orientation_keys:
@@ -4263,6 +4244,33 @@ class _PreviewPanel:
                         pinned[step.operation_id] = self._manual_orientation_overrides[
                             step.bend_id
                         ]
+                return pinned
+
+            def _run_fast_sequence_search(self):
+                """Opt-in bounded shortlist; NEVER claim 3D clearance."""
+                import FreeCADGui as Gui
+                if self.session is None:
+                    self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
+                    return
+                if (self._task_progress_busy or self.playing or self.timer.isActive()
+                        or not self.session.can_reorder()):
+                    self.status.setText(
+                        tr("fast_stop_and_reset_the_simulation_before_changing_or")
+                    )
+                    return
+                draft = self.session.station_draft
+                if draft is not None and draft.stations:
+                    self._show_station_editor(run_search=True)
+                    return
+                if activate_task_dialog(self, "fast_results"):
+                    return
+                self._set_task_result("FAST", "running", tr("searching_for_a_sequence"))
+                from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import (
+                    search_fast_candidates, FastSearchError,
+                )
+                controller = self.session.controller
+                operations = tuple(controller.operation_steps)
+                pinned = self._fast_orientation_pins(operations)
                 # An operator-recorded recipe is a high-priority search
                 # SEED only for the exact canonical geometry. It never
                 # bypasses the independent selected-tool Stage B pass.
@@ -5130,7 +5138,7 @@ class _PreviewPanel:
 
             def _apply_fast_sequence_candidate(
                     self, selected, controller, operations, pinned, index,
-                    visible_number=None):
+                    visible_number=None, station_setup=None):
                 """Commit a shortlist candidate outside the Qt dialog loop."""
                 if not self._playback_alive():
                     _desktop_debug_event(
@@ -5156,6 +5164,7 @@ class _PreviewPanel:
                     )
                     return
                 original_order = tuple(self.session.bend_order)
+                original_station_setup = self.session.station_draft
                 old_operation_orientation = dict(
                     self._manual_operation_orientation_overrides
                 )
@@ -5170,6 +5179,8 @@ class _PreviewPanel:
                         controller.reorder_operations(selected.operation_ids)
                     else:
                         self.session.set_bend_order(selected.operation_ids)
+                    if station_setup is not None:
+                        self.session.station_draft = station_setup
                     orientation = selected.orientations()
                     self._manual_orientation_overrides = {
                         step.bend_id: orientation[step.operation_id]
@@ -5191,6 +5202,7 @@ class _PreviewPanel:
                     self._fast_apply_skip_table_gauge = True
                     try:
                         self._on_staged_plan_changed(
+                            tr("stations_fast_sampled") if station_setup is not None else
                             tr("fast_unverified_candidate_applied_a_separate_physical_check_is", number=(
                                 visible_number if visible_number is not None
                                 else index + 1
@@ -5218,8 +5230,9 @@ class _PreviewPanel:
                     _desktop_debug_event(
                         "FAST_CANDIDATE_APPLIED",
                         selected=selected.to_dict(),
-                        evidence="UNVERIFIED_3D_NOT_CHECKED",
+                        evidence=selected.evidence,
                     )
+                    return True
                 except Exception as exc:
                     if not self._playback_alive():
                         # FreeCAD/Qt has destroyed the host: NEVER touch
@@ -5238,6 +5251,7 @@ class _PreviewPanel:
                             self.session.set_bend_order(original_order)
                     except Exception:
                         _error("FAST rollback failed: " + traceback.format_exc())
+                    self.session.station_draft = original_station_setup
                     self._manual_operation_orientation_overrides = (
                         old_operation_orientation
                     )
@@ -6529,13 +6543,13 @@ class _PreviewPanel:
                 if frame(advance=False):
                     timer.start(33)
 
-            def _show_station_editor(self):
+            def _show_station_editor(self, _checked=False, *, run_search=False):
                 from freecad.bendseq.ui.station_editor import show_station_editor
 
                 existing = getattr(self, "_task_dialogs", {}).get("station_editor")
                 if existing is not None:
                     existing.reject()
-                show_station_editor(self, embed_task_dialog)
+                show_station_editor(self, embed_task_dialog, run_search=run_search)
 
             def open_full_tooling_library(self):
                 """Open the single canonical library with segment inventory."""
