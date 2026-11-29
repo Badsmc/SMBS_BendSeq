@@ -27,9 +27,10 @@ Search algorithms and their collision verdicts remain unchanged. Setup choices
 are logged as BACKGAUGE_SETUP_LIMITS.
 
 The operations table and scene status show a warning when the existing nominal
-local flange dimension is less than the selected die's full V opening. This is
-the operator-requested full-V rule, not a general calculation of minimum flange
-for every angle/material/process. No warning is fabricated when either value is
+local flat flange dimension is less than half the selected symmetric die's V
+opening (V/2, axis-to-shoulder distance). This is a nominal geometric support
+rule, not a general calculation of minimum formed flange for every
+angle/material/process. No warning is fabricated when either value is
 unknown. Switching tooling or a bend updates the check. This is a warning only;
 it does not rewrite FAST scores or physically certify other configurations.
 
@@ -41,7 +42,7 @@ Actual CAD movement and warnings must still be inspected in FreeCAD 1.1.3+:
 - Same target beyond die depth or length: descent allowed within travel.
 - Transfer over die: rise first, traverse high, descend outside die.
 - Insufficient upper travel: hidden gauge and explicit warning.
-- 10 mm flange with V12: warning in table and scene; 12/13 mm: no full-V warning.
+- V12: 5.9 mm flat flange warns; 6/8/10 mm do not warn under the nominal V/2 rule.
 - Save/reopen backgauge settings with changed Z range.
 
 The completed migration AST audit now reads the fixed migration commit instead
@@ -62,7 +63,7 @@ warning above the viewer. Routine playback refreshes the banner without modal
 spam. Unspecified V or flange measurements are explicitly shown as unverified,
 not silently passed. V can come from the numeric catalog field or authoritative
 die shoulder datums; die body width and names are never used as V. The diagnostic
-FLANGE_DIE_CHECK records opening, dimensions, short bends and unknown bends.
+FLANGE_DIE_CHECK records full opening, nominal V/2 threshold, rule, dimensions, short bends and unknown bends.
 
 Regression tests cover V8 -> V32 with the active 50 mm flange and an inactive
 10 mm flange, actual banner/popup execution without Qt, non-repetition, switching

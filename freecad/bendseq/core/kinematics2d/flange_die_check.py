@@ -1,6 +1,6 @@
-"""Nominal full-V flange assessment shared by table, banner and selection."""
+"""Nominal half-V flat flange assessment shared by table, banner and selection."""
 from math import isfinite
-from .gauge_motion_limits import flange_below_opening
+from .gauge_motion_limits import flange_below_opening, nominal_flange_support_mm
 
 
 def positive_mm(value):
@@ -35,7 +35,8 @@ def assess_flanges(session, die):
     dimensions = getattr(session, 'local_bend_dimensions_mm', {}) if session is not None else {}
     order = tuple(getattr(session, 'canonical_order', ()))
     known = {bid: positive_mm(dimensions.get(bid)) for bid in order}
-    return dict(opening_mm=opening, dimensions_mm=known,
+    return dict(opening_mm=opening, nominal_min_flange_mm=nominal_flange_support_mm(opening),
+                rule="FLAT_FLANGE_V_HALF", dimensions_mm=known,
                 short_bends=tuple((bid, value) for bid, value in known.items()
                                   if flange_below_opening(value, opening)),
                 unknown_bends=tuple(bid for bid, value in known.items() if value is None))
