@@ -378,6 +378,11 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>Проверено комплектов</translation>
     </message>
     <message>
+      <source>No sampled-clear result with the current tooling. Trying library tooling with the existing sequences first. Current tools are unchanged until Apply.</source>
+      <comment>auto_tool_fallback_note</comment>
+      <translation>С текущей оснасткой не найден результат без пересечений в проверенных 2D-положениях. Сначала проверяются уже найденные последовательности с другой оснасткой. Текущий комплект не меняется до применения.</translation>
+    </message>
+    <message>
       <source>90° air-bending reference estimate</source>
       <comment>auto_tool_force_reference</comment>
       <translation>Оценка усилия воздушной гибки 90°</translation>
@@ -461,6 +466,16 @@ Note: Select tools in Tooling for full production verification.</source>
       <source>Searching tooling inventory</source>
       <comment>auto_tool_searching</comment>
       <translation>Поиск по складу оснастки</translation>
+    </message>
+    <message>
+      <source>No sampled-clear alternative found within the search budget. Inspect Advanced or the original FAST results; no infeasibility proof.</source>
+      <comment>auto_tool_simple_no_clear</comment>
+      <translation>В пределах лимита поиска не найден вариант без пересечений в проверенных 2D-положениях. Посмотрите расширенные или исходные результаты FAST; невозможность гибки не доказана.</translation>
+    </message>
+    <message>
+      <source>Searching available library tooling automatically. Select a candidate and apply; Mesh remains a separate check.</source>
+      <comment>auto_tool_simple_note</comment>
+      <translation>Автоматический поиск оснастки из библиотеки. Выберите результат и примените; Mesh остаётся отдельной проверкой.</translation>
     </message>
     <message>
       <source>Part, sequence, library or machine settings changed, or simulation is active. Search again.</source>
