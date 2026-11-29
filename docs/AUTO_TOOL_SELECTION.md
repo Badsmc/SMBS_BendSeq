@@ -8,8 +8,10 @@ part. Base: multi-station feature branch; no changes to main or develop.
 - Include the current shared-stroke span where available.
 - Rank fewer nominal flange warnings, fewer segments and smaller excess length.
 - Missing or insufficient stock, failed clamp layout and search limit are explicit.
-- A short flange versus full V width is a nominal advisory, not a universal
-  manufacturing constraint. Unknown opening and flange dimensions remain unknown.
+- A flat flange shorter than V/2 (axis to shoulder) receives a nominal advisory,
+  not a universal manufacturing constraint. Unknown opening and flange dimensions
+  remain unknown. V12 / 8 mm does not receive this warning. The full V remains
+  unchanged for force and forming calculations.
 - The result is always CANDIDATE_UNVERIFIED. It is not a clearance or process proof.
 - Cooperative search budget is checked between pairs; individual planner calls
   can overrun it.
@@ -233,3 +235,8 @@ The final translation/verification workflow on 528a13a's regenerated tree
 ran 176 tests (174 passed, two Qt PDF tests skipped); the separate Qt PDF CI
 job closes the headless Qt test gap. Interactive FreeCAD and manufacturing
 acceptance remain manual gates, not implied by CI.
+
+The manual table/banner, single-pair shortlist and station planner use the
+same V/2 helper. FLANGE_DIE_CHECK, AUTO_TOOL_FLANGE_SUPPORT and
+AUTO_TOOL_STATION_FLANGE_SUPPORT record the full opening, flat flange and
+nominal threshold. A passed geometric screen is not a forming guarantee.

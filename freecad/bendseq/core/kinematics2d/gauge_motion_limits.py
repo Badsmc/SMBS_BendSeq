@@ -59,12 +59,25 @@ def bounded_gauge_height(requested_z, preferred_z, z_min, z_max, *,
     return GaugeHeight(z, abs(z - requested_z) > 1e-7, possible, overlaps)
 
 
+def nominal_flange_support_mm(opening_mm):
+    """Axis-to-shoulder distance for a symmetric V opening (flat sheet).
+
+    This geometric screen is not a manufacturer's minimum formed flange.
+    """
+    if (isinstance(opening_mm, bool) or not isinstance(opening_mm, (int, float))
+            or not isfinite(opening_mm) or opening_mm <= 0):
+        return None
+    return opening_mm / 2.0
+
+
 def flange_below_opening(flange_mm, opening_mm):
-    """User-requested full-V nominal flange warning; not a process solver."""
-    if any(isinstance(v, bool) or not isinstance(v, (int, float))
-           or not isfinite(v) or v <= 0 for v in (flange_mm, opening_mm)):
+    """Warn only if a known flat flange is shorter than nominal V/2."""
+    support = nominal_flange_support_mm(opening_mm)
+    if (support is None or isinstance(flange_mm, bool)
+            or not isinstance(flange_mm, (int, float))
+            or not isfinite(flange_mm) or flange_mm <= 0):
         return False
-    return flange_mm < opening_mm - 1e-7
+    return flange_mm < support - 1e-7
 
 
 def gauge_transfer(start, end, start_stations, end_stations, progress, z_min, z_max,

@@ -38,9 +38,10 @@ class AutoToolSelectionTests(unittest.TestCase):
                                           tool("die", "narrow", v_width_mm=12)])
         with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
                    side_effect=plan):
-            r = shortlist(c, [BendRequirement("B01", 100, 20)], object())
+            r = shortlist(c, [BendRequirement("B01", 100, 8)], object())
         self.assertEqual(r.candidates[0].die_id, "narrow")
-        self.assertIn("FLANGE_BELOW_NOMINAL_V: B01", r.candidates[1].warnings)
+        self.assertNotIn("FLANGE_BELOW_HALF_V: B01", r.candidates[0].warnings)
+        self.assertIn("FLANGE_BELOW_HALF_V: B01", r.candidates[1].warnings)
 
     def test_no_plan_or_cancel_is_not_feasibility(self):
         c = catalog([tool("punch", "p")], [tool("die", "d")])

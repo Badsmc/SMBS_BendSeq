@@ -11,6 +11,7 @@ from itertools import pairwise
 from .bending_stations import BendingStation, StationSetup, StationLimits
 from .bending_technology import TechnologyInputs, assess_technology
 from .flange_die_check import positive_mm
+from .gauge_motion_limits import flange_below_opening, nominal_flange_support_mm
 from .segment_assembly_planner import validate_inventory
 from .station_layout import calculate_station_segments, remaining_stock, validate_station_layout
 
@@ -78,8 +79,13 @@ def plan_stations(requirements, catalog, clamps, machine_x_mm, minimum_gap_mm,
             opening = positive_mm(d.metadata.get("v_width_mm")) or positive_mm(d.metadata.get("v_opening_mm"))
             report = assess_technology((r,), opening, p.metadata, d.metadata, technology)
             flange = positive_mm(r.flange_mm)
-            if opening is not None and flange is not None and flange < opening:
-                report["warnings"].append("FLANGE_BELOW_NOMINAL_V: " + r.bend_id)
+            below = flange_below_opening(flange, opening)
+            if below:
+                report["warnings"].append("FLANGE_BELOW_HALF_V: " + r.bend_id)
+            trace("STATION_FLANGE_SUPPORT", operation=r.bend_id, punch=p.tool_id, die=d.tool_id,
+                  flange_mm=flange, opening_mm=opening,
+                  nominal_min_flange_mm=nominal_flange_support_mm(opening),
+                  rule="FLAT_FLANGE_V_HALF", below_support=below)
             compatibility[key] = (opening, report)
             trace("STATION_COMPATIBILITY", operation=r.bend_id, punch=p.tool_id, die=d.tool_id, report=report)
         return compatibility[key]

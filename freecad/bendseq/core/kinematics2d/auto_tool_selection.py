@@ -4,6 +4,7 @@ from math import isfinite
 from time import monotonic
 from .segment_assembly_planner import validate_inventory, plan_pair_for_bend, AssemblyPlanningError
 from .flange_die_check import positive_mm
+from .gauge_motion_limits import flange_below_opening, nominal_flange_support_mm
 from .bending_technology import TechnologyInputs, assess_technology
 
 
@@ -113,9 +114,12 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
                 flange = positive_mm(bend.flange_mm)
                 if flange is None:
                     warnings.append("FLANGE_UNKNOWN: " + bend.bend_id)
-                elif opening is not None and flange < opening - 1e-7:
-                    # Existing nominal full-V warning is intentionally advisory.
-                    warnings.append("FLANGE_BELOW_NOMINAL_V: " + bend.bend_id)
+                elif flange_below_opening(flange, opening):
+                    warnings.append("FLANGE_BELOW_HALF_V: " + bend.bend_id)
+                trace("FLANGE_SUPPORT", punch=punch.tool_id, die=die.tool_id,
+                      operation=bend.bend_id, flange_mm=flange, opening_mm=opening,
+                      nominal_min_flange_mm=nominal_flange_support_mm(opening),
+                      rule="FLAT_FLANGE_V_HALF", below_support=flange_below_opening(flange, opening))
             try:
                 plan = plan_pair_for_bend(p, d, required, clamps,
                                           allowance_mm=allowance_mm, full_coverage=True)

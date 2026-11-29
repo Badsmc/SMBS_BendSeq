@@ -54,3 +54,16 @@ class AutoStationTests(unittest.TestCase):
         self.assertEqual(r.status,"CANCELLED")
         r = plan_stations([BendRequirement("B01",500)],self.catalog,self.clamps,(-100,100),10)
         self.assertIsNone(r.setup)
+
+    def test_v12_flat_flange_support_and_diagnostics(self):
+        events=[]
+        result=plan_stations([BendRequirement("B01",50,8),BendRequirement("B02",50,5)],
+                             self.catalog,self.clamps,(-100,100),10,
+                             trace=lambda e,**data:events.append((e,data)))
+        self.assertEqual(result.status,"DRAFT_UNVERIFIED")
+        self.assertNotIn("FLANGE_BELOW_HALF_V: B01",result.warnings)
+        self.assertIn("FLANGE_BELOW_HALF_V: B02",result.warnings)
+        checks={d["operation"]:d for e,d in events if e=="STATION_FLANGE_SUPPORT"}
+        self.assertEqual(checks["B01"]["nominal_min_flange_mm"],6)
+        self.assertFalse(checks["B01"]["below_support"])
+        self.assertTrue(checks["B02"]["below_support"])
