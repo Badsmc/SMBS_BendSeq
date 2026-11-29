@@ -213,13 +213,17 @@ template** exports the machine limits and tool layout without project-specific
 assignments. Import checks the current segment inventory and clamp layout
 before replacing the active plan.
 
-**PDF → Station layout and assignment report** exports station names and
-machine X coordinates, tool identities, optional segment ranges, and the
-station assigned to each operation. This report excludes legacy single-pair
-drawings. Per-station views, gauge values and sampled collision evidence are
-not yet included.
+**PDF → Station layout and assignment report** exports a scaled press layout,
+numbered stations with installation coordinates, clear gaps, tool IDs and
+optional segment ranges. Operation sheets show the assigned station and use
+Machine Pose for the nominal setup and bottom-of-stroke views. Backgauge values
+use the station preview's static target resolver. Existing PDF settings control
+the overview, visible tooling, segment text, views and gauge information.
+Incomplete assignments or unavailable geometry leave the setup views out and
+give the reason. Station-cycle collision findings are not exported here.
 
-136 ordinary tests passed. Two additional OCC tests require FreeCAD and pass
-in the native runtime. An offscreen smoke test used native PropertyFileIncluded
-to save and reopen FCStd and generated a PDF through Qt. Interactive FreeCAD
-1.1.3 acceptance and end-to-end station search benchmarks remain pending.
+The headless suite ran 142 tests, with four native/OCC tests and two Qt PDF tests
+requiring the local FreeCAD and Qt installations. All six passed separately. An
+offscreen smoke test also used native PropertyFileIncluded to save and reopen
+FCStd. Interactive FreeCAD 1.1.3 acceptance and end-to-end station search
+benchmarks remain pending.

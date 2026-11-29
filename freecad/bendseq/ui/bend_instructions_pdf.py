@@ -57,10 +57,10 @@ def suggested_pdf_path(workspace):
     return label + ".pdf"
 
 
-def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z):
+def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z, *, midpoint=0.0):
     placement = compute_machine_pose(
         state, bend_id, phase=phase,
-        support_plane_zm=support_z,
+        support_plane_zm=support_z, desired_midpoint_xm=midpoint,
         reverse_axis=reverse, rear_panel_vertices_xy=rear_frame,
     )
     return build_sheet_preview_faces(
@@ -496,8 +496,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         raise ValueError(tr("no_bends_selected"))
 
     if options.station_plan:
-        overview, pages = _station_plan_pages(session, operations, options)
-        _write_instruction_pages(session, path, qt_core, gui, options, overview, pages, (), ())
+        overview, pages, diagrams = _station_plan_pages(workspace, operations, options, qt_core, gui)
+        _write_instruction_pages(session, path, qt_core, gui, options, overview, pages, (), diagrams)
         return
 
     orientations = workspace._effective_operation_orientation_map()
@@ -688,33 +688,187 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     _write_instruction_pages(session, path, qt_core, gui, options, overview, pages, collision_pages, diagrams)
 
 
-def _station_plan_pages(session, operations, options):
+def _station_layout_image(setup, stations, core, gui, options, clamp_spans):
+    image = gui.QImage(600, 108, gui.QImage.Format_RGB32)
+    image.fill(gui.QColor("#f3f6fa"))
+    painter = gui.QPainter(image)
+    lo, hi = setup.machine_x_mm
+
+    def xpos(value):
+        return 16.0 + (value - lo) * 568.0 / (hi - lo)
+
+    try:
+        painter.setPen(gui.QColor("#435570"))
+        painter.drawText(16, 19, f"X: {lo:g} … {hi:g} mm")
+        painter.drawLine(16, 75, 584, 75)
+        for left, right in clamp_spans:
+            start, stop = max(left, lo), min(right, hi)
+            if stop > start:
+                painter.fillRect(core.QRectF(xpos(start), 25, xpos(stop) - xpos(start), 5),
+                                 gui.QColor(_COLORS["clamps"]))
+        for index, station in enumerate(stations, 1):
+            color = gui.QColor(station.color if station.enabled else "#888888")
+            left, right = station.occupied_interval()
+            for kind, row in (("punch", 33), ("die", 54)):
+                if options.shows(kind):
+                    for start, stop in station.spans_xm(kind):
+                        painter.fillRect(core.QRectF(xpos(start), row, xpos(stop) - xpos(start), 13), color)
+            painter.drawText(core.QRectF(xpos(left), 79, xpos(right) - xpos(left), 22),
+                             core.Qt.AlignHCenter | core.Qt.AlignVCenter, str(index))
+    finally:
+        painter.end()
+    return image
+
+
+def _station_plan_pages(workspace, operations, options, core, gui):
+    from freecad.bendseq.core.kinematics2d.mounted_station_preview import mounted_station_meshes
+    from freecad.bendseq.core.kinematics2d.station_cycle import build_station_cycle
+
+    session = workspace.session
     setup = getattr(session, "station_draft", None)
     if setup is None or not setup.stations:
         raise ValueError(tr("stations_preview_requires_layout"))
-    heading = escape(tr("pdf_station_plan"))
     note = escape(tr("pdf_station_plan_unverified"))
-    lo, hi = setup.machine_x_mm
-    overview = f"<h1>{heading}</h1><p>{escape(session.part_label)} · X {lo:g}–{hi:g} mm</p>"
-    for station in sorted(setup.stations, key=lambda station: station.x_mm):
-        overview += (f"<h2>{escape(station.name)} · X = {station.x_mm:g} mm</h2>"
-                     f"<p>{escape(tr('punch'))}: {escape(station.punch_id)} · "
-                     f"{escape(tr('die'))}: {escape(station.die_id)}</p>")
-        if options.includes("segment_text"):
+    stations = tuple(sorted(setup.stations, key=lambda station: station.x_mm))
+    numbers = {station.station_id: index for index, station in enumerate(stations, 1)}
+    diagrams = []
+    overview = ""
+    if options.includes("overview"):
+        lo, hi = setup.machine_x_mm
+        overview = (f"<h1>{escape(tr('pdf_station_plan'))}</h1>"
+                    f"<p>{escape(session.part_label)} · X {lo:g}–{hi:g} mm</p>"
+                    '<p><img width="600" height="108" src="station-layout.png"></p>')
+        clamp_spans = ()
+        if options.shows("clamps"):
+            from freecad.bendseq.core.kinematics2d.tooling_assembly import clamp_spans_for_centres
+
+            try:
+                clamp_config = workspace._current_clamp_config()
+                clamp_spans = clamp_spans_for_centres(clamp_config.centres_mm, clamp_config.width_mm)
+            except _CAD_ERRORS + (ClampValidatorError,) as exc:
+                overview += f'<p class="muted">{escape(tr("clamps_baec283a", error=str(exc)))}</p>'
+        layout = _station_layout_image(setup, stations, core, gui, options, clamp_spans)
+        diagrams.append(("station-layout.png", layout))
+        previous = None
+        for station in stations:
+            number = numbers[station.station_id]
+            overview += f"<h2>{number}. {escape(station.name)} · X = {station.x_mm:g} mm</h2>"
+            if previous is not None:
+                gap = station.occupied_interval()[0] - previous.occupied_interval()[1]
+                overview += f"<p>{escape(tr('pdf_station_gap', gap=f'{gap:g}'))}</p>"
+            previous = station
             for kind in ("punch", "die"):
-                spans = ", ".join(f"{left:g}–{right:g}" for left, right in station.spans_xm(kind))
-                overview += f"<p>{escape(tr(kind))} X (mm): {spans}</p>"
-    overview += f'<p class="muted">{note}</p>'
+                if not options.shows(kind):
+                    continue
+                if options.includes("tool_details"):
+                    overview += f"<p>{escape(tr(kind))}: {escape(getattr(station, kind + '_id'))}</p>"
+                if options.includes("segment_text"):
+                    spans = ", ".join(f"{left:g}–{right:g}" for left, right in station.spans_xm(kind))
+                    overview += f"<p>{escape(tr(kind))} X (mm): {spans}</p>"
+        overview += f'<p class="muted">{note}</p>'
+
+    cycle = None
+    meshes = ()
+    geometry_warning = ""
+    if any(options.includes(key) for key in ("before", "after", "gauge_text")):
+        try:
+            profiles = {}
+            for station in stations:
+                for kind in ("punch", "die"):
+                    tool_id = getattr(station, kind + "_id")
+                    if (kind, tool_id) not in profiles:
+                        profiles[kind, tool_id] = workspace.tool_library.load_tool(tool_id, kind.upper())
+            orientations = workspace._effective_operation_orientation_map()
+            cycle, _ = build_station_cycle(
+                setup, session.controller, profiles, orientations, session.panel_vertices_xy, workspace.cycle_config,
+            )
+            meshes = mounted_station_meshes(stations, profiles)
+        except _CAD_ERRORS as exc:
+            geometry_warning = tr("pdf_station_pose_unavailable", error=str(exc))
+            cycle = None
+
     pages = []
-    for op in operations:
+    for index, op in enumerate(operations):
         station = setup.assigned_station(op.operation_id)
-        station_text = (f"{escape(station.name)} · X = {station.x_mm:g} mm"
+        station_text = (f"{numbers[station.station_id]}. {escape(station.name)} · X = {station.x_mm:g} mm"
                         if station else escape(tr("pdf_station_unassigned")))
-        pages.append(f"<h1>{escape(op.operation_id)} · {escape(_stage_name(op))}</h1>"
-                     f"<p>{escape(tr('stations_station'))}: <b>{station_text}</b></p>"
-                     f"<p>{escape(tr('bend_angle'))}: {op.target_angle_deg:+.2f}°</p>"
-                     f'<p class="muted">{note}</p>')
-    return overview, pages
+        html = (f"<h1>{escape(op.operation_id)} · {escape(_stage_name(op))}</h1>"
+                f"<p>{escape(tr('stations_station'))}: <b>{station_text}</b></p>"
+                f"<p>{escape(tr('bend_angle'))}: {op.target_angle_deg:+.2f}°</p>")
+        if cycle is not None:
+            try:
+                html += _station_operation_diagrams(workspace, op, cycle, meshes, core, gui, options, diagrams)
+                if index + 1 < len(operations):
+                    cycle.next_step()
+            except _CAD_ERRORS as exc:
+                geometry_warning = tr("pdf_station_pose_unavailable", error=str(exc))
+                cycle = None
+        if geometry_warning:
+            html += f'<p class="muted">{escape(geometry_warning)}</p>'
+        pages.append(html + f'<p class="muted">{note}</p>')
+    return overview, pages, diagrams
+
+
+def _station_operation_diagrams(workspace, op, cycle, meshes, core, gui, options, diagrams):
+    session = workspace.session
+    state = cycle.sequence.fold_state
+    midpoint = cycle.operation_setup[cycle.active_index][1]
+    zone = state.bends[op.bend_id].bend_zone
+    length = dist(*state.bends[op.bend_id].axis_xyz)
+    axis = ((0, midpoint - length / 2, 0), (0, midpoint + length / 2, 0))
+    reverse = reverse_axis_for_operation(cycle.loading_orientation_by_bend, op.bend_id, op.operation_id)
+    initial = state.angles[op.bend_id]
+    before = _operation_faces(session, state, op.bend_id, "APPROACH", reverse,
+                              session.panel_vertices_xy, zone.outer_radius_mm, midpoint=midpoint)
+    html = ""
+    gauge_positions = ()
+    contact = None
+    gauge_note = ""
+    if options.shows("gauge") or options.includes("gauge_text"):
+        gauge_positions, contact, gauge_note = workspace._station_backgauge_target(
+            session.station_draft, op, before, meshes,
+        )
+    if options.includes("gauge_text"):
+        gauge_text = (f"S = {contact[0]:.2f} mm · Z = {contact[1]:+.2f} mm · X = "
+                      + ", ".join(f"{x:+.2f}" for x in gauge_positions) + " mm" if contact else "—")
+        html += f"<p><b>{escape(tr('backgauge'))}</b> {escape(gauge_text)} {escape(gauge_note)}</p>"
+    gauge_faces = ()
+    if contact and options.shows("gauge"):
+        try:
+            gauge = load_gauge_mesh(workspace.tool_library.library_root)
+            gauge_faces = tuple(face for x in gauge_positions
+                                for face in _mesh_faces(gauge, "gauge", (contact[0], x, contact[1])))
+        except _CAD_ERRORS as exc:
+            html += f'<p class="muted">{escape(str(exc))}</p>'
+    if not options.includes("before") and not options.includes("after"):
+        return html
+    upper, bottom, stroke = _tooling_positions(cycle.tooling, state, op.bend_id,
+                                               op.target_angle_deg, workspace.cycle_config.initial_clearance_mm)
+    after = ()
+    if options.includes("after"):
+        state.set_angle(op.bend_id, op.target_angle_deg)
+        try:
+            after = _operation_faces(session, state, op.bend_id, "BOTTOM", reverse, session.panel_vertices_xy,
+                                     bend_support_plane_zm(zone.outer_radius_mm, stroke), midpoint=midpoint)
+        finally:
+            state.set_angle(op.bend_id, initial)
+    installed = tuple((kind, tool, triangles) for _, kind, tool, triangles in meshes if options.shows(kind))
+    views = (
+        ("before", "setup_before_bending", upper, before, gauge_faces),
+        ("after", "shape_after_bending", bottom, after, ()),
+    )
+    for label, title, height, sheet, gauge in views:
+        if not options.includes(label):
+            continue
+        faces = (*sheet, *gauge, *(_tools_for_diagram(cycle.tooling, length, height, installed)
+                                 if installed else ()))
+        bounds = _scene_extent((faces,), (sheet,), axis, options)
+        name = f"station-op-{cycle.active_index}-{label}.png"
+        diagrams.append((name, _diagram(core, gui, faces, bounds, _extent(sheet, axis), axis,
+                                         sheet_faces=sheet, active_bend=op.bend_id, options=options,
+                                         section=(faces, midpoint, tr(title), ""))))
+        html += f'<h2>{escape(tr(title))}</h2><p><img width="600" height="270" src="{name}"></p>'
+    return html
 
 
 def _write_instruction_pages(session, path, qt_core, gui, options, overview, pages, collision_pages, diagrams):

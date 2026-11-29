@@ -3364,14 +3364,24 @@ Punch end zone: {:.1f} mm</source>
       <translation>Элементы 3D-сцены</translation>
     </message>
     <message>
+      <source>Clear gap to previous station: {gap} mm</source>
+      <comment>pdf_station_gap</comment>
+      <translation>Просвет до предыдущей станции: {gap} мм</translation>
+    </message>
+    <message>
       <source>Station layout and assignment report</source>
       <comment>pdf_station_plan</comment>
       <translation>PDF раскладки и назначений станций</translation>
     </message>
     <message>
-      <source>Planning report. No station diagrams, gauge settings or collision verdicts.</source>
+      <source>Setup views illustrate nominal positions. Verify clearance separately.</source>
       <comment>pdf_station_plan_unverified</comment>
-      <translation>План раскладки. Без изображений станций, параметров упора и результатов проверки коллизий.</translation>
+      <translation>Изображения показывают расчётные положения. Коллизии проверяются отдельно.</translation>
+    </message>
+    <message>
+      <source>Station views or gauge settings unavailable: {error}</source>
+      <comment>pdf_station_pose_unavailable</comment>
+      <translation>Изображения станций или параметры упора недоступны: {error}</translation>
     </message>
     <message>
       <source>Unassigned</source>

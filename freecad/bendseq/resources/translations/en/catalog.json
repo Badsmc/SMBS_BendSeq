@@ -1145,6 +1145,8 @@
   "stations_template_saved": "Layout template saved without project assignments.",
   "stations_template_loaded": "Layout template loaded. Assign its stations to this part.",
   "pdf_station_plan": "Station layout and assignment report",
-  "pdf_station_plan_unverified": "Planning report. No station diagrams, gauge settings or collision verdicts.",
+  "pdf_station_plan_unverified": "Setup views illustrate nominal positions. Verify clearance separately.",
+  "pdf_station_gap": "Clear gap to previous station: {gap} mm",
+  "pdf_station_pose_unavailable": "Station views or gauge settings unavailable: {error}",
   "pdf_station_unassigned": "Unassigned"
 }
