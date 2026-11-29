@@ -17,6 +17,8 @@ import tempfile
 
 from freecad.bendseq.integration.document_group import group_document_objects
 
+from freecad.bendseq.core.kinematics2d.station_persistence import station_draft_to_dict, station_draft_from_dict
+
 SCHEMA = "org.smbs.pressbrakesim.fcstd.session"
 SCHEMA_VERSION = 1
 OBJECT_NAME = "SMBS_Data"
@@ -400,6 +402,7 @@ def build_snapshot(
             "end_zone_length_mm": _finite(tooling.end_zone_length_mm),
             "backgauge": backgauge,
             "clamps": clamps,
+            "station_draft": station_draft_to_dict(getattr(session, "station_draft", None)),
         },
         "simulation": {
             "execution_mode": str(mode),
@@ -420,6 +423,9 @@ def build_snapshot(
             "reason": "Saved reports are historical evidence, never live clearance",
         },
     }
+    # Validate station IDs against the actual staged operation snapshot.
+    station_draft_from_dict(snapshot["tooling"]["station_draft"],
+                            [s["operation_id"] for s in stage_steps] if stage_steps else order)
     encoded = _json_bytes(snapshot)
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise EmbeddedSessionError("Embedded SMBS JSON exceeds 4 MiB")
@@ -550,6 +556,11 @@ def decode_snapshot(raw):
     # Prior version-1 FCStd documents omit these optional sections.
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
+    try:
+        station_draft_from_dict(tooling.get("station_draft"),
+                                [s["operation_id"] for s in operation_steps] if operation_steps else order)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise EmbeddedSessionError("Invalid saved station draft: " + str(exc)) from exc
     for key in ("punch", "die"):
         ref = tooling.get(key)
         if ref is not None and (

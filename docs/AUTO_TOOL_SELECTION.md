@@ -144,3 +144,17 @@ Only sampled approach/forming/retract for individual operations is implemented.
 Transfers, simultaneous groups, clamps, gauge, machine body, tool-tool contact,
 containment without surface crossing and continuous motion remain unchecked.
 The station editor report is not stored as ordinary single-pair Mesh evidence.
+
+## Transfer sampling and FCStd persistence
+
+The station Mesh engine samples the actual PressCycleController transfer path
+with the ram parked at the current operation's upper position. Sampling uses
+at least 8 intervals, nominal 25 mm frame translation / 10 degree rotation,
+with a 128 interval cap (exceeding it returns incomplete). Rotating workpiece
+extremities may move farther than frame translation. Reports include transfer
+samples and STATION_MESH_TRANSFER_STARTED/FINISHED. No continuous clearance.
+The optional station_draft field in existing FCStd schema 1 stores the machine
+bounds, gap, installed sections, orientations and assignments. Strict decoding
+rejects invalid dimensions, overlap and stale operation IDs. Existing files
+without this field continue in single-pair mode. Restored draft remains
+unverified; stock and clamps must be revalidated in the active library.

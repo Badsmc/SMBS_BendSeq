@@ -7568,6 +7568,8 @@ class _PreviewPanel:
                     saved_sequences=self._saved_full_sequences,
                 )
                 write_included_json(document, snapshot)
+                if snapshot["tooling"].get("station_draft") is not None:
+                    _desktop_debug_event("STATION_DRAFT_SAVED", setup=snapshot["tooling"]["station_draft"])
                 return snapshot
 
             def _restore_embedded_smbs_json(self, document):
@@ -7846,6 +7848,15 @@ class _PreviewPanel:
                     if self.session.controller.has_stages else
                     tr("sequence_and_settings_restored_from_fcstd_checks_are_historical")
                 )
+                from freecad.bendseq.core.kinematics2d.station_persistence import station_draft_from_dict
+                self.session.station_draft = station_draft_from_dict(opts.get("station_draft"),
+                    [step.operation_id for step in self.session.controller.operation_steps])
+                if self.session.station_draft is not None:
+                    self._invalidate_station_draft_evidence()
+                    self._update_station_assignment_column()
+                    _desktop_debug_event("STATION_DRAFT_RESTORED",
+                        setup=opts.get("station_draft"), evidence="UNVERIFIED_RECHECK_REQUIRED")
+                    note += "\n" + tr("stations_draft_notice")
                 if warnings:
                     note += tr("limitations") + "; ".join(warnings)
                 return note

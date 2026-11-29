@@ -1,7 +1,7 @@
 """Time-budgeted triangle surface screen for the press-cycle poses."""
 from copy import copy
 from dataclasses import dataclass
-from math import isfinite
+from math import isfinite, ceil
 from time import perf_counter
 
 from .press_cycle import CyclePhase, PressCycleController
@@ -277,6 +277,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     conditional_findings = []
     panel_prisms = {}
     samples = 0
+    transfer_samples = 0
     reason = ""
     try:
         layouts = None if station_ids is None else tuple(
@@ -326,15 +327,40 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             start_angle = cycle.current_angle_deg
             target = cycle.target_angle_deg
             fractions = (0., .25, .5, .75, 1.)
+            phases = (CyclePhase.APPROACH, CyclePhase.BENDING, CyclePhase.RETRACT)
+            if station_ids is not None and index+1 < len(order):
+                phases += (CyclePhase.TRANSFER,)
             reported = set()
             conditional_reported = set()
             confirmed = {}
             last_pose = last_triangles = None
-            for phase in (CyclePhase.APPROACH, CyclePhase.BENDING, CyclePhase.RETRACT):
-                for fraction in fractions:
+            for phase in phases:
+                phase_fractions = fractions
+                if phase is CyclePhase.TRANSFER:
+                    check_budget()
+                    cycle.phase = CyclePhase.STEP_COMPLETE
+                    cycle.ram_z_mm = cycle.upper_z_mm
+                    cycle._begin_workpiece_transfer()
+                    path = cycle.transfer_3d
+                    if path is None or cycle.phase is not CyclePhase.TRANSFER:
+                        raise ValueError("Station transfer trajectory unavailable")
+                    segments = max(8, ceil(path.translation_distance_mm/25),
+                                   ceil(path.angular_displacement_deg/10))
+                    if segments > 128:
+                        raise ValueError("Station transfer sampling limit exceeded")
+                    phase_fractions = tuple(i/segments for i in range(segments+1))
+                    trace("TRANSFER_STARTED", operation=operation_id,
+                          from_station=active_station, to_station=station_ids[index+1],
+                          duration_s=path.duration_s, sample_count=len(phase_fractions),
+                          translation_mm=path.translation_distance_mm,
+                          rotation_deg=path.angular_displacement_deg)
+                for fraction in phase_fractions:
                     check_budget()
                     cycle.phase = phase
-                    if phase is CyclePhase.APPROACH:
+                    if phase is CyclePhase.TRANSFER:
+                        cycle.transfer_progress = fraction
+                        cycle.ram_z_mm = cycle.upper_z_mm
+                    elif phase is CyclePhase.APPROACH:
                         cycle.ram_z_mm = cycle.upper_z_mm + fraction*(cycle.contact_z_mm-cycle.upper_z_mm)
                     elif phase is CyclePhase.RETRACT:
                         cycle.ram_z_mm = cycle.bottom_z_mm + fraction*(cycle.upper_z_mm-cycle.bottom_z_mm)
@@ -430,12 +456,19 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                             else:
                                 unconfirmed_crossings += 1
                     samples += 1
+                    if phase is CyclePhase.TRANSFER:
+                        transfer_samples += 1
                     if station_ids is not None:
                         trace("SAMPLE", operation=operation_id, active_station=active_station,
                               phase=phase.value, fraction=fraction, ram_z_mm=cycle.ram_z_mm,
                               angles_deg=dict(sequence.fold_state.angles),
                               rotation=placement.rotation, translation=placement.translation,
                               triangle_count=len(last_triangles), findings=len(findings))
+            if station_ids is not None and index+1 < len(order):
+                trace("TRANSFER_FINISHED", operation=operation_id, next_operation=order[index+1],
+                      total_transfer_samples=transfer_samples)
+                cycle.transfer_progress = 0.0
+                cycle.transfer_3d = None
             finished.append(operation_id)
             trace("OPERATION_FINISHED", operation=operation_id, samples=samples)
     except MeshBudgetExpired:
@@ -452,8 +485,9 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         "mesh_crossings_without_occ_penetration": unconfirmed_crossings,
         "samples": samples, "reason": reason,
         "elapsed_seconds": perf_counter()-start,
-        **({"scope": "ALL_MOUNTED_TOOLS_SAMPLED_SINGLE_OPERATIONS",
-            "unchecked": ["TRANSFER", "CONTINUOUS_MOTION", "CLAMPS", "BACKGAUGE",
+        **({"scope": "ALL_MOUNTED_TOOLS_SAMPLED_OPERATIONS_AND_TRANSFERS",
+            "transfer_samples": transfer_samples,
+            "unchecked": ["CONTINUOUS_MOTION", "CLAMPS", "BACKGAUGE",
                           "MACHINE_BODY", "SIMULTANEOUS_GROUPED_FORMING", "TOOL_TOOL_CONTACT",
                           "CONTAINMENT_WITHOUT_SURFACE_CROSSING"]}
            if station_ids is not None else {}),
