@@ -67,8 +67,8 @@ selector to assign each step, including staged bends, independently.
 
 The operation table shows the assignments. FCStd saves the station layout
 with the part, and the dedicated station cycle uses these assignments.
-An installed station layout selects the multi-station FAST path. Standalone
-Mesh still uses the single tool pair. The
+An installed station layout selects the multi-station FAST path and routes
+the Mesh run action to sampled OCC verification of the station cycle. The
 layout editor checks longitudinal clamp support. Height, mating datums
 and motion clearance are outside the layout check.
 
@@ -186,8 +186,12 @@ from the same Coin3D geometry and mounting offsets, even when the frame is
 hidden. Missing obstacle geometry is listed in the cycle result and debug log.
 The backgauge follows the existing static positioning model. Its own motion
 between positions is outside this check, as is the isolated transfer preview.
-A result without collisions applies only to the sampled positions. FAST uses its own shortlist of tool-solid samples from the same cycle. The
-standalone Mesh command still uses the existing single-pair path.
+A result without collisions applies only to the sampled positions. FAST uses its own shortlist of tool-solid samples from the same cycle.
+The Mesh run action uses the same station cycle and loaded solid components,
+honors its time and overlap settings, and reports incompleteness separately.
+Station findings are available in the viewer and debug log. The legacy
+standalone Mesh BVH report and collision-file exporter are still single-pair
+features.
 
 Native tests cover a neighboring tool strike, shared punch movement, absolute
 obstacle offsets and the clamp/beam/finger coordinate mapping. The packaged
@@ -270,10 +274,15 @@ with separate strokes within its remaining time. Applying the route also
 applies the verified grouping setting. The setting persists in FCStd and
 layout templates.
 
-The headless suite ran 146 tests. Five native/OCC tests and two Qt PDF tests
-required the local FreeCAD and Qt installations and all passed separately.
+All 147 tests passed with the FreeCAD 1.0 and offscreen Qt runtimes and
+Python UTF-8 mode. The plain Python run skips five native/OCC tests and
+two Qt PDF tests.
 The native tests include a two-station preliminary and finish bend with
 sampled OCC verification. An offscreen smoke test used native
 PropertyFileIncluded to save and reopen FCStd. Real machine/tooling timings,
-interactive FreeCAD 1.1.3 acceptance and standalone multi-station Mesh
-remain open.
+interactive FreeCAD 1.1.3 acceptance, the multi-station collision-file exporter,
+and full technology and force validation remain open. Station screening
+rejects geometric tool interference reported by the forming model, mismatched
+declared V opening, and a known flange too short even to reach the die
+shoulder. The flange check uses an upper bound from the available flat panel
+outlines. It neither computes load nor certifies support over the whole bend.

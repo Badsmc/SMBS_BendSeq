@@ -76,11 +76,12 @@ def check_station_tool_overlap(components, meshes, ram_z, *, active_station, act
 class StationCollisionSampler:
     """Cache source prisms and folded components for one preview run."""
 
-    def __init__(self, panel_build, meshes):
+    def __init__(self, panel_build, meshes, *, minimum_volume_mm3=1e-4):
         if not meshes:
             raise ValueError("No installed station geometry to check")
         self.panel_build = panel_build
         self.meshes = meshes
+        self.minimum_volume_mm3 = minimum_volume_mm3
         self.prisms = {}
         self.zones = {}
         self.folded_key = None
@@ -103,6 +104,7 @@ class StationCollisionSampler:
         result = check_station_tool_overlap(
             components, self.meshes, ram_z, active_station=active_station,
             active_bend=active_bend, phase=phase, machine_obstacles=machine_obstacles,
+            minimum_volume_mm3=self.minimum_volume_mm3,
         )
         self.samples += 1
         return result

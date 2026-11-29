@@ -1146,6 +1146,8 @@
   "stations_template_loaded": "Layout template loaded. Assign its stations to this part.",
   "stations_combine_strokes": "Combine compatible coaxial bends",
   "stations_separate_strokes": "separate strokes",
+  "stations_check_time_limit": "Station check reached the time limit after {count} samples. The remaining positions are unchecked.",
+  "stations_results_stale": "Station configuration changed. Run the station search or collision check again.",
   "stations_fast": "FAST search across stations",
   "stations_fast_sampled": "Select a route. Sampled checks found no penetration of the installed punches or dies. Other machine components and motion between samples were not checked.",
   "stations_fast_empty": "No route passed the sampled tooling check ({status}). {reason}",

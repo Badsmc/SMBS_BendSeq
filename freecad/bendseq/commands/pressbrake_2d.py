@@ -3291,7 +3291,7 @@ class _PreviewPanel:
                     return False
                 transfer_timer = getattr(self, "_station_transfer_timer", None)
                 if transfer_timer is not None:
-                    transfer_timer.stop()
+                    self._stop_station_preview_timer(transfer_timer)
                 viewer = self._preview_3d
                 if self.session is None:
                     viewer.clear_preview()
@@ -3315,6 +3315,7 @@ class _PreviewPanel:
                         and bend_id == self._last_3d_rendered_bend
                         and now - self._last_3d_frame_at < 0.015):
                     return True
+                self._station_preview_setup = None
                 proposal = self._tooling_sections_preview
                 report = getattr(self, "_task_dialogs", {}).get("tool_assembly")
                 show_proposal = (
@@ -3791,6 +3792,8 @@ class _PreviewPanel:
 
             def _on_tool_inventory_changed(self, kind=None, tool_id=None):
                 self._simulation_layout_key = None
+                if self.session is not None and self.session.station_draft is not None:
+                    self._invalidate_station_results()
                 if kind is not None:
                     key = str(getattr(kind, "value", kind)).lower()
                     selected = getattr(self.tooling_setup, key, None)
@@ -5181,6 +5184,7 @@ class _PreviewPanel:
                         self.session.set_bend_order(selected.operation_ids)
                     if station_setup is not None:
                         self.session.station_draft = station_setup
+                        self._invalidate_station_results()
                     orientation = selected.orientations()
                     self._manual_orientation_overrides = {
                         step.bend_id: orientation[step.operation_id]
@@ -6190,7 +6194,8 @@ class _PreviewPanel:
                 )
                 return result.stations, result.contact, tr(result.reason) if result.reason else ""
 
-            def _show_installed_station_preview(self, operation_id, *, transfer_timer=None, cycle_timer=None):
+            def _show_installed_station_preview(self, operation_id, *, transfer_timer=None, cycle_timer=None,
+                                                report_as_mesh=False):
                 from freecad.bendseq.core.kinematics2d.machine_pose_solver import loading_fold_state
                 from freecad.bendseq.core.kinematics2d.mounted_station_preview import mounted_station_meshes
                 from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
@@ -6210,7 +6215,7 @@ class _PreviewPanel:
                 station = setup.assigned_station(operation_id)
                 existing_timer = getattr(self, "_station_transfer_timer", None)
                 if existing_timer is not None:
-                    existing_timer.stop()
+                    self._stop_station_preview_timer(existing_timer)
                 animation = None
                 station_cycle = None
                 _desktop_debug_event("STATION_PREVIEW_START", operation_id=operation_id,
@@ -6328,12 +6333,13 @@ class _PreviewPanel:
                     )
                     viewer.set_sheet_faces(faces)
                     viewer.show_view()
+                    self._station_preview_setup = setup
                     note = tr("stations_preview_unverified")
                     if station_cycle is not None:
                         note = tr("stations_cycle_unverified")
                         self._start_station_cycle_preview(
                             cycle_timer, station_cycle, cycle_station_ids, session, setup,
-                            meshes, cache_key, planes, note,
+                            meshes, cache_key, planes, note, report_as_mesh=report_as_mesh,
                         )
                         return note
                     elif animation is not None:
@@ -6402,12 +6408,35 @@ class _PreviewPanel:
                     raise
                 return note
 
+            def _stop_station_preview_timer(self, timer):
+                timer.stop()
+                if getattr(timer, "_smbs_station_mesh", False):
+                    timer._smbs_station_mesh = False
+                    if self._playback_alive():
+                        self._set_task_result("Mesh", "warning", tr("the_check_is_incomplete"))
+
             def _start_station_cycle_preview(self, timer, cycle, station_ids, session, setup,
-                                             meshes, cache_key, planes, notice):
+                                             meshes, cache_key, planes, notice, *, report_as_mesh=False):
                 from freecad.bendseq.core.kinematics2d.station_collision import StationCollisionSampler
 
-                sampler = StationCollisionSampler(session.panel_build, meshes)
+                deadline = None
+                min_overlap = 1e-4
+                if report_as_mesh:
+                    from freecad.bendseq.ui.mesh_preferences import mesh_defaults
+
+                    budget, min_overlap = mesh_defaults()
+                    deadline = time.monotonic() + budget
+                    self._set_task_result("Mesh", "running", tr("checking_for_collisions"))
+                timer._smbs_station_mesh = report_as_mesh
+                sampler = StationCollisionSampler(session.panel_build, meshes, minimum_volume_mm3=min_overlap)
+
+                def report(state, message):
+                    timer._smbs_station_mesh = False
+                    if report_as_mesh and self._playback_alive() and self.session is session:
+                        self._set_task_result("Mesh", state, message)
+                        self._mesh_task_result_identity = self._mesh_preview_identity()
                 missing_obstacles = set()
+                gauge_failures = {}
                 simulated_time_since_sample = 0.0
                 viewer = self._preview_3d
                 steps = cycle.sequence.operation_steps
@@ -6428,9 +6457,17 @@ class _PreviewPanel:
                             or session.station_draft is not setup
                             or session.controller.operation_steps != initial_order or self.playing):
                         timer.stop()
+                        report("warning", tr("the_check_is_incomplete"))
                         _desktop_debug_event("STATION_CYCLE_INTERRUPTED", reason="preview_context_changed")
                         return
                     now = time.monotonic()
+                    if deadline is not None and now >= deadline:
+                        timer.stop()
+                        message = tr("stations_check_time_limit", count=sampler.samples)
+                        self._coin_frame_status.setText(message)
+                        report("warning", message)
+                        _desktop_debug_event("STATION_CYCLE_TIMED_OUT", samples=sampler.samples)
+                        return False
                     try:
                         if advance:
                             dt = now - tick_at
@@ -6453,6 +6490,8 @@ class _PreviewPanel:
                                 gauge_stations, gauge_contact, gauge_note = self._station_backgauge_target(
                                     setup, op, faces, meshes,
                                 )
+                                if gauge_note and gauge_contact is None:
+                                    gauge_failures[op.operation_id] = gauge_note
                             _desktop_debug_event(
                                 "STATION_CYCLE_PHASE", operation_id=op.operation_id,
                                 station_id=station_ids[index], phase=phase.value,
@@ -6498,6 +6537,7 @@ class _PreviewPanel:
                                              phase=phase.value, station=station_name, tool=hit.tool_id,
                                              component=hit.sheet_component)
                             self._coin_frame_status.setText(message)
+                            report("error", message)
                             _desktop_debug_event(
                                 "STATION_CYCLE_COLLISION", operation_id=op.operation_id,
                                 active_station_id=station_ids[index], phase=phase.value,
@@ -6521,17 +6561,23 @@ class _PreviewPanel:
                                     obstacles=", ".join(tr("stations_obstacle_" + kind)
                                                         for kind in sorted(missing_obstacles)),
                                 )
+                            if gauge_failures:
+                                message += " " + " · ".join(f"{op_id} — {note}"
+                                                             for op_id, note in gauge_failures.items())
                             self._coin_frame_status.setText(message)
+                            report("warning" if missing_obstacles or gauge_failures else "done", message)
                             _desktop_debug_event(
                                 "STATION_CYCLE_END", samples=sampler.samples,
                                 evidence="NO_COLLISION_WITH_LOADED_OBSTACLES_AT_SAMPLES", collision_validated=False,
-                                missing_obstacles=sorted(missing_obstacles),
+                                missing_obstacles=sorted(missing_obstacles), gauge_failures=gauge_failures,
                             )
                             return False
                         return True
                     except Exception as exc:
                         timer.stop()
-                        self._coin_frame_status.setText(tr("stations_cycle_sample_failed", error=str(exc)))
+                        message = tr("stations_cycle_sample_failed", error=str(exc))
+                        self._coin_frame_status.setText(message)
+                        report("error", message)
                         _desktop_debug_event("STATION_CYCLE_ERROR", operation_id=steps[cycle.active_index].operation_id,
                                              error=str(exc), samples=sampler.samples, traceback=traceback.format_exc())
                         return False
@@ -6544,13 +6590,30 @@ class _PreviewPanel:
                 if frame(advance=False):
                     timer.start(33)
 
-            def _show_station_editor(self, _checked=False, *, run_search=False):
+            def _invalidate_station_results(self):
+                if getattr(self, "_station_preview_setup", None) is not None:
+                    self._station_preview_setup = None
+                    timer = getattr(self, "_station_transfer_timer", None)
+                    if timer is not None:
+                        self._stop_station_preview_timer(timer)
+                    self._preview_3d.clear_preview()
+                    self._coin_frame_status.setText(tr("stations_results_stale"))
+                self._set_task_result("FAST", "idle", tr("stations_results_stale"))
+                self._set_task_result("Mesh", "idle", tr("stations_results_stale"))
+                self._mesh_collision_identity = None
+                self._mesh_collision_index = None
+                self._mesh_collision_hits = ()
+                self._collision_display_active = False
+                self._latest_mesh_collision = None
+                self.mesh_show_collision_btn.hide()
+
+            def _show_station_editor(self, _checked=False, *, run_search=False, run_check=False):
                 from freecad.bendseq.ui.station_editor import show_station_editor
 
                 existing = getattr(self, "_task_dialogs", {}).get("station_editor")
                 if existing is not None:
                     existing.reject()
-                show_station_editor(self, embed_task_dialog, run_search=run_search)
+                show_station_editor(self, embed_task_dialog, run_search=run_search, run_check=run_check)
 
             def open_full_tooling_library(self):
                 """Open the single canonical library with segment inventory."""
@@ -7814,7 +7877,7 @@ class _PreviewPanel:
 
             def _mesh_preview_identity(self):
                 return (
-                    self._current_native_tooling_identity(),
+                    self._current_native_tooling_identity(), self.session.station_draft,
                     tuple(self.session.controller.operation_steps),
                     self._effective_operation_orientation_map(),
                     frozenset(self._fast_advisory_orientation_keys), interface_language(),
@@ -7964,6 +8027,10 @@ class _PreviewPanel:
                 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
 
                 if self._task_progress_busy:
+                    return
+                draft = self.session.station_draft
+                if draft is not None and draft.stations:
+                    self._show_station_editor(run_check=True)
                     return
                 self._set_task_result("Mesh", "running", tr("checking_for_collisions"))
                 self._set_task_busy(True)

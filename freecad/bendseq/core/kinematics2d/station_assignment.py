@@ -1,5 +1,6 @@
 """Rank station assignments for the current operation order."""
 from dataclasses import dataclass, replace
+from math import hypot
 
 from .coupled_kinematics_2d import CoupledAirBendingKinematics
 from .machine_pose_solver import loading_fold_state
@@ -16,8 +17,24 @@ class StationAssignmentPlan:
     evidence: str = "GEOMETRY_AND_DECLARED_LIMITS_ONLY"
 
 
+def _known_flange_depth(bend, vertices):
+    """Upper bound on the supported material each side can supply in the flat."""
+    (x0, y0, _), (x1, y1, _) = bend.axis_xyz
+    dx, dy = x1 - x0, y1 - y0
+    length = hypot(dx, dy)
+    if length <= 0:
+        raise ValueError("invalid bend axis")
+    depths = []
+    for panel in (bend.fixed_panel, bend.moving_panel):
+        outline = vertices.get(panel)
+        if outline:
+            depths.append(max(abs(dx * (y - y0) - dy * (x - x0)) / length for x, y in outline))
+    return min(depths) if depths else None
+
+
 def station_operation_midpoint(setup, operation, station, tooling, state, orientations, vertices):
-    zone = state.bends[operation.bend_id].bend_zone
+    bend = state.bends[operation.bend_id]
+    zone = bend.bend_zone
     if zone is None:
         raise ValueError("missing bend zone")
     limits = station.limits
@@ -34,7 +51,19 @@ def station_operation_midpoint(setup, operation, station, tooling, state, orient
     )
     if kinematics.tooling_status != "VERIFIED":
         raise ValueError("forming datums missing for this tool pair")
-    kinematics.stroke_for_angle(abs(operation.target_angle_deg))
+    if (limits.v_opening_mm is not None
+            and abs(limits.v_opening_mm - kinematics.die_opening_v_mm) > 0.01):
+        raise ValueError("declared V opening does not match the die datums")
+    angle = abs(operation.target_angle_deg)
+    flange_depth = _known_flange_depth(bend, vertices)
+    minimum = max(kinematics.v_half, limits.min_flange_mm or 0.0)
+    if flange_depth is not None and flange_depth < minimum - 1e-7:
+        raise ValueError(f"flange depth {flange_depth:g} mm is below required support {minimum:g} mm")
+    compatible, reason, _ = kinematics.validate_geometric_constraints(
+        angle, kinematics.ram_z_for_angle(angle), flange_min_len_mm=0.0,
+    )
+    if not compatible:
+        raise ValueError(reason)
     poses = resolve_station_poses(
         setup, (operation,), orientations, state, phase="APPROACH",
         support_plane_zm=zone.outer_radius_mm, rear_panel_vertices_xy=vertices,

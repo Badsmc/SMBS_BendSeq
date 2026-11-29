@@ -4833,6 +4833,11 @@ Solids: {solids} | Faces: {faces}
       <translation>Рассчитать сегменты и применить настройки</translation>
     </message>
     <message>
+      <source>Station check reached the time limit after {count} samples. The remaining positions are unchecked.</source>
+      <comment>stations_check_time_limit</comment>
+      <translation>Достигнут лимит времени после {count} положений. Остальные положения не проверены.</translation>
+    </message>
+    <message>
       <source>Select a punch and a die from the tool library.</source>
       <comment>stations_choose_tools</comment>
       <translation>Выберите пуансон и матрицу из библиотеки оснастки.</translation>
@@ -5001,6 +5006,11 @@ Solids: {solids} | Faces: {faces}
       <source>Station layout preview. The forming cycle and collisions are unchecked.</source>
       <comment>stations_preview_unverified</comment>
       <translation>Предпросмотр станций. Цикл гибки и коллизии не проверены.</translation>
+    </message>
+    <message>
+      <source>Station configuration changed. Run the station search or collision check again.</source>
+      <comment>stations_results_stale</comment>
+      <translation>Конфигурация станций изменилась. Повторите поиск или проверку коллизий.</translation>
     </message>
     <message>
       <source>Reverse punch</source>

@@ -123,6 +123,12 @@ class StationCycleTests(unittest.TestCase):
             self.assertTrue(candidate.orientations()["A.2"])
         self.assertEqual(self.source.fold_state.angles, {"A": 0.0})
 
+    def test_station_rejects_known_flange_that_cannot_reach_die_shoulders(self):
+        outlines = dict(self.outlines, flange=((0, 2), (20, 2), (20, 6), (0, 6)))
+        with self.assertRaisesRegex(PressCycleError, r"A\.2: flange depth 6 mm is below required support 7 mm"):
+            build_station_cycle(self.setup, self.source, self.profiles,
+                                {"A.1": False, "A.2": True}, outlines, CycleConfig())
+
     def test_coaxial_spans_share_stroke_only_with_same_station_and_tool_coverage(self):
         bend_specs = (("A", 0, 90), ("B", 25, 90), ("C", 50, -90))
         edges = []

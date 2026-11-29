@@ -11,7 +11,7 @@ from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 
 
-def show_station_editor(workspace, embed, *, run_search=False):
+def show_station_editor(workspace, embed, *, run_search=False, run_check=False):
     from freecad.bendseq.commands.pressbrake_2d import _qt
     from freecad.bendseq.user_data_migration import relocated_path
 
@@ -367,7 +367,9 @@ def show_station_editor(workspace, embed, *, run_search=False):
             debug_event("STATION_LAYOUT_REJECTED", action=action, error=str(exc))
             feedback.setText(str(exc))
             return
-        session.station_draft = setup
+        if session.station_draft != setup:
+            session.station_draft = setup
+            workspace._invalidate_station_results()
         workspace._update_station_assignment_column()
         refresh(selected_id)
         feedback.setText(tr("stations_assignment_unchecked") if action == "auto_assign"
@@ -388,6 +390,7 @@ def show_station_editor(workspace, embed, *, run_search=False):
             return
         if session.station_draft is not None:
             session.station_draft = replace(session.station_draft, combine_strokes=checked)
+            workspace._invalidate_station_results()
             feedback.setText(tr("stations_layout_saved"))
 
     combine.clicked.connect(set_combine)
@@ -420,6 +423,7 @@ def show_station_editor(workspace, embed, *, run_search=False):
                 setup = decode_station_setup(json.loads(data))
                 validate_station_layout(setup, stock(), workspace._current_clamp_config())
                 session.station_draft = setup
+                workspace._invalidate_station_results()
                 x_min.setValue(setup.machine_x_mm[0])
                 x_max.setValue(setup.machine_x_mm[1])
                 gap.setValue(setup.minimum_gap_mm)
@@ -455,23 +459,25 @@ def show_station_editor(workspace, embed, *, run_search=False):
     transfer_timer = core.QTimer(dialog)
 
     def stop_transfer(*_args):
-        transfer_timer.stop()
+        workspace._stop_station_preview_timer(transfer_timer)
         if getattr(workspace, "_station_transfer_timer", None) is transfer_timer:
             workspace._station_transfer_timer = None
 
     dialog.finished.connect(stop_transfer)
 
-    def preview(animate=False, whole_cycle=False):
+    def preview(animate=False, whole_cycle=False, report_as_mesh=False):
         if workspace.session is not session:
             dialog.reject()
             return
         try:
             feedback.setText(workspace._show_installed_station_preview(
                 operation.currentData(), transfer_timer=transfer_timer if animate else None,
-                cycle_timer=transfer_timer if whole_cycle else None,
+                cycle_timer=transfer_timer if whole_cycle else None, report_as_mesh=report_as_mesh,
             ))
         except Exception as exc:
             feedback.setText(str(exc))
+            if report_as_mesh:
+                workspace._set_task_result("Mesh", "error", tr("check_failed"), str(exc))
 
     preview_button = qt.QPushButton(tr("stations_preview"))
     preview_button.clicked.connect(lambda: preview())
@@ -497,3 +503,5 @@ def show_station_editor(workspace, embed, *, run_search=False):
     draw()
     if run_search:
         core.QTimer.singleShot(0, search.click)
+    elif run_check:
+        core.QTimer.singleShot(0, lambda: preview(whole_cycle=True, report_as_mesh=True))
