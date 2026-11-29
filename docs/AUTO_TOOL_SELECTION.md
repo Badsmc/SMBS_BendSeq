@@ -202,3 +202,15 @@ operation views using Machine Pose; collision evidence is not certified.
 Reusable JSON templates omit part-specific operation assignments. FCStd uses
 the versioned station_setup field; older auto-tool station_draft files still
 restore via the same strict codec. This supersedes the simple table-only PDF.
+
+## Full automatic station planning
+
+Opt in to FAST + Mesh beside Automatic station selection. The bounded stock
+search retains up to three complete layouts; FAST reviews each and sampled
+Mesh reviews up to three candidates on isolated sessions. The review target
+is 90 s plus inventory search, cooperatively enforced. Inspect the ranked
+status, tools and order before explicit Apply. Confirmed collisions and
+errors cannot be applied here. Incomplete or unchecked candidates remain
+unverified. AUTO_TOOL_FULL_* logs all review phases and application. Current
+setup remains unchanged during review. No global optimum or continuous
+clearance is claimed.

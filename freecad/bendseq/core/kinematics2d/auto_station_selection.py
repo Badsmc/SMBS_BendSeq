@@ -22,6 +22,7 @@ class StationPlan:
     examined: int
     elapsed_s: float
     warnings: tuple[str, ...] = ()
+    alternatives: tuple = ()
 
 
 def plan_stations(requirements, catalog, clamps, machine_x_mm, minimum_gap_mm,
@@ -176,7 +177,8 @@ def plan_stations(requirements, catalog, clamps, machine_x_mm, minimum_gap_mm,
     setup,warnings = beam[0]
     validate_station_layout(setup,stock,clamps)
     result = StationPlan(setup,"DRAFT_UNVERIFIED",examined,monotonic()-start,
-                         tuple(dict.fromkeys((*warnings,"MULTI_STATION_GEOMETRY_AND_COLLISIONS_UNVERIFIED"))))
+                         tuple(dict.fromkeys((*warnings,"MULTI_STATION_GEOMETRY_AND_COLLISIONS_UNVERIFIED"))),
+                         tuple(item[0] for item in beam[:3]))
     trace("STATION_SEARCH_FINISHED", status=result.status, setup=asdict(setup), warnings=result.warnings,
           examined=examined, elapsed_s=result.elapsed_s)
     return result

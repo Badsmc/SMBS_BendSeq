@@ -143,7 +143,16 @@ def show_station_editor(workspace, embed):
     auto_stop = qt.QPushButton(tr("auto_tool_stop"))
     auto_stop.setEnabled(False)
     layout.addWidget(auto_button)
+    full_check=qt.QCheckBox("FAST + Mesh")
+    full_check.setChecked(False)
+    layout.addWidget(full_check)
     layout.addWidget(auto_stop)
+    full_choices=qt.QComboBox()
+    full_apply=qt.QPushButton(tr("auto_tool_apply")+" + "+tr("apply_unverified_sequence"))
+    full_apply.setEnabled(False)
+    layout.addWidget(full_choices)
+    layout.addWidget(full_apply)
+    full_state={}
     auto_timer = core.QTimer(dialog)
     auto_timer.setInterval(100)
     auto_state = {"cancel": None, "queue": None, "snapshot": None, "run": None}
@@ -409,7 +418,12 @@ def show_station_editor(workspace, embed):
         return (session.station_draft, operations, requirements, catalog,
                 workspace._current_clamp_config(), (x_min.value(),x_max.value()),
                 gap.value(), TechnologyInputs(material.currentData(),machine_limit.value() or None),
-                max_stations.value(),files)
+                max_stations.value(),files,repr(workspace.cycle_config),
+                repr(workspace.backgauge_model),
+                tuple(sorted(workspace._selected_operation_weights().to_dict().items())),
+                tuple(sorted(workspace._manual_operation_orientation_overrides.items())),
+                tuple(sorted(workspace._manual_orientation_overrides.items())),
+                tuple(sorted(workspace._fast_advisory_orientation_keys)))
 
     def auto_start(*_):
         if auto_timer.isActive():
@@ -428,7 +442,10 @@ def show_station_editor(workspace, embed):
             feedback.setText(str(exc))
             return
         cancel,queue = Event(),Queue()
-        auto_state.update(cancel=cancel,queue=queue,snapshot=snap,run=run)
+        full_state.clear()
+        full_choices.clear()
+        full_apply.setEnabled(False)
+        auto_state.update(cancel=cancel,queue=queue,snapshot=snap,run=run,full=full_check.isChecked())
         def worker():
             def trace(event,**data):
                 debug_event("AUTO_TOOL_"+event,run_id=run,**data)
@@ -440,6 +457,7 @@ def show_station_editor(workspace, embed):
                 trace("STATION_SEARCH_ERROR",error=str(exc),traceback=traceback.format_exc())
                 queue.put((None,str(exc)))
         auto_button.setEnabled(False)
+        full_check.setEnabled(False)
         auto_stop.setEnabled(True)
         feedback.setText(tr("auto_tool_searching"))
         auto_timer.start()
@@ -452,6 +470,7 @@ def show_station_editor(workspace, embed):
             return
         auto_timer.stop()
         auto_button.setEnabled(True)
+        full_check.setEnabled(True)
         auto_stop.setEnabled(False)
         run = auto_state["run"]
         if error or auto_state["cancel"].is_set() or result.setup is None:
@@ -460,6 +479,9 @@ def show_station_editor(workspace, embed):
         try:
             if auto_snapshot() != auto_state["snapshot"]:
                 raise ValueError(tr("auto_tool_stale"))
+            if auto_state.get("full"):
+                review_full(result,auto_state["snapshot"],run)
+                return
             # Revalidate against the editor's actual inventory before replacing the draft.
             validate_station_layout(result.setup,stock(),workspace._current_clamp_config())
             session.station_draft = result.setup
@@ -473,6 +495,84 @@ def show_station_editor(workspace, embed):
         except Exception as exc:
             debug_event("AUTO_TOOL_STATION_APPLY_ERROR",run_id=run,error=str(exc),traceback=traceback.format_exc())
             feedback.setText(str(exc))
+
+    def review_full(result,snap,run):
+        from freecad.bendseq.core.kinematics2d.station_plan_review import review_plans
+        from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations
+        from freecad.bendseq.ui.mesh_preferences import mesh_defaults
+        from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
+        setups=result.alternatives or (result.setup,)
+        profiles={}
+        auto_button.setEnabled(False)
+        full_check.setEnabled(False)
+        workspace._set_task_busy(True)
+        try:
+            inventory=stock()
+            for setup in setups:
+                for station in setup.stations:
+                    for kind,tool_id in (("punch",station.punch_id),("die",station.die_id)):
+                        key=kind,tool_id
+                        if key not in profiles:
+                            profile=workspace.tool_library.load_tool(tool_id,kind.upper(),use_cache=False)
+                            if _source_path(profile) is None:
+                                raise ValueError(tr("stations_preview_requires_cad",tool=tool_id))
+                            profiles[key]=profile
+            pins=pinned_orientations(snap[1],dict(snap[13]),dict(snap[14]),set(snap[15]))
+            budget,overlap=mesh_defaults()
+            def progress(index,count,operation):
+                workspace.status.setText(f"Station Mesh {index+1}/{count}: {operation}")
+                qt.QApplication.processEvents(core.QEventLoop.ExcludeUserInputEvents)
+            reviews=review_plans(session,setups,profiles,inventory,snap[4],pins,dict(snap[12]),
+                workspace.cycle_config,library_root=workspace.tool_library.library_root,
+                backgauge_model=workspace.backgauge_model,mesh_budget_s=budget,min_overlap_mm3=overlap,
+                trace=lambda e,**d:debug_event("AUTO_TOOL_FULL_"+e,run_id=run,**d),progress=progress)
+        finally:
+            workspace._set_task_busy(False)
+            auto_button.setEnabled(True)
+            full_check.setEnabled(True)
+        if auto_snapshot()!=snap:
+            raise ValueError(tr("auto_tool_stale"))
+        full_state.update(snapshot=snap,reviews=reviews,pins=pins,run=run)
+        for item in reviews:
+            tools=" / ".join(f"{s.station_id}:{s.punch_id}+{s.die_id}" for s in item.setup.stations)
+            full_choices.addItem(item.status+" | "+tools+" | "+"→".join(item.candidate.operation_ids))
+        full_apply.setEnabled(bool(reviews))
+        feedback.setText("\n".join(f"{i+1}. {item.status}" for i,item in enumerate(reviews))
+                         +"\n"+tr("station_mesh_scope"))
+
+    def apply_full():
+        try:
+            if not full_state or auto_snapshot()!=full_state["snapshot"]:
+                raise ValueError(tr("auto_tool_stale"))
+            index=full_choices.currentIndex()
+            if index<0: return
+            item=full_state["reviews"][index]
+            if item.status in ("CONFIRMED_COLLISION","ERROR"):
+                feedback.setText(item.status)
+                return
+            snap,pins,run=full_state["snapshot"],full_state["pins"],full_state["run"]
+            validate_station_layout(item.setup,stock(),workspace._current_clamp_config())
+            old=session.station_draft
+            dialog.accept()
+            def apply():
+                try:
+                    if workspace.session is not session or session.station_draft!=old or tuple(session.controller.operation_steps)!=snap[1] or not session.can_reorder():
+                        raise ValueError(tr("auto_tool_stale"))
+                    session.station_draft=item.setup
+                    if workspace._apply_fast_sequence_candidate(item.candidate,session.controller,snap[1],pins,index,station_setup=item.setup) is not True:
+                        session.station_draft=old
+                        workspace._invalidate_station_draft_evidence()
+                        workspace._update_station_assignment_column()
+                        raise ValueError(tr("auto_tool_apply_error"))
+                    debug_event("AUTO_TOOL_FULL_APPLY",run_id=run,status=item.status,setup=asdict(item.setup),
+                                candidate=item.candidate.to_dict(),evidence="HISTORICAL_SAMPLED_RECHECK_REQUIRED")
+                except Exception as exc:
+                    debug_event("AUTO_TOOL_FULL_APPLY_ERROR",run_id=run,error=str(exc),traceback=traceback.format_exc())
+                    if workspace._playback_alive(): workspace.status.setText(str(exc))
+            core.QTimer.singleShot(0,apply)
+        except Exception as exc:
+            feedback.setText(str(exc))
+    full_apply.clicked.connect(apply_full)
 
     def auto_cancel(*_):
         if auto_state["cancel"] is not None and auto_timer.isActive():
