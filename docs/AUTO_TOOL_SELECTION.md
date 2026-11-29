@@ -190,3 +190,15 @@ Unavailable CAD and unresolved gauge targets are explicit in the report and
 STATION_MESH_SCENE_* events. Dynamic gauge trajectories, tool-tool contacts,
 simultaneous shared strokes and continuous movement are still unverified.
 Native operations share the cooperative Mesh budget; a timeout is incomplete.
+
+## Shared station assignment, templates and diagram PDF
+
+Integrated the station-specific declared-limit/pose validator and the existing
+advanced station PDF pages from the parallel multi-station branch at 72caad9.
+The standard PDF Tasks panel selects station mode automatically when a layout
+is installed and cannot silently switch to legacy single-pair export.
+It includes a scaled station layout, coordinate/segment list and nominal
+operation views using Machine Pose; collision evidence is not certified.
+Reusable JSON templates omit part-specific operation assignments. FCStd uses
+the versioned station_setup field; older auto-tool station_draft files still
+restore via the same strict codec. This supersedes the simple table-only PDF.

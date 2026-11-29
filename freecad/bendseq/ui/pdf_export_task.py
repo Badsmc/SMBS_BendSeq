@@ -87,6 +87,8 @@ def show_pdf_export_task(workspace, embed):
         content[key] = check
         content_layout.addWidget(check)
     layout.addWidget(content_box)
+    station_plan = qt.QCheckBox(tr("pdf_station_plan"))
+    layout.addWidget(station_plan)
     notice = qt.QLabel()
     notice.setWordWrap(True)
     layout.addWidget(notice)
@@ -107,11 +109,14 @@ def show_pdf_export_task(workspace, embed):
             positions_per_page=count.value(),large_first=large.isChecked(),
             punch_segments=punch_segments.isChecked(),die_segments=die_segments.isChecked(),
             fit_machine=fit.isChecked(),landscape=landscape.isChecked(),group_collisions=grouped.isChecked(),
-            right_view=right_view.currentData())
+            right_view=right_view.currentData(), station_plan=station_plan.isChecked())
 
     def load(options):
         right_view.setCurrentIndex(right_view.findData(options.right_view))
         count.setValue(options.positions_per_page)
+        installed = bool(getattr(workspace.session,"station_draft",None) and workspace.session.station_draft.stations)
+        station_plan.setChecked(installed)
+        station_plan.setEnabled(False)
         large.setChecked(options.large_first)
         landscape.setChecked(options.landscape)
         grouped.setChecked(options.group_collisions)
@@ -140,7 +145,7 @@ def show_pdf_export_task(workspace, embed):
         if workspace.session is None or workspace._task_progress_busy or workspace.timer.isActive():
             feedback.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
             return
-        if not workspace._apply_typed_manual_order():
+        if not station_plan.isChecked() and not workspace._apply_typed_manual_order():
             return
         options = values()
         target = path.text().strip()
@@ -161,7 +166,11 @@ def show_pdf_export_task(workspace, embed):
                 debug_event("PDF_EXPORT_OVERWRITE_CONFIRMATION", path=str(destination))
                 return
         dialog._confirmed_path = None
-        if workspace.tooling_setup.punch is None or workspace.tooling_setup.die is None:
+        installed = bool(getattr(workspace.session,"station_draft",None) and workspace.session.station_draft.stations)
+        if installed != options.station_plan:
+            feedback.setText(tr("auto_tool_stale"))
+            return
+        if not options.station_plan and (workspace.tooling_setup.punch is None or workspace.tooling_setup.die is None):
             feedback.setText(tr("select_a_punch_and_die_first"))
             return
         export.setEnabled(False)
@@ -171,7 +180,7 @@ def show_pdf_export_task(workspace, embed):
                     options=asdict(options))
         try:
             prefs.setValue("pdf/options_v2",json.dumps(asdict(options)))
-            export_bend_instructions_pdf(workspace,str(destination),core,gui,bend_rows(workspace),options=options)
+            export_bend_instructions_pdf(workspace,str(destination),core,gui,() if options.station_plan else bend_rows(workspace),options=options)
             size = destination.stat().st_size
             if not size:
                 raise OSError("PDF output is empty")

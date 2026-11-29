@@ -259,6 +259,17 @@ def show_station_editor(workspace, embed):
             clamps = workspace._current_clamp_config()
             if action == "layout":
                 setup = auto_layout_stations(setup, inventory, clamps)
+            elif action == "auto_assign":
+                from freecad.bendseq.core.kinematics2d.station_assignment import suggest_station_assignments
+                validate_station_layout(setup, inventory, clamps)
+                profiles={(kind,field.itemData(i).tool_id):field.itemData(i)
+                          for kind,field in (("punch",punch),("die",die)) for i in range(field.count())}
+                result=suggest_station_assignments(setup,session.controller,profiles,
+                    workspace._effective_operation_orientation_map(),session.panel_vertices_xy)
+                setup=result.setup
+                debug_event("STATION_ASSIGNMENT_PROPOSED",assignments=dict(setup.assignments),
+                            changes=result.station_changes,travel_mm=result.travel_mm,
+                            rejected=result.rejected,evidence=result.evidence)
             elif action == "remove":
                 setup = replace(setup,
                     stations=tuple(s for s in setup.stations if s.station_id != selected_id),
@@ -315,16 +326,69 @@ def show_station_editor(workspace, embed):
         workspace._invalidate_station_draft_evidence()
         workspace._update_station_assignment_column()
         refresh(selected_id)
-        feedback.setText(tr("stations_layout_saved"))
+        feedback.setText(tr("stations_assignment_unchecked") if action=="auto_assign" else tr("stations_layout_saved"))
 
     for key, action in (
         ("stations_add", "add"), ("stations_duplicate", "duplicate"),
         ("stations_calculate", "calculate"), ("stations_move", "move"), ("remove", "remove"),
         ("stations_auto_layout", "layout"), ("stations_assign", "assign"),
+        ("stations_auto_assign","auto_assign"),
     ):
         button = qt.QPushButton(tr(key))
         button.clicked.connect(lambda _checked=False, action=action: save(action))
         layout.addWidget(button)
+    def template(load):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from freecad.bendseq.core.kinematics2d.station_persistence import decode_station_setup,encode_station_setup
+        if auto_timer.isActive() or workspace.session is not session or workspace._task_progress_busy:
+            return
+        picker=qt.QFileDialog.getOpenFileName if load else qt.QFileDialog.getSaveFileName
+        filename,_=picker(dialog,tr("stations_template"),"","JSON (*.json)")
+        if not filename:
+            return
+        path=Path(filename)
+        try:
+            if load:
+                if session.station_draft and session.station_draft.stations:
+                    if qt.QMessageBox.question(dialog,tr("stations_template"),tr("auto_station_replace"),
+                            qt.QMessageBox.Yes|qt.QMessageBox.No,qt.QMessageBox.No)!=qt.QMessageBox.Yes:
+                        return
+                with path.open("rb") as content:
+                    data=content.read(1024*1024+1)
+                if len(data)>1024*1024:
+                    raise ValueError("Station template exceeds 1 MiB")
+                setup=decode_station_setup(json.loads(data))
+                validate_station_layout(setup,stock(),workspace._current_clamp_config())
+                session.station_draft=setup
+                x_min.setValue(setup.machine_x_mm[0])
+                x_max.setValue(setup.machine_x_mm[1])
+                gap.setValue(setup.minimum_gap_mm)
+                workspace._invalidate_station_draft_evidence()
+                workspace._update_station_assignment_column()
+                refresh()
+            else:
+                setup=session.station_draft
+                if setup is None:
+                    raise ValueError(tr("stations_preview_requires_layout"))
+                if path.suffix.lower()!=".json":
+                    path=path.with_suffix(".json")
+                with TemporaryDirectory(dir=path.parent) as tmp:
+                    output=Path(tmp)/"layout.json"
+                    output.write_text(json.dumps(encode_station_setup(setup),ensure_ascii=False,
+                                      indent=2,allow_nan=False),encoding="utf-8")
+                    output.replace(path)
+            debug_event("STATION_TEMPLATE_RESULT",load=load,path=str(path),evidence="UNVERIFIED")
+            feedback.setText(tr("stations_template_loaded" if load else "stations_template_saved"))
+        except Exception as exc:
+            debug_event("STATION_TEMPLATE_ERROR",load=load,error=str(exc),traceback=traceback.format_exc())
+            feedback.setText(str(exc))
+    for key,load in (("stations_template_save",False),("stations_template_load",True)):
+        button=qt.QPushButton(tr(key))
+        button.clicked.connect(lambda _checked=False,load=load:template(load))
+        layout.addWidget(button)
+
     def auto_snapshot():
         if workspace.session is not session or not session.can_reorder() or workspace._task_progress_busy or workspace.playing or workspace.timer.isActive():
             raise ValueError(tr("auto_tool_stale"))
@@ -533,9 +597,8 @@ def show_station_editor(workspace, embed):
         if auto_timer.isActive():
             return
         try:
-            path=workspace._export_station_schedule_pdf()
-            if path:
-                feedback.setText(tr("bend_instructions_saved_as_pdf")+" · "+path)
+            dialog.accept()
+            core.QTimer.singleShot(0,workspace._save_bend_instructions_pdf)
         except Exception as exc:
             feedback.setText(str(exc))
     pdf_button.clicked.connect(export_pdf)

@@ -25,3 +25,11 @@ class StationPersistenceTests(unittest.TestCase):
         self.data["stations"][0]["punch_reversed"]="false"
         with self.assertRaisesRegex(ValueError,"identity"):
             station_draft_from_dict(self.data,["B01.P"])
+
+
+    def test_versioned_template_and_older_project_are_compatible(self):
+        from freecad.bendseq.core.kinematics2d.station_persistence import encode_station_setup,decode_station_setup,decode_project_stations
+        current=encode_station_setup(self.setup,operation_ids=["B01.P"])
+        self.assertEqual(decode_project_stations({"station_setup":current},["B01.P"]),self.setup)
+        self.assertEqual(decode_project_stations({"station_draft":self.data},["B01.P"]),self.setup)
+        self.assertEqual(decode_station_setup(encode_station_setup(self.setup)).assignments,())

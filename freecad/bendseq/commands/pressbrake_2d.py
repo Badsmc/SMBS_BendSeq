@@ -3593,15 +3593,10 @@ class _PreviewPanel:
             def _save_bend_instructions_pdf(self):
                 if self.session is None or self._task_progress_busy:
                     return
-                if getattr(self.session, "station_draft", None) is not None and self.session.station_draft.stations:
-                    try:
-                        self._export_station_schedule_pdf()
-                    except Exception as exc:
-                        self.status.setText(str(exc))
-                    return
                 if activate_task_dialog(self, "pdf_export"):
                     return
-                if not self._apply_typed_manual_order():
+                draft=getattr(self.session,"station_draft",None)
+                if not (draft and draft.stations) and not self._apply_typed_manual_order():
                     return
                 from freecad.bendseq.ui.pdf_export_task import show_pdf_export_task
                 show_pdf_export_task(self, embed_task_dialog)
@@ -6499,40 +6494,6 @@ class _PreviewPanel:
                 timer.timeout.connect(frame)
                 timer.start(33)
 
-            def _export_station_schedule_pdf(self):
-                from freecad.bendseq.ui.station_schedule_pdf import export_station_schedule_pdf
-                from freecad.bendseq.ui.bend_instructions_pdf import suggested_pdf_path
-                session = self.session
-                setup = getattr(session, "station_draft", None)
-                if setup is None or not setup.stations:
-                    raise ValueError(tr("stations_preview_requires_layout"))
-                if self._task_progress_busy or self.timer.isActive() or self.playing:
-                    raise ValueError(tr("stop_the_simulation_or_wait_for_the_check_to"))
-                target, _ = QtWidgets.QFileDialog.getSaveFileName(self,tr("station_pdf_title"),
-                    str(suggested_pdf_path(self)), "PDF (*.pdf)")
-                if not target:
-                    return None
-                from pathlib import Path
-                target=Path(target)
-                if target.suffix.lower()!=".pdf":
-                    target=target.with_suffix(".pdf")
-                if self.session is not session or session.station_draft != setup:
-                    raise ValueError(tr("auto_tool_stale"))
-                operations=tuple(session.controller.operation_steps)
-                orientations=self._effective_operation_orientation_map()
-                _desktop_debug_event("STATION_PDF_STARTED",path=str(target),
-                    operations=[op.to_dict() for op in operations],
-                    assignments=setup.assignments, evidence="DRAFT_UNVERIFIED")
-                try:
-                    output=export_station_schedule_pdf(target,session.part_label,setup,operations,
-                        orientations,QtCore,QtGui,tr)
-                    _desktop_debug_event("STATION_PDF_FINISHED",path=str(output),size_bytes=output.stat().st_size)
-                    self.status.setText(tr("bend_instructions_saved_as_pdf"))
-                    return str(output)
-                except Exception as exc:
-                    _desktop_debug_event("STATION_PDF_ERROR",error=str(exc),traceback=traceback.format_exc())
-                    raise
-
             def _run_station_fast_search(self):
                 from uuid import uuid4
                 from freecad.bendseq.core.kinematics2d.station_fast_search import search_station_candidates
@@ -7658,8 +7619,8 @@ class _PreviewPanel:
                     saved_sequences=self._saved_full_sequences,
                 )
                 write_included_json(document, snapshot)
-                if snapshot["tooling"].get("station_draft") is not None:
-                    _desktop_debug_event("STATION_DRAFT_SAVED", setup=snapshot["tooling"]["station_draft"])
+                if snapshot["tooling"].get("station_setup") is not None:
+                    _desktop_debug_event("STATION_DRAFT_SAVED", setup=snapshot["tooling"]["station_setup"])
                 return snapshot
 
             def _restore_embedded_smbs_json(self, document):
@@ -7938,14 +7899,14 @@ class _PreviewPanel:
                     if self.session.controller.has_stages else
                     tr("sequence_and_settings_restored_from_fcstd_checks_are_historical")
                 )
-                from freecad.bendseq.core.kinematics2d.station_persistence import station_draft_from_dict
-                self.session.station_draft = station_draft_from_dict(opts.get("station_draft"),
+                from freecad.bendseq.core.kinematics2d.station_persistence import decode_project_stations
+                self.session.station_draft = decode_project_stations(opts,
                     [step.operation_id for step in self.session.controller.operation_steps])
                 if self.session.station_draft is not None:
                     self._invalidate_station_draft_evidence()
                     self._update_station_assignment_column()
                     _desktop_debug_event("STATION_DRAFT_RESTORED",
-                        setup=opts.get("station_draft"), evidence="UNVERIFIED_RECHECK_REQUIRED")
+                        setup=opts.get("station_setup",opts.get("station_draft")), evidence="UNVERIFIED_RECHECK_REQUIRED")
                     note += "\n" + tr("stations_draft_notice")
                 if warnings:
                     note += tr("limitations") + "; ".join(warnings)

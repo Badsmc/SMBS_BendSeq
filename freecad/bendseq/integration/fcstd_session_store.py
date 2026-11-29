@@ -17,7 +17,7 @@ import tempfile
 
 from freecad.bendseq.integration.document_group import group_document_objects
 
-from freecad.bendseq.core.kinematics2d.station_persistence import station_draft_to_dict, station_draft_from_dict
+from freecad.bendseq.core.kinematics2d.station_persistence import encode_station_setup, decode_project_stations
 
 SCHEMA = "org.smbs.pressbrakesim.fcstd.session"
 SCHEMA_VERSION = 1
@@ -402,7 +402,6 @@ def build_snapshot(
             "end_zone_length_mm": _finite(tooling.end_zone_length_mm),
             "backgauge": backgauge,
             "clamps": clamps,
-            "station_draft": station_draft_to_dict(getattr(session, "station_draft", None)),
         },
         "simulation": {
             "execution_mode": str(mode),
@@ -423,9 +422,13 @@ def build_snapshot(
             "reason": "Saved reports are historical evidence, never live clearance",
         },
     }
-    # Validate station IDs against the actual staged operation snapshot.
-    station_draft_from_dict(snapshot["tooling"]["station_draft"],
-                            [s["operation_id"] for s in stage_steps] if stage_steps else order)
+    op_ids=[s["operation_id"] for s in stage_steps] if stage_steps else order
+    draft=getattr(session,"station_draft",None)
+    if draft is not None:
+        if any(op not in op_ids for op,_ in draft.assignments):
+            raise EmbeddedSessionError("Station draft contains obsolete operation assignment")
+        snapshot["tooling"]["station_setup"]=encode_station_setup(draft,operation_ids=op_ids)
+    decode_project_stations(snapshot["tooling"],op_ids)
     encoded = _json_bytes(snapshot)
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise EmbeddedSessionError("Embedded SMBS JSON exceeds 4 MiB")
@@ -557,7 +560,7 @@ def decode_snapshot(raw):
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
     try:
-        station_draft_from_dict(tooling.get("station_draft"),
+        decode_project_stations(tooling,
                                 [s["operation_id"] for s in operation_steps] if operation_steps else order)
     except (ValueError, TypeError, KeyError) as exc:
         raise EmbeddedSessionError("Invalid saved station draft: " + str(exc)) from exc

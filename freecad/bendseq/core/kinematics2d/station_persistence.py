@@ -52,3 +52,27 @@ def station_draft_from_dict(data, operation_ids):
     if any(b[0]-a[1]<gap-1e-6 for a,b in zip(ranges,ranges[1:])):
         raise ValueError("Station overlap or insufficient gap")
     return setup
+
+
+def encode_station_setup(setup, *, operation_ids=()):
+    """Versioned template/FCStd format. A template deliberately omits assignments."""
+    allowed=set(operation_ids)
+    result=station_draft_to_dict(setup)
+    result["assignments"]=[a for a in result["assignments"] if a[0] in allowed]
+    return {"version":1,**result}
+
+
+def decode_station_setup(payload, *, operation_ids=()):
+    if not isinstance(payload,dict) or type(payload.get("version")) is not int or payload["version"]!=1:
+        raise ValueError("Unsupported station layout version")
+    return station_draft_from_dict({k:v for k,v in payload.items() if k!="version"},operation_ids)
+
+
+def decode_project_stations(tooling, operation_ids):
+    old=station_draft_from_dict(tooling.get("station_draft"),operation_ids)
+    if "station_setup" not in tooling:
+        return old
+    new=decode_station_setup(tooling["station_setup"],operation_ids=operation_ids)
+    if old is not None and old!=new:
+        raise ValueError("Conflicting station layouts in project")
+    return new
