@@ -4938,6 +4938,16 @@ Solids: {solids} | Faces: {faces}
       <translation> | Состояние зафиксировано; Reset или смена режима для повторного запуска.</translation>
     </message>
     <message>
+      <source>Assigned-tool proxy and station poses only. Run station Mesh to check mounted neighbors.</source>
+      <comment>station_fast_scope</comment>
+      <translation>Проверены упрощённые профили назначенной оснастки и позиции станций. Запустите Mesh станций для проверки соседней оснастки.</translation>
+    </message>
+    <message>
+      <source>Find station sequence (FAST)</source>
+      <comment>station_fast_search</comment>
+      <translation>Найти последовательность станций (FAST)</translation>
+    </message>
+    <message>
       <source>Check all mounted station tools (Mesh)</source>
       <comment>station_mesh_check</comment>
       <translation>Проверить оснастку всех станций (Mesh)</translation>
