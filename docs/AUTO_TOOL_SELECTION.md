@@ -214,3 +214,22 @@ errors cannot be applied here. Incomplete or unchecked candidates remain
 unverified. AUTO_TOOL_FULL_* logs all review phases and application. Current
 setup remains unchanged during review. No global optimum or continuous
 clearance is claimed.
+
+## Release acceptance checklist
+
+The integrated branch remains version 0.2.0. Before merging to develop:
+
+- Test single-pair and station workflows with the actual FreeCAD 1.1.3 runtime.
+- Exercise two and three stations with real FCStd punches/dies, known neighbor
+  and transfer collisions, and differing mounting heights.
+- Check stop/error recovery, original sequence preservation, FCStd reopen,
+  template import/export, station operation PDF views and Debug Log.
+- Measure wall-clock budgets on 1/2/3/5 stations and 10/50/100 tool libraries.
+- Verify native machine CAD, clamp dimensions and static backgauge positioning.
+- Explicitly reject any claim of continuous or grouped forming clearance while
+  those scopes remain unsupported. Do not promote unchecked results to PASS.
+
+The final translation/verification workflow on 528a13a's regenerated tree
+ran 176 tests (174 passed, two Qt PDF tests skipped); the separate Qt PDF CI
+job closes the headless Qt test gap. Interactive FreeCAD and manufacturing
+acceptance remain manual gates, not implied by CI.
