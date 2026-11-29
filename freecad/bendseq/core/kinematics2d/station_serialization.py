@@ -16,7 +16,8 @@ def encode_station_setup(setup, *, operation_ids=()):
 def decode_station_setup(payload, *, operation_ids=()):
     if not isinstance(payload, dict) or type(payload.get("version")) is not int or payload["version"] != 1:
         raise ValueError("Unsupported station layout version")
-    if set(payload) != {"version", "machine_x_mm", "minimum_gap_mm", "stations", "assignments"}:
+    required = {"version", "machine_x_mm", "minimum_gap_mm", "stations", "assignments"}
+    if not required <= set(payload) <= required | {"combine_strokes"}:
         raise ValueError("Invalid station layout fields")
     if not isinstance(payload["stations"], (list, tuple)) or not isinstance(payload["assignments"], (list, tuple)):
         raise ValueError("Invalid station layout collections")
@@ -32,6 +33,7 @@ def decode_station_setup(payload, *, operation_ids=()):
             stations.append(BendingStation(**fields))
         setup = StationSetup(
             payload["machine_x_mm"], stations, payload["minimum_gap_mm"], payload["assignments"],
+            combine_strokes=payload.get("combine_strokes", True),
         )
     except (TypeError, KeyError, OverflowError) as exc:
         raise ValueError("Invalid station layout data") from exc

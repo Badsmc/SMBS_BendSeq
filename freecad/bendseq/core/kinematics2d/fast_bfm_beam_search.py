@@ -45,6 +45,7 @@ class FastCandidate:
 
     machine_setups: tuple[tuple[str, MachineSetup], ...] = ()
     station_assignments: tuple[tuple[str, str], ...] = ()
+    combine_station_strokes: bool = True
 
     def orientations(self) -> dict[str, bool]:
         return dict(self.orientation_by_operation)
@@ -56,7 +57,8 @@ class FastCandidate:
             "machine_setup_by_operation": {
                 op: setup.diagnostics() for op, setup in self.machine_setups
             },
-            **({"station_assignments": dict(self.station_assignments)} if self.station_assignments else {}),
+            **({"station_assignments": dict(self.station_assignments),
+                "combine_station_strokes": self.combine_station_strokes} if self.station_assignments else {}),
             "estimated_cost": self.estimated_cost,
             "proximity_risk": self.proximity_risk,
             "ergonomic_penalty": self.ergonomic_penalty,

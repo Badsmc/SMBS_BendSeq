@@ -243,7 +243,7 @@ screens and timeouts are logged rather than counted as clear. The overall
 search budget allows 30 seconds for the beam and 15 seconds for verification,
 in addition to reading and mounting the tool library.
 
-A headless FreeCAD 1.0 run on a synthetic 10-bend part used real OCC sheet
+Before enabling shared strokes, a headless FreeCAD 1.0 run on a synthetic 10-bend part used real OCC sheet
 solids and out-of-contact proxy solids to measure the tool broad phase. This
 does not measure a shop part or complex imported tooling. The shortlist had
 eight routes in each configuration. Verification reached its time budget
@@ -256,10 +256,24 @@ after the routes below had passed.
 | 3 | 0.26 | 15.29 | 3 |
 | 5 | 0.31 | 15.33 | 3 |
 
-The headless suite ran 144 tests. Five native/OCC tests and two Qt PDF tests
+### Shared strokes
+
+**Combine compatible coaxial bends** uses the existing geometric grouping
+for consecutive full bends assigned to the same station. A single signed
+angle, orientation, fixed panel, equivalent bend-zone dimensions, independent
+moving panels and continuous punch and die coverage across the full group
+are required. The group cannot straddle a different collinear bend. The
+cycle, tool sample screen and nominal PDF use the grouped center and common
+stroke. Stage assignments stay independent. If the grouped candidate hits
+installed tooling during a sampled check, FAST can retry the same route
+with separate strokes within its remaining time. Applying the route also
+applies the verified grouping setting. The setting persists in FCStd and
+layout templates.
+
+The headless suite ran 146 tests. Five native/OCC tests and two Qt PDF tests
 required the local FreeCAD and Qt installations and all passed separately.
 The native tests include a two-station preliminary and finish bend with
 sampled OCC verification. An offscreen smoke test used native
 PropertyFileIncluded to save and reopen FCStd. Real machine/tooling timings,
-interactive FreeCAD 1.1.3 acceptance, shared-stroke grouping and standalone
-multi-station Mesh remain open.
+interactive FreeCAD 1.1.3 acceptance and standalone multi-station Mesh
+remain open.

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 import json
@@ -38,6 +39,14 @@ class StationSerializationTests(unittest.TestCase):
         rebuilt = decode_station_setup(json.loads(json.dumps(encode_station_setup(setup))))
         self.assertEqual(rebuilt.stations, setup.stations)
         self.assertEqual(rebuilt.assignments, ())
+
+    def test_shared_stroke_setting_roundtrips_and_old_layout_defaults(self):
+        setup, _ = make_snapshot()
+        disabled = replace(setup, combine_strokes=False)
+        template = encode_station_setup(disabled)
+        self.assertFalse(decode_station_setup(template).combine_strokes)
+        template.pop("combine_strokes")
+        self.assertTrue(decode_station_setup(template).combine_strokes)
 
     def test_invalid_assignments_and_machine_span_rejected(self):
         _, payload = make_snapshot()

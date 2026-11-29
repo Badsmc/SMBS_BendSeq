@@ -6457,6 +6457,7 @@ class _PreviewPanel:
                                 "STATION_CYCLE_PHASE", operation_id=op.operation_id,
                                 station_id=station_ids[index], phase=phase.value,
                                 angle_deg=cycle.current_angle_deg, ram_z_mm=cycle.ram_z_mm,
+                                stroke_bends=cycle.stroke_bends(),
                             )
                             last_index, last_phase = index, phase
                         messages = viewer.update_machine(
@@ -6472,7 +6473,7 @@ class _PreviewPanel:
                             missing_obstacles.update(missing)
                             hit = sampler.sample(
                                 cycle.sequence.fold_state, placement, cycle.ram_z_mm,
-                                active_station=station_ids[index], active_bend=op.bend_id, phase=phase,
+                                active_station=station_ids[index], active_bend=cycle.stroke_bends(), phase=phase,
                                 machine_obstacles=obstacles,
                             )
                             simulated_time_since_sample = 0.0

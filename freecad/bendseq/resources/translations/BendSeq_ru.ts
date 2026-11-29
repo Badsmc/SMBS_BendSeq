@@ -3384,6 +3384,11 @@ Punch end zone: {:.1f} mm</source>
       <translation>Изображения станций или параметры упора недоступны: {error}</translation>
     </message>
     <message>
+      <source>Shared stroke: {operations}</source>
+      <comment>pdf_station_shared_stroke</comment>
+      <translation>Общий ход: {operations}</translation>
+    </message>
+    <message>
       <source>Unassigned</source>
       <comment>pdf_station_unassigned</comment>
       <translation>Станция не назначена</translation>
@@ -4833,6 +4838,11 @@ Solids: {solids} | Faces: {faces}
       <translation>Выберите пуансон и матрицу из библиотеки оснастки.</translation>
     </message>
     <message>
+      <source>Combine compatible coaxial bends</source>
+      <comment>stations_combine_strokes</comment>
+      <translation>Объединять совместимые соосные гибы</translation>
+    </message>
+    <message>
       <source>{operation} / {phase}: collision at {station}, tool {tool}, sheet component {component}.</source>
       <comment>stations_cycle_collision</comment>
       <translation>{operation} / {phase}: коллизия на станции {station}, инструмент {tool}, участок детали {component}.</translation>
@@ -4996,6 +5006,11 @@ Solids: {solids} | Faces: {faces}
       <source>Reverse punch</source>
       <comment>stations_reverse_punch</comment>
       <translation>Развернуть пуансон</translation>
+    </message>
+    <message>
+      <source>separate strokes</source>
+      <comment>stations_separate_strokes</comment>
+      <translation>раздельные ходы</translation>
     </message>
     <message>
       <source>Required tool span (mm)</source>

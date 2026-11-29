@@ -849,6 +849,10 @@ class PressCycleController:
                 ),
                 rear_panel_vertices_xy=self._loading_rear_frame(next_index),
             )
+            if self.operation_setup is not None:
+                end_pose = self.center_stroke_pose(
+                    end_pose, next_index, midpoint_xm=self.operation_setup[next_index][1],
+                )
             from freecad.bendseq.core.kinematics2d.workpiece_transfer_3d import build_transfer_3d
             self.transfer_3d = build_transfer_3d(
                 start_pose,

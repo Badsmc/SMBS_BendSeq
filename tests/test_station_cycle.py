@@ -104,7 +104,7 @@ class StationCycleTests(unittest.TestCase):
 
             def sample(self, state, placement, ram_z, *, active_station, active_bend, phase):
                 self.samples += 1
-                if active_station == "S2" and abs(state.angles[active_bend]) < 0.1:
+                if active_station == "S2" and abs(state.angles[active_bend[0]]) < 0.1:
                     return SimpleNamespace(station_id="S1", tool_id="P", sheet_component="base", volume_mm3=2)
 
         session = SimpleNamespace(controller=self.source, panel_build=None, panel_vertices_xy=self.outlines)
@@ -122,3 +122,66 @@ class StationCycleTests(unittest.TestCase):
             self.assertEqual(dict(candidate.station_assignments), {"A.1": "S1", "A.2": "S2"})
             self.assertTrue(candidate.orientations()["A.2"])
         self.assertEqual(self.source.fold_state.angles, {"A": 0.0})
+
+    def test_coaxial_spans_share_stroke_only_with_same_station_and_tool_coverage(self):
+        bend_specs = (("A", 0, 90), ("B", 25, 90), ("C", 50, -90))
+        edges = []
+        vertices = {"base": ((-5, -20), (80, -20), (80, -3), (-5, -3))}
+        for bid, start, angle in bend_specs:
+            axis = ((start, 0), (start + 20, 0))
+            zone = make_bend_zone(bid, axis, bend_parameters(angle, 2, 1, .4))
+            edges.append(GraphEdge(bid, bid, "base", angle,
+                                   tuple((x, y, 0) for x, y in axis), zone))
+            vertices[bid] = ((start, 3), (start + 20, 3), (start + 20, 15), (start, 15))
+        state = FoldState(PanelGraph(tuple(vertices), tuple(edges)), "base")
+        source = StagedBendSequenceController(state, ("A", "B", "C"))
+        layout = replace(self.setup, assignments=(("A", "S1"), ("B", "S1"), ("C", "S1")))
+        orientations = dict.fromkeys(("A", "B", "C"), False)
+
+        def make_cycle(setup, choices=orientations):
+            return build_station_cycle(setup, source, self.profiles, choices, vertices, CycleConfig())[0]
+
+        cycle = make_cycle(layout)
+        self.assertEqual(cycle.stroke_bends(0), ("A", "B"))
+        self.assertEqual(cycle.stroke_bends(2), ("C",))
+        cycle.play_all()
+        active = set()
+        for _ in range(1000):
+            cycle.advance_time(.05)
+            active.add(cycle.active_index)
+            if cycle.phase == CyclePhase.COMPLETED:
+                break
+        self.assertEqual(cycle.phase, CyclePhase.COMPLETED)
+        self.assertEqual(active, {0, 2})
+        self.assertEqual(cycle.sequence.fold_state.angles, {"A": 90, "B": 90, "C": -90})
+
+        self.assertEqual(make_cycle(layout, dict(orientations, B=True)).stroke_bends(0), ("A",))
+        split = replace(layout, assignments=(("A", "S1"), ("B", "S2"), ("C", "S1")))
+        self.assertEqual(make_cycle(split).stroke_bends(0), ("A",))
+        self.assertEqual(make_cycle(replace(layout, combine_strokes=False)).stroke_bends(0), ("A",))
+        first, second = layout.stations
+        narrow = replace(first, punch_spans=((-15, 15),), die_spans=((-15, 15),))
+        self.assertEqual(make_cycle(replace(layout, stations=(narrow, second))).stroke_bends(0), ("A",))
+
+
+        from unittest.mock import patch
+        from freecad.bendseq.core.kinematics2d.station_fast_search import search_station_candidates
+
+        class GroupContactSampler:
+            samples = 0
+
+            def sample(self, state, placement, ram_z, *, active_station, active_bend, phase):
+                self.samples += 1
+                if len(active_bend) > 1:
+                    return SimpleNamespace(station_id="S2", tool_id="D2", sheet_component="base", volume_mm3=4)
+
+        session = SimpleNamespace(controller=source, panel_build=None, panel_vertices_xy=vertices)
+        with patch("freecad.bendseq.core.kinematics2d.station_fast_search.StationCollisionSampler",
+                   return_value=GroupContactSampler()):
+            report = search_station_candidates(
+                layout, session, self.profiles, (), CycleConfig(),
+                fixed_orientations=orientations, limit_seconds=2,
+            )
+        first_hit, separate = report.checks[:2]
+        self.assertEqual((first_hit["status"], separate["status"]), ("TOOL_HIT", "NO_TOOL_HIT_AT_SAMPLES"))
+        self.assertFalse(report.candidates[0].combine_station_strokes)

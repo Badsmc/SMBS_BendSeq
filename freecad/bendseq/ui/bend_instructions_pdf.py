@@ -57,10 +57,10 @@ def suggested_pdf_path(workspace):
     return label + ".pdf"
 
 
-def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z, *, midpoint=0.0):
+def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z):
     placement = compute_machine_pose(
         state, bend_id, phase=phase,
-        support_plane_zm=support_z, desired_midpoint_xm=midpoint,
+        support_plane_zm=support_z,
         reverse_axis=reverse, rear_panel_vertices_xy=rear_frame,
     )
     return build_sheet_preview_faces(
@@ -788,6 +788,7 @@ def _station_plan_pages(workspace, operations, options, core, gui):
             cycle = None
 
     pages = []
+    grouped_with = {}
     for index, op in enumerate(operations):
         station = setup.assigned_station(op.operation_id)
         station_text = (f"{numbers[station.station_id]}. {escape(station.name)} · X = {station.x_mm:g} mm"
@@ -795,11 +796,19 @@ def _station_plan_pages(workspace, operations, options, core, gui):
         html = (f"<h1>{escape(op.operation_id)} · {escape(_stage_name(op))}</h1>"
                 f"<p>{escape(tr('stations_station'))}: <b>{station_text}</b></p>"
                 f"<p>{escape(tr('bend_angle'))}: {op.target_angle_deg:+.2f}°</p>")
-        if cycle is not None:
+        if op.bend_id in grouped_with:
+            html += f"<p>{escape(tr('pdf_station_shared_stroke', operations=grouped_with[op.bend_id]))}</p>"
+        elif cycle is not None:
             try:
+                group = cycle.stroke_bends()
+                if len(group) > 1:
+                    description = ", ".join(group)
+                    grouped_with.update(dict.fromkeys(group[1:], description))
+                    html += f"<p>{escape(tr('pdf_station_shared_stroke', operations=description))}</p>"
                 html += _station_operation_diagrams(workspace, op, cycle, meshes, core, gui, options, diagrams)
-                if index + 1 < len(operations):
-                    cycle.next_step()
+                if index + len(group) < len(operations):
+                    for _ in group:
+                        cycle.next_step()
             except _CAD_ERRORS as exc:
                 geometry_warning = tr("pdf_station_pose_unavailable", error=str(exc))
                 cycle = None
@@ -810,16 +819,30 @@ def _station_plan_pages(workspace, operations, options, core, gui):
 
 
 def _station_operation_diagrams(workspace, op, cycle, meshes, core, gui, options, diagrams):
+    from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
+
     session = workspace.session
     state = cycle.sequence.fold_state
+    group = cycle.stroke_bends()
     midpoint = cycle.operation_setup[cycle.active_index][1]
     zone = state.bends[op.bend_id].bend_zone
-    length = dist(*state.bends[op.bend_id].axis_xyz)
+    length = dist(*stroke_axis(group, state.bends))
     axis = ((0, midpoint - length / 2, 0), (0, midpoint + length / 2, 0))
     reverse = reverse_axis_for_operation(cycle.loading_orientation_by_bend, op.bend_id, op.operation_id)
-    initial = state.angles[op.bend_id]
-    before = _operation_faces(session, state, op.bend_id, "APPROACH", reverse,
-                              session.panel_vertices_xy, zone.outer_radius_mm, midpoint=midpoint)
+    initial = {bend_id: state.angles[bend_id] for bend_id in group}
+
+    def sheet_faces(phase, support_z):
+        pose = compute_machine_pose(
+            state, op.bend_id, phase=phase, support_plane_zm=support_z, reverse_axis=reverse,
+            rear_panel_vertices_xy=session.panel_vertices_xy, desired_midpoint_xm=midpoint,
+        )
+        placement = cycle.center_stroke_pose(pose, midpoint_xm=midpoint)
+        return build_sheet_preview_faces(
+            state, session.panel_vertices_xy, op.bend_id, None, machine_placement=placement,
+            panel_meshes=getattr(session.unfold_data, "panel_meshes", None),
+        )
+
+    before = sheet_faces("APPROACH", zone.outer_radius_mm)
     html = ""
     gauge_positions = ()
     contact = None
@@ -846,12 +869,11 @@ def _station_operation_diagrams(workspace, op, cycle, meshes, core, gui, options
                                                op.target_angle_deg, workspace.cycle_config.initial_clearance_mm)
     after = ()
     if options.includes("after"):
-        state.set_angle(op.bend_id, op.target_angle_deg)
+        state.set_angles(dict.fromkeys(group, op.target_angle_deg))
         try:
-            after = _operation_faces(session, state, op.bend_id, "BOTTOM", reverse, session.panel_vertices_xy,
-                                     bend_support_plane_zm(zone.outer_radius_mm, stroke), midpoint=midpoint)
+            after = sheet_faces("BOTTOM", bend_support_plane_zm(zone.outer_radius_mm, stroke))
         finally:
-            state.set_angle(op.bend_id, initial)
+            state.set_angles(initial)
     installed = tuple((kind, tool, triangles) for _, kind, tool, triangles in meshes if options.shows(kind))
     views = (
         ("before", "setup_before_bending", upper, before, gauge_faces),

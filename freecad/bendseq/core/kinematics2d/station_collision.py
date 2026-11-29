@@ -43,6 +43,7 @@ def check_station_tool_overlap(components, meshes, ram_z, *, active_station, act
     """Return the first confirmed interference. OCC errors propagate."""
     if not isfinite(ram_z) or not isfinite(minimum_volume_mm3) or minimum_volume_mm3 <= 0:
         raise ValueError("Invalid sampled station collision parameters")
+    forming_bends = (active_bend,) if isinstance(active_bend, str) else tuple(active_bend)
     bounded = tuple((name, shape, shape.BoundBox) for name, shape in components)
     obstacles = _station_obstacles(meshes, ram_z, move_punch)
     if machine_obstacles:
@@ -61,10 +62,12 @@ def check_station_tool_overlap(components, meshes, ram_z, *, active_station, act
                 raise ValueError(f"{station_id}/{kind}/{component}: {exc}") from exc
             if volume <= minimum_volume_mm3:
                 continue
-            if station_id is not None and station_id == active_station and _is_forming_contact_sliver(
-                kind, phase, component.removeprefix("bend_zone:"), active_bend,
-                volume, bounds, fraction=0.0 if phase.value == "BENDING" else 1.0,
-            ):
+            bend = component.removeprefix("bend_zone:")
+            if (station_id is not None and station_id == active_station and bend in forming_bends
+                    and _is_forming_contact_sliver(
+                        kind, phase, bend, bend, volume, bounds,
+                        fraction=0.0 if phase.value == "BENDING" else 1.0,
+                    )):
                 continue
             return StationCollision(station_id, kind, tool_id, component, volume, bounds)
     return None

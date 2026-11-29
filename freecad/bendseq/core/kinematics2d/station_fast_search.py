@@ -83,13 +83,22 @@ def search_station_candidates(setup, session, profiles, meshes, config, *,
     deadline = clock() + verification_seconds
     sampler = StationCollisionSampler(session.panel_build, meshes)
     for candidate in search.candidates:
-        status = _screen_station_candidate(
-            setup, source, candidate, profiles, config, vertices, sampler, deadline, clock,
-        )
-        checks.append(dict(status, assignment=list(candidate.station_assignments),
-                           operations=candidate.operation_ids, orientations=candidate.orientations()))
-        if status["status"] == "NO_TOOL_HIT_AT_SAMPLES":
-            candidates.append(replace(candidate, evidence="NO_TOOL_HIT_AT_SAMPLES"))
+        combine = setup.combine_strokes
+        while True:
+            configuration = replace(setup, combine_strokes=combine)
+            status = _screen_station_candidate(
+                configuration, source, candidate, profiles, config, vertices, sampler, deadline, clock,
+            )
+            checks.append(dict(status, assignment=list(candidate.station_assignments),
+                               operations=candidate.operation_ids, orientations=candidate.orientations(),
+                               combine_strokes=combine))
+            if status["status"] == "NO_TOOL_HIT_AT_SAMPLES":
+                candidates.append(replace(candidate, evidence="NO_TOOL_HIT_AT_SAMPLES",
+                                          combine_station_strokes=combine))
+            if combine and status["status"] == "TOOL_HIT" and status.get("shared_strokes"):
+                combine = False
+                continue
+            break
         if status["status"] == "TIME_BUDGET":
             break
     return StationFastReport(tuple(candidates), search, tuple(checks), clock() - start)
@@ -109,6 +118,7 @@ def _screen_station_candidate(setup, source, candidate, profiles, config, vertic
         cycle, station_ids = build_station_cycle(
             chosen, sequence, profiles, candidate.orientations(), vertices, config,
         )
+        shared_strokes = cycle.shared_stroke_for_step is not None
         cycle.play_all()
         last = None
         since_sample = 0
@@ -122,13 +132,13 @@ def _screen_station_candidate(setup, source, candidate, profiles, config, vertic
                 since_sample = 0
                 hit = sampler.sample(
                     cycle.sequence.fold_state, cycle.current_workpiece_placement_3d(), cycle.ram_z_mm,
-                    active_station=station_ids[index], active_bend=operation.bend_id, phase=phase,
+                    active_station=station_ids[index], active_bend=cycle.stroke_bends(), phase=phase,
                 )
                 if hit is not None:
                     return {"status": "TOOL_HIT", "samples": sampler.samples - samples_before,
                             "operation": operation.operation_id, "phase": phase.value,
                             "station": hit.station_id, "tool": hit.tool_id, "component": hit.sheet_component,
-                            "volume_mm3": hit.volume_mm3}
+                            "volume_mm3": hit.volume_mm3, "shared_strokes": shared_strokes}
             if phase == CyclePhase.COMPLETED:
                 return {"status": "NO_TOOL_HIT_AT_SAMPLES", "samples": sampler.samples - samples_before}
             last = key

@@ -42,6 +42,9 @@ def show_station_editor(workspace, embed, *, run_search=False):
     for label, field in (("stations_machine_left", x_min), ("stations_machine_right", x_max),
                          ("stations_min_gap", gap)):
         form.addRow(tr(label), field)
+    combine = qt.QCheckBox()
+    combine.setChecked(saved.combine_strokes if saved else True)
+    form.addRow(tr("stations_combine_strokes"), combine)
     selected = qt.QComboBox()
     form.addRow(tr("stations_station"), selected)
     name = qt.QLineEdit()
@@ -199,7 +202,7 @@ def show_station_editor(workspace, embed, *, run_search=False):
         old = session.station_draft
         return StationSetup(
             (x_min.value(), x_max.value()), old.stations if old else (),
-            gap.value(), old.assignments if old else (),
+            gap.value(), old.assignments if old else (), combine_strokes=combine.isChecked(),
         )
 
     def stock():
@@ -265,6 +268,7 @@ def show_station_editor(workspace, embed, *, run_search=False):
         station_names = {station.station_id: station.name for station in setup.stations}
         labels = [
             f"{i + 1}. " + " → ".join(f"{op} · {station_names[sid]}" for op, sid in candidate.station_assignments)
+            + (f" ({tr('stations_separate_strokes')})" if not candidate.combine_station_strokes else "")
             for i, candidate in enumerate(report.candidates)
         ]
         selected_label, accepted = qt.QInputDialog.getItem(
@@ -277,12 +281,14 @@ def show_station_editor(workspace, embed, *, run_search=False):
             return
         index = labels.index(selected_label)
         candidate = report.candidates[index]
-        chosen = replace(setup, assignments=candidate.station_assignments)
+        chosen = replace(setup, assignments=candidate.station_assignments,
+                         combine_strokes=candidate.combine_station_strokes)
         if workspace._apply_fast_sequence_candidate(
             candidate, controller, operations, pinned, index, station_setup=chosen,
         ):
             workspace._update_station_assignment_column()
             refresh()
+            combine.setChecked(chosen.combine_strokes)
             feedback.setText(tr("stations_fast_sampled"))
 
     def save(action):
@@ -376,6 +382,15 @@ def show_station_editor(workspace, embed, *, run_search=False):
         button = qt.QPushButton(tr(key))
         button.clicked.connect(lambda _checked=False, action=action: save(action))
         layout.addWidget(button)
+    def set_combine(checked):
+        if workspace.session is not session:
+            dialog.reject()
+            return
+        if session.station_draft is not None:
+            session.station_draft = replace(session.station_draft, combine_strokes=checked)
+            feedback.setText(tr("stations_layout_saved"))
+
+    combine.clicked.connect(set_combine)
     search = qt.QPushButton(tr("stations_fast"))
     search.clicked.connect(search_stations)
     layout.addWidget(search)
@@ -408,6 +423,7 @@ def show_station_editor(workspace, embed, *, run_search=False):
                 x_min.setValue(setup.machine_x_mm[0])
                 x_max.setValue(setup.machine_x_mm[1])
                 gap.setValue(setup.minimum_gap_mm)
+                combine.setChecked(setup.combine_strokes)
                 workspace._update_station_assignment_column()
                 refresh()
             else:

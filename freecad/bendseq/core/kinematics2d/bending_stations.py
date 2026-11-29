@@ -99,8 +99,11 @@ class StationSetup:
     stations: tuple[BendingStation, ...] = ()
     minimum_gap_mm: float = 0.0
     assignments: tuple[tuple[str, str], ...] = ()
+    combine_strokes: bool = True
 
     def __post_init__(self):
+        if type(self.combine_strokes) is not bool:
+            raise ValueError("Invalid shared-stroke setting")
         x0, x1 = self.machine_x_mm
         if not all(isfinite(x) for x in (x0, x1, self.minimum_gap_mm)):
             raise ValueError("Invalid machine limits")
