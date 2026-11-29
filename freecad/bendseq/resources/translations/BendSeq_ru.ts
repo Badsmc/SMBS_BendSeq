@@ -3529,6 +3529,31 @@ Punch end zone: {:.1f} mm</source>
       <translation>Элементы 3D-сцены</translation>
     </message>
     <message>
+      <source>Clear gap to previous station: {gap} mm</source>
+      <comment>pdf_station_gap</comment>
+      <translation>Просвет до предыдущей станции: {gap} мм</translation>
+    </message>
+    <message>
+      <source>Station layout and assignment report</source>
+      <comment>pdf_station_plan</comment>
+      <translation>PDF раскладки и назначений станций</translation>
+    </message>
+    <message>
+      <source>Setup views illustrate nominal positions. Verify clearance separately.</source>
+      <comment>pdf_station_plan_unverified</comment>
+      <translation>Изображения показывают расчётные положения. Коллизии проверяются отдельно.</translation>
+    </message>
+    <message>
+      <source>Station views or gauge settings unavailable: {error}</source>
+      <comment>pdf_station_pose_unavailable</comment>
+      <translation>Изображения станций или параметры упора недоступны: {error}</translation>
+    </message>
+    <message>
+      <source>Unassigned</source>
+      <comment>pdf_station_unassigned</comment>
+      <translation>Станция не назначена</translation>
+    </message>
+    <message>
       <source>Transparency</source>
       <comment>pdf_transparency</comment>
       <translation>Прозрачность</translation>
@@ -4988,6 +5013,16 @@ Solids: {solids} | Faces: {faces}
       <translation>Назначить операцию</translation>
     </message>
     <message>
+      <source>Assignments proposed. Run the station cycle for sampled collision checks.</source>
+      <comment>stations_assignment_unchecked</comment>
+      <translation>Станции предложены. Запустите цикл по станциям для проверки коллизий в отдельных положениях.</translation>
+    </message>
+    <message>
+      <source>Suggest stations for current order</source>
+      <comment>stations_auto_assign</comment>
+      <translation>Подобрать станции для текущего порядка</translation>
+    </message>
+    <message>
       <source>Auto layout</source>
       <comment>stations_auto_layout</comment>
       <translation>Автоматическая раскладка</translation>
@@ -5003,19 +5038,44 @@ Solids: {solids} | Faces: {faces}
       <translation>Выберите пуансон и матрицу из библиотеки оснастки.</translation>
     </message>
     <message>
+      <source>{operation} / {phase}: collision at {station}, tool {tool}, sheet component {component}.</source>
+      <comment>stations_cycle_collision</comment>
+      <translation>{operation} / {phase}: коллизия на станции {station}, инструмент {tool}, участок детали {component}.</translation>
+    </message>
+    <message>
+      <source>{operation} / {phase}: collision with {obstacle} {name}, sheet component {component}.</source>
+      <comment>stations_cycle_machine_collision</comment>
+      <translation>{operation} / {phase}: коллизия с элементом «{obstacle} {name}», участок детали {component}.</translation>
+    </message>
+    <message>
+      <source>No check for {obstacles}. Geometry is unavailable.</source>
+      <comment>stations_cycle_missing_obstacles</comment>
+      <translation>Геометрия для проверки недоступна ({obstacles}).</translation>
+    </message>
+    <message>
       <source>Play / stop station cycle</source>
       <comment>stations_cycle_preview</comment>
       <translation>Пуск / стоп цикла по станциям</translation>
     </message>
     <message>
-      <source>Station cycle preview. Collisions and motion clearance are unchecked.</source>
-      <comment>stations_cycle_unverified</comment>
-      <translation>Предпросмотр цикла по станциям. Коллизии и зазоры на траектории не проверены.</translation>
+      <source>Station cycle stopped. Collision sample could not be checked: {error}</source>
+      <comment>stations_cycle_sample_failed</comment>
+      <translation>Цикл по станциям остановлен. Не удалось проверить коллизию в текущем положении: {error}</translation>
     </message>
     <message>
-      <source>Layout draft for this session. Assignments here serve preparation only. Simulation, FAST, collision checks and export still use the single tool pair.</source>
+      <source>No collisions with loaded tools and machine components in {count} sampled positions. Motion between samples is unchecked.</source>
+      <comment>stations_cycle_sampled_clear</comment>
+      <translation>В {count} проверенных положениях коллизий с загруженными инструментами и элементами станка не найдено. Движение между точками не проверено.</translation>
+    </message>
+    <message>
+      <source>Station cycle preview. Collision checks cover sampled positions.</source>
+      <comment>stations_cycle_unverified</comment>
+      <translation>Предпросмотр цикла по станциям. Коллизии проверяются в отдельных положениях.</translation>
+    </message>
+    <message>
+      <source>Station layout for the current part. Use Play / stop station cycle for sampled checks against the installed tools. Standard FAST and the standalone Mesh command still use one tool pair.</source>
       <comment>stations_draft_notice</comment>
-      <translation>Черновик раскладки для текущей сессии. Назначения в этом разделе служат для подготовки. Симуляция, FAST, проверка коллизий и экспорт пока используют одну пару инструментов.</translation>
+      <translation>Раскладка станций для текущей детали. Запустите цикл по станциям для проверки установленной оснастки в отдельных положениях. Обычные FAST и Mesh пока используют одну пару инструментов.</translation>
     </message>
     <message>
       <source>Duplicate station at X</source>
@@ -5073,6 +5133,26 @@ Solids: {solids} | Faces: {faces}
       <translation>Переместить станцию в позицию X</translation>
     </message>
     <message>
+      <source>moving beam</source>
+      <comment>stations_obstacle_beam</comment>
+      <translation>подвижная балка</translation>
+    </message>
+    <message>
+      <source>clamp</source>
+      <comment>stations_obstacle_clamp</comment>
+      <translation>зажим</translation>
+    </message>
+    <message>
+      <source>machine frame</source>
+      <comment>stations_obstacle_frame</comment>
+      <translation>корпус станка</translation>
+    </message>
+    <message>
+      <source>backgauge finger</source>
+      <comment>stations_obstacle_gauge</comment>
+      <translation>палец заднего упора</translation>
+    </message>
+    <message>
       <source>Preview stations in 3D</source>
       <comment>stations_preview</comment>
       <translation>Показать станции в 3D</translation>
@@ -5121,6 +5201,31 @@ Solids: {solids} | Faces: {faces}
       <source>Station</source>
       <comment>stations_station</comment>
       <translation>Станция</translation>
+    </message>
+    <message>
+      <source>Station layout template</source>
+      <comment>stations_template</comment>
+      <translation>Шаблон раскладки станций</translation>
+    </message>
+    <message>
+      <source>Load layout template</source>
+      <comment>stations_template_load</comment>
+      <translation>Загрузить шаблон раскладки</translation>
+    </message>
+    <message>
+      <source>Layout template loaded. Assign its stations to this part.</source>
+      <comment>stations_template_loaded</comment>
+      <translation>Шаблон раскладки загружен. Назначьте станции операциям этой детали.</translation>
+    </message>
+    <message>
+      <source>Save layout template</source>
+      <comment>stations_template_save</comment>
+      <translation>Сохранить шаблон раскладки</translation>
+    </message>
+    <message>
+      <source>Layout template saved without project assignments.</source>
+      <comment>stations_template_saved</comment>
+      <translation>Шаблон раскладки сохранён без назначений операций.</translation>
     </message>
     <message>
       <source>Stations</source>
