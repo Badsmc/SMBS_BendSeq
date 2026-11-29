@@ -129,7 +129,7 @@ def _moving_mount_face(shape, preferred):
     return candidates[0][1]
 
 
-def load_frame_meshes(library_root):
+def _load_frame_geometry(library_root):
     path = resolve_machine_frame_fcstd(library_root)
     if path is None:
         raise FileNotFoundError("machine_frame.FCStd")
@@ -138,12 +138,6 @@ def load_frame_meshes(library_root):
     sign = mount["operator_y_sign"]
     if sign not in (-1, 1):
         raise ValueError("operator_y_sign must be -1 or +1")
-
-    def at_origin(origin):
-        # Source Z is up. The same proper Z rotation applies to both X and Y
-        # so the open throat faces the operator (+Y_m, negative S in Coin).
-        return lambda p: (-sign * (p.y - origin.y),
-                          sign * (p.x - origin.x), p.z - origin.z)
 
     with _machine_document(path) as doc:
         assembly = doc.getObject(mount["assembly_object"])
@@ -158,17 +152,35 @@ def load_frame_meshes(library_root):
         face = _moving_mount_face(shapes[ram.Name], mount.get("moving_face", "Face1"))
         ram_origin = face.CenterOfMass
         rest_z = float(ram_origin.z-bed_origin.z)
-        common = at_origin(bed_origin)
-        # Both fixed and moving meshes use one XY origin. Only the moving
-        # mesh's Z is expressed relative to its lower attachment plane.
-        # Editing any fixed body, including up, cannot change that datum.
-        frame = _cad_mesh((shapes[body.Name] for body in bodies if body != ram), common)
-        def moving_point(point):
-            x,y,z = common(point)
-            return x,y,z-rest_z
-        beam = _cad_mesh((shapes[ram.Name],), moving_point)
+        fixed = tuple(shapes[body.Name] for body in bodies if body != ram)
+        moving = shapes[ram.Name]
         ram_width = face.BoundBox.XLength
-    return frame, beam, rest_z, float(ram_width)
+    return fixed, moving, bed_origin, rest_z, float(ram_width), sign
+
+
+def load_frame_meshes(library_root):
+    fixed,moving,origin,rest_z,width,sign = _load_frame_geometry(library_root)
+    def common(p):
+        return (-sign*(p.y-origin.y),sign*(p.x-origin.x),p.z-origin.z)
+    def moving_point(p):
+        x,y,z=common(p)
+        return x,y,z-rest_z
+    return _cad_mesh(fixed,common),_cad_mesh((moving,),moving_point),rest_z,width
+
+
+def load_frame_native_shapes(library_root):
+    """Same mount datums as Coin, expressed in machine XYZ, not viewer S/X/Z."""
+    import FreeCAD as App
+    from freecad.bendseq.core.kinematics2d.native_bend_solid_3d import _apply_rigid_transform
+    from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
+    fixed,moving,origin,rest_z,width,sign = _load_frame_geometry(library_root)
+    rotation=((sign,0,0),(0,sign,0),(0,0,1))
+    t=(-sign*origin.x,-sign*origin.y,-origin.z)
+    fixed_pose=PlacementTransform3D(rotation,t)
+    moving_pose=PlacementTransform3D(rotation,(t[0],t[1],t[2]-rest_z))
+    return (tuple(_apply_rigid_transform(shape,fixed_pose,App) for shape in fixed),
+            _apply_rigid_transform(moving,moving_pose,App))
+
 
 
 def load_gauge_mesh(library_root):
@@ -197,12 +209,26 @@ def _gauge_geometry(library_root):
     return _cached_gauge_geometry(*gauge_geometry_key(library_root))
 
 
-@lru_cache(maxsize=8)
-def _cached_gauge_geometry(filename, model_stamp, metadata_stamp):
+def _gauge_source_shape(filename):
     from freecad.bendseq.core.kinematics2d.backgauge_cad_3d import BackgaugeCAD3D
     adapter = BackgaugeCAD3D(library_dir=Path(filename).parent)
     shape, = adapter.preview_positioned_shapes(1.0, 0.0)
-    face = shape.Faces[adapter.stop_face_index - 1]
+    return shape, shape.Faces[adapter.stop_face_index - 1]
+
+
+def load_gauge_native_shape(library_root):
+    import FreeCAD as App
+    filename, _, _ = gauge_geometry_key(library_root)
+    shape,face = _gauge_source_shape(filename)
+    centre=face.CenterOfMass
+    shape=shape.copy()
+    shape.translate(App.Vector(-centre.x,-centre.y,-centre.z))
+    return shape
+
+
+@lru_cache(maxsize=8)
+def _cached_gauge_geometry(filename, model_stamp, metadata_stamp):
+    shape,face = _gauge_source_shape(filename)
     centre, box = face.CenterOfMass, shape.BoundBox
     mesh = _cad_mesh((shape,),
                      lambda p: (centre.y - p.y, p.x - centre.x, p.z - centre.z))

@@ -12,7 +12,8 @@ from .station_layout import validate_station_layout
 
 def screen_station_sequence(session, setup, profiles, stock, clamps, orientations, config,
                             *, budget_seconds=60.0, min_overlap_mm3=1e-4,
-                            progress=None, on_collision=None, trace=lambda *a, **k: None):
+                            progress=None, on_collision=None, trace=lambda *a, **k: None,
+                            library_root=None, backgauge_model=None):
     if not isfinite(budget_seconds) or budget_seconds <= 0 or not isfinite(min_overlap_mm3) or min_overlap_mm3 <= 0:
         raise ValueError("Invalid station Mesh settings")
     started = perf_counter()
@@ -37,10 +38,16 @@ def screen_station_sequence(session, setup, profiles, stock, clamps, orientation
             raise ValueError("Installed meshes do not match station layout")
         trace("MESHES_READY", tools=[dict(station=s,kind=k,facets=len(f)) for s,k,_,f in meshes])
         check_budget()
+        scene = None
+        if library_root is not None:
+            from .station_scene_collision import StationSceneSampler
+            scene = StationSceneSampler(session, setup, meshes, clamps, library_root,
+                                       backgauge_model, check_budget, trace)
+        check_budget()
         report = screen_mesh_sequence(session, cycle, order,
             budget_seconds=budget_seconds-(perf_counter()-started), min_overlap_mm3=min_overlap_mm3,
             progress=progress, on_collision=on_collision, mounted_meshes=meshes,
-            station_ids=ids, trace=trace)
+            station_ids=ids, trace=trace, native_scene=scene)
     except Exception as exc:
         reason = "TIME_BUDGET" if isinstance(exc, MeshBudgetExpired) else f"{type(exc).__name__}: {exc}"
         trace("PREPARATION_ERROR", error=reason, traceback=traceback.format_exc())

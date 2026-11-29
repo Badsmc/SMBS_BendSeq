@@ -966,7 +966,7 @@
   "station_fast_scope": "Assigned-tool proxy and station poses only. Run station Mesh to check mounted neighbors.",
   "station_fast_search": "Find station sequence (FAST)",
   "station_mesh_check": "Check all mounted station tools (Mesh)",
-  "station_mesh_scope": "Sampled approach, forming, retract and transfers only. Grouped forming, clamps, gauge, machine body, tool-tool contact, containment and continuous motion are not verified.",
+  "station_mesh_scope": "Sampled operations and transfers. Configured clamps, available registered frame CAD and static gauge positions are checked where supported. Grouped forming, tool-tool contact, dynamic gauge and continuous motion remain unverified.",
   "station_pdf_die_intervals": "Die X intervals (mm; length)",
   "station_pdf_punch_intervals": "Punch X intervals (mm; length)",
   "station_pdf_title": "Station setup and bend schedule (PDF)",

@@ -245,7 +245,7 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
 
 def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, mounted_meshes=None,
-                         station_ids=None, trace=lambda *a, **k: None):
+                         station_ids=None, trace=lambda *a, **k: None, native_scene=None):
     """Check sampled surfaces using the same press-cycle pose and native meshes.
 
     With installed station meshes, every punch shares ram Z, all dies stay
@@ -455,6 +455,14 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                                     reported.add(pair)
                             else:
                                 unconfirmed_crossings += 1
+                    if native_scene is not None:
+                        # AABB/common-volume supplement for exact component
+                        # pairs missed by the mesh surface-crossing trigger.
+                        extra = native_scene.sample(cycle,placement,operation_id,active_station,
+                            phase,fraction,min_overlap_mm3,tested|reported,check_budget)
+                        findings.extend(extra["findings"])
+                        unresolved.extend(extra["unresolved"])
+                        forming_contact_slivers.extend(extra["slivers"])
                     samples += 1
                     if phase is CyclePhase.TRANSFER:
                         transfer_samples += 1
@@ -487,8 +495,10 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         "elapsed_seconds": perf_counter()-start,
         **({"scope": "ALL_MOUNTED_TOOLS_SAMPLED_OPERATIONS_AND_TRANSFERS",
             "transfer_samples": transfer_samples,
-            "unchecked": ["CONTINUOUS_MOTION", "CLAMPS", "BACKGAUGE",
+            "unchecked": (list(native_scene.unchecked) if native_scene is not None else
+                         ["CONTINUOUS_MOTION", "CLAMPS", "BACKGAUGE",
                           "MACHINE_BODY", "SIMULTANEOUS_GROUPED_FORMING", "TOOL_TOOL_CONTACT",
-                          "CONTAINMENT_WITHOUT_SURFACE_CROSSING"]}
+                          "CONTAINMENT_WITHOUT_SURFACE_CROSSING"]),
+            "native_scene_checked": native_scene is not None}
            if station_ids is not None else {}),
     }

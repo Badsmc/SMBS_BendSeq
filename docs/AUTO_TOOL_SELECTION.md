@@ -178,3 +178,15 @@ export a native Qt PDF with explicit DRAFT status, actual X intervals, tool
 IDs, orientation, machine bounds, gap and current ordered operation-to-station
 assignments. This is a schedule, not the legacy diagram-based bend instructions.
 No collision pass is embedded or implied. STATION_PDF_* logs export and errors.
+
+## Native sampled machine geometry supplement
+
+In the station editor, Mesh surface-crossing checks are supplemented by
+AABB + OCC common volume on every remaining sheet component/tool pair.
+Configured clamp boxes move with the ram. If registered machine-frame CAD is
+available, fixed bodies and moving beam use exactly the same mount reference
+as Coin. Static gauge CAD at resolved approach positions is also checked.
+Unavailable CAD and unresolved gauge targets are explicit in the report and
+STATION_MESH_SCENE_* events. Dynamic gauge trajectories, tool-tool contacts,
+simultaneous shared strokes and continuous movement are still unverified.
+Native operations share the cooperative Mesh budget; a timeout is incomplete.

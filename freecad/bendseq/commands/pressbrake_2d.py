@@ -6619,7 +6619,8 @@ class _PreviewPanel:
                     report = screen_station_sequence(session, setup, profiles, stock,
                         self._current_clamp_config(), self._effective_operation_orientation_map(),
                         self.cycle_config, budget_seconds=budget, min_overlap_mm3=overlap,
-                        progress=progress, trace=trace)
+                        progress=progress, trace=trace,
+                        library_root=self.tool_library.library_root, backgauge_model=self.backgauge_model)
                     if self.session is not session or session.station_draft != setup:
                         trace("STALE")
                         raise ValueError(tr("auto_tool_stale"))
@@ -6640,6 +6641,8 @@ class _PreviewPanel:
                                      f"{hit.get('occ_overlap_volume_mm3',hit.get('reason','?'))}")
                     if report["reason"]:
                         lines.append(report["reason"])
+                    if report.get("unchecked"):
+                        lines.append(tr("could_not_verify") + ": " + ", ".join(report["unchecked"]))
                     self.status.setText("Station Mesh: " + summary)
                     return "\n".join(lines)
                 except Exception as exc:
