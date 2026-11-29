@@ -495,14 +495,13 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if not operations:
         raise ValueError(tr("no_bends_selected"))
 
+    if options.station_plan:
+        overview, pages = _station_plan_pages(session, operations, options)
+        _write_instruction_pages(session, path, qt_core, gui, options, overview, pages, (), ())
+        return
+
     orientations = workspace._effective_operation_orientation_map()
     state = FoldState(session.graph, session.fixed_panel)
-    document = gui.QTextDocument()
-    document.setDefaultStyleSheet(
-        "body {font-family: sans-serif; color: #172b44;} "
-        "h1 {font-size: 23pt;} h2 {font-size: 12pt;} p {font-size: 10pt;} "
-        ".muted {color: #435570;}"
-    )
     tooling = replace(workspace.tooling_setup, visible=True)
     library = workspace.tool_library.library_root
     warnings = []
@@ -686,6 +685,46 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if not collision_pages:
             collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run Mesh to obtain current sampled evidence.</p>')
 
+    _write_instruction_pages(session, path, qt_core, gui, options, overview, pages, collision_pages, diagrams)
+
+
+def _station_plan_pages(session, operations, options):
+    setup = getattr(session, "station_draft", None)
+    if setup is None or not setup.stations:
+        raise ValueError(tr("stations_preview_requires_layout"))
+    heading = escape(tr("pdf_station_plan"))
+    note = escape(tr("pdf_station_plan_unverified"))
+    lo, hi = setup.machine_x_mm
+    overview = f"<h1>{heading}</h1><p>{escape(session.part_label)} · X {lo:g}–{hi:g} mm</p>"
+    for station in sorted(setup.stations, key=lambda station: station.x_mm):
+        overview += (f"<h2>{escape(station.name)} · X = {station.x_mm:g} mm</h2>"
+                     f"<p>{escape(tr('punch'))}: {escape(station.punch_id)} · "
+                     f"{escape(tr('die'))}: {escape(station.die_id)}</p>")
+        if options.includes("segment_text"):
+            for kind in ("punch", "die"):
+                spans = ", ".join(f"{left:g}–{right:g}" for left, right in station.spans_xm(kind))
+                overview += f"<p>{escape(tr(kind))} X (mm): {spans}</p>"
+    overview += f'<p class="muted">{note}</p>'
+    pages = []
+    for op in operations:
+        station = setup.assigned_station(op.operation_id)
+        station_text = (f"{escape(station.name)} · X = {station.x_mm:g} mm"
+                        if station else escape(tr("pdf_station_unassigned")))
+        pages.append(f"<h1>{escape(op.operation_id)} · {escape(_stage_name(op))}</h1>"
+                     f"<p>{escape(tr('stations_station'))}: <b>{station_text}</b></p>"
+                     f"<p>{escape(tr('bend_angle'))}: {op.target_angle_deg:+.2f}°</p>"
+                     f'<p class="muted">{note}</p>')
+    return overview, pages
+
+
+def _write_instruction_pages(session, path, qt_core, gui, options, overview, pages, collision_pages, diagrams):
+    positions_per_page, large_first = options.positions_per_page, options.large_first
+    document = gui.QTextDocument()
+    document.setDefaultStyleSheet(
+        "body {font-family: sans-serif; color: #172b44;} "
+        "h1 {font-size: 23pt;} h2 {font-size: 12pt;} p {font-size: 10pt;} "
+        ".muted {color: #435570;}"
+    )
     document.setHtml("<html><body></body></html>")
     for name, image in diagrams:
         document.addResource(gui.QTextDocument.ImageResource, qt_core.QUrl(name), image)

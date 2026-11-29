@@ -3364,6 +3364,21 @@ Punch end zone: {:.1f} mm</source>
       <translation>Элементы 3D-сцены</translation>
     </message>
     <message>
+      <source>Station layout and assignment report</source>
+      <comment>pdf_station_plan</comment>
+      <translation>PDF раскладки и назначений станций</translation>
+    </message>
+    <message>
+      <source>Planning report. No station diagrams, gauge settings or collision verdicts.</source>
+      <comment>pdf_station_plan_unverified</comment>
+      <translation>План раскладки. Без изображений станций, параметров упора и результатов проверки коллизий.</translation>
+    </message>
+    <message>
+      <source>Unassigned</source>
+      <comment>pdf_station_unassigned</comment>
+      <translation>Станция не назначена</translation>
+    </message>
+    <message>
       <source>Transparency</source>
       <comment>pdf_transparency</comment>
       <translation>Прозрачность</translation>
@@ -4783,6 +4798,16 @@ Solids: {solids} | Faces: {faces}
       <translation>Назначить операцию</translation>
     </message>
     <message>
+      <source>Assignments proposed. Run the station cycle for sampled collision checks.</source>
+      <comment>stations_assignment_unchecked</comment>
+      <translation>Станции предложены. Запустите цикл по станциям для проверки коллизий в отдельных положениях.</translation>
+    </message>
+    <message>
+      <source>Suggest stations for current order</source>
+      <comment>stations_auto_assign</comment>
+      <translation>Подобрать станции для текущего порядка</translation>
+    </message>
+    <message>
       <source>Auto layout</source>
       <comment>stations_auto_layout</comment>
       <translation>Автоматическая раскладка</translation>
@@ -4823,9 +4848,9 @@ Solids: {solids} | Faces: {faces}
       <translation>Предпросмотр цикла по станциям. Оснастка проверяется в отдельных положениях.</translation>
     </message>
     <message>
-      <source>Layout draft for this session. Assignments here serve preparation only. Simulation, FAST, collision checks and export still use the single tool pair.</source>
+      <source>Station layout for the current part. Use Play / stop station cycle for sampled checks against the installed tools. Standard FAST and the standalone Mesh command still use one tool pair.</source>
       <comment>stations_draft_notice</comment>
-      <translation>Черновик раскладки для текущей сессии. Назначения в этом разделе служат для подготовки. Симуляция, FAST, проверка коллизий и экспорт пока используют одну пару инструментов.</translation>
+      <translation>Раскладка станций для текущей детали. Запустите цикл по станциям для проверки установленной оснастки в отдельных положениях. Обычные FAST и Mesh пока используют одну пару инструментов.</translation>
     </message>
     <message>
       <source>Duplicate station at X</source>
@@ -4931,6 +4956,31 @@ Solids: {solids} | Faces: {faces}
       <source>Station</source>
       <comment>stations_station</comment>
       <translation>Станция</translation>
+    </message>
+    <message>
+      <source>Station layout template</source>
+      <comment>stations_template</comment>
+      <translation>Шаблон раскладки станций</translation>
+    </message>
+    <message>
+      <source>Load layout template</source>
+      <comment>stations_template_load</comment>
+      <translation>Загрузить шаблон раскладки</translation>
+    </message>
+    <message>
+      <source>Layout template loaded. Assign its stations to this part.</source>
+      <comment>stations_template_loaded</comment>
+      <translation>Шаблон раскладки загружен. Назначьте станции операциям этой детали.</translation>
+    </message>
+    <message>
+      <source>Save layout template</source>
+      <comment>stations_template_save</comment>
+      <translation>Сохранить шаблон раскладки</translation>
+    </message>
+    <message>
+      <source>Layout template saved without project assignments.</source>
+      <comment>stations_template_saved</comment>
+      <translation>Шаблон раскладки сохранён без назначений операций.</translation>
     </message>
     <message>
       <source>Stations</source>

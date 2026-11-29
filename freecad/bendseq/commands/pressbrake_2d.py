@@ -7552,6 +7552,17 @@ class _PreviewPanel:
                 # FCStd is authoritative for document-specific settings, not
                 # the last machine options used for an unrelated project.
                 saved_tooling = payload["tooling"]
+                from freecad.bendseq.core.kinematics2d.station_serialization import decode_station_setup
+                station_data = saved_tooling.get("station_setup")
+                self.session.station_draft = (
+                    decode_station_setup(station_data, operation_ids={
+                        op.operation_id for op in self.session.controller.operation_steps
+                    }) if station_data is not None else None
+                )
+                if self.session.station_draft is not None:
+                    _desktop_debug_event("STATION_LAYOUT_RESTORED",
+                                         station_count=len(self.session.station_draft.stations),
+                                         assignments=dict(self.session.station_draft.assignments))
                 if "backgauge" in saved_tooling:
                     config = saved_tooling["backgauge"]
                     if config is None:

@@ -420,6 +420,12 @@ def build_snapshot(
             "reason": "Saved reports are historical evidence, never live clearance",
         },
     }
+    station_setup = getattr(session, "station_draft", None)
+    if station_setup is not None:
+        from freecad.bendseq.core.kinematics2d.station_serialization import encode_station_setup
+
+        op_ids = {step["operation_id"] for step in stage_steps} if stage_steps else set(order)
+        snapshot["tooling"]["station_setup"] = encode_station_setup(station_setup, operation_ids=op_ids)
     encoded = _json_bytes(snapshot)
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise EmbeddedSessionError("Embedded SMBS JSON exceeds 4 MiB")
@@ -550,6 +556,14 @@ def decode_snapshot(raw):
     # Prior version-1 FCStd documents omit these optional sections.
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
+    if "station_setup" in tooling:
+        from freecad.bendseq.core.kinematics2d.station_serialization import decode_station_setup
+
+        op_ids = {step["operation_id"] for step in operation_steps} if operation_steps else set(order)
+        try:
+            decode_station_setup(tooling["station_setup"], operation_ids=op_ids)
+        except ValueError as exc:
+            raise EmbeddedSessionError("Invalid station layout: " + str(exc)) from exc
     for key in ("punch", "die"):
         ref = tooling.get(key)
         if ref is not None and (

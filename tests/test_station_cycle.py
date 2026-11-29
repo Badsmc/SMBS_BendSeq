@@ -81,3 +81,14 @@ class StationCycleTests(unittest.TestCase):
         second = replace(second, die_spans=((-5, 5),))
         with self.assertRaisesRegex(PressCycleError, r"A\.2: station does not cover"):
             self.build(replace(self.setup, stations=(first, second)))
+
+    def test_auto_assignment_preserves_pin_and_minimizes_station_changes(self):
+        from freecad.bendseq.core.kinematics2d.station_assignment import suggest_station_assignments
+
+        draft = replace(self.setup, assignments=(("A.2", "S2"),))
+        plan = suggest_station_assignments(
+            draft, self.source, self.profiles, {"A.1": False, "A.2": True}, self.outlines,
+        )
+        self.assertEqual(dict(plan.setup.assignments), {"A.1": "S2", "A.2": "S2"})
+        self.assertEqual((plan.station_changes, plan.travel_mm), (0, 0))
+        self.assertEqual(draft.assignments, (("A.2", "S2"),))

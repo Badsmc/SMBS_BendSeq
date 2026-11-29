@@ -33,8 +33,8 @@ The project version stays 0.2.0.
 | B | Manual tooling, inventory, layout, assignment UI | Layout, stock and session draft editor implemented; native FreeCAD acceptance pending |
 | C | Coin3D, station-specific machine pose, transfers and gauge | Machine Pose, native station preview and explicit transfer preview implemented; static backgauge and assigned-station forming preview implemented |
 | D | Shared-ram motion and all installed component checks | Sampled sheet vs. installed punches and dies integrated; other machine components pending |
-| E | Bounded FAST search with station transitions and cached feasibility | Pending |
-| F | FCStd snapshots, templates and PDF | Pending |
+| E | Bounded FAST search with station transitions and cached feasibility | Fixed-order station assignment available; joint FAST search and collision filtering pending |
+| F | FCStd snapshots, templates and PDF | FCStd and JSON templates implemented; station PDF report available; annotated views pending |
 | G | Synthetic FreeCAD demos, complete regression inventory and 1/2/3/5-station benchmarks | Pending |
 
 Geometry, mounting data, permitted ram stroke and load evidence must be checked
@@ -65,12 +65,11 @@ different location. **Duplicate station at X** reserves a second copy of the
 segments, and requires a distinct valid mounting position. Use the operation
 selector to assign each step, including staged bends, independently.
 
-The result is an explicitly labeled session draft. The operation table shows
-the proposed assignments. The current simulation, checks and export continue
-using the existing single pair until the machine and verification adapters are
-integrated. The draft is not persisted in FCStd at this stage. Installed clamp
-geometry is used for longitudinal mounting checks; height, mating datums, and
-motion clearance are not checked by the layout editor.
+The operation table shows the assignments. FCStd saves the station layout
+with the part, and the dedicated station cycle uses these assignments.
+Standard FAST and standalone Mesh still use the single tool pair. The
+layout editor checks longitudinal clamp support. Height, mating datums
+and motion clearance are outside the layout check.
 
 The Qt editor was exercised offscreen with two stations, synthetic stock,
 duplicating and removing a station, assigning a stage, and auto layout.
@@ -186,3 +185,31 @@ positions. This path is not yet integrated with FAST or the standalone Mesh
 command. The headless suite ran 134 tests (two native tests skipped without
 FreeCAD). Both native common-volume tests passed separately with Part from
 FreeCAD 1.0; GUI playback under FreeCAD 1.1.3 is still pending.
+
+### Assign, save and export a station layout
+
+**Tooling → Stations → Suggest stations for current order** retains manual
+assignments, fills unassigned operations, and ranks feasible choices first by
+number of station changes and then by longitudinal movement. It reuses the
+station cycle's angle, available span, tool datum and pose checks. Its result
+is a proposal with no collision verdict. Run the station cycle for sampled
+checks. The station suggestion keeps the current operation order. Standard
+FAST does not evaluate the station assignment plan. The debug log records the ranked plan and exclusions.
+
+Save the FreeCAD document normally to keep station geometry settings and
+assignments by operation ID, including staged operations. Old documents
+without this optional data still open in the single-pair mode. **Save layout
+template** exports the machine limits and tool layout without project-specific
+assignments. Import checks the current segment inventory and clamp layout
+before replacing the active plan.
+
+**PDF → Station layout and assignment report** exports station names and
+machine X coordinates, tool identities, optional segment ranges, and the
+station assigned to each operation. This report excludes legacy single-pair
+drawings. Per-station views, gauge values and sampled collision evidence are
+not yet included.
+
+136 ordinary tests passed. Two additional OCC tests require FreeCAD and pass
+in the native runtime. An offscreen smoke test used native PropertyFileIncluded
+to save and reopen FCStd and generated a PDF through Qt. Interactive FreeCAD
+1.1.3 acceptance and end-to-end station search benchmarks remain pending.

@@ -1,11 +1,10 @@
 """Bind assigned station tooling and Machine Pose to the existing press cycle."""
-from .coupled_kinematics_2d import CoupledAirBendingKinematics
 from .machine_pose_solver import loading_fold_state
 from .mounted_station_preview import tooling_for_station
 from .panel_kinematics import FoldState
 from .press_cycle import PressCycleController, PressCycleError
 from .staged_bends import StagedBendSequenceController
-from .station_pose import resolve_station_poses
+from .station_assignment import station_operation_midpoint
 
 
 def build_station_cycle(setup, source, profiles, orientations, vertices, config):
@@ -29,24 +28,12 @@ def build_station_cycle(setup, source, profiles, orientations, vertices, config)
                 tooling_by_station[station.station_id] = tooling_for_station(station, profiles)
             tooling = tooling_by_station[station.station_id]
             start_state = loading_fold_state(state, steps, (1 << index) - 1)
-            zone = start_state.bends[op.bend_id].bend_zone
-            if zone is None:
-                raise ValueError("missing bend zone")
-            kinematics = CoupledAirBendingKinematics.from_tooling_and_fold_state(
-                tooling, start_state, op.bend_id,
+            midpoint = station_operation_midpoint(
+                setup, op, station, tooling, start_state, orientations, vertices,
             )
-            if kinematics.tooling_status != "VERIFIED":
-                raise ValueError("forming datums missing for this tool pair")
-            kinematics.stroke_for_angle(abs(op.target_angle_deg))
-            poses = resolve_station_poses(
-                setup, (op,), orientations, start_state, phase="APPROACH",
-                support_plane_zm=zone.outer_radius_mm, rear_panel_vertices_xy=vertices,
-            )
-            if not poses:
-                raise ValueError("station does not cover the bend span")
         except (KeyError, ValueError, RuntimeError) as exc:
             raise PressCycleError(f"{op.operation_id}: {exc}") from exc
-        layouts.append((tooling, poses[0].midpoint_xm))
+        layouts.append((tooling, midpoint))
         station_ids.append(station.station_id)
     if not layouts:
         raise PressCycleError("No operations")

@@ -1099,7 +1099,7 @@
   "stations_auto_layout": "Auto layout",
   "stations_calculate": "Calculate segments and apply settings",
   "stations_choose_tools": "Select a punch and a die from the tool library.",
-  "stations_draft_notice": "Layout draft for this session. Assignments here serve preparation only. Simulation, FAST, collision checks and export still use the single tool pair.",
+  "stations_draft_notice": "Station layout for the current part. Use Play / stop station cycle for sampled checks against the installed tools. Standard FAST and the standalone Mesh command still use one tool pair.",
   "stations_duplicate": "Duplicate station at X",
   "stations_layout_saved": "Layout draft updated for the current session.",
   "stations_machine_left": "Machine left limit X (mm)",
@@ -1130,5 +1130,15 @@
   "stations_cycle_unverified": "Station cycle preview. Sampled tool checks only.",
   "stations_cycle_collision": "{operation} / {phase}: collision at {station}, tool {tool}, sheet component {component}.",
   "stations_cycle_sampled_clear": "No collisions with installed punches or dies in {count} checked positions. Motion between samples is unchecked.",
-  "stations_cycle_sample_failed": "Station cycle stopped. Collision sample could not be checked: {error}"
+  "stations_cycle_sample_failed": "Station cycle stopped. Collision sample could not be checked: {error}",
+  "stations_auto_assign": "Suggest stations for current order",
+  "stations_assignment_unchecked": "Assignments proposed. Run the station cycle for sampled collision checks.",
+  "stations_template": "Station layout template",
+  "stations_template_save": "Save layout template",
+  "stations_template_load": "Load layout template",
+  "stations_template_saved": "Layout template saved without project assignments.",
+  "stations_template_loaded": "Layout template loaded. Assign its stations to this part.",
+  "pdf_station_plan": "Station layout and assignment report",
+  "pdf_station_plan_unverified": "Planning report. No station diagrams, gauge settings or collision verdicts.",
+  "pdf_station_unassigned": "Unassigned"
 }
