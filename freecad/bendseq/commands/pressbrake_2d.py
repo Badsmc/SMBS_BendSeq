@@ -6393,6 +6393,7 @@ class _PreviewPanel:
                 from freecad.bendseq.core.kinematics2d.station_collision import StationCollisionSampler
 
                 sampler = StationCollisionSampler(session.panel_build, meshes)
+                missing_obstacles = set()
                 simulated_time_since_sample = 0.0
                 viewer = self._preview_3d
                 steps = cycle.sequence.operation_steps
@@ -6432,13 +6433,6 @@ class _PreviewPanel:
                             panel_meshes=getattr(session.unfold_data, "panel_meshes", None),
                         )
                         phase_changed = (index, phase) != (last_index, last_phase)
-                        hit = None
-                        if phase_changed or simulated_time_since_sample >= 0.15:
-                            hit = sampler.sample(
-                                cycle.sequence.fold_state, placement, cycle.ram_z_mm,
-                                active_station=station_ids[index], active_bend=op.bend_id, phase=phase,
-                            )
-                            simulated_time_since_sample = 0.0
                         if phase_changed:
                             gauge_stations, gauge_contact, gauge_note = (), None, ""
                             if phase in (CyclePhase.APPROACH, CyclePhase.CONTACT):
@@ -6458,21 +6452,37 @@ class _PreviewPanel:
                             project_clamp_config=self._project_clamp_config,
                             mount_planes=(planes["punch"], planes["die"]),
                         )
+                        hit = None
+                        if phase_changed or simulated_time_since_sample >= 0.15:
+                            obstacles, missing = viewer.machine_collision_obstacles()
+                            missing_obstacles.update(missing)
+                            hit = sampler.sample(
+                                cycle.sequence.fold_state, placement, cycle.ram_z_mm,
+                                active_station=station_ids[index], active_bend=op.bend_id, phase=phase,
+                                machine_obstacles=obstacles,
+                            )
+                            simulated_time_since_sample = 0.0
                         viewer.update_tools(
                             cycle.tooling, cycle.ram_z_mm, installed_meshes=meshes,
                             installed_key=cache_key, active_station=station_ids[index],
-                            collision_tool=(hit.station_id, hit.tool_kind) if hit else None,
+                            collision_tool=(hit.station_id, hit.tool_kind) if hit and hit.station_id else None,
                         )
                         component = hit.sheet_component.removeprefix("bend_zone:") if hit else None
                         viewer.set_sheet_faces(faces, highlighted=(component,) if hit else ())
                         if hit:
                             timer.stop()
                             viewer.set_collision_boxes((hit.bounds,) if hit.bounds else ())
-                            self._coin_frame_status.setText(tr(
-                                "stations_cycle_collision", operation=op.operation_id, phase=phase.value,
-                                station=next(item.name for item in setup.stations if item.station_id == hit.station_id),
-                                tool=hit.tool_id, component=hit.sheet_component,
-                            ))
+                            if hit.station_id is None:
+                                message = tr("stations_cycle_machine_collision", operation=op.operation_id,
+                                             phase=phase.value, obstacle=tr("stations_obstacle_" + hit.tool_kind),
+                                             name=hit.tool_id, component=hit.sheet_component)
+                            else:
+                                station_name = next(item.name for item in setup.stations
+                                                    if item.station_id == hit.station_id)
+                                message = tr("stations_cycle_collision", operation=op.operation_id,
+                                             phase=phase.value, station=station_name, tool=hit.tool_id,
+                                             component=hit.sheet_component)
+                            self._coin_frame_status.setText(message)
                             _desktop_debug_event(
                                 "STATION_CYCLE_COLLISION", operation_id=op.operation_id,
                                 active_station_id=station_ids[index], phase=phase.value,
@@ -6489,12 +6499,18 @@ class _PreviewPanel:
                         ))))
                         if phase == CyclePhase.COMPLETED:
                             timer.stop()
-                            self._coin_frame_status.setText(tr(
-                                "stations_cycle_sampled_clear", count=sampler.samples,
-                            ))
+                            message = tr("stations_cycle_sampled_clear", count=sampler.samples)
+                            if missing_obstacles:
+                                message += " " + tr(
+                                    "stations_cycle_missing_obstacles",
+                                    obstacles=", ".join(tr("stations_obstacle_" + kind)
+                                                        for kind in sorted(missing_obstacles)),
+                                )
+                            self._coin_frame_status.setText(message)
                             _desktop_debug_event(
                                 "STATION_CYCLE_END", samples=sampler.samples,
-                                evidence="NO_TOOL_COLLISION_AT_SAMPLES", collision_validated=False,
+                                evidence="NO_COLLISION_WITH_LOADED_OBSTACLES_AT_SAMPLES", collision_validated=False,
+                                missing_obstacles=sorted(missing_obstacles),
                             )
                             return False
                         return True

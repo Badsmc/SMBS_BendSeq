@@ -178,13 +178,22 @@ tool, workpiece component and available overlap bounds. An OCC calculation
 failure stops the preview as unverified. Debug events record phase, component,
 tool, station, overlap, and sample count.
 
-The checked objects are the installed punches and dies. Clamps, fingers,
-frame and beam are outside this check. The isolated transfer preview is
-still visual only. A result without collisions applies only to the sampled
-positions. This path is not yet integrated with FAST or the standalone Mesh
-command. The headless suite ran 134 tests (two native tests skipped without
-FreeCAD). Both native common-volume tests passed separately with Part from
-FreeCAD 1.0; GUI playback under FreeCAD 1.1.3 is still pending.
+The sampler checks the installed punches and dies, loaded CAD frame and moving
+beam, the configured or displayed clamp blocks, and the positioned backgauge
+fingers during approach and contact. The CAD solids and their placements come
+from the same Coin3D geometry and mounting offsets, even when the frame is
+hidden. Missing obstacle geometry is listed in the cycle result and debug log.
+The backgauge follows the existing static positioning model. Its own motion
+between positions is outside this check, as is the isolated transfer preview.
+A result without collisions applies only to the sampled positions. FAST and
+the standalone Mesh command still use the existing single-pair path.
+
+Native tests cover a neighboring tool strike, shared punch movement, absolute
+obstacle offsets and the clamp/beam/finger coordinate mapping. The packaged
+frame and gauge files could not be loaded as solid assemblies in the headless
+FreeCAD 1.0 installation, so those positions were verified on synthetic solids.
+Interactive playback and the packaged CAD models still require verification
+under FreeCAD 1.1.3.
 
 ### Assign, save and export a station layout
 
@@ -194,7 +203,8 @@ number of station changes and then by longitudinal movement. It reuses the
 station cycle's angle, available span, tool datum and pose checks. Its result
 is a proposal with no collision verdict. Run the station cycle for sampled
 checks. The station suggestion keeps the current operation order. Standard
-FAST does not evaluate the station assignment plan. The debug log records the ranked plan and exclusions.
+FAST does not evaluate the station assignment plan. The debug log records
+the ranked plan and exclusions.
 
 Save the FreeCAD document normally to keep station geometry settings and
 assignments by operation ID, including staged operations. Old documents

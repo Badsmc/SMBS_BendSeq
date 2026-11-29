@@ -4828,6 +4828,16 @@ Solids: {solids} | Faces: {faces}
       <translation>{operation} / {phase}: коллизия на станции {station}, инструмент {tool}, участок детали {component}.</translation>
     </message>
     <message>
+      <source>{operation} / {phase}: collision with {obstacle} {name}, sheet component {component}.</source>
+      <comment>stations_cycle_machine_collision</comment>
+      <translation>{operation} / {phase}: коллизия с элементом «{obstacle} {name}», участок детали {component}.</translation>
+    </message>
+    <message>
+      <source>No check for {obstacles}. Geometry is unavailable.</source>
+      <comment>stations_cycle_missing_obstacles</comment>
+      <translation>Геометрия для проверки недоступна ({obstacles}).</translation>
+    </message>
+    <message>
       <source>Play / stop station cycle</source>
       <comment>stations_cycle_preview</comment>
       <translation>Пуск / стоп цикла по станциям</translation>
@@ -4838,14 +4848,14 @@ Solids: {solids} | Faces: {faces}
       <translation>Цикл по станциям остановлен. Не удалось проверить коллизию в текущем положении: {error}</translation>
     </message>
     <message>
-      <source>No collisions with installed punches or dies in {count} checked positions. Motion between samples is unchecked.</source>
+      <source>No collisions with loaded tools and machine components in {count} sampled positions. Motion between samples is unchecked.</source>
       <comment>stations_cycle_sampled_clear</comment>
-      <translation>В {count} проверенных положениях коллизий с пуансонами и матрицами не найдено. Движение между точками не проверено.</translation>
+      <translation>В {count} проверенных положениях коллизий с загруженными инструментами и элементами станка не найдено. Движение между точками не проверено.</translation>
     </message>
     <message>
-      <source>Station cycle preview. Sampled tool checks only.</source>
+      <source>Station cycle preview. Collision checks cover sampled positions.</source>
       <comment>stations_cycle_unverified</comment>
-      <translation>Предпросмотр цикла по станциям. Оснастка проверяется в отдельных положениях.</translation>
+      <translation>Предпросмотр цикла по станциям. Коллизии проверяются в отдельных положениях.</translation>
     </message>
     <message>
       <source>Station layout for the current part. Use Play / stop station cycle for sampled checks against the installed tools. Standard FAST and the standalone Mesh command still use one tool pair.</source>
@@ -4906,6 +4916,26 @@ Solids: {solids} | Faces: {faces}
       <source>Move station to X</source>
       <comment>stations_move</comment>
       <translation>Переместить станцию в позицию X</translation>
+    </message>
+    <message>
+      <source>moving beam</source>
+      <comment>stations_obstacle_beam</comment>
+      <translation>подвижная балка</translation>
+    </message>
+    <message>
+      <source>clamp</source>
+      <comment>stations_obstacle_clamp</comment>
+      <translation>зажим</translation>
+    </message>
+    <message>
+      <source>machine frame</source>
+      <comment>stations_obstacle_frame</comment>
+      <translation>корпус станка</translation>
+    </message>
+    <message>
+      <source>backgauge finger</source>
+      <comment>stations_obstacle_gauge</comment>
+      <translation>палец заднего упора</translation>
     </message>
     <message>
       <source>Preview stations in 3D</source>

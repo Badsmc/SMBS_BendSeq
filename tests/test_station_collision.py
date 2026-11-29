@@ -40,3 +40,47 @@ class NativeStationCollisionTests(unittest.TestCase):
         args = dict(active_station="S1", active_bend="B1", phase=CyclePhase.BENDING)
         self.assertIsNone(check_station_tool_overlap(sheet, meshes, 10, **args))
         self.assertEqual(check_station_tool_overlap(sheet, meshes, 6, **args).tool_kind, "punch")
+
+
+    def test_machine_obstacles_use_absolute_offsets(self):
+        sheet = (("P2", self.box(90, 20, 22)),)
+        args = dict(active_station="S1", active_bend="B1", phase=CyclePhase.TRANSFER)
+        for kind in ("frame", "beam", "clamp", "gauge"):
+            with self.subTest(kind=kind):
+                local = self.box(0, 0, 0)
+                obstacle = kind, "fixture", local, (90, 20, 22)
+                hit = check_station_tool_overlap(sheet, (), 12, machine_obstacles=(obstacle,), **args)
+                self.assertEqual((hit.station_id, hit.tool_kind, hit.tool_id), (None, kind, "fixture"))
+                self.assertAlmostEqual(hit.volume_mm3, 8.0)
+                self.assertAlmostEqual(local.BoundBox.ZMin, 0.0)
+                obstacle = kind, "fixture", local, (90, 20, 24)
+                self.assertIsNone(check_station_tool_overlap(
+                    sheet, (), 12, machine_obstacles=(obstacle,), **args
+                ))
+
+    def test_scene_collision_geometry_uses_coin_mount_and_clamp_dimensions(self):
+        from freecad.bendseq.ui.coin3d_machine import CoinMachineScene, _local_shape
+
+        local = _local_shape(self.box(3, 7, 9), App.Vector(3, 7, 8), -1)
+        self.assertAlmostEqual(local.BoundBox.XMin, -2)
+        self.assertAlmostEqual(local.BoundBox.YMin, -2)
+        self.assertAlmostEqual(local.BoundBox.ZMin, 1)
+        scene = SimpleNamespace(
+            fixed_solids=(("bed", local),), beam_solid=("ram", local),
+            bed_z=-60.0, beam_z=100.0, clamp_spans=((-50.0, -30.0),),
+            clamp_height=25.0, clamp_depth=40.0, clamp_solid_key=None,
+            clamp_config_error="", gauge_contact=(-45.0, 5.0),
+            stations=(25.0,), gauge_solid=local,
+        )
+        frame, beam, clamp, gauge = CoinMachineScene.collision_obstacles(scene)
+        self.assertEqual(frame[3], (0.0, 0.0, -60.0))
+        self.assertEqual(beam[3], (0.0, 0.0, 100.0))
+        self.assertEqual(gauge[3], (25.0, 45.0, 5.0))
+        self.assertEqual(clamp[3], beam[3])
+        box = clamp[2].BoundBox
+        self.assertEqual((box.XMin, box.XMax, box.YMin, box.YMax, box.ZMin, box.ZMax),
+                         (-50.0, -30.0, -20.0, 20.0, -25.0, 0.0))
+        scene.beam_z += 7
+        moved = tuple(CoinMachineScene.collision_obstacles(scene))[2]
+        self.assertIs(moved[2], clamp[2])
+        self.assertEqual(moved[3], (0.0, 0.0, 107.0))

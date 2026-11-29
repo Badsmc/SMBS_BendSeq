@@ -542,6 +542,10 @@ def create_coin_viewer(parent=None):
             gauge_error = self.update_backgauge(library_root, gauge_stations, gauge_contact)
             return tuple(error for error in (frame_error, clamp_error, gauge_error) if error)
 
+        def machine_collision_obstacles(self):
+            return (tuple(self._machine.collision_obstacles()),
+                    tuple(self._machine.missing_collision_obstacles()))
+
         def set_collision_boxes(self, boxes):
             if not boxes and self._collision_count == 0:
                 return

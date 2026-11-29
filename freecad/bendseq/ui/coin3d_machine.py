@@ -4,6 +4,7 @@ from freecad.bendseq.ui.localization import tr
 
 import json
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 from freecad.bendseq.resources.tooling_paths import (
@@ -129,7 +130,25 @@ def _moving_mount_face(shape, preferred):
     return candidates[0][1]
 
 
+def _local_shape(shape, origin, sign=1):
+    import FreeCAD as App
+
+    result = shape.copy()
+    result.translate(-origin)
+    if sign == -1:
+        result.rotate(App.Vector(), App.Vector(0, 0, 1), 180)
+    return result
+
+
+def _coin_coordinates(point):
+    return -point.y, point.x, point.z
+
+
 def load_frame_meshes(library_root):
+    return _load_frame_geometry(library_root)[0]
+
+
+def _load_frame_geometry(library_root, *, include_solids=False):
     path = resolve_machine_frame_fcstd(library_root)
     if path is None:
         raise FileNotFoundError("machine_frame.FCStd")
@@ -139,15 +158,11 @@ def load_frame_meshes(library_root):
     if sign not in (-1, 1):
         raise ValueError("operator_y_sign must be -1 or +1")
 
-    def at_origin(origin):
-        # Source Z is up. The same proper Z rotation applies to both X and Y
-        # so the open throat faces the operator (+Y_m, negative S in Coin).
-        return lambda p: (-sign * (p.y - origin.y),
-                          sign * (p.x - origin.x), p.z - origin.z)
-
     with _machine_document(path) as doc:
         assembly = doc.getObject(mount["assembly_object"])
         bed = doc.getObject(mount["bed_object"])
+        if assembly is None:
+            raise ValueError(f"Missing machine frame assembly {mount['assembly_object']}")
         bodies = [body for body in assembly.Group
                   if body.TypeId == "PartDesign::Body" and not body.Shape.isNull()]
         ram = _moving_body(doc, bodies, mount)
@@ -158,17 +173,30 @@ def load_frame_meshes(library_root):
         face = _moving_mount_face(shapes[ram.Name], mount.get("moving_face", "Face1"))
         ram_origin = face.CenterOfMass
         rest_z = float(ram_origin.z-bed_origin.z)
-        common = at_origin(bed_origin)
-        # Both fixed and moving meshes use one XY origin. Only the moving
-        # mesh's Z is expressed relative to its lower attachment plane.
-        # Editing any fixed body, including up, cannot change that datum.
-        frame = _cad_mesh((shapes[body.Name] for body in bodies if body != ram), common)
-        def moving_point(point):
-            x,y,z = common(point)
-            return x,y,z-rest_z
-        beam = _cad_mesh((shapes[ram.Name],), moving_point)
-        ram_width = face.BoundBox.XLength
-    return frame, beam, rest_z, float(ram_width)
+        # Both fixed and moving meshes share the bed XY origin. The moving
+        # geometry uses the lower face of its mounting plane for its Z origin.
+        def fixed_point(p):
+            return -sign * (p.y - bed_origin.y), sign * (p.x - bed_origin.x), p.z - bed_origin.z
+
+        def moving_point(p):
+            s, x, z = fixed_point(p)
+            return s, x, z - rest_z
+
+        fixed_shapes = tuple((str(body.Label), shapes[body.Name]) for body in bodies if body != ram)
+        ram_shape = shapes[ram.Name]
+        frame_mesh = _cad_mesh((shape for _, shape in fixed_shapes), fixed_point)
+        beam_mesh = _cad_mesh((ram_shape,), moving_point)
+        display = frame_mesh, beam_mesh, rest_z, float(face.BoundBox.XLength)
+        if not include_solids:
+            return display, (), None
+
+        import FreeCAD as App
+
+        fixed = tuple((label, _local_shape(shape, bed_origin, sign)) for label, shape in fixed_shapes)
+        beam_origin = bed_origin + App.Vector(0, 0, rest_z)
+        moving = str(ram.Label), _local_shape(ram_shape, beam_origin, sign)
+    return display, fixed, moving
+
 
 
 def load_gauge_mesh(library_root):
@@ -177,11 +205,8 @@ def load_gauge_mesh(library_root):
 
 def load_gauge_envelope(library_root):
     """Exact CAD AABB and working-face height in the viewer contact frame."""
-    _, bounds, face_span = _gauge_geometry(library_root)
+    _, bounds, face_span, _ = _gauge_geometry(library_root)
     return bounds, face_span
-
-
-from functools import lru_cache
 
 
 def gauge_geometry_key(library_root):
@@ -204,12 +229,12 @@ def _cached_gauge_geometry(filename, model_stamp, metadata_stamp):
     shape, = adapter.preview_positioned_shapes(1.0, 0.0)
     face = shape.Faces[adapter.stop_face_index - 1]
     centre, box = face.CenterOfMass, shape.BoundBox
-    mesh = _cad_mesh((shape,),
-                     lambda p: (centre.y - p.y, p.x - centre.x, p.z - centre.z))
+    solid = _local_shape(shape, centre)
+    mesh = _cad_mesh((solid,), _coin_coordinates)
     bounds = (centre.y - box.YMax, centre.y - box.YMin,
               box.XMin - centre.x, box.XMax - centre.x,
               box.ZMin - centre.z, box.ZMax - centre.z)
-    return mesh, bounds, (face.BoundBox.ZMin - centre.z, face.BoundBox.ZMax - centre.z)
+    return mesh, bounds, (face.BoundBox.ZMin - centre.z, face.BoundBox.ZMax - centre.z), solid
 
 
 CLAMP_HEIGHT_MM = 25.0
@@ -266,6 +291,13 @@ class CoinMachineScene:
         self.frame_error = ""
         self.gauge_error = ""
         self.rest_z = 0.0
+        self.fixed_solids = ()
+        self.beam_solid = None
+        self.gauge_solid = None
+        self.gauge_contact = None
+        self.gauge_check_requested = False
+        self.clamp_solid_key = None
+        self.clamp_solids = ()
         self.punch_top = None
         self.gauge_mesh = None
         self.stations = ()
@@ -345,8 +377,12 @@ class CoinMachineScene:
             self.frame_key = source_key
             self.mount_key = None
             self.rest_z = self.ram_mount_width = 0.0
+            self.fixed_solids, self.beam_solid = (), None
             try:
-                frame_mesh, beam_mesh, self.rest_z, self.ram_mount_width = load_frame_meshes(library_root)
+                display, self.fixed_solids, self.beam_solid = _load_frame_geometry(
+                    library_root, include_solids=True,
+                )
+                frame_mesh, beam_mesh, self.rest_z, self.ram_mount_width = display
                 frame = _mesh_node(self.coin, frame_mesh, (0.44, 0.49, 0.54), 0.47)
                 beam = _mesh_node(self.coin, beam_mesh, (0.50, 0.54, 0.60), 0.35)
                 for motion, item in ((self.frame_mount, frame), (self.ram_motion, beam)):
@@ -380,6 +416,8 @@ class CoinMachineScene:
         return self.frame_error if visible else ""
 
     def update_gauges(self, library_root, stations, contact):
+        self.gauge_contact = None
+        self.gauge_check_requested = bool(stations) and contact is not None
         if not stations or contact is None:
             self.gauges.whichChild.setValue(self.coin.SO_SWITCH_NONE)
             return ""
@@ -393,7 +431,8 @@ class CoinMachineScene:
             self.stations = ()
             self.gauge_key = source_key
             try:
-                self.gauge_mesh = _mesh_node(self.coin, load_gauge_mesh(library_root), (0.83, 0.49, 0.19))
+                mesh, _, _, self.gauge_solid = _gauge_geometry(library_root)
+                self.gauge_mesh = _mesh_node(self.coin, mesh, (0.83, 0.49, 0.19))
             except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
                 self.gauge_error = tr("backgauges_9460a8d0", error=exc)
             else:
@@ -413,8 +452,44 @@ class CoinMachineScene:
                 fingers.append(motion)
             self.fingers = tuple(fingers)
         self.stations = stations
+        self.gauge_contact = contact
         s, z = contact
         for finger, x in zip(self.fingers, stations):
             finger.translation.setValue(float(s), float(x), float(z))
         self.gauges.whichChild.setValue(self.coin.SO_SWITCH_ALL)
         return ""
+
+    def missing_collision_obstacles(self):
+        if self.frame_error:
+            yield "frame"
+            yield "beam"
+        if self.clamp_config_error:
+            yield "clamp"
+        if self.gauge_check_requested and self.gauge_contact is None:
+            yield "gauge"
+
+    def collision_obstacles(self):
+        """Local solids and absolute machine XYZ offsets from this scene sample."""
+        import FreeCAD as App
+        import Part
+
+        for label, shape in self.fixed_solids:
+            yield "frame", label, shape, (0.0, 0.0, self.bed_z)
+        if self.beam_solid is not None:
+            label, shape = self.beam_solid
+            yield "beam", label, shape, (0.0, 0.0, self.beam_z)
+        spans = self.clamp_spans if not self.clamp_config_error else ()
+        key = spans, self.clamp_height, self.clamp_depth
+        if key != self.clamp_solid_key:
+            self.clamp_solids = tuple(
+                Part.makeBox(right - left, self.clamp_depth, self.clamp_height,
+                             App.Vector(left, -self.clamp_depth / 2, -self.clamp_height))
+                for left, right in spans
+            )
+            self.clamp_solid_key = key
+        for index, shape in enumerate(self.clamp_solids, 1):
+            yield "clamp", str(index), shape, (0.0, 0.0, self.beam_z)
+        if self.gauge_contact is not None:
+            s, z = self.gauge_contact
+            for index, x in enumerate(self.stations, 1):
+                yield "gauge", str(index), self.gauge_solid, (x, -s, z)

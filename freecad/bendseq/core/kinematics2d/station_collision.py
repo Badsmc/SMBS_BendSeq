@@ -1,5 +1,6 @@
-"""Sampled volumetric checks against all installed station tool solids."""
+"""Sampled volumetric checks against installed tools and machine solids."""
 from dataclasses import dataclass
+from itertools import chain
 from math import isfinite
 
 from .mesh_sequence_screen import _is_forming_contact_sliver
@@ -10,7 +11,7 @@ from .native_tool_loader import set_punch_ram_z
 
 @dataclass(frozen=True)
 class StationCollision:
-    station_id: str
+    station_id: str | None
     tool_kind: str
     tool_id: str
     sheet_component: str
@@ -18,15 +19,35 @@ class StationCollision:
     bounds: dict | None
 
 
+def _station_obstacles(meshes, ram_z, move_punch):
+    for station_id, kind, tool, _ in meshes:
+        # Every punch shares the same ram motion, including inactive stations.
+        shape = move_punch(tool, ram_z).machine_shape if kind == "punch" else tool.machine_shape
+        yield station_id, kind, tool.tool_id, shape
+
+
+def _positioned_machine_obstacles(obstacles):
+    import FreeCAD as App
+
+    for kind, label, source, offset in obstacles:
+        if not source.Solids:
+            raise ValueError(f"{kind}/{label}: missing collision solid")
+        shape = source.copy()
+        shape.translate(App.Vector(*offset))
+        yield None, kind, label, shape
+
+
 def check_station_tool_overlap(components, meshes, ram_z, *, active_station, active_bend,
-                               phase, minimum_volume_mm3=1e-4, move_punch=set_punch_ram_z):
+                               phase, minimum_volume_mm3=1e-4, move_punch=set_punch_ram_z,
+                               machine_obstacles=()):
     """Return the first confirmed interference. OCC errors propagate."""
     if not isfinite(ram_z) or not isfinite(minimum_volume_mm3) or minimum_volume_mm3 <= 0:
         raise ValueError("Invalid sampled station collision parameters")
     bounded = tuple((name, shape, shape.BoundBox) for name, shape in components)
-    for station_id, kind, tool, _ in meshes:
-        # Move each punch once for the whole sample, using the same ram Z.
-        shape = move_punch(tool, ram_z).machine_shape if kind == "punch" else tool.machine_shape
+    obstacles = _station_obstacles(meshes, ram_z, move_punch)
+    if machine_obstacles:
+        obstacles = chain(obstacles, _positioned_machine_obstacles(machine_obstacles))
+    for station_id, kind, tool_id, shape in obstacles:
         box = shape.BoundBox
         for component, sheet, sheet_box in bounded:
             gap = compute_aabb_gap(sheet_box, box)
@@ -40,12 +61,12 @@ def check_station_tool_overlap(components, meshes, ram_z, *, active_station, act
                 raise ValueError(f"{station_id}/{kind}/{component}: {exc}") from exc
             if volume <= minimum_volume_mm3:
                 continue
-            if station_id == active_station and _is_forming_contact_sliver(
+            if station_id is not None and station_id == active_station and _is_forming_contact_sliver(
                 kind, phase, component.removeprefix("bend_zone:"), active_bend,
                 volume, bounds, fraction=0.0 if phase.value == "BENDING" else 1.0,
             ):
                 continue
-            return StationCollision(station_id, kind, tool.tool_id, component, volume, bounds)
+            return StationCollision(station_id, kind, tool_id, component, volume, bounds)
     return None
 
 
@@ -63,7 +84,8 @@ class StationCollisionSampler:
         self.folded = ()
         self.samples = 0
 
-    def sample(self, state, placement, ram_z, *, active_station, active_bend, phase):
+    def sample(self, state, placement, ram_z, *, active_station, active_bend, phase,
+               machine_obstacles=()):
         import FreeCAD as App
 
         key = tuple(state.angles.items())
@@ -77,7 +99,7 @@ class StationCollisionSampler:
         )
         result = check_station_tool_overlap(
             components, self.meshes, ram_z, active_station=active_station,
-            active_bend=active_bend, phase=phase,
+            active_bend=active_bend, phase=phase, machine_obstacles=machine_obstacles,
         )
         self.samples += 1
         return result
