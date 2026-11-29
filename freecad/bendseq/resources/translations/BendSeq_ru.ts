@@ -4953,9 +4953,9 @@ Solids: {solids} | Faces: {faces}
       <translation>Проверить оснастку всех станций (Mesh)</translation>
     </message>
     <message>
-      <source>Sampled approach, forming, retract and transfers only. Grouped forming, clamps, gauge, machine body, tool-tool contact, containment and continuous motion are not verified.</source>
+      <source>Sampled operations and transfers. Configured clamps, available registered frame CAD and static gauge positions are checked where supported. Grouped forming, tool-tool contact, dynamic gauge and continuous motion remain unverified.</source>
       <comment>station_mesh_scope</comment>
-      <translation>Выборочные положения подхода, гибки, отвода и переходов. Групповые гибы, зажимы, упор, корпус, контакт инструментов, полное вложение и непрерывное движение не проверены.</translation>
+      <translation>Выборочные положения операций и переходов. Проверяются настроенные зажимы, доступная зарегистрированная CAD-модель пресса и статические положения упора. Групповые гибы, контакт инструментов, движение упора и непрерывная траектория не проверены.</translation>
     </message>
     <message>
       <source>Die X intervals (mm; length)</source>
