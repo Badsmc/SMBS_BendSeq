@@ -81,3 +81,33 @@ class StationCycleTests(unittest.TestCase):
         second = replace(second, die_spans=((-5, 5),))
         with self.assertRaisesRegex(PressCycleError, r"A\.2: station does not cover"):
             self.build(replace(self.setup, stations=(first, second)))
+
+
+    def test_station_mesh_samples_actual_transfer_and_keeps_source_flat(self):
+        from unittest.mock import patch
+        from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
+        from freecad.bendseq.core.kinematics2d import mesh_sequence_screen as mesh
+        from types import SimpleNamespace as NS
+        cycle,ids=self.build(self.setup)
+        triangle=((0,0,0),(1,0,0),(0,1,0))
+        tools=tuple((sid,kind,NS(machine_shape=sid+kind),(triangle,))
+                    for sid in ("S1","S2") for kind in ("punch","die"))
+        phase={}
+        def sheet(session, current, panels, pose):
+            phase["current"]=current.phase
+            return [("base",triangle)]
+        def confirm(session,state,component,pose,shape,prisms,budget,**kwargs):
+            volume=1.0 if phase.get("current") is CyclePhase.TRANSFER and shape=="S2punch" else 0.0
+            return volume,{"zmin":0,"zmax":1},False,None,shape,None
+        with patch.object(mesh,"_panel_meshes",return_value={}), \
+             patch.object(mesh,"_sheet_triangles",side_effect=sheet), \
+             patch.object(mesh,"_crosses_tool",return_value=True), \
+             patch.object(mesh,"_confirm_crossing",side_effect=confirm), \
+             patch("freecad.bendseq.core.kinematics2d.native_tool_loader.set_punch_ram_z",side_effect=lambda t,z:t):
+            report=screen_mesh_sequence(NS(),cycle,("A.1","A.2"),mounted_meshes=tools,station_ids=ids)
+        self.assertEqual(report["reason"],"")
+        self.assertEqual(report["completed"],["A.1","A.2"])
+        self.assertGreaterEqual(report["transfer_samples"],9)
+        self.assertTrue(any(h["phase"]=="TRANSFER" or h["phase"]==CyclePhase.TRANSFER.value
+                            for h in report["findings"]))
+        self.assertEqual(self.source.fold_state.angles,{"A":0.0})

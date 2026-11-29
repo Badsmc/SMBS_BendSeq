@@ -528,6 +528,18 @@ def show_station_editor(workspace, embed):
     layout.addWidget(fast_button)
     layout.addWidget(fast_choices)
     layout.addWidget(fast_apply)
+    pdf_button = qt.QPushButton(tr("station_pdf_title"))
+    def export_pdf():
+        if auto_timer.isActive():
+            return
+        try:
+            path=workspace._export_station_schedule_pdf()
+            if path:
+                feedback.setText(tr("bend_instructions_saved_as_pdf")+" · "+path)
+        except Exception as exc:
+            feedback.setText(str(exc))
+    pdf_button.clicked.connect(export_pdf)
+    layout.addWidget(pdf_button)
     selected.currentIndexChanged.connect(load_fields)
     operation.currentIndexChanged.connect(refresh_assignment)
     if saved is not None:

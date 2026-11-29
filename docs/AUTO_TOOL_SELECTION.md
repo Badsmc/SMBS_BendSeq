@@ -170,3 +170,11 @@ setup unchanged. Neighbor collisions are NOT eliminated by FAST; run the
 station Mesh afterward. The search is bounded, not a joint global optimum over
 all station allocations and sequences. STATION_FAST_* logs inputs, report,
 rejected candidates and application.
+
+## Station schedule PDF
+
+The Stations editor and standard PDF command (when a station draft exists)
+export a native Qt PDF with explicit DRAFT status, actual X intervals, tool
+IDs, orientation, machine bounds, gap and current ordered operation-to-station
+assignments. This is a schedule, not the legacy diagram-based bend instructions.
+No collision pass is embedded or implied. STATION_PDF_* logs export and errors.

@@ -3593,7 +3593,11 @@ class _PreviewPanel:
             def _save_bend_instructions_pdf(self):
                 if self.session is None or self._task_progress_busy:
                     return
-                if self._block_legacy_station_check("PDF"):
+                if getattr(self.session, "station_draft", None) is not None and self.session.station_draft.stations:
+                    try:
+                        self._export_station_schedule_pdf()
+                    except Exception as exc:
+                        self.status.setText(str(exc))
                     return
                 if activate_task_dialog(self, "pdf_export"):
                     return
@@ -6494,6 +6498,40 @@ class _PreviewPanel:
                 timer._smbs_frame = frame
                 timer.timeout.connect(frame)
                 timer.start(33)
+
+            def _export_station_schedule_pdf(self):
+                from freecad.bendseq.ui.station_schedule_pdf import export_station_schedule_pdf
+                from freecad.bendseq.ui.bend_instructions_pdf import suggested_pdf_path
+                session = self.session
+                setup = getattr(session, "station_draft", None)
+                if setup is None or not setup.stations:
+                    raise ValueError(tr("stations_preview_requires_layout"))
+                if self._task_progress_busy or self.timer.isActive() or self.playing:
+                    raise ValueError(tr("stop_the_simulation_or_wait_for_the_check_to"))
+                target, _ = QtWidgets.QFileDialog.getSaveFileName(self,tr("station_pdf_title"),
+                    str(suggested_pdf_path(self)), "PDF (*.pdf)")
+                if not target:
+                    return None
+                from pathlib import Path
+                target=Path(target)
+                if target.suffix.lower()!=".pdf":
+                    target=target.with_suffix(".pdf")
+                if self.session is not session or session.station_draft != setup:
+                    raise ValueError(tr("auto_tool_stale"))
+                operations=tuple(session.controller.operation_steps)
+                orientations=self._effective_operation_orientation_map()
+                _desktop_debug_event("STATION_PDF_STARTED",path=str(target),
+                    operations=[op.to_dict() for op in operations],
+                    assignments=setup.assignments, evidence="DRAFT_UNVERIFIED")
+                try:
+                    output=export_station_schedule_pdf(target,session.part_label,setup,operations,
+                        orientations,QtCore,QtGui,tr)
+                    _desktop_debug_event("STATION_PDF_FINISHED",path=str(output),size_bytes=output.stat().st_size)
+                    self.status.setText(tr("bend_instructions_saved_as_pdf"))
+                    return str(output)
+                except Exception as exc:
+                    _desktop_debug_event("STATION_PDF_ERROR",error=str(exc),traceback=traceback.format_exc())
+                    raise
 
             def _run_station_fast_search(self):
                 from uuid import uuid4
@@ -9536,6 +9574,15 @@ class _PreviewPanel:
                     if op_id in valid_ops and op_id not in self.session.canonical_order
                 }
                 self._fast_advisory_orientation_keys.intersection_update(valid_ops)
+                draft = self.session.station_draft
+                if draft is not None:
+                    from dataclasses import replace as replace_station_draft
+                    remaining = tuple(a for a in draft.assignments if a[0] in valid_ops)
+                    if remaining != draft.assignments:
+                        self.session.station_draft = replace_station_draft(draft, assignments=remaining)
+                        _desktop_debug_event("STATION_ASSIGNMENTS_PRUNED",
+                            obsolete=[a for a in draft.assignments if a[0] not in valid_ops])
+                    self._invalidate_station_draft_evidence()
                 self._manual_3d_verdicts.clear()
                 self._manual_retract_verdicts.clear()
                 self._last_manual_sequence_report = None

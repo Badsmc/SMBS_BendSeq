@@ -381,7 +381,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                     for component, triangle in last_triangles:
                         check_budget()
                         for (sid, kind), (tool, tree) in tools.items():
-                            pair = sid, kind, component
+                            pair = sid, kind, component, phase is CyclePhase.TRANSFER
                             if pair in tested or pair in reported:
                                 continue
                             ram_z = cycle.ram_z_mm if kind == "punch" else 0.0
