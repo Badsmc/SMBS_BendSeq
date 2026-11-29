@@ -4958,6 +4958,26 @@ Solids: {solids} | Faces: {faces}
       <translation>Выборочные положения подхода, гибки, отвода и переходов. Групповые гибы, зажимы, упор, корпус, контакт инструментов, полное вложение и непрерывное движение не проверены.</translation>
     </message>
     <message>
+      <source>Die X intervals (mm; length)</source>
+      <comment>station_pdf_die_intervals</comment>
+      <translation>Интервалы X матрицы (мм; длина)</translation>
+    </message>
+    <message>
+      <source>Punch X intervals (mm; length)</source>
+      <comment>station_pdf_punch_intervals</comment>
+      <translation>Интервалы X пуансона (мм; длина)</translation>
+    </message>
+    <message>
+      <source>Station setup and bend schedule (PDF)</source>
+      <comment>station_pdf_title</comment>
+      <translation>Раскладка станций и карта гибки (PDF)</translation>
+    </message>
+    <message>
+      <source>DRAFT — verification required before production</source>
+      <comment>station_pdf_unverified</comment>
+      <translation>ПРОЕКТ — перед производством необходима проверка</translation>
+    </message>
+    <message>
       <source>Add station</source>
       <comment>stations_add</comment>
       <translation>Добавить станцию</translation>
