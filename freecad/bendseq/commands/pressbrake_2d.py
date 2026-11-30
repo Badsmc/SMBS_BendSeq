@@ -3668,8 +3668,29 @@ class _PreviewPanel:
                 from freecad.bendseq.core.kinematics2d.tooling_assembly import ToolAssembly
 
                 p_inventory, d_inventory, cfg = self._tool_assembly_inputs()
+                # When the user has not configured clamp centres/count, use
+                # the clamp blocks already defined by the active machine model.
+                # This is the same physical source used by the simulation
+                # segment-layout preview; do not invent symmetric clamp
+                # positions because those would not be verified against the
+                # installed machine.
                 if not cfg.centres_mm:
-                    raise ValueError(tr("set_clamp_centres_or_their_count_in_the_clamps"))
+                    machine = getattr(self._preview_3d, "_machine", None)
+                    machine_clamp_spans = tuple(
+                        getattr(machine, "clamp_spans", ()) or ()
+                    )
+                    if machine_clamp_spans:
+                        machine_centres = tuple(sorted(
+                            (float(left) + float(right)) / 2.0
+                            for left, right in machine_clamp_spans
+                        ))
+                        cfg = replace(cfg, positions_mm=machine_centres)
+                if not cfg.centres_mm:
+                    raise ValueError(
+                        tr("set_clamp_centres_or_their_count_in_the_clamps")
+                        + " "
+                        + tr("configure_clamps_or_load_a_machine_with_clamp_geometry")
+                    )
                 bends = self.session.fold_state.bends
                 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
 
