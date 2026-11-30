@@ -3688,8 +3688,6 @@ class _PreviewPanel:
                 if not cfg.centres_mm:
                     raise ValueError(
                         tr("set_clamp_centres_or_their_count_in_the_clamps")
-                        + " "
-                        + tr("configure_clamps_or_load_a_machine_with_clamp_geometry")
                     )
                 bends = self.session.fold_state.bends
                 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
