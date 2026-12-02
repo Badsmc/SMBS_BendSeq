@@ -82,7 +82,7 @@ higher.
 Run:
 
 ~~~sh
-python -m unittest tests.test_bidirectional_search -v
+python -m unittest discover -s tests -p 'test_bidirectional_search.py' -v
 python -m compileall -q freecad/bendseq/core/kinematics2d/bidirectional_search.py
 ~~~
 
