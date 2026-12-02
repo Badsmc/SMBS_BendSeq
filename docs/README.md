@@ -17,6 +17,7 @@
 | Guide | Contents |
 | --- | --- |
 | [Development and releases](DEVELOPMENT.md) | Branches, checks and release workflow |
+| [Bidirectional sequence search experiment](BIDIRECTIONAL_SEQUENCE_SEARCH.md) | Experimental two-front search architecture, state identity, validation and tests |
 | [Native package and acceptance](NATIVE_PACKAGE_MIGRATION.md) | Architecture, data migration, testing and rollback |
 | [Native Tasks lifecycle](NATIVE_TASKS_LIFETIME.md) | Task ownership and window behavior |
 | [Shared machine pose](MACHINE_POSE_SINGLE_SOURCE.md) | Placement used by search and simulation |
