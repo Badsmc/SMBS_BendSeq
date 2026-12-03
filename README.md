@@ -136,3 +136,18 @@ The current development package requires FreeCAD 1.1.3+ and Python 3.11+. Instal
 Writable tooling, segment inventories, configs, templates and saved sequences are stored under `FreeCAD.getUserAppDataDir()/BendSeq/`. Existing installation data is copied and SHA-256 verified on first library access; original files and existing destination files are preserved. Conflicts are retained for review.
 
 See [data migration, acceptance and rollback](docs/NATIVE_PACKAGE_MIGRATION.md).
+
+## Disclaimer & Limitation of Liability
+
+SMBS BendSeq is an **auxiliary engineering and simulation tool for preliminary assessment only**. It is not a certified engineering system, a machine controller, or a substitute for professional engineering judgement.
+
+The software, its documentation, calculations, geometric unfoldings, bend sequences, workpiece orientations, tooling suggestions, backgauge values, collision checks and exported drawings or data are provided **"AS IS"**, without warranties of any kind, express or implied, including accuracy, merchantability or fitness for a particular purpose. Results may be inaccurate, incomplete or unsuitable for a particular material, tooling set, press brake or manufacturing process.
+
+**Mandatory independent verification before manufacturing:** Before any generated sequence, geometry, drawing, tooling arrangement, machine setting or other output is used for prototyping or production, it must be reviewed and validated by a qualified engineer and/or experienced press-brake operator. The responsible specialist must verify material properties, bend allowances, tooling compatibility, clearances, machine limits, workpiece handling and the complete manufacturing procedure. A successful calculation or a collision-free result in SMBS BendSeq does **not** certify that a part can be manufactured safely.
+
+To the maximum extent permitted by applicable law, the authors and copyright holders disclaim liability for loss or damage arising from use of, or inability to use, this software, including material scrap, damaged tooling or machinery, production downtime, data loss, business interruption or personal injury. Nothing in this notice excludes or limits liability where such exclusion or limitation is prohibited by applicable law.
+
+By installing or using this Add-on, you acknowledge that it is an auxiliary tool, that its outputs require independent professional verification, and that you are responsible for decisions made using those outputs.
+
+This notice is not individual legal advice.
+
