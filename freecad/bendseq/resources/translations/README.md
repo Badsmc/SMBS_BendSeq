@@ -18,7 +18,7 @@ The interface follows FreeCAD General → Language. The add-on resolves the sele
 - Japanese (`ja`)
 - Korean (`ko`)
 
-Every locale catalog must contain the same 1,095 canonical keys as `en/catalog.json`. Missing or not-yet-translated entries intentionally fall back to English; this avoids blank labels and broken format strings while translation work is ongoing. The non-English catalogs currently contain an initial translation of the most frequently used interface controls. They are not yet fully translated.
+Every locale catalog must contain the same 1,097 canonical keys as `en/catalog.json`. Missing or not-yet-translated entries intentionally fall back to English; this avoids blank labels and broken format strings while translation work is ongoing. The non-English catalogs currently contain an initial translation of the most frequently used interface controls. They are not yet fully translated.
 
 ## Adding translations
 
