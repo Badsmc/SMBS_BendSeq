@@ -132,6 +132,8 @@ geometry-backed experiment. Do not remove them until orientation, gauge
 variant, and other path-dependent process variables are added to state
 identity and their genuine predecessor transitions are implemented.
 
+The FreeCAD workbench now exposes a separate **Bidirectional Search (Experimental)** toolbar command. It refuses to run while a dynamic backgauge model or manual 180-degree loading override is active. It shows the route and search diagnostics, then asks before applying the candidate to the simulator. Applying it marks the sequence UNVERIFIED and does not change the existing FAST command.
+
 The adapter uses unit transition costs. This is a feasibility pathfinder, not
 yet a shortest ergonomic/changeover route. Existing `OperationWeights` and
 `transition_penalty` depend on the previous machine setup; applying them
@@ -147,5 +149,5 @@ wired in yet.
 Adapter unit tests:
 
 ~~~sh
-python -m unittest tests.test_bidirectional_planar_adapter -v
+python -m unittest discover -s tests -p 'test_bidirectional*.py' -v
 ~~~
