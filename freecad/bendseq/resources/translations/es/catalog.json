@@ -612,7 +612,7 @@
   "preview_the_manual_sequence_using_the_latest_valid_3d": "Preview the manual sequence using the latest valid 3D poses when available.",
   "problem_phase_z_mm_punch_mm_die_mm": "  PROBLEM: phase {} | {} | Z={} mm | punch={:.6f} mm³, die={:.6f} mm³",
   "proposed_lift_mm_unverified": " | proposed lift +{lift:.2f} mm, unverified",
-  "punch": "Pun zón",
+  "punch": "Punzón",
   "punch_380adcf7": "Punch {tool}",
   "punch_44f13e39": "punch",
   "punch_7b4f701a": "Punch ",
