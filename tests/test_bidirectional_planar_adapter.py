@@ -135,6 +135,22 @@ class BidirectionalPlanarAdapterTests(unittest.TestCase):
         self.assertTrue(result.search)
         self.assertGreater(result.search.expanded_backward, 0)
 
+    def test_without_backgauge_support_plane_matches_existing_2d_search(self):
+        session = self.make_session(("A", "B"))
+        for bend in session.fold_state.bends.values():
+            bend.bend_zone = SimpleNamespace(outer_radius_mm=8.0)
+        stage_a, stage_b, classify, setup, scored = self.patch_screeners(None)
+        with stage_a, stage_b, classify, setup as setup_mock, scored:
+            result = search_bend_sequences_bidirectional_2d(
+                session, object(), max_search_time_s=5.0,
+            )
+        self.assertTrue(result.search)
+        self.assertTrue(setup_mock.call_args_list)
+        self.assertTrue(all(
+            call.kwargs.get("support_plane_zm") == 0.0
+            for call in setup_mock.call_args_list
+        ))
+
     def test_proven_planar_interference_can_exhaust_graph(self):
         session = self.make_session(("A", "B"))
         tooling = object()
