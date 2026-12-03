@@ -189,11 +189,10 @@ def search_bend_sequences_bidirectional_2d(
                 state,
                 bend_id,
                 desired_midpoint_xm=float(shifts.get(bend_id, 0.0)),
-                support_plane_zm=(
-                    float(state.bends[bend_id].bend_zone.outer_radius_mm)
-                    if getattr(state.bends[bend_id], "bend_zone", None) is not None
-                    else 0.0
-                ),
+                # Match the established 2D DFS setup convention exactly:
+                # without an active backgauge model, the support plane is 0.
+                # Bend-zone radius is used only by the backgauge-aware path.
+                support_plane_zm=0.0,
                 align_bisector=True,
             )
             stage_a = screen_candidate_stage_a(
