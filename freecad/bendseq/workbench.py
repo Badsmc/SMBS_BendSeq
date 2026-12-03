@@ -143,7 +143,7 @@ def _show_manufacturing_disclaimer() -> None:
             import FreeCAD as App
             App.Console.PrintWarning(
                 "SMBS BendSeq: preliminary-use only; independently verify all "
-                "outputs with a qualified specialist before manufacturing.\\n"
+                "outputs with a qualified specialist before manufacturing.\n"
             )
         except Exception:
             pass
