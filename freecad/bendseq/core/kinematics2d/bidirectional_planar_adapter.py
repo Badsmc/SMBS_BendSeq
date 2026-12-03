@@ -12,7 +12,7 @@ unverified; only blocking Stage A / sampled planar Stage B results are pruned.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from math import isfinite
 from time import perf_counter
@@ -151,13 +151,19 @@ def search_bend_sequences_bidirectional_2d(
             perf_counter() - started, 0, 0, 0, "NOT_RUN",
             "Invalid search limits or planar tolerance.", warnings,
         )
-    shifts = dict(bend_shifts or {})
-    if any(bid not in state.bends or not isfinite(float(value))
-           for bid, value in shifts.items()):
+    try:
+        shifts = {str(bid): float(value)
+                  for bid, value in dict(bend_shifts or {}).items()}
+        if (any(bid not in state.bends or not isfinite(value)
+                for bid, value in shifts.items())
+                or not isfinite(float(end_zone_length_mm))
+                or float(end_zone_length_mm) < 0):
+            raise ValueError("invalid bend shift or end-zone length")
+    except (TypeError, ValueError, OverflowError):
         return BidirectionalPlanarReport(
             BidirectionalPlanarStatus.INVALID_INPUT, (), (), None,
             perf_counter() - started, 0, 0, 0, "NOT_RUN",
-            "Invalid bend shift configuration.", warnings,
+            "Invalid bend shift or end-zone length configuration.", warnings,
         )
 
     original_angles = dict(state.angles)
@@ -243,11 +249,8 @@ def search_bend_sequences_bidirectional_2d(
         finally:
             state.angles = dict(original_angles)
             state.transforms = dict(original_transforms)
-        step = PlanarStep(
-            **{
-                **step.__dict__,
-                "elapsed_s": max(0.0, perf_counter() - step_started),
-            }
+        step = replace(
+            step, elapsed_s=max(0.0, perf_counter() - step_started),
         )
         if step.evidence in (
             "2D_INTERFERENCE", "CAD_3D_INTERFERENCE",
@@ -345,8 +348,11 @@ def search_bend_sequences_bidirectional_2d(
             for step in replay_steps
         )
         status = (
-            BidirectionalPlanarStatus.UNVERIFIED if has_unknown or has_retract_warning
-            else BidirectionalPlanarStatus.FOUND
+            BidirectionalPlanarStatus.LIMIT_REACHED
+            if search.status is SearchStatus.LIMIT_REACHED else
+            BidirectionalPlanarStatus.UNVERIFIED
+            if has_unknown or has_retract_warning else
+            BidirectionalPlanarStatus.FOUND
         )
         evidence = (
             "UNVERIFIED_2D_RETAINED_NOT_3D_VALIDATED" if has_unknown else
