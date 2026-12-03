@@ -1093,5 +1093,7 @@
   "shared_strokes_preview": "Preview shared strokes",
   "shared_strokes_count": "{bends} operations could take {strokes} strokes. Candidate groups:",
   "shared_strokes_limits": "The simulation and segment planner combine eligible consecutive sections when both tools cover the full span. An intervening bend line or insufficient coverage keeps the sections separate. Shared strokes are kinematic previews. Mesh, OCC and PDF still use individual bends.",
-  "shared_strokes_none": "No compatible consecutive bend sections were found in the current order."
+  "shared_strokes_none": "No compatible consecutive bend sections were found in the current order.",
+  "manufacturing_warning_title": "SMBS BendSeq — 制造警告",
+  "manufacturing_warning_message": "SMBS BendSeq 是用于初步工程评估的辅助工具，并非经过认证的生产规划系统。\n\n开始制造前，必须由合格工程师和/或经验丰富的折弯机操作员独立核查几何形状、折弯顺序、模具、间隙及机床设置。\n\n计算结果可能不准确。未检测到碰撞并不代表安全或保证零件可制造。本软件按“现状”提供，不作任何保证。"
 }
