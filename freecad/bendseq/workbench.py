@@ -110,31 +110,8 @@ def _show_manufacturing_disclaimer() -> None:
         app = QtWidgets.QApplication.instance()
         if app is None:
             return
-        if interface_language() == "ru":
-            title = "SMBS BendSeq — предупреждение"
-            message = (
-                "SMBS BendSeq является вспомогательным инструментом для "
-                "предварительной инженерной оценки, а не сертифицированной "
-                "системой подготовки производства.\n\n"
-                "До начала изготовления квалифицированный инженер и/или "
-                "опытный оператор обязан независимо проверить геометрию, "
-                "последовательность гибки, оснастку, зазоры и настройки станка.\n\n"
-                "Результаты могут содержать ошибки. Отсутствие обнаруженных "
-                "коллизий не гарантирует безопасность или возможность изготовления. "
-                "Программа предоставляется «КАК ЕСТЬ» (AS IS)."
-            )
-        else:
-            title = "SMBS BendSeq — Manufacturing Warning"
-            message = (
-                "SMBS BendSeq is an auxiliary tool for preliminary engineering "
-                "assessment, not a certified production-planning system.\n\n"
-                "Before manufacturing, a qualified engineer and/or experienced "
-                "press-brake operator must independently verify the geometry, "
-                "bend sequence, tooling, clearances and machine settings.\n\n"
-                "Results may be inaccurate. No detected collision does not "
-                "guarantee safety or manufacturability. The software is provided "
-                "AS IS, without warranty."
-            )
+        title = tr("manufacturing_warning_title")
+        message = tr("manufacturing_warning_message")
         QtWidgets.QMessageBox.warning(None, title, message)
         _DISCLAIMER_ACKNOWLEDGED = True
     except Exception:
