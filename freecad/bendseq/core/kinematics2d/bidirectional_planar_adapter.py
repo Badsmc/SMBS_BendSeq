@@ -52,6 +52,7 @@ class BidirectionalPlanarReport:
     evidence: str
     message: str
     warnings: tuple[str, ...]
+    transition_rejections: tuple[dict[str, Any], ...] = ()
 
     @property
     def found(self) -> bool:
@@ -78,6 +79,7 @@ class BidirectionalPlanarReport:
                 if self.search and self.search.meeting_key is not None else None
             ),
             "warnings": list(self.warnings),
+            "transition_rejections": list(self.transition_rejections),
             "cost_model": "UNWEIGHTED_FEASIBILITY_ONLY",
         }
 
@@ -171,6 +173,8 @@ def search_bend_sequences_bidirectional_2d(
     deadline = started + float(max_search_time_s)
     step_cache: dict[tuple[tuple[str, ...], str], PlanarStep] = {}
     evaluated = blocked = unverified = 0
+    rejection_counts: dict[str, int] = {}
+    transition_rejections: list[dict[str, Any]] = []
 
     def evaluate_transition(
         completed: tuple[str, ...], bend_id: str, *, force: bool = False,
@@ -259,6 +263,15 @@ def search_bend_sequences_bidirectional_2d(
             blocked += 1
         elif step.evidence == "UNVERIFIED_2D":
             unverified += 1
+        rejection_counts[step.evidence] = rejection_counts.get(step.evidence, 0) + 1
+        if step.evidence in blocked_evidence and len(transition_rejections) < 40:
+            transition_rejections.append({
+                "completed": list(key[0]),
+                "bend_id": bend_id,
+                "evidence": step.evidence,
+                "reason": str(step.reason)[:500],
+                "elapsed_seconds": round(step.elapsed_s, 3),
+            })
         step_cache[key] = step
         return step
 
@@ -308,7 +321,9 @@ def search_bend_sequences_bidirectional_2d(
             return BidirectionalPlanarReport(
                 status, (), (), search, perf_counter() - started,
                 evaluated, blocked, unverified, "NO_COMPLETE_PLANAR_ROUTE",
-                search.message, warnings,
+                search.message,
+                warnings + ("Transition evidence counts: " + repr(rejection_counts),),
+                tuple(transition_rejections),
             )
 
         sequence = tuple(str(item) for item in search.actions)
@@ -323,6 +338,7 @@ def search_bend_sequences_bidirectional_2d(
                     (), (), search, perf_counter() - started,
                     evaluated, blocked, unverified, "REPLAY_BUDGET_EXHAUSTED",
                     "Time budget exhausted during forward replay.", warnings,
+                    tuple(transition_rejections),
                 )
             step = evaluate_transition(completed, bend_id, force=True)
             if step.evidence in blocked_evidence:
@@ -331,6 +347,7 @@ def search_bend_sequences_bidirectional_2d(
                     (), tuple(replay_steps), search, perf_counter() - started,
                     evaluated, blocked, unverified, "FORWARD_REPLAY_REJECTED",
                     bend_id + ":" + step.reason, warnings,
+                    tuple(transition_rejections),
                 )
             replay_steps.append(step)
             completed = tuple(sorted((*completed, bend_id)))
