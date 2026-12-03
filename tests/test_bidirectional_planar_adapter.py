@@ -172,6 +172,40 @@ class BidirectionalPlanarAdapterTests(unittest.TestCase):
         self.assertEqual(result.status, BidirectionalPlanarStatus.NO_PATH)
         self.assertFalse(result.sequence)
 
+    def test_section_finding_requiring_3d_is_retained_as_unverified(self):
+        session = self.make_session(("A", "B"))
+        tooling = object()
+
+        def stage_b_requires_3d(*_args, **_kwargs):
+            return SimpleNamespace(
+                stage="STAGE_B_SECTION_REQUIRES_3D",
+                reason="2d_section_finding_requires_3d_validation:APPROACH:P01:proper_material_boundary_crossing",
+                sampled_phases=("APPROACH", "BENDING", "BOTTOM", "RETRACT"),
+                contact_statuses=(),
+                backgauge_checked=False,
+                timing_ms=(),
+                diagnostic_findings=(),
+                touch_summary=(),
+                station_reports=(),
+            )
+
+        stage_a, stage_b, classify, setup, scored = self.patch_screeners(
+            stage_b_requires_3d,
+        )
+        with stage_a, stage_b, setup, scored:
+            with patch(
+                "freecad.bendseq.core.kinematics2d.bidirectional_planar_adapter."
+                "_classify_step",
+                return_value="2D_INTERFERENCE",
+            ):
+                result = search_bend_sequences_bidirectional_2d(
+                    session, tooling, max_search_time_s=5.0,
+                )
+
+        self.assertEqual(result.status, BidirectionalPlanarStatus.UNVERIFIED)
+        self.assertEqual(set(result.sequence), {"A", "B"})
+        self.assertTrue(all(step.evidence == "UNVERIFIED_2D" for step in result.steps))
+
     def test_unknown_transitions_are_retained_but_candidate_is_unverified(self):
         session = self.make_session(("A", "B"))
         tooling = object()
