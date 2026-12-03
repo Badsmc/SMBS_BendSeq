@@ -1,4 +1,6 @@
 """FreeCAD workbench for manual bend orders, tooling, and Coin3D simulation."""
+# Copyright (c) 2026 Badsmc
+# SPDX-License-Identifier: LGPL-2.1-or-later
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +15,7 @@ except ImportError:
 from freecad.bendseq.paths import ICONS as _ICON_ROOT
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
-from freecad.bendseq.ui.localization import tr
+from freecad.bendseq.ui.localization import tr, interface_language
 from freecad.bendseq.commands.pressbrake_2d import (
     PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
     SequenceCatalogCommand,
@@ -94,6 +96,59 @@ class _SMBSAutoOpenObserver:
             owner._schedule_saved_document(document)
 
 
+
+_DISCLAIMER_ACKNOWLEDGED = False
+
+
+def _show_manufacturing_disclaimer() -> None:
+    """Show the mandatory preliminary-use notice once per FreeCAD session."""
+    global _DISCLAIMER_ACKNOWLEDGED
+    if _DISCLAIMER_ACKNOWLEDGED:
+        return
+    try:
+        from PySide import QtWidgets
+        app = QtWidgets.QApplication.instance()
+        if app is None:
+            return
+        if interface_language() == "ru":
+            title = "SMBS BendSeq — предупреждение"
+            message = (
+                "SMBS BendSeq является вспомогательным инструментом для "
+                "предварительной инженерной оценки, а не сертифицированной "
+                "системой подготовки производства.\n\n"
+                "До начала изготовления квалифицированный инженер и/или "
+                "опытный оператор обязан независимо проверить геометрию, "
+                "последовательность гибки, оснастку, зазоры и настройки станка.\n\n"
+                "Результаты могут содержать ошибки. Отсутствие обнаруженных "
+                "коллизий не гарантирует безопасность или возможность изготовления. "
+                "Программа предоставляется «КАК ЕСТЬ» (AS IS)."
+            )
+        else:
+            title = "SMBS BendSeq — Manufacturing Warning"
+            message = (
+                "SMBS BendSeq is an auxiliary tool for preliminary engineering "
+                "assessment, not a certified production-planning system.\n\n"
+                "Before manufacturing, a qualified engineer and/or experienced "
+                "press-brake operator must independently verify the geometry, "
+                "bend sequence, tooling, clearances and machine settings.\n\n"
+                "Results may be inaccurate. No detected collision does not "
+                "guarantee safety or manufacturability. The software is provided "
+                "AS IS, without warranty."
+            )
+        QtWidgets.QMessageBox.warning(None, title, message)
+        _DISCLAIMER_ACKNOWLEDGED = True
+    except Exception:
+        # Keep startup robust if the host Qt UI is not available.
+        try:
+            import FreeCAD as App
+            App.Console.PrintWarning(
+                "SMBS BendSeq: preliminary-use only; independently verify all "
+                "outputs with a qualified specialist before manufacturing.\\n"
+            )
+        except Exception:
+            pass
+
+
 class SMBSWorkbench(Workbench):
     MenuText = "PressBrakeSim"
     ToolTip = "SheetMetal press-brake bending preview and tooling"
@@ -115,6 +170,7 @@ class SMBSWorkbench(Workbench):
         self.appendToolbar(tr(TOOLING_TOOLBAR), _TOOLING_ACTIONS)
 
     def Activated(self) -> None:
+        _show_manufacturing_disclaimer()
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
             return
