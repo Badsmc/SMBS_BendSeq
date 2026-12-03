@@ -137,6 +137,8 @@ Writable tooling, segment inventories, configs, templates and saved sequences ar
 
 See [data migration, acceptance and rollback](docs/NATIVE_PACKAGE_MIGRATION.md).
 
+[Русская версия предупреждения и отказа от ответственности](README_RU.md).
+
 ## Disclaimer & Limitation of Liability
 
 SMBS BendSeq is an **auxiliary engineering and simulation tool for preliminary assessment only**. It is not a certified engineering system, a machine controller, or a substitute for professional engineering judgement.
