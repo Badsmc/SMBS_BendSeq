@@ -233,6 +233,13 @@ def search_bend_sequences_bidirectional_2d(
                     verified_die_span_xm=verified_die_span_xm,
                 )
                 evidence = _classify_step(stage_b)
+                # A section-boundary crossing is not a proven 2D collision.
+                # Stage B explicitly requests native 3D validation for this
+                # finding, so retain the edge as unknown instead of pruning
+                # it from the bidirectional graph. The final candidate remains
+                # UNVERIFIED_2D and must not be presented as collision-free.
+                if stage_b.stage == "STAGE_B_SECTION_REQUIRES_3D":
+                    evidence = "UNVERIFIED_2D"
                 step = PlanarStep(
                     bend_id, evidence, stage_b.reason,
                     stage_b.sampled_phases, stage_b.contact_statuses,
