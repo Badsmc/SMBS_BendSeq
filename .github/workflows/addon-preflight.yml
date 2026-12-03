@@ -2,7 +2,7 @@ name: Addon preflight
 
 on:
   push:
-    branches: [main, develop, 'feature/**', 'refactor/**', 'fix/**']
+    branches: [main, develop, 'feature/**', 'refactor/**', 'fix/**', 'Dev-*']
   pull_request:
     branches: [main, develop, 'feature/**', 'refactor/**', 'fix/**']
   workflow_dispatch:
