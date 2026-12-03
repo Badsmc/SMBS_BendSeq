@@ -1063,7 +1063,7 @@ Mode was not saved. Fix the CAD model.</source>
     <message>
       <source>Could not read:</source>
       <comment>could_not_read</comment>
-      <translation>Could not read:</translation>
+      <translation></translation>
     </message>
     <message>
       <source>Could not read:
@@ -5654,15 +5654,15 @@ JSON: {}</translation>
     </message>
     <message>
       <source>Mesh verification defaults</source>
-      <translation>\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 Mesh</translation>
+      <translation>Параметры проверки Mesh</translation>
     </message>
     <message>
       <source>Time limit (s)</source>
-      <translation>\u041b\u0438\u043c\u0438\u0442 \u0432\u0440\u0435\u043c\u0435\u043d\u0438 (\u0441)</translation>
+      <translation>Лимит времени (с)</translation>
     </message>
     <message>
-      <source>Minimum penetration volume (mm\u00b3)</source>
-      <translation>\u041c\u0438\u043d\u0438\u043c\u0430\u043b\u044c\u043d\u044b\u0439 \u043e\u0431\u044a\u0451\u043c \u043f\u0440\u043e\u043d\u0438\u043a\u043d\u043e\u0432\u0435\u043d\u0438\u044f (\u043c\u043c\u00b3)</translation>
+      <source>Minimum penetration volume (mm³)</source>
+      <translation>Минимальный объём проникновения (мм³)</translation>
     </message>
   </context>
 </TS>
