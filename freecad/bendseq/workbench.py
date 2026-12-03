@@ -18,7 +18,7 @@ from freecad.bendseq.commands.pressbrake_2d import (
     PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
     SequenceCatalogCommand,
     BackgaugeCommand, ManualCommand, SettingsCommand,
-    FastSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
+    FastSearchCommand, BidirectionalSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
 )
 from freecad.bendseq.commands.tooling import (
     ToolingCommand, SegmentStockCommand, VirtualClampsCommand, ToolLayoutCommand,
@@ -36,6 +36,7 @@ CMD_BACKGAUGE = "SMBS_Backgauge"
 CMD_MANUAL = "SMBS_Manual"
 CMD_SETTINGS = "SMBS_Settings"
 CMD_FAST = "SMBS_FastSearch"
+CMD_BIDIRECTIONAL = "SMBS_BidirectionalSearchExperimental"
 CMD_INFORMATION = "SMBS_BendInformation"
 CMD_BEND_INSTRUCTIONS_PDF = "SMBS_BendInstructionsPdf"
 CMD_MESH = "SMBS_MeshCheck"
@@ -49,6 +50,7 @@ COMMANDS_MAP = {
     CMD_MANUAL: ManualCommand,
     CMD_SETTINGS: SettingsCommand,
     CMD_FAST: FastSearchCommand,
+    CMD_BIDIRECTIONAL: BidirectionalSearchCommand,
     CMD_INFORMATION: BendInformationCommand,
     CMD_BEND_INSTRUCTIONS_PDF: BendInstructionsPdfCommand,
     CMD_MESH: MeshCheckCommand,
@@ -103,7 +105,7 @@ class SMBSWorkbench(Workbench):
         register_commands()
         toolbar = [
             CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
-            CMD_FAST, CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
+            CMD_FAST, CMD_BIDIRECTIONAL, CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
             CMD_SETTINGS,
         ]
         menu = [
