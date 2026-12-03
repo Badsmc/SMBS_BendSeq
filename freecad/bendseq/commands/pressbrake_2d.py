@@ -1432,6 +1432,12 @@ class FastSearchCommand(_WorkspaceActionCommand):
     icon = "btn_fast.svg"
 
 
+class BidirectionalSearchCommand(_WorkspaceActionCommand):
+    label = "Bidirectional Search (Experimental)"
+    method = "_run_bidirectional_planar_search"
+    icon = "btn_fast.svg"
+
+
 class BendInformationCommand(_WorkspaceActionCommand):
     label = "information"
     method = "_show_bend_information"
