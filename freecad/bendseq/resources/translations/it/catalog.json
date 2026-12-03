@@ -136,7 +136,7 @@
   "check_that_outline_layers_are_enabled_and_outline_lines": " Check that outline layers are enabled and outline lines are not assigned as bends.",
   "check_the_sequence_state": "check the sequence state",
   "checked_rotate_the_blank_180_unchecked_0": "Checked: rotate the blank 180°. Unchecked: 0°.",
-  "checking": "Verifica in corso",
+  "checking": "Verifica",
   "checking_for_collisions": "Checking for collisions…",
   "checking_second_orientation": "{bend}: checking second orientation ({degrees}°)",
   "checking_the_sequence_assisted_lift_becomes_available_if_a": "Checking the sequence. Assisted lift becomes available if a punch collision is confirmed during retract.",
