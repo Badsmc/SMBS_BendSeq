@@ -140,8 +140,13 @@ class BidirectionalPlanarAdapterTests(unittest.TestCase):
         for bend in session.fold_state.bends.values():
             bend.bend_zone = SimpleNamespace(outer_radius_mm=8.0)
         stage_a, stage_b, classify, setup, scored = self.patch_screeners(None)
-        with stage_a, stage_b, classify, setup as setup_mock, scored:
-            result = search_bend_sequences_bidirectional_2d(
+        with stage_a, stage_b, setup as setup_mock, scored:
+            with patch(
+                "freecad.bendseq.core.kinematics2d.bidirectional_planar_adapter."
+                "_classify_step",
+                return_value="SAMPLED_2D_CLEAR_OR_TOUCH",
+            ):
+                result = search_bend_sequences_bidirectional_2d(
                 session, object(), max_search_time_s=5.0,
             )
         self.assertTrue(result.search)
