@@ -5706,10 +5706,12 @@ class _PreviewPanel:
                 )
                 pose = "180°" if selected_reverse else "0°"
                 source = tr("automatic_orientation") if reverse_axis is None else tr("manual")
-                self.status.setText(
-                    tr("orientation_collisions_in_this_orientation_have_not_been_checked",
-                       operation=operation_id, pose=pose, source=source)
+                message_template = tr(
+                    "orientation_collisions_in_this_orientation_have_not_been_checked"
                 )
+                self.status.setText(message_template.format(
+                    operation=operation_id, pose=pose, source=source,
+                ))
 
             def _manual_orientation_selection(self, bend_ids):
                 """Select from the single map used by both previews and OCC."""
