@@ -4241,6 +4241,145 @@ class _PreviewPanel:
                     path=stored["path"],
                 )
 
+            def _run_bidirectional_planar_search(self):
+                """Run the FoldState-backed two-front 2D experiment separately from FAST."""
+                if self.session is None:
+                    self.status.setText("Load a sheet-metal unfold first.")
+                    return
+                if (self._task_progress_busy or self.playing or self.timer.isActive()
+                        or not self.session.can_reorder()):
+                    self.status.setText(
+                        "Stop playback and reset the simulation before searching."
+                    )
+                    return
+                if self.backgauge_model is not None:
+                    self.status.setText(
+                        "Bidirectional experiment currently requires the backgauge model to be disabled."
+                    )
+                    QtWidgets.QMessageBox.information(
+                        self, "Bidirectional Search (Experimental)",
+                        "This first adapter does not yet include dynamic backgauge variants. "
+                        "Disable the backgauge model and run the experiment again.",
+                    )
+                    return
+                manual_orientations = (
+                    list(getattr(self, "_manual_orientation_overrides", {}).values())
+                    + list(getattr(self, "_manual_operation_orientation_overrides", {}).values())
+                )
+                if any(bool(value) for value in manual_orientations):
+                    self.status.setText(
+                        "Reset manual 180-degree loading overrides before this experiment."
+                    )
+                    QtWidgets.QMessageBox.information(
+                        self, "Bidirectional Search (Experimental)",
+                        "The experimental state model currently assumes NORMAL loading "
+                        "orientation for every bend. Reset manual 180-degree overrides first.",
+                    )
+                    return
+
+                from freecad.bendseq.core.kinematics2d.bidirectional_planar_adapter import (
+                    search_bend_sequences_bidirectional_2d,
+                )
+                has_sections = has_native_sections(self.tooling_setup)
+                try:
+                    report = search_bend_sequences_bidirectional_2d(
+                        self.session,
+                        self.tooling_setup,
+                        max_expansions=10000,
+                        max_search_time_s=30.0,
+                        match_active_bend_length=not has_sections,
+                        allow_end_zone_collision=bool(
+                            getattr(self.tooling_setup, "allow_end_zone_collision", False)
+                        ),
+                        end_zone_length_mm=float(
+                            getattr(self.tooling_setup, "end_zone_length_mm", 0.0)
+                        ),
+                        allow_retract_warning=bool(
+                            self.retract_warning_checkbox.isChecked()
+                        ),
+                    )
+                except Exception as exc:
+                    self.status.setText("Bidirectional search failed: " + str(exc))
+                    _desktop_debug_event(
+                        "BIDIRECTIONAL_PLANAR_SEARCH_ERROR",
+                        error=type(exc).__name__ + ":" + str(exc),
+                        traceback=traceback.format_exc(),
+                    )
+                    return
+
+                self._last_bidirectional_report = report
+                diagnostics = report.to_dict()
+                _desktop_debug_event(
+                    "BIDIRECTIONAL_PLANAR_SEARCH_RESULT",
+                    report=diagnostics,
+                    physical_status="SAMPLED_2D_ONLY_NOT_3D_VALIDATED",
+                )
+                summary = (
+                    "Status: " + report.status.value
+                    + "\nElapsed: {:.3f} s".format(report.elapsed_seconds)
+                    + "\nForward expansions: "
+                    + str(report.search.expanded_forward if report.search else 0)
+                    + "\nBackward expansions: "
+                    + str(report.search.expanded_backward if report.search else 0)
+                    + "\nTransitions checked: " + str(report.evaluated_transitions)
+                    + "\nEvidence: " + report.evidence
+                )
+                if report.sequence:
+                    summary += "\n\nSequence: " + " → ".join(report.sequence)
+                self.status.setText(
+                    "Bidirectional search: " + report.status.value
+                    + (" — " + " → ".join(report.sequence) if report.sequence else "")
+                )
+                if not report.sequence:
+                    QtWidgets.QMessageBox.information(
+                        self, "Bidirectional Search (Experimental)",
+                        summary + "\n\nNo complete route was found.",
+                    )
+                    return
+
+                reply = QtWidgets.QMessageBox.question(
+                    self,
+                    "Bidirectional Search (Experimental)",
+                    summary
+                    + "\n\nThis is a sampled 2D candidate, not a 3D collision pass. "
+                    "Apply this bend order to the simulator?",
+                    QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+                    QtWidgets.QMessageBox.No,
+                )
+                if reply != QtWidgets.QMessageBox.Yes:
+                    return
+
+                self._stop_timer()
+                self.session.reset_all_bends()
+                self.session.set_bend_order(list(report.sequence))
+                self._manual_orientation_overrides.clear()
+                self._manual_operation_orientation_overrides.clear()
+                self._manual_sequence_prefix = list(report.sequence)
+                self._preview_only_planar_order = tuple(report.sequence)
+                self._partial_preview_limit = None
+                self._manual_preview_unverified = True
+                self._manual_preview_notice.show()
+                self._manual_3d_verdicts.clear()
+                self._manual_retract_verdicts.clear()
+                self._clear_manual_check_feedback()
+                self._selected_planar_gauge_order = ()
+                self._selected_planar_gauge_positions = {}
+                self._selected_planar_gauge_model_id = None
+                self._backgauge_preview_cache.clear()
+                self._conditional_bends_status.clear()
+                self._populate_operations()
+                self._configure_for_active_bend()
+                self._sync_tooling_to_active_bend()
+                self.draw()
+                self._draw_flat_pattern(reset_camera=False)
+                self.physical_check_result.setText(
+                    "Bidirectional candidate applied. It remains UNVERIFIED in 3D; "
+                    "run the normal Mesh / collision validation before relying on it."
+                )
+                self.status.setText(
+                    "Experimental sequence applied: " + " → ".join(report.sequence)
+                )
+
             def _run_fast_sequence_search(self):
                 """Opt-in bounded shortlist; NEVER claim 3D clearance."""
                 import FreeCADGui as Gui
