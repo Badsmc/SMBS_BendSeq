@@ -27,17 +27,17 @@ The figures below count entries whose text differs from the English source catal
 | Locale | Translated entries |
 |---|---:|
 | ru | 1096 / 1097 |
-| de | 205 / 1097 |
-| fr | 205 / 1097 |
-| es | 206 / 1097 |
-| it | 206 / 1097 |
-| pt | 208 / 1097 |
-| pl | 208 / 1097 |
-| cs | 208 / 1097 |
-| nl | 196 / 1097 |
-| zh | 208 / 1097 |
-| ja | 208 / 1097 |
-| ko | 196 / 1097 |
+| de | 218 / 1097 |
+| fr | 218 / 1097 |
+| es | 219 / 1097 |
+| it | 219 / 1097 |
+| pt | 221 / 1097 |
+| pl | 221 / 1097 |
+| cs | 221 / 1097 |
+| nl | 209 / 1097 |
+| zh | 221 / 1097 |
+| ja | 221 / 1097 |
+| ko | 209 / 1097 |
 
 The startup manufacturing disclaimer is translated in all 12 non-English locales. FAST, sequence search, tooling validation and manual workflow terminology are being translated in batches. The catalogs are not yet fully translated.
 
