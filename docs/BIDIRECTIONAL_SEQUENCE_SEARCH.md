@@ -89,3 +89,63 @@ python -m compileall -q freecad/bendseq/core/kinematics2d/bidirectional_search.p
 The graph tests verify directed paths, minimum cost, exhausted frontiers,
 resource-limit reporting, zero-cost transitions, and invalid costs. They do
 not replace FreeCAD/OCCT integration tests or real-part acceptance.
+
+## FoldState-backed 2D adapter (experimental)
+
+`bidirectional_planar_adapter.py` now connects the two-front coordinator to
+real BendSeq planar transition checks:
+
+- A state is the sorted tuple of completed bend IDs.
+- Forward expansion tests adding one uncompleted bend to that exact folded
+  subset using the existing Stage A and Stage B screeners.
+- Backward expansion removes one bend from the current subset, then tests the
+  corresponding *forward* transition from that predecessor into the current
+  subset. It does not assume that a reverse physical bend is executable.
+- Both directions share a transition cache keyed by
+  `(completed_bend_set, active_bend_id)`.
+- The joined route is replayed from the flat state in ordinary forward order.
+  The original FoldState angles and transforms are restored on exit.
+- Only blocking planar/tooling results prune an edge. Unknown results remain
+  traversable but make the returned candidate explicitly UNVERIFIED.
+
+Example from the FreeCAD Python environment:
+
+~~~python
+from freecad.bendseq.core.kinematics2d.bidirectional_planar_adapter import (
+    search_bend_sequences_bidirectional_2d,
+)
+
+report = search_bend_sequences_bidirectional_2d(
+    session,
+    tooling,
+    max_expansions=10000,
+    max_search_time_s=30.0,
+)
+print(report.to_dict())
+~~~
+
+The adapter deliberately rejects sessions with an active dynamic backgauge
+model or fixed backgauge polygon for now. It also fixes loading orientation to
+NORMAL and keeps one tooling configuration for the whole route. These
+restrictions make the completed-bend subset a valid state key for this first
+geometry-backed experiment. Do not remove them until orientation, gauge
+variant, and other path-dependent process variables are added to state
+identity and their genuine predecessor transitions are implemented.
+
+The adapter uses unit transition costs. This is a feasibility pathfinder, not
+yet a shortest ergonomic/changeover route. Existing `OperationWeights` and
+`transition_penalty` depend on the previous machine setup; applying them
+correctly requires a richer state key that includes the prior setup. The
+reported `optimal` flag therefore means optimal only for the unweighted
+directed state graph, not optimal manufacturing cost.
+
+The result remains sampled 2D evidence. It does not invoke native Stage C
+collision validation, certify continuous transfer/backgauge motion, or replace
+the existing FAST / 2D DFS commands. A GUI switch and full 3D replay are not
+wired in yet.
+
+Adapter unit tests:
+
+~~~sh
+python -m unittest tests.test_bidirectional_planar_adapter -v
+~~~
