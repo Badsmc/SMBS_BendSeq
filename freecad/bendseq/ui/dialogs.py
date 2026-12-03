@@ -4,6 +4,8 @@ dialogs.py - User dialog wrappers for SMBS FreeCAD Addon.
 Headless-safe: FreeCAD Qt imports are strictly lazy inside functions.
 Falls back to FreeCAD.Console if running without GUI display.
 """
+# Copyright (c) 2026 Badsmc
+# SPDX-License-Identifier: LGPL-2.1-or-later
 from __future__ import annotations
 
 import sys
