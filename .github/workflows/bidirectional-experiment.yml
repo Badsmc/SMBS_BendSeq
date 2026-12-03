@@ -21,6 +21,8 @@ jobs:
           python -m compileall -q
           freecad/bendseq/core/kinematics2d/bidirectional_search.py
           freecad/bendseq/core/kinematics2d/bidirectional_planar_adapter.py
+          freecad/bendseq/commands/pressbrake_2d.py
+          freecad/bendseq/workbench.py
           tests/test_bidirectional_search.py
           tests/test_bidirectional_planar_adapter.py
       - name: Run bidirectional search tests
