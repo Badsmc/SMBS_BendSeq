@@ -146,10 +146,24 @@ def create_coin_viewer(parent=None):
                 pass
 
         return UnavailableCoinViewer(parent)
+    # FreeCAD embeds Coin3D in its own GUI/selection event loop.  The
+    # Python QuarterWidget installs a second Coin event handler on top of
+    # that loop; on newer FreeCAD builds this can leave stale selection
+    # callbacks and crash inside GUIApplication::notify / Selection.cpp.
+    # Use FreeCAD's native Inventor view when running inside FreeCAD.  Keep
+    # QuarterWidget only for standalone Pivy use outside the FreeCAD GUI.
     try:
-        from pivy.quarter import QuarterWidget
-    except (ImportError, OSError):
-        QuarterWidget = None
+        import FreeCADGui as _FreeCADGui  # noqa: F401
+        _inside_freecad_gui = True
+    except ImportError:
+        _inside_freecad_gui = False
+
+    QuarterWidget = None
+    if not _inside_freecad_gui:
+        try:
+            from pivy.quarter import QuarterWidget
+        except (ImportError, OSError):
+            QuarterWidget = None
     if QuarterWidget is None:
         from freecad.bendseq.commands.pressbrake_2d import _qt
         _, _, QtWidgets = _qt()
