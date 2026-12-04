@@ -4328,6 +4328,9 @@ class _PreviewPanel:
                     + "\nBackward expansions: "
                     + str(report.search.expanded_backward if report.search else 0)
                     + "\nTransitions checked: " + str(report.evaluated_transitions)
+                    + "\nTransition cache hits: " + str(report.transition_cache_hits)
+                    + "\nStage A time: {:.3f} s".format(report.stage_a_seconds)
+                    + "\nStage B time: {:.3f} s".format(report.stage_b_seconds)
                     + "\nEvidence: " + report.evidence
                 )
                 if report.sequence:
