@@ -112,6 +112,10 @@ def bidirectional_dijkstra(
     settled_forward, settled_backward = set(), set()
     expanded_forward = expanded_backward = 0
     best_cost, best_meeting, limited = inf, None, False
+    # Equal-cost frontiers are common in bend planning because each bend
+    # initially has unit cost. Alternate ties so one side cannot consume an
+    # entire same-depth layer before the opposite side gets another turn.
+    prefer_forward_on_tie = True
 
     def clean(heap, distances):
         while heap and heap[0][0] > distances.get(heap[0][2], inf) + epsilon:
@@ -158,7 +162,12 @@ def bidirectional_dijkstra(
             limited = True
             break
 
-        if min_forward <= min_backward:
+        choose_forward = min_forward < min_backward
+        if abs(min_forward - min_backward) <= epsilon:
+            choose_forward = prefer_forward_on_tie
+            prefer_forward_on_tie = not prefer_forward_on_tie
+
+        if choose_forward:
             distance, _, key = heappop(forward_heap)
             if key in settled_forward or distance > forward_dist.get(key, inf) + epsilon:
                 continue
