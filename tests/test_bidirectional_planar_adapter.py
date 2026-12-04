@@ -221,6 +221,10 @@ class BidirectionalPlanarAdapterTests(unittest.TestCase):
                 )
         self.assertEqual(result.status, BidirectionalPlanarStatus.UNVERIFIED)
         self.assertEqual(set(result.sequence), {"A", "B"})
+        diagnostics = result.to_dict()
+        self.assertIn("transition_cache_hits", diagnostics)
+        self.assertGreaterEqual(diagnostics["stage_a_seconds"], 0.0)
+        self.assertGreaterEqual(diagnostics["stage_b_seconds"], 0.0)
 
 
 if __name__ == "__main__":
