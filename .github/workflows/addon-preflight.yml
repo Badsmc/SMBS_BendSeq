@@ -45,7 +45,12 @@ jobs:
         run: python3 scripts/build_qt_translations.py --check --compile --lrelease /usr/lib/qt6/bin/lrelease
       - name: Commit regenerated Qt catalog for this maintenance branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'cleanup/main-repository-audit'
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          cp freecad/bendseq/resources/translations/BendSeq_ru.qm /tmp/BendSeq_ru.qm
+          git checkout --detach "$PR_HEAD_SHA"
+          cp /tmp/BendSeq_ru.qm freecad/bendseq/resources/translations/BendSeq_ru.qm
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add freecad/bendseq/resources/translations/BendSeq_ru.qm
