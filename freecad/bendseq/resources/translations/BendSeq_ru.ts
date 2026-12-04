@@ -173,9 +173,9 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>Добавьте оснастку в библиотеку.</translation>
     </message>
     <message>
-      <source>Added tool '{tool}' ({kind})</source>
+      <source>Added tool &apos;{tool}&apos; ({kind})</source>
       <comment>added_tool</comment>
-      <translation>Добавлен инструмент '{tool}' ({kind})</translation>
+      <translation>Добавлен инструмент &apos;{tool}&apos; ({kind})</translation>
     </message>
     <message>
       <source>Advanced…</source>
@@ -855,7 +855,7 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>Coin3D недоступен. Проверьте pivy.coin в Python FreeCAD.</translation>
     </message>
     <message>
-      <source>Coin3D uses FreeCAD's 3D view. Rotate and zoom in the part view.</source>
+      <source>Coin3D uses FreeCAD&apos;s 3D view. Rotate and zoom in the part view.</source>
       <comment>coin3d_uses_freecad_s_3d_view_rotate_and_zoom</comment>
       <translation>Coin3D работает в штатном 3D-окне FreeCAD. Это окно показывает состояние и управление симуляцией; вращение и масштабирование выполняются в 3D-окне детали.</translation>
     </message>
@@ -1569,7 +1569,7 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
     <message>
       <source>FCStd models can be added on the Punches and Dies tabs.</source>
       <comment>fcstd_models_can_be_added_on_the_punches_and</comment>
-      <translation>Добавление моделей (.FCStd) поддерживается на вкладках 'Пуансоны' и 'Матрицы'.</translation>
+      <translation>Добавление моделей (.FCStd) поддерживается на вкладках &apos;Пуансоны&apos; и &apos;Матрицы&apos;.</translation>
     </message>
     <message>
       <source>File</source>
@@ -2193,7 +2193,7 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Для задания координат сначала загрузите деталь.</translation>
     </message>
     <message>
-      <source>Load the part's flat pattern first.</source>
+      <source>Load the part&apos;s flat pattern first.</source>
       <comment>load_the_part_s_flat_pattern_first</comment>
       <translation>Сначала загрузите развёртку детали.</translation>
     </message>
@@ -3870,14 +3870,14 @@ All other operations, their order and angles will stay the same.</source>
       <translation>Удаление инструмента</translation>
     </message>
     <message>
-      <source>Remove tool [{kind}] '{tool}' from the library?</source>
+      <source>Remove tool [{kind}] &apos;{tool}&apos; from the library?</source>
       <comment>remove_tool_from_the_library</comment>
-      <translation>Удалить инструмент [{kind}] '{tool}' из библиотеки?</translation>
+      <translation>Удалить инструмент [{kind}] &apos;{tool}&apos; из библиотеки?</translation>
     </message>
     <message>
-      <source>Removed '{tool}' from {kind}</source>
+      <source>Removed &apos;{tool}&apos; from {kind}</source>
       <comment>removed_from</comment>
-      <translation>Удалён '{tool}' из {kind}</translation>
+      <translation>Удалён &apos;{tool}&apos; из {kind}</translation>
     </message>
     <message>
       <source>Repeat 2D check failed: </source>
@@ -4651,6 +4651,16 @@ Simulation and Verification are ready.</source>
       <translation>SMBS JSON не вложен в FCStd: {error}</translation>
     </message>
     <message>
+      <source>SMBS BendSeq is an auxiliary tool for preliminary engineering assessment, not a certified production-planning system.\n\nBefore manufacturing, a qualified engineer and/or experienced press-brake operator must independently verify the geometry, bend sequence, tooling, clearances and machine settings.\n\nResults may be inaccurate. No detected collision does not guarantee safety or manufacturability. The software is provided AS IS, without warranty.</source>
+      <comment>smbs_manufacturing_warning_message</comment>
+      <translation>SMBS BendSeq является вспомогательным инструментом для предварительной инженерной оценки, а не сертифицированной системой подготовки производства.\n\nДо начала изготовления квалифицированный инженер и/или опытный оператор обязан независимо проверить геометрию, последовательность гибки, оснастку, зазоры и настройки станка.\n\nРезультаты могут содержать ошибки. Отсутствие обнаруженных коллизий не гарантирует безопасность или возможность изготовления. Программа предоставляется «КАК ЕСТЬ» (AS IS).</translation>
+    </message>
+    <message>
+      <source>SMBS BendSeq — Manufacturing Warning</source>
+      <comment>smbs_manufacturing_warning_title</comment>
+      <translation>SMBS BendSeq — предупреждение</translation>
+    </message>
+    <message>
       <source>SMBS: no part loaded.\n</source>
       <comment>smbs_no_part_loaded_n</comment>
       <translation>SMBS: деталь не загружена.\n</translation>
@@ -4955,11 +4965,11 @@ Simulation and Verification are ready.</source>
       <translation>Схема показывает ориентацию и форму детали и не подтверждает отсутствие коллизий.</translation>
     </message>
     <message>
-      <source>The directory '{path}' is missing the required punch/ and die/ subdirectories.
+      <source>The directory &apos;{path}&apos; is missing the required punch/ and die/ subdirectories.
 
 Create them now?</source>
       <comment>the_directory_is_missing_the_required_punch_and_die</comment>
-      <translation>В директории '{path}' отсутствуют обязательные подкаталоги punch/ и die/.
+      <translation>В директории &apos;{path}&apos; отсутствуют обязательные подкаталоги punch/ и die/.
 
 Создать подкаталоги сейчас?</translation>
     </message>
@@ -5227,9 +5237,9 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <translation>Секционный набор не восстановлен: </translation>
     </message>
     <message>
-      <source>Tool '{tool}' was added to the {kind} category.</source>
+      <source>Tool &apos;{tool}&apos; was added to the {kind} category.</source>
       <comment>tool_was_added_to_the_category</comment>
-      <translation>Инструмент '{tool}' успешно добавлен в категорию {kind}.</translation>
+      <translation>Инструмент &apos;{tool}&apos; успешно добавлен в категорию {kind}.</translation>
     </message>
     <message>
       <source>  TOOLING: </source>
