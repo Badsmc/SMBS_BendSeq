@@ -53,6 +53,9 @@ class BidirectionalPlanarReport:
     message: str
     warnings: tuple[str, ...]
     transition_rejections: tuple[dict[str, Any], ...] = ()
+    transition_cache_hits: int = 0
+    stage_a_seconds: float = 0.0
+    stage_b_seconds: float = 0.0
 
     @property
     def found(self) -> bool:
@@ -80,6 +83,9 @@ class BidirectionalPlanarReport:
             ),
             "warnings": list(self.warnings),
             "transition_rejections": list(self.transition_rejections),
+            "transition_cache_hits": self.transition_cache_hits,
+            "stage_a_seconds": round(self.stage_a_seconds, 4),
+            "stage_b_seconds": round(self.stage_b_seconds, 4),
             "cost_model": "UNWEIGHTED_FEASIBILITY_ONLY",
         }
 
@@ -173,6 +179,8 @@ def search_bend_sequences_bidirectional_2d(
     deadline = started + float(max_search_time_s)
     step_cache: dict[tuple[tuple[str, ...], str], PlanarStep] = {}
     evaluated = blocked = unverified = 0
+    transition_cache_hits = 0
+    stage_a_seconds = stage_b_seconds = 0.0
     rejection_counts: dict[str, int] = {}
     transition_rejections: list[dict[str, Any]] = []
 
@@ -180,8 +188,10 @@ def search_bend_sequences_bidirectional_2d(
         completed: tuple[str, ...], bend_id: str, *, force: bool = False,
     ) -> PlanarStep:
         nonlocal evaluated, blocked, unverified
+        nonlocal transition_cache_hits, stage_a_seconds, stage_b_seconds
         key = (tuple(sorted(completed)), bend_id)
         if not force and key in step_cache:
+            transition_cache_hits += 1
             return step_cache[key]
         evaluated += 1
         step_started = perf_counter()
@@ -199,11 +209,13 @@ def search_bend_sequences_bidirectional_2d(
                 support_plane_zm=0.0,
                 align_bisector=True,
             )
+            stage_a_started = perf_counter()
             stage_a = screen_candidate_stage_a(
                 state, bend_id, tooling,
                 match_active_bend_length=match_active_bend_length,
                 desired_midpoint_xm=float(shifts.get(bend_id, 0.0)),
             )
+            stage_a_seconds += max(0.0, perf_counter() - stage_a_started)
             if stage_a.decision is ScreeningDecision.PROVEN_BLOCKING:
                 evidence = (
                     "INVALID_INPUT"
@@ -217,6 +229,7 @@ def search_bend_sequences_bidirectional_2d(
                 setup = _setup_with_scored_tool_lengths(
                     setup, tooling, match_active_bend_length,
                 )
+                stage_b_started = perf_counter()
                 stage_b = screen_candidate_stage_b(
                     state, bend_id, tooling, panel_vertices,
                     desired_midpoint_xm=float(shifts.get(bend_id, 0.0)),
@@ -232,6 +245,7 @@ def search_bend_sequences_bidirectional_2d(
                     verified_punch_span_xm=verified_punch_span_xm,
                     verified_die_span_xm=verified_die_span_xm,
                 )
+                stage_b_seconds += max(0.0, perf_counter() - stage_b_started)
                 evidence = _classify_step(stage_b)
                 # A section-boundary crossing is not a proven 2D collision.
                 # Stage B explicitly requests native 3D validation for this
@@ -331,6 +345,9 @@ def search_bend_sequences_bidirectional_2d(
                 search.message,
                 warnings + ("Transition evidence counts: " + repr(rejection_counts),),
                 tuple(transition_rejections),
+                transition_cache_hits=transition_cache_hits,
+                stage_a_seconds=stage_a_seconds,
+                stage_b_seconds=stage_b_seconds,
             )
 
         sequence = tuple(str(item) for item in search.actions)
@@ -346,6 +363,9 @@ def search_bend_sequences_bidirectional_2d(
                     evaluated, blocked, unverified, "REPLAY_BUDGET_EXHAUSTED",
                     "Time budget exhausted during forward replay.", warnings,
                     tuple(transition_rejections),
+                    transition_cache_hits=transition_cache_hits,
+                    stage_a_seconds=stage_a_seconds,
+                    stage_b_seconds=stage_b_seconds,
                 )
             step = evaluate_transition(completed, bend_id, force=True)
             if step.evidence in blocked_evidence:
@@ -355,6 +375,9 @@ def search_bend_sequences_bidirectional_2d(
                     evaluated, blocked, unverified, "FORWARD_REPLAY_REJECTED",
                     bend_id + ":" + step.reason, warnings,
                     tuple(transition_rejections),
+                    transition_cache_hits=transition_cache_hits,
+                    stage_a_seconds=stage_a_seconds,
+                    stage_b_seconds=stage_b_seconds,
                 )
             replay_steps.append(step)
             completed = tuple(sorted((*completed, bend_id)))
@@ -386,6 +409,9 @@ def search_bend_sequences_bidirectional_2d(
             status, sequence, tuple(replay_steps), search,
             perf_counter() - started, evaluated, blocked, unverified,
             evidence, search.message, warnings,
+            transition_cache_hits=transition_cache_hits,
+            stage_a_seconds=stage_a_seconds,
+            stage_b_seconds=stage_b_seconds,
         )
     finally:
         state.angles = original_angles
