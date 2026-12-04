@@ -13,7 +13,7 @@ except ImportError:
 from freecad.bendseq.paths import ICONS as _ICON_ROOT
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
-from freecad.bendseq.ui.localization import tr, interface_language
+from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.commands.pressbrake_2d import (
     PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
     SequenceCatalogCommand,
@@ -108,43 +108,21 @@ def _show_manufacturing_disclaimer() -> None:
         app = QtWidgets.QApplication.instance()
         if app is None:
             return
-        if interface_language() == "ru":
-            title = "SMBS BendSeq — предупреждение"
-            message = (
-                "SMBS BendSeq является вспомогательным инструментом для "
-                "предварительной инженерной оценки, а не сертифицированной "
-                "системой подготовки производства.\n\n"
-                "До начала изготовления квалифицированный инженер и/или "
-                "опытный оператор обязан независимо проверить геометрию, "
-                "последовательность гибки, оснастку, зазоры и настройки станка.\n\n"
-                "Результаты могут содержать ошибки. Отсутствие обнаруженных "
-                "коллизий не гарантирует безопасность или возможность изготовления. "
-                "Программа предоставляется «КАК ЕСТЬ» (AS IS)."
-            )
-        else:
-            title = "SMBS BendSeq — Manufacturing Warning"
-            message = (
-                "SMBS BendSeq is an auxiliary tool for preliminary engineering "
-                "assessment, not a certified production-planning system.\n\n"
-                "Before manufacturing, a qualified engineer and/or experienced "
-                "press-brake operator must independently verify the geometry, "
-                "bend sequence, tooling, clearances and machine settings.\n\n"
-                "Results may be inaccurate. No detected collision does not "
-                "guarantee safety or manufacturability. The software is provided "
-                "AS IS, without warranty."
-            )
-        QtWidgets.QMessageBox.warning(None, title, message)
+        QtWidgets.QMessageBox.warning(
+            None,
+            tr("smbs_manufacturing_warning_title"),
+            tr("smbs_manufacturing_warning_message"),
+        )
         _DISCLAIMER_ACKNOWLEDGED = True
     except Exception:
         try:
             import FreeCAD as App
             App.Console.PrintWarning(
                 "SMBS BendSeq: preliminary-use only; independently verify all "
-                "outputs with a qualified specialist before manufacturing.\n"
+                "outputs with a qualified specialist before manufacturing.\\n"
             )
         except Exception:
             pass
-
 
 class SMBSWorkbench(Workbench):
     MenuText = "PressBrakeSim"

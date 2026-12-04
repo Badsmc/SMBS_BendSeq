@@ -4651,6 +4651,16 @@ Simulation and Verification are ready.</source>
       <translation>SMBS JSON не вложен в FCStd: {error}</translation>
     </message>
     <message>
+      <source>SMBS BendSeq is an auxiliary tool for preliminary engineering assessment, not a certified production-planning system.\n\nBefore manufacturing, a qualified engineer and/or experienced press-brake operator must independently verify the geometry, bend sequence, tooling, clearances and machine settings.\n\nResults may be inaccurate. No detected collision does not guarantee safety or manufacturability. The software is provided AS IS, without warranty.</source>
+      <comment>smbs_manufacturing_warning_message</comment>
+      <translation>SMBS BendSeq является вспомогательным инструментом для предварительной инженерной оценки, а не сертифицированной системой подготовки производства.\n\nДо начала изготовления квалифицированный инженер и/или опытный оператор обязан независимо проверить геометрию, последовательность гибки, оснастку, зазоры и настройки станка.\n\nРезультаты могут содержать ошибки. Отсутствие обнаруженных коллизий не гарантирует безопасность или возможность изготовления. Программа предоставляется «КАК ЕСТЬ» (AS IS).</translation>
+    </message>
+    <message>
+      <source>SMBS BendSeq — Manufacturing Warning</source>
+      <comment>smbs_manufacturing_warning_title</comment>
+      <translation>SMBS BendSeq — предупреждение</translation>
+    </message>
+    <message>
       <source>SMBS: no part loaded.\n</source>
       <comment>smbs_no_part_loaded_n</comment>
       <translation>SMBS: деталь не загружена.\n</translation>

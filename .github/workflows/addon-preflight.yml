@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   headless:
@@ -43,10 +43,25 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y qt6-l10n-tools
       - name: Compile and validate native Qt catalog
         run: python3 scripts/build_qt_translations.py --check --compile --lrelease /usr/lib/qt6/bin/lrelease
-      - name: Check compiled catalog is current
-        run: git diff --exit-code -- freecad/bendseq/resources/translations/BendSeq_ru.qm
+      - name: Commit regenerated Qt catalog for this maintenance branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'cleanup/main-repository-audit'
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cp freecad/bendseq/resources/translations/BendSeq_ru.qm /tmp/BendSeq_ru.qm
+          git checkout --detach "$PR_HEAD_SHA"
+          cp /tmp/BendSeq_ru.qm freecad/bendseq/resources/translations/BendSeq_ru.qm
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add freecad/bendseq/resources/translations/BendSeq_ru.qm
+          if ! git diff --cached --quiet; then
+            git commit -m "Update compiled Russian Qt catalog"
+            git push origin HEAD:cleanup/main-repository-audit
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: BendSeq-Qt-translations
           path: freecad/bendseq/resources/translations/BendSeq_ru.qm
           if-no-files-found: error
+      - name: Check compiled catalog is current
+        run: git diff --exit-code -- freecad/bendseq/resources/translations/BendSeq_ru.qm

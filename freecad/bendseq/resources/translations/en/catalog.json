@@ -1089,5 +1089,7 @@
   "flange_below_die_opening": "{bend}: flange {flange:.2f} mm is shorter than die opening V={opening:.2f} mm. This die is unsuitable under the minimum-flange rule.",
   "die_flange_warning_title": "Die is unsuitable for the flange",
   "die_opening_unknown_flange_check": "Die V opening is unspecified: minimum-flange compatibility cannot be checked.",
-  "flange_dimensions_unknown": "Flange dimension unavailable for: {bends}. Compatibility is unverified."
+  "flange_dimensions_unknown": "Flange dimension unavailable for: {bends}. Compatibility is unverified.",
+  "smbs_manufacturing_warning_title": "SMBS BendSeq — Manufacturing Warning",
+  "smbs_manufacturing_warning_message": "SMBS BendSeq is an auxiliary tool for preliminary engineering assessment, not a certified production-planning system.\\n\\nBefore manufacturing, a qualified engineer and/or experienced press-brake operator must independently verify the geometry, bend sequence, tooling, clearances and machine settings.\\n\\nResults may be inaccurate. No detected collision does not guarantee safety or manufacturability. The software is provided AS IS, without warranty."
 }
