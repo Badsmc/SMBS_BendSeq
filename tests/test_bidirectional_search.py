@@ -61,6 +61,19 @@ class BidirectionalDijkstraTests(unittest.TestCase):
         self.assertEqual(result.status, SearchStatus.LIMIT_REACHED)
         self.assertFalse(result.optimal)
 
+    def test_equal_frontier_ties_are_expanded_fairly(self):
+        graph = {"S": [], "G": []}
+        for index in range(10):
+            forward_node = f"F{index}"
+            backward_node = f"B{index}"
+            graph["S"].append((forward_node, f"S-{forward_node}", 1))
+            graph[backward_node] = [("G", f"{backward_node}-G", 1)]
+
+        result = self.search(graph, max_expansions=6)
+        self.assertEqual(result.status, SearchStatus.LIMIT_REACHED)
+        self.assertEqual(result.expanded_forward, 3)
+        self.assertEqual(result.expanded_backward, 3)
+
     def test_zero_cost_edges_and_start_equals_goal(self):
         result = self.search({"S": [("A", "S-A", 0)], "A": [("G", "A-G", 0)]})
         self.assertEqual(result.status, SearchStatus.FOUND)
