@@ -109,11 +109,11 @@ class SmartSequenceSearchTests(unittest.TestCase):
         observed = []
         def evaluate(plan, assignments, stages):
             observed.append((assignments["B01"].punch_id, stages.get("B02")))
+            if assignments.get("B02") is not None and assignments["B02"].punch_id == "P2":
+                return {"status": "SAMPLED_2D_TOOLS_ONLY", "complete": True}
             if assignments["B01"].punch_id == "P1":
                 return {"status": "POTENTIAL_2D_INTERFERENCE",
                         "findings": [{"operation": "B02"}]}
-            if assignments.get("B02") is not None and assignments["B02"].punch_id == "P2":
-                return {"status": "SAMPLED_2D_TOOLS_ONLY", "complete": True}
             return {"status": "POTENTIAL_2D_INTERFERENCE",
                     "findings": [{"operation": "B01"}]}
         result, calls = self.run_search(
