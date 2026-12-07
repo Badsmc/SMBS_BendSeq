@@ -76,7 +76,8 @@ def _snapshot(workspace):
             repr(workspace.backgauge_model), files, repr(workspace.cycle_config),
             bool(workspace.tooling_setup.allow_end_zone_collision),
             float(workspace.tooling_setup.end_zone_length_mm), tuple(mesh_defaults()),
-            workspace._current_native_tooling_identity())
+            workspace._current_native_tooling_identity(),
+            bool(workspace.tooling_setup.match_active_bend_length))
 
 
 def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
@@ -352,20 +353,26 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             die = workspace.tool_library.load_tool(c.die_id, tool_kind.DIE, use_cache=False)
             pair_log("ORIENTATION_PROFILE", library_default=library_punch.punch_reversed,
                      actual=punch.punch_reversed, library_written=False)
+            virtual_mode = bool(snap[-1])
             setup = replace(workspace.tooling_setup, tool_assembly=None,
-                            match_active_bend_length=False, punch_section_offsets_xm=(),
+                            match_active_bend_length=virtual_mode, punch_section_offsets_xm=(),
                             die_section_offsets_xm=())
             setup.select_punch(punch)
             setup.select_die(die)
             assembly = ToolAssembly.from_plan(c.plan)
-            setup.set_tool_assembly(assembly)
+            if not virtual_mode:
+                setup.set_tool_assembly(assembly)
+            else:
+                setup.set_match_active_bend_length(
+                    True, workspace._active_bend_length_mm())
             setup.align_to_cross_section(workspace.session.cross_section(segments=16),
                 clearance_mm=workspace.cycle_config.initial_clearance_mm,
                 bend_id=workspace.session.active_bend_id)
             pair_log("PROFILE_LOADED", punch_file=punch.source_file, die_file=die.source_file,
                      punch_reversed=getattr(punch, "punch_reversed", False),
                      punch_validation=str(punch.validation_status), die_validation=str(die.validation_status),
-                     assembly=asdict(assembly))
+                     assembly=None if virtual_mode else asdict(assembly),
+                     tool_length_mode="VIRTUAL_ACTIVE_BEND" if virtual_mode else "PHYSICAL_CONTINUOUS")
             operations = snap[6]
             pinned = pinned_orientations(operations, dict(snap[7]), dict(snap[8]), set(snap[9]))
             review = review_pair(snap[0].fold_state, operations, snap[0].panel_vertices_xy,
@@ -451,19 +458,47 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 from freecad.bendseq.core.kinematics2d.native_tool_loader import (
                     load_native_punch, load_native_die,
                 )
-                from freecad.bendseq.core.kinematics2d.verified_tool_spans import span_from_native_shape
-                for tool in snap[3].all_tools():
-                    try:
-                        loaded = (load_native_punch(tool.fcstd_path, library_root=snap[3].library_root)
-                                  if tool.kind == "punch" else
-                                  load_native_die(tool.fcstd_path, library_root=snap[3].library_root))
-                        span = span_from_native_shape(loaded, tool.kind.upper())
-                        continuous_lengths[(tool.kind, tool.tool_id)] = span[1] - span[0]
-                        log("CONTINUOUS_TOOL_LENGTH", tool_id=tool.tool_id, kind=tool.kind,
-                            length_mm=span[1] - span[0], source="verified_native_fcstd_shape")
-                    except Exception as length_error:
-                        log("CONTINUOUS_TOOL_LENGTH_UNAVAILABLE", tool_id=tool.tool_id,
-                            kind=tool.kind, error=str(length_error))
+                virtual_mode = bool(snap[-1])
+                if virtual_mode:
+                    # Validate that each source FCStd has a usable, uniform
+                    # cross-section and that the existing virtual-prism builder
+                    # can construct the requested working length. The source
+                    # file remains untouched; its physical length is diagnostic
+                    # metadata only and is never treated as stock coverage.
+                    for tool in snap[3].all_tools():
+                        try:
+                            loaded = (load_native_punch(
+                                tool.fcstd_path, library_root=snap[3].library_root,
+                                virtual_length_mm=float(snap[2]),
+                                tool_length_mode="ACTIVE_BEND_LENGTH")
+                                if tool.kind == "punch" else
+                                load_native_die(
+                                    tool.fcstd_path, library_root=snap[3].library_root,
+                                    virtual_length_mm=float(snap[2]),
+                                    tool_length_mode="ACTIVE_BEND_LENGTH"))
+                            continuous_lengths[(tool.kind, tool.tool_id)] = float(snap[2])
+                            log("CONTINUOUS_TOOL_LENGTH", tool_id=tool.tool_id, kind=tool.kind,
+                                mode="VIRTUAL_ACTIVE_BEND", physical_source_length_mm=loaded.source_length_mm,
+                                planning_length_mm=float(snap[2]),
+                                geometry="VIRTUAL_PRISM_CROSS_SECTION_VALIDATED")
+                        except Exception as length_error:
+                            log("CONTINUOUS_TOOL_LENGTH_UNAVAILABLE", tool_id=tool.tool_id,
+                                kind=tool.kind, mode="VIRTUAL_ACTIVE_BEND", error=str(length_error))
+                else:
+                    from freecad.bendseq.core.kinematics2d.verified_tool_spans import span_from_native_shape
+                    for tool in snap[3].all_tools():
+                        try:
+                            loaded = (load_native_punch(tool.fcstd_path, library_root=snap[3].library_root)
+                                      if tool.kind == "punch" else
+                                      load_native_die(tool.fcstd_path, library_root=snap[3].library_root))
+                            span = span_from_native_shape(loaded, tool.kind.upper())
+                            continuous_lengths[(tool.kind, tool.tool_id)] = span[1] - span[0]
+                            log("CONTINUOUS_TOOL_LENGTH", tool_id=tool.tool_id, kind=tool.kind,
+                                mode="PHYSICAL", length_mm=span[1] - span[0],
+                                source="verified_native_fcstd_shape")
+                        except Exception as length_error:
+                            log("CONTINUOUS_TOOL_LENGTH_UNAVAILABLE", tool_id=tool.tool_id,
+                                kind=tool.kind, mode="PHYSICAL", error=str(length_error))
                 state["continuous_lengths"] = continuous_lengths
             log("SIMPLE_ENTRY", fallback_reason=fallback_reason, seed_count=len(seed_candidates),
                 advanced=False, operator_inputs=False, ignore_segments=state["ignore_segments"])
@@ -617,16 +652,23 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
         die = workspace.tool_library.load_tool(c.die_id, tool_kind.DIE, use_cache=False)
         log("APPLY_ORIENTATION", punch=c.punch_id, library_default=library_punch.punch_reversed,
             actual=punch.punch_reversed, library_written=False)
-        from freecad.bendseq.core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
+        virtual_mode = bool(snap[-1])
         setup = replace(workspace.tooling_setup, tool_assembly=None,
-                        match_active_bend_length=False, punch_section_offsets_xm=(),
+                        match_active_bend_length=virtual_mode, punch_section_offsets_xm=(),
                         die_section_offsets_xm=())
         setup.select_punch(punch)
         setup.select_die(die)
-        setup.set_tool_assembly(assembly)
-        log("APPLY_SOURCE_CAD_VERIFY_STARTED", assembly=asdict(assembly))
-        verified = verified_fixed_tool_spans(setup)
-        log("APPLY_SOURCE_CAD_VERIFY_RESULT", report=verified.to_dict())
+        if not virtual_mode:
+            setup.set_tool_assembly(assembly)
+            from freecad.bendseq.core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
+            log("APPLY_SOURCE_CAD_VERIFY_STARTED", assembly=asdict(assembly))
+            verified = verified_fixed_tool_spans(setup)
+            log("APPLY_SOURCE_CAD_VERIFY_RESULT", report=verified.to_dict())
+        else:
+            setup.set_match_active_bend_length(True, workspace._active_bend_length_mm())
+            log("APPLY_VIRTUAL_LENGTH_MODE", mode="ACTIVE_BEND_LENGTH",
+                physical_source_lengths_are_not_stock=True,
+                active_bend_length_mm=workspace._active_bend_length_mm())
         old_setup = replace(workspace.tooling_setup)
         changed = True
         workspace.select_punch(punch)
@@ -635,10 +677,22 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
                 or getattr(workspace.tooling_setup.die, "tool_id", None) != c.die_id
                 or workspace.tooling_setup.punch.punch_reversed != punch.punch_reversed):
             raise ValueError(tr("auto_tool_apply_error"))
-        log("APPLY_LAYOUT_STARTED", assembly=asdict(assembly))
-        workspace._apply_tool_assembly(assembly)
-        if workspace.tooling_setup.tool_assembly != assembly:
-            raise RuntimeError("Selected assembly was not applied")
+        log("APPLY_LAYOUT_STARTED", assembly=None if virtual_mode else asdict(assembly),
+            tool_length_mode="VIRTUAL_ACTIVE_BEND" if virtual_mode else "PHYSICAL_CONTINUOUS")
+        if virtual_mode:
+            workspace._apply_tool_assembly(None)
+            blocked = workspace.virtual_tool_len_checkbox.blockSignals(True)
+            try:
+                workspace.virtual_tool_len_checkbox.setChecked(True)
+            finally:
+                workspace.virtual_tool_len_checkbox.blockSignals(blocked)
+            workspace._on_virtual_tool_length_toggled(True)
+            if not workspace.tooling_setup.match_active_bend_length:
+                raise RuntimeError("Virtual active-bend tool length was not enabled")
+        else:
+            workspace._apply_tool_assembly(assembly)
+            if workspace.tooling_setup.tool_assembly != assembly:
+                raise RuntimeError("Selected assembly was not applied")
         log("APPLY_SEQUENCE_STARTED", candidate=candidate.to_dict(), pinned=pinned)
         # Use the same code path as the normal FAST result dialog.
         workspace._set_task_result("FAST", "running", tr("apply_unverified_sequence"))
@@ -650,11 +704,14 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
         actual_orientations = workspace._effective_operation_orientation_map()
         if (actual != tuple(candidate.operation_ids)
                 or any(actual_orientations.get(k) != v for k, v in candidate.orientations().items())
-                or workspace.tooling_setup.tool_assembly != assembly
+                or (not virtual_mode and workspace.tooling_setup.tool_assembly != assembly)
+                or (virtual_mode and not workspace.tooling_setup.match_active_bend_length)
                 or workspace.tooling_setup.punch.punch_reversed != punch.punch_reversed):
             raise RuntimeError("Applied order, orientation or layout differs from FAST candidate")
         log("APPLY_RESULT", punch=c.punch_id, die=c.die_id, order=actual,
-            orientations=actual_orientations, assembly=asdict(assembly),
+            orientations=actual_orientations,
+            assembly=None if virtual_mode else asdict(assembly),
+            tool_length_mode="VIRTUAL_ACTIVE_BEND" if virtual_mode else "PHYSICAL_CONTINUOUS",
             punch_reversed=punch.punch_reversed,
             evidence="APPLIED_UNVERIFIED_3D", mesh_requested=check_mesh)
         return workspace._mesh_preview_identity(), _snapshot(workspace)
