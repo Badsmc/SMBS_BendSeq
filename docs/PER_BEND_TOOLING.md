@@ -72,3 +72,14 @@ Legacy FCStd documents without the assignment book must migrate from the current
 ## Safety and evidence
 
 A sampled Mesh CLEAR result remains sampled evidence, not proof of continuous collision-free motion or manufacturing safety. Missing, stale, virtual-only, or incomplete tool geometry must remain explicitly unverified; never convert it into a clear/verified status.
+
+
+## Implementation boundary
+
+The current branch adds the operation-keyed assignment book, FCStd persistence/migration, editable punch/die/mode columns, shared press-cycle setup construction, FAST proxy inputs, and a per-operation native Mesh/OCC screening path.
+
+AUTO rows inherit the current global pair as a pending starting assignment. The existing Auto Tool Selection flow applies its selected pair to AUTO rows while preserving MANUAL rows. Independent library optimization that can choose a different pair for each AUTO operation is a subsequent step; the current selector still ranks one common pair for the AUTO rows.
+
+Per-operation segment assemblies are not yet stored independently. When an operation uses a different pair from the global pair, the global segment assembly/section layout is deliberately not copied to it; the operation uses its assigned native CAD geometry. A per-operation segment layout editor and persistence format remain outstanding.
+
+The per-operation Mesh report identifies the exact punch/die IDs and tooling identity used for each operation. It samples approach, forming and retract poses; it does not certify continuous motion, clamps, backgauge, machine body, or tool-to-tool clearance. Missing native tool geometry and incomplete checks remain unresolved rather than clear.
