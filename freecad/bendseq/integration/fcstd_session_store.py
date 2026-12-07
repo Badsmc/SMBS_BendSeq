@@ -18,6 +18,9 @@ import tempfile
 from freecad.bendseq.integration.document_group import group_document_objects
 
 from freecad.bendseq.core.kinematics2d.station_persistence import encode_station_setup, decode_project_stations
+from freecad.bendseq.core.kinematics2d.bend_tool_assignment_persistence import (
+    encode_tool_assignments, decode_tool_assignments,
+)
 
 SCHEMA = "org.smbs.pressbrakesim.fcstd.session"
 SCHEMA_VERSION = 1
@@ -310,6 +313,11 @@ def build_snapshot(
         if getattr(getattr(session, "controller", None), "has_stages", False)
         else []
     )
+    operation_records = tuple(
+        session.controller.operation_steps
+        if getattr(getattr(session, "controller", None), "operation_steps", None) is not None
+        else ()
+    )
     stage_ids = {
         step["operation_id"] for step in stage_steps
         if step["operation_id"] not in canonical
@@ -422,7 +430,21 @@ def build_snapshot(
             "reason": "Saved reports are historical evidence, never live clearance",
         },
     }
-    op_ids=[s["operation_id"] for s in stage_steps] if stage_steps else order
+    op_ids=[str(op.operation_id) for op in operation_records] or order
+    try:
+        snapshot["tooling"]["operation_assignments"] = encode_tool_assignments(
+            getattr(session, "tool_assignments", None)
+            or __import__(
+                "freecad.bendseq.core.kinematics2d.bend_tool_assignments",
+                fromlist=["BendToolAssignmentBook"],
+            ).BendToolAssignmentBook(),
+            operation_records or tuple(
+                type("OperationRef", (), {"operation_id": bid, "bend_id": bid})()
+                for bid in order
+            ),
+        )
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise EmbeddedSessionError("Invalid operation tooling assignments: " + str(exc)) from exc
     draft=getattr(session,"station_draft",None)
     if draft is not None:
         if any(op not in op_ids for op,_ in draft.assignments):
@@ -559,9 +581,19 @@ def decode_snapshot(raw):
     # Prior version-1 FCStd documents omit these optional sections.
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
+    current_operations = (
+        [type("OperationRef", (), {"operation_id": s["operation_id"], "bend_id": s["bend_id"]})()
+         for s in operation_steps]
+        if operation_steps else
+        [type("OperationRef", (), {"operation_id": bid, "bend_id": bid})() for bid in order]
+    )
     try:
-        decode_project_stations(tooling,
-                                [s["operation_id"] for s in operation_steps] if operation_steps else order)
+        decode_project_stations(tooling, [op.operation_id for op in current_operations])
+        decode_tool_assignments(
+            tooling.get("operation_assignments"), current_operations,
+            legacy_punch_id=(tooling.get("punch") or {}).get("id"),
+            legacy_die_id=(tooling.get("die") or {}).get("id"),
+        )
     except (ValueError, TypeError, KeyError) as exc:
         raise EmbeddedSessionError("Invalid saved station draft: " + str(exc)) from exc
     for key in ("punch", "die"):
