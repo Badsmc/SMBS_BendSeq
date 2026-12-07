@@ -42,6 +42,8 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertIs(fast.call_args.args[0], state)
         self.assertIs(check.call_args.args[0], state)
         self.assertEqual(fast.call_args.kwargs["fixed_orientations"], {"B01": True})
+        self.assertIs(fast.call_args.kwargs["tooling_by_operation"], per_operation)
+        self.assertIs(check.call_args.kwargs["tooling_by_operation"], per_operation)
         self.assertIs(result.candidate, candidate_b)
         self.assertEqual(events, ["FAST_STARTED", "FAST_RESULT", "2D_STARTED", "2D_RESULT"])
 
