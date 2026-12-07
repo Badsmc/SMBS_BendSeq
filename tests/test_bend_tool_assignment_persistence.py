@@ -59,18 +59,20 @@ class BendToolAssignmentPersistenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             decode_tool_assignments(payload, self.operations)
 
-    def test_restore_rejects_manual_assignment_without_both_tools(self):
+    def test_restore_preserves_incomplete_manual_pair_for_editing(self):
         payload = {
             "version": 1,
             "assignments": [{
                 "operation_id": "B01", "bend_id": "B01",
                 "mode": "MANUAL", "punch_tool_id": "P1",
                 "die_tool_id": None, "status": "PENDING",
-                "reason": "", "tooling_identity": "",
+                "reason": "Select a die", "tooling_identity": "",
             }],
         }
-        with self.assertRaisesRegex(ValueError, "requires a punch and a die"):
-            decode_tool_assignments(payload, self.operations)
+        restored = decode_tool_assignments(payload, self.operations)
+        self.assertEqual(restored.get("B01").punch_tool_id, "P1")
+        self.assertIsNone(restored.get("B01").die_tool_id)
+        self.assertIs(restored.get("B01").mode, ToolAssignmentMode.MANUAL)
 
     def test_missing_new_operation_gets_auto_pending_record(self):
         payload = {
