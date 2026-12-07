@@ -173,9 +173,9 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>Добавьте оснастку в библиотеку.</translation>
     </message>
     <message>
-      <source>Added tool &apos;{tool}&apos; ({kind})</source>
+      <source>Added tool '{tool}' ({kind})</source>
       <comment>added_tool</comment>
-      <translation>Добавлен инструмент &apos;{tool}&apos; ({kind})</translation>
+      <translation>Добавлен инструмент '{tool}' ({kind})</translation>
     </message>
     <message>
       <source>Advanced…</source>
@@ -1035,7 +1035,7 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>Coin3D недоступен. Проверьте pivy.coin в Python FreeCAD.</translation>
     </message>
     <message>
-      <source>Coin3D uses FreeCAD&apos;s 3D view. Rotate and zoom in the part view.</source>
+      <source>Coin3D uses FreeCAD's 3D view. Rotate and zoom in the part view.</source>
       <comment>coin3d_uses_freecad_s_3d_view_rotate_and_zoom</comment>
       <translation>Coin3D работает в штатном 3D-окне FreeCAD. Это окно показывает состояние и управление симуляцией; вращение и масштабирование выполняются в 3D-окне детали.</translation>
     </message>
@@ -1754,7 +1754,7 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
     <message>
       <source>FCStd models can be added on the Punches and Dies tabs.</source>
       <comment>fcstd_models_can_be_added_on_the_punches_and</comment>
-      <translation>Добавление моделей (.FCStd) поддерживается на вкладках &apos;Пуансоны&apos; и &apos;Матрицы&apos;.</translation>
+      <translation>Добавление моделей (.FCStd) поддерживается на вкладках 'Пуансоны' и 'Матрицы'.</translation>
     </message>
     <message>
       <source>File</source>
@@ -1977,7 +1977,7 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Исторический {} из FCStd: можно проверить только альтернативный подъём. Перед расчётом OCC повторно сверит точный объём исходной коллизии; вся последовательность остаётся UNVERIFIED.</translation>
     </message>
     <message>
-      <source>Ignore segment inventory; use each tool&apos;s verified continuous CAD length</source>
+      <source>Ignore segment inventory; use each tool's verified continuous CAD length</source>
       <comment>ignore_segment_inventory_use_verified_continuous_cad_length</comment>
       <translation>Не учитывать сегменты; использовать проверенную непрерывную длину инструмента</translation>
     </message>
@@ -2383,7 +2383,7 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Для задания координат сначала загрузите деталь.</translation>
     </message>
     <message>
-      <source>Load the part&apos;s flat pattern first.</source>
+      <source>Load the part's flat pattern first.</source>
       <comment>load_the_part_s_flat_pattern_first</comment>
       <translation>Сначала загрузите развёртку детали.</translation>
     </message>
@@ -4085,14 +4085,14 @@ All other operations, their order and angles will stay the same.</source>
       <translation>Удаление инструмента</translation>
     </message>
     <message>
-      <source>Remove tool [{kind}] &apos;{tool}&apos; from the library?</source>
+      <source>Remove tool [{kind}] '{tool}' from the library?</source>
       <comment>remove_tool_from_the_library</comment>
-      <translation>Удалить инструмент [{kind}] &apos;{tool}&apos; из библиотеки?</translation>
+      <translation>Удалить инструмент [{kind}] '{tool}' из библиотеки?</translation>
     </message>
     <message>
-      <source>Removed &apos;{tool}&apos; from {kind}</source>
+      <source>Removed '{tool}' from {kind}</source>
       <comment>removed_from</comment>
-      <translation>Удалён &apos;{tool}&apos; из {kind}</translation>
+      <translation>Удалён '{tool}' из {kind}</translation>
     </message>
     <message>
       <source>Repeat 2D check failed: </source>
@@ -5503,11 +5503,11 @@ Simulation and Verification are ready.</source>
       <translation>Схема показывает ориентацию и форму детали и не подтверждает отсутствие коллизий.</translation>
     </message>
     <message>
-      <source>The directory &apos;{path}&apos; is missing the required punch/ and die/ subdirectories.
+      <source>The directory '{path}' is missing the required punch/ and die/ subdirectories.
 
 Create them now?</source>
       <comment>the_directory_is_missing_the_required_punch_and_die</comment>
-      <translation>В директории &apos;{path}&apos; отсутствуют обязательные подкаталоги punch/ и die/.
+      <translation>В директории '{path}' отсутствуют обязательные подкаталоги punch/ и die/.
 
 Создать подкаталоги сейчас?</translation>
     </message>
@@ -5775,9 +5775,9 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <translation>Секционный набор не восстановлен: </translation>
     </message>
     <message>
-      <source>Tool &apos;{tool}&apos; was added to the {kind} category.</source>
+      <source>Tool '{tool}' was added to the {kind} category.</source>
       <comment>tool_was_added_to_the_category</comment>
-      <translation>Инструмент &apos;{tool}&apos; успешно добавлен в категорию {kind}.</translation>
+      <translation>Инструмент '{tool}' успешно добавлен в категорию {kind}.</translation>
     </message>
     <message>
       <source>  TOOLING: </source>
