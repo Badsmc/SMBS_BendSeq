@@ -450,6 +450,11 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         apply.setEnabled(False)
         try:
             snap = _snapshot(workspace)
+            if snap[-1] and not state["ignore_segments"]:
+                raise ValueError(
+                    "Virtual active-bend tool length is incompatible with segment assembly. "
+                    "Enable the FAST option to ignore segments before automatic tooling selection."
+                )
             state["technology"] = TechnologyInputs(None, None)
             continuous_lengths = {}
             if state["ignore_segments"]:
