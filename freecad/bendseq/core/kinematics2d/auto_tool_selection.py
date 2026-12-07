@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from math import isfinite
 from time import monotonic
-from .segment_assembly_planner import validate_inventory, plan_pair_for_bend, AssemblyPlanningError
+from .segment_assembly_planner import (validate_inventory, plan_pair_for_bend,\n    plan_pair_for_continuous_tools, AssemblyPlanningError)
 from .flange_die_check import positive_mm
 from .gauge_motion_limits import flange_below_opening, nominal_flange_support_mm
 from .bending_technology import TechnologyInputs, assess_technology
@@ -44,7 +44,7 @@ class SelectionResult:
 
 def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.0,
               max_results=20, max_pairs=500, budget_s=10.0, cancelled=lambda: False, trace=lambda *a, **k: None,
-              technology_inputs=None):
+              technology_inputs=None, ignore_segments=False, continuous_lengths=None):
     """Rank common full-coverage segment plans, not bend feasibility.
 
     A successful plan only proves a candidate inventory/clamp layout. All
@@ -65,21 +65,32 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
     start = monotonic()
     rejected, candidates = [], []
     stock = {}
+    continuous_lengths = continuous_lengths or {}
     for tool in catalog.all_tools():
         key = (tool.kind, tool.tool_id)
         try:
             if not tool.has_sidecar:
                 raise AssemblyPlanningError("NO_SIDECAR")
-            rows = validate_inventory(tool.metadata.get("segments", []))
-            if not rows:
-                raise AssemblyPlanningError("NO_SEGMENT_INVENTORY")
-            if sum(row["length_mm"] * row["quantity"] for row in rows) + 1e-6 < required:
-                raise AssemblyPlanningError("INSUFFICIENT_STOCK")
-            stock[key] = rows
+            if ignore_segments:
+                length = continuous_lengths.get(key)
+                if (isinstance(length, bool) or not isinstance(length, (int, float))
+                        or not isfinite(float(length)) or float(length) <= 0):
+                    raise AssemblyPlanningError("TOOL_LENGTH_UNAVAILABLE")
+                if float(length) + 1e-6 < required:
+                    raise AssemblyPlanningError("INSUFFICIENT_TOOL_LENGTH")
+                stock[key] = float(length)
+            else:
+                rows = validate_inventory(tool.metadata.get("segments", []))
+                if not rows:
+                    raise AssemblyPlanningError("NO_SEGMENT_INVENTORY")
+                if sum(row["length_mm"] * row["quantity"] for row in rows) + 1e-6 < required:
+                    raise AssemblyPlanningError("INSUFFICIENT_STOCK")
+                stock[key] = rows
         except (AssemblyPlanningError, TypeError, ValueError) as exc:
             rejected.append((tool.tool_id if tool.kind == "punch" else "",
                              tool.tool_id if tool.kind == "die" else "", str(exc)))
-    trace('INVENTORY_FILTER', rejected=tuple(rejected), accepted=tuple(stock), required_mm=required)
+    trace('INVENTORY_FILTER', mode="CONTINUOUS_TOOL_LENGTH" if ignore_segments else "SEGMENT_INVENTORY",
+          rejected=tuple(rejected), accepted=tuple(stock), required_mm=required)
     count = 0
     complete = True
     for punch in catalog.punches:
@@ -100,6 +111,8 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
             if opening is None:
                 opening = positive_mm(die.metadata.get("v_opening_mm"))
             warnings = ["TECHNOLOGY_AND_COLLISIONS_NOT_CHECKED" if technology_inputs is None else "COLLISIONS_NOT_CHECKED"]
+            if ignore_segments:
+                warnings.append("SEGMENT_INVENTORY_IGNORED_CONTINUOUS_LENGTH_USED")
             technology = None
             if technology_inputs is not None:
                 technology = assess_technology(bends, opening, punch.metadata, die.metadata, technology_inputs)
@@ -121,8 +134,13 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
                       nominal_min_flange_mm=nominal_flange_support_mm(opening),
                       rule="FLAT_FLANGE_V_HALF", below_support=flange_below_opening(flange, opening))
             try:
-                plan = plan_pair_for_bend(p, d, required, clamps,
-                                          allowance_mm=allowance_mm, full_coverage=True)
+                if ignore_segments:
+                    plan = plan_pair_for_continuous_tools(
+                        stock[("punch", punch.tool_id)], stock[("die", die.tool_id)],
+                        required, clamps)
+                else:
+                    plan = plan_pair_for_bend(p, d, required, clamps,
+                                              allowance_mm=allowance_mm, full_coverage=True)
             except (AssemblyPlanningError, ValueError) as exc:
                 rejected.append((punch.tool_id, die.tool_id, str(exc)))
                 trace('PAIR_ERROR', punch=punch.tool_id, die=die.tool_id, error=str(exc), elapsed_s=monotonic()-pair_started)
