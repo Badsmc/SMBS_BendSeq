@@ -565,7 +565,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 clamps=asdict(snap[4]), tool_count=len(snap[3].all_tools()),
                 tools=[dict(id=t.tool_id, kind=t.kind, path=str(t.fcstd_path), metadata=t.metadata)
                        for t in snap[3].all_tools()], weights=dict(snap[10]),
-                fast_pair_limit=5, pair_fast_budget_s=PAIR_FAST_BUDGET_S,
+                fast_pair_limit=5, pair_fast_budget_s=float(fast_pair_budget.value()),
                 pair_screen_budget_s=PAIR_SCREEN_BUDGET_S,
                 total_review_budget_s=review_budget_s(),
                 fast_beam_width=32, fast_max_candidates=5,
