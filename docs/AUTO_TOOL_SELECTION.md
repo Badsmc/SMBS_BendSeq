@@ -254,8 +254,11 @@ The panel contains one checkbox, "Auto Tool Selection", and one Search button.
 - Checkbox ON: Search starts the automatic tooling workflow. The add-on
   searches compatible punch/die pairs from the local library, reviews each
   candidate with its own tooling profiles, and searches for a bend sequence.
-  A candidate is only applied when its existing sampled review permits it;
-  inconclusive or blocked candidates are not silently applied.
+  No second form asks the operator to enter material or machine limits, choose
+  a candidate, or press Apply. The first candidate with positive sampled review
+  evidence is applied automatically; inconclusive or blocked candidates are
+  never applied. Actual press-brake clamp spans are read from the loaded
+  machine model when available. The algorithm never invents clamp positions.
 - Closing the options page or changing no setting performs no calculation.
   The result stays in the existing native Tasks workflow; no second viewer
   shell is introduced.
