@@ -1201,5 +1201,8 @@
   "auto_tool_fast_pair_budget": "FAST time budget per tooling pair",
   "auto_tool_fast_pair_budget_exceeded": "Tooling candidates found; FAST sequence search exceeded its time budget. No sequence was verified. Increase the search budget or review candidates manually.",
   "auto_tool_fast_no_sequence": "Tooling candidates found; FAST completed without finding a sequence for the reviewed pairs. This does not mean that no compatible tooling exists.",
-  "auto_tool_search_settings": "Automatic search settings"
+  "auto_tool_search_settings": "Automatic search settings",
+  "smart_fast_selected_sequence": "Selected sequence",
+  "smart_fast_sequence_status": "Sequence status",
+  "smart_fast_ranked_sequences": "Ranked FAST sequences"
 }
