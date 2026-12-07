@@ -20,6 +20,18 @@ def library_fallback_reason(*, have_tools, candidate_count, screen=None):
     return "NO_CURRENT_SAMPLED_CLEAR_CANDIDATE"
 
 
+def ranked_seed_candidates(screen, candidates):
+    """Return ranked FAST seeds, or an empty tuple when Stage B is unavailable."""
+    if screen is None:
+        return ()
+    result = []
+    for index in getattr(screen, "ranked_indices", ()):
+        if type(index) is not int or not 0 <= index < len(candidates):
+            return ()
+        result.append(candidates[index])
+    return tuple(result)
+
+
 def usable_seed_candidates(seeds, operations, pinned):
     expected = {op.operation_id for op in operations}
     result, seen = [], set()
