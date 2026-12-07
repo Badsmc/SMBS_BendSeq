@@ -273,6 +273,19 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                           status=state["reviews"][key(c)].status if key(c) in state["reviews"] else "NOT_CHECKED")
                      for c in rows])
         refresh()
+        # The normal operator workflow is one click: choose the highest-ranked
+        # candidate with positive sampled 2D evidence and apply it through the
+        # same verified FAST lifecycle. Never auto-apply an inconclusive row.
+        for index, row in enumerate(rows):
+            review = state["reviews"].get(key(row))
+            if review is not None and review.candidate is not None and review.status in SAMPLED_CLEAR:
+                choices.setCurrentIndex(index)
+                log("AUTO_APPLY_SELECTED", punch=row.punch_id, die=row.die_id,
+                    status=review.status, candidate=review.candidate.to_dict())
+                QtCore.QTimer.singleShot(0, apply_pair)
+                return
+        if not rows:
+            details.setPlainText(tr("auto_tool_no_compatible_pair"))
 
     def review_next():
         if state["closed"]:
