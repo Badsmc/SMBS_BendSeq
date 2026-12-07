@@ -6032,9 +6032,13 @@ class _PreviewPanel:
                     for op in operations
                 )
                 signature = tuple(
-                    (op.operation_id,
-                     book.get(op.operation_id).to_dict()
-                     if book.get(op.operation_id) is not None else None)
+                    (
+                        op.operation_id,
+                        book.get(op.operation_id).mode.value,
+                        book.get(op.operation_id).punch_tool_id,
+                        book.get(op.operation_id).die_tool_id,
+                        book.get(op.operation_id).punch_reversed,
+                    ) if book.get(op.operation_id) is not None else (op.operation_id, None)
                     for op in operations
                 )
                 if (self.press_cycle is not None
@@ -7553,11 +7557,17 @@ class _PreviewPanel:
                     "bend_order": self.session.bend_order,
                     "station_setup": repr(getattr(self.session, "station_draft", None)),
                     "operation_tool_assignments": tuple(
-                        (step.operation_id,
-                         self.session.tool_assignments.get(step.operation_id).to_dict()
-                         if getattr(self.session, "tool_assignments", None) is not None
-                         and self.session.tool_assignments.get(step.operation_id) is not None
-                         else None)
+                        (
+                            step.operation_id,
+                            self.session.tool_assignments.get(step.operation_id).mode.value,
+                            self.session.tool_assignments.get(step.operation_id).punch_tool_id,
+                            self.session.tool_assignments.get(step.operation_id).die_tool_id,
+                            self.session.tool_assignments.get(step.operation_id).punch_reversed,
+                            self.session.tool_assignments.get(step.operation_id).tooling_identity,
+                        )
+                        if getattr(self.session, "tool_assignments", None) is not None
+                        and self.session.tool_assignments.get(step.operation_id) is not None
+                        else (step.operation_id, None)
                         for step in self.session.controller.operation_steps
                     ),
                     "session_identity": id(self.session),
@@ -8298,10 +8308,17 @@ class _PreviewPanel:
                 operation_assignments = getattr(self.session, "tool_assignments", None)
                 assignment_identity = (
                     tuple(
-                        (step.operation_id,
-                         operation_assignments.get(step.operation_id).to_dict()
-                         if operation_assignments is not None
-                         and operation_assignments.get(step.operation_id) is not None else None)
+                        (
+                            step.operation_id,
+                            operation_assignments.get(step.operation_id).mode.value,
+                            operation_assignments.get(step.operation_id).punch_tool_id,
+                            operation_assignments.get(step.operation_id).die_tool_id,
+                            operation_assignments.get(step.operation_id).punch_reversed,
+                            operation_assignments.get(step.operation_id).tooling_identity,
+                        )
+                        if operation_assignments is not None
+                        and operation_assignments.get(step.operation_id) is not None
+                        else (step.operation_id, None)
                         for step in self.session.controller.operation_steps
                     )
                     if operation_assignments is not None else ()
