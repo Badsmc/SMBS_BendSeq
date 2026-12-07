@@ -2,7 +2,9 @@
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
-from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import review_pair, PairFastReview
+from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
+    review_pair, PairFastReview, ranked_seed_candidates,
+)
 
 MODULE = "freecad.bendseq.core.kinematics2d.auto_tool_fast_review"
 
@@ -88,6 +90,16 @@ class AutoToolFastReviewTests(unittest.TestCase):
                 seed_candidates=(seed,))
         search.assert_called_once()
         self.assertIs(result.candidate,fresh)
+
+    def test_ranked_seed_extraction_is_safe_when_screen_is_missing_or_invalid(self):
+        candidates = ("A", "B")
+        self.assertEqual(ranked_seed_candidates(None, candidates), ())
+        self.assertEqual(ranked_seed_candidates(
+            NS(ranked_indices=(1, 0)), candidates), ("B", "A"))
+        self.assertEqual(ranked_seed_candidates(
+            NS(ranked_indices=(2,)), candidates), ())
+        self.assertEqual(ranked_seed_candidates(
+            NS(ranked_indices=(True,)), candidates), ())
 
     def test_empty_seed_screen_does_not_abort_fresh_fast_search(self):
         live = NS(graph=object(), fixed_panel="P0")
