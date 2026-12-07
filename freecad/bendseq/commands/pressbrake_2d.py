@@ -5922,6 +5922,76 @@ class _PreviewPanel:
                 if ctrl is None:
                     return self.press_cycle
 
+                station_draft = getattr(self.session, "station_draft", None)
+                if station_draft is not None:
+                    operations = tuple(getattr(ctrl, "operation_steps", ()))
+                    station_signature = (
+                        "STATION", repr(station_draft), operations,
+                        tuple(sorted(self._effective_operation_orientation_map().items())),
+                    )
+                    if (self.press_cycle is not None
+                            and getattr(self.press_cycle, "sequence", None) is ctrl
+                            and getattr(self, "_press_cycle_tool_assignment_signature", None)
+                            == station_signature):
+                        return self.press_cycle
+                    try:
+                        from freecad.bendseq.core.kinematics2d.station_cycle import (
+                            build_station_cycle,
+                        )
+                        station_profiles = {}
+                        for station in station_draft.stations:
+                            for kind, tool_id in (
+                                ("punch", station.punch_id), ("die", station.die_id),
+                            ):
+                                key = kind, tool_id
+                                if key not in station_profiles:
+                                    station_profiles[key] = self.tool_library.load_tool(
+                                        tool_id, kind.upper(), use_cache=False,
+                                    )
+                        station_cycle, station_ids = build_station_cycle(
+                            station_draft, ctrl, station_profiles,
+                            self._effective_operation_orientation_map(),
+                            self._rear_frame_for_preview(), self.cycle_config,
+                        )
+                        station_cycle._cross_section_provider = lambda: (
+                            self.session.cross_section(segments=16)
+                            if self.session is not None and hasattr(self.session, "cross_section")
+                            else None
+                        )
+                        station_cycle.station_ids = station_ids
+                        station_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
+                        station_cycle.loading_orientation_by_bend = (
+                            self._effective_operation_orientation_map()
+                        )
+                        station_cycle.initial_feed_preview_mm = (
+                            self.backgauge_model.initial_feed_preview_mm
+                            if self.backgauge_model is not None else 0.0
+                        )
+                        station_cycle.set_execution_mode(self.execution_mode)
+                        self.press_cycle = station_cycle
+                        self._press_cycle_tool_assignment_signature = station_signature
+                        _desktop_debug_event(
+                            "STATION_OPERATION_CYCLE_READY",
+                            station_ids=station_ids,
+                            assignments=[
+                                (op.operation_id, station_id)
+                                for op, station_id in zip(operations, station_ids)
+                            ],
+                            evidence="STATION_TOOLS_SELECTED_PER_OPERATION",
+                        )
+                        return self.press_cycle
+                    except Exception as exc:
+                        _desktop_debug_event(
+                            "STATION_OPERATION_CYCLE_BLOCKED", error=str(exc),
+                            setup=repr(station_draft),
+                        )
+                        self.status.setText(
+                            tr("the_check_is_incomplete") + ": " + str(exc)
+                        )
+                        self.press_cycle = None
+                        self._press_cycle_tool_assignment_signature = station_signature
+                        return None
+
                 operations = tuple(getattr(ctrl, "operation_steps", ()))
                 book = getattr(self.session, "tool_assignments", None)
                 if book is None:
