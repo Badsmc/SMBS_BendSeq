@@ -213,6 +213,7 @@ def screen_fast_shortlist(
     tooling,
     *,
     backgauge_model=None,
+    tooling_by_operation: Mapping[str, Any] | None = None,
     budget_seconds: float = 3.0,
     probe: Callable | None = None,
     transition_cache: dict | None = None,
@@ -260,6 +261,20 @@ def screen_fast_shortlist(
     # Shared ONLY within one dialog/geometry identity; an injected cache
     # avoids recomputing the original five paths during the side replay.
     memo = transition_cache if transition_cache is not None else {}
+    per_operation_tooling = dict(tooling_by_operation or {})
+    if set(per_operation_tooling) - set(by_id):
+        raise ValueError("Per-operation tooling contains unknown operation IDs")
+
+    def tool_identity(setup):
+        if setup is None:
+            return ("NO_TOOLING",)
+        return tuple(
+            (kind, getattr(getattr(setup, kind, None), "name", ""),
+             getattr(getattr(setup, kind, None), "source_file", ""),
+             getattr(getattr(setup, kind, None), "validation_status", ""))
+            for kind in ("punch", "die")
+        ) + (bool(getattr(setup, "match_active_bend_length", False)),)
+
     probes = cache_hits = 0
     original_angles = dict(fold_state.angles)
     original_transforms = dict(fold_state.transforms)
@@ -279,14 +294,13 @@ def screen_fast_shortlist(
                 status, issue = "PARTIAL_UNVERIFIED", "invalid_candidate_operation_set"
             elif any(by_id[oid].kind != "SINGLE" for oid in candidate.operation_ids):
                 status, issue = "STAGED_UNSUPPORTED", "prebend_finish_requires_partial_angle_screen"
-            elif (tooling is None or getattr(tooling, "punch", None) is None
-                  or getattr(tooling, "die", None) is None):
-                status, issue = "NO_TOOLING", "select_punch_and_die_for_2d_screen"
             else:
                 for oid in candidate.operation_ids:
                     op = by_id[oid]
                     reverse = candidate.orientations()[oid]
-                    cache_key = (tuple(sorted(done_angles.items())), op.bend_id, reverse)
+                    operation_tooling = per_operation_tooling.get(oid, tooling)
+                    cache_key = (tuple(sorted(done_angles.items())), op.bend_id,
+                                 reverse, tool_identity(operation_tooling))
                     if cache_key in memo:
                         step_status, step_reason = memo[cache_key]
                         cached += 1
@@ -307,12 +321,12 @@ def screen_fast_shortlist(
                         try:
                             if probe is None:
                                 step_status, step_reason = _probe_existing_stage_b(
-                                    fold_state, op, reverse, tooling, panel_vertices_xy,
+                                    fold_state, op, reverse, operation_tooling, panel_vertices_xy,
                                     deadline, backgauge_model=backgauge_model,
                                 )
                             else:
                                 step_status, step_reason = probe(
-                                    fold_state, op, reverse, tooling,
+                                    fold_state, op, reverse, operation_tooling,
                                     panel_vertices_xy, deadline,
                                 )
                         except Exception as exc:
