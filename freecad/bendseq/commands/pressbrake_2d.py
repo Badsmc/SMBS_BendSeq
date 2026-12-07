@@ -2322,15 +2322,6 @@ class _PreviewPanel:
                 body = QtWidgets.QWidget()
                 sim_body = QtWidgets.QVBoxLayout(body)
                 sim_body.setContentsMargins(0, 0, 0, 0)
-                # One-click operator entry point: keep automatic tooling beside
-                # the simulation controls, not buried in the tooling settings page.
-                self.auto_tool_selection_btn = style_action(
-                    QtWidgets.QPushButton(tr("auto_tool_title")), primary=True
-                )
-                self.auto_tool_selection_btn.setObjectName("SMBS_AutoToolSelection")
-                self.auto_tool_selection_btn.setToolTip(tr("auto_tool_simple_note"))
-                self.auto_tool_selection_btn.clicked.connect(self._show_auto_tool_selection)
-                sim_body.addWidget(self.auto_tool_selection_btn)
                 # Same native TaskView scrolling as SheetMetal and CAM.
                 sim_layout.addWidget(body)
                 for btn in (
@@ -4259,7 +4250,48 @@ class _PreviewPanel:
                 )
 
             def _run_fast_sequence_search(self):
-                """Opt-in bounded shortlist; NEVER claim 3D clearance."""
+                """Open FAST options only; calculations start after Search."""
+                QtCore, _, QtWidgets = _qt()
+                if self.session is None:
+                    self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
+                    return
+                if (self._task_progress_busy or self.playing or self.timer.isActive()
+                        or not self.session.can_reorder()):
+                    self.status.setText(
+                        tr("fast_stop_and_reset_the_simulation_before_changing_or")
+                    )
+                    return
+                if self._block_legacy_station_check("FAST"):
+                    return
+                if activate_task_dialog(self, "fast_search_menu"):
+                    return
+                dialog = QtWidgets.QDialog(self)
+                layout = QtWidgets.QVBoxLayout(dialog)
+                note = QtWidgets.QLabel(tr("fast_candidate_sequences_unverified"))
+                note.setWordWrap(True)
+                layout.addWidget(note)
+                auto_tools = QtWidgets.QCheckBox(tr("auto_tool_title"))
+                auto_tools.setObjectName("SMBS_FastAutoTooling")
+                auto_tools.setToolTip(tr("auto_tool_simple_note"))
+                layout.addWidget(auto_tools)
+                search = QtWidgets.QPushButton(tr("auto_tool_search"))
+                search.setObjectName("SMBS_FastSearch")
+                search.setDefault(True)
+                layout.addWidget(search)
+                def start_search():
+                    use_library = auto_tools.isChecked()
+                    dialog.accept()
+                    QtCore.QTimer.singleShot(
+                        0,
+                        self._show_auto_tool_selection if use_library
+                        else self._execute_fast_sequence_search,
+                    )
+                search.clicked.connect(start_search)
+                embed_task_dialog(self, dialog, tr("fast_find_sequences_up_to_30_s"),
+                                  "fast_search_menu", add_close_button=True)
+
+            def _execute_fast_sequence_search(self):
+                """Search a sequence with the currently selected tooling only."""
                 import FreeCADGui as Gui
                 if self.session is None:
                     self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
@@ -4278,30 +4310,9 @@ class _PreviewPanel:
                 from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import (
                     search_fast_candidates, FastSearchError,
                 )
-                from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
-                    library_fallback_reason, ranked_seed_candidates,
-                )
                 controller = self.session.controller
                 operations = tuple(controller.operation_steps)
                 original_tooling = self._current_native_tooling_identity()
-                have_tools = self.tooling_setup.punch is not None and self.tooling_setup.die is not None
-                fallback_started = [False]
-
-                def try_library(reason, seeds=()):
-                    if reason is None or fallback_started[0]:
-                        return
-                    if (not self._playback_alive() or self.session is None
-                            or self.session.controller is not controller
-                            or tuple(controller.operation_steps) != operations
-                            or self._current_native_tooling_identity() != original_tooling):
-                        _desktop_debug_event("FAST_LIBRARY_FALLBACK_SKIPPED", reason="INPUT_CHANGED")
-                        return
-                    fallback_started[0] = True
-                    _desktop_debug_event("FAST_LIBRARY_FALLBACK_STARTED", reason=reason,
-                        selected_tooling=original_tooling, seed_count=len(seeds),
-                        evidence="NO_POSITIVE_2D_RESULT_NOT_PROOF_OF_IMPOSSIBILITY")
-                    self._show_auto_tool_selection(seed_candidates=tuple(seeds), fallback_reason=reason)
-
                 pinned = {}
                 for step in operations:
                     if step.operation_id in self._fast_advisory_orientation_keys:
@@ -4402,7 +4413,6 @@ class _PreviewPanel:
                     self.status.setText(
                         tr("fast_no_candidates_found_in_s_this_does_not", seconds=report.elapsed_seconds)
                     )
-                    try_library(library_fallback_reason(have_tools=have_tools, candidate_count=0))
                     return
 
                 # The native Tasks host owns this contextual results page.
@@ -5123,30 +5133,9 @@ class _PreviewPanel:
                                 tr("2d_check_unavailable_fast_candidates_remain_unverified")
                                 .format(str(exc))
                             )
-                        # A failed selected-tool Stage B check is not evidence
-                        # that the selected tools are impossible. Continue with
-                        # the library shortlist, explicitly marked as 2D-unavailable.
-                        fallback_reason = library_fallback_reason(
-                            have_tools=have_tools,
-                            candidate_count=len(all_candidates),
-                            screen=None,
-                        )
-                        _desktop_debug_event(
-                            "FAST_LIBRARY_FALLBACK_DECISION",
-                            reason=fallback_reason or "CURRENT_TOOLING_NOT_REJECTED",
-                            current_candidate_count=len(all_candidates),
-                            status="CURRENT_2D_UNAVAILABLE",
-                        )
                     finally:
                         if self._qt_is_valid(screen_button):
                             screen_button.setEnabled(True)
-                    if fallback_reason is not None:
-                        # Retain the current FAST page for inspection or Cancel.
-                        # On a Stage B exception there is no screen report to rank.
-                        screen_report = locals().get("screen")
-                        seeds = ranked_seed_candidates(screen_report, all_candidates)
-                        QtCore.QTimer.singleShot(0, lambda reason=fallback_reason, seeds=seeds:
-                                                 try_library(reason, seeds))
 
                 screen_button.clicked.connect(check_fast_shortlist_2d)
                 buttons = QtWidgets.QDialogButtonBox(
