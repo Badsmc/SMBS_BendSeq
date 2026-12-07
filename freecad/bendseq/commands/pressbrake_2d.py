@@ -6213,6 +6213,51 @@ class _PreviewPanel:
                         _warn(f"Tooling alignment warning for bend {self.session.active_bend_id}: {exc}")
                 self._update_tooling_status_label()
 
+            def _sync_auto_operation_tooling_defaults(self):
+                if self.session is None:
+                    return
+                punch = getattr(self.tooling_setup, "punch", None)
+                die = getattr(self.tooling_setup, "die", None)
+                if punch is None or die is None:
+                    return
+                book = self.session.tool_assignments
+                operations = tuple(self.session.controller.operation_steps)
+                book.reconcile(operations)
+                changed = False
+                for operation in operations:
+                    assignment = book.get(operation.operation_id)
+                    if assignment is None or assignment.mode is not ToolAssignmentMode.AUTO:
+                        continue
+                    if (assignment.punch_tool_id != punch.tool_id
+                            or assignment.die_tool_id != die.tool_id
+                            or assignment.punch_reversed != bool(punch.punch_reversed)):
+                        from dataclasses import replace as replace_assignment
+                        book.set(replace_assignment(
+                            assignment,
+                            punch_tool_id=punch.tool_id,
+                            die_tool_id=die.tool_id,
+                            punch_reversed=bool(punch.punch_reversed),
+                            status=ToolAssignmentStatus.PENDING,
+                            reason="Inherited from the current global tooling selection; recheck required.",
+                            tooling_identity="",
+                        ))
+                        changed = True
+                if changed:
+                    self._press_cycle_tool_assignment_signature = None
+                    self._mesh_collision_hits = ()
+                    self._mesh_collision_index = None
+                    self._mesh_collision_identity = None
+                    self._mesh_task_result_identity = None
+                    self._latest_mesh_collision = None
+                    if self._qt_is_valid(self.mesh_show_collision_btn):
+                        self.mesh_show_collision_btn.hide()
+                    _desktop_debug_event(
+                        "AUTO_OPERATION_TOOLING_DEFAULTS_UPDATED",
+                        punch_tool_id=punch.tool_id, die_tool_id=die.tool_id,
+                        punch_reversed=bool(punch.punch_reversed),
+                    )
+                    self._update_operation_tooling_columns()
+
             def select_punch(self, punch: ToolProfile | None):
                 self._manual_3d_verdicts.clear()
                 self._manual_retract_verdicts.clear()
@@ -6236,6 +6281,7 @@ class _PreviewPanel:
                         self.status.setText(str(exc))
                 if self.press_cycle is not None:
                     self.press_cycle.on_tooling_changed()
+                self._sync_auto_operation_tooling_defaults()
                 self._refresh_tooling_combos()
                 self._update_tooling_status_label()
                 self.draw()
