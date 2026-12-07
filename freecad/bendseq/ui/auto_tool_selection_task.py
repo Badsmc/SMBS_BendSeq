@@ -140,7 +140,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         field_item = form.itemAt(row_index, widgets.QFormLayout.FieldRole)
         for item in (label_item, field_item):
             widget = item.widget() if item is not None else None
-            if widget is not None and widget is not fast_pair_budget:
+            if widget is not None and widget not in (fast_pair_budget, fast_pair_budget_label):
                 widget.hide()
 
     def review_budget_s():
@@ -184,7 +184,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     fast_pair_budget.setSuffix(" s")
     fast_pair_budget.setValue(int(preferences.value(
         "auto_tool/fast_pair_budget_seconds", 30, type=int)))
-    form.addRow(tr("auto_tool_fast_pair_budget"), fast_pair_budget)
+    fast_pair_budget_label = widgets.QLabel(tr("auto_tool_fast_pair_budget"))
+    form.addRow(fast_pair_budget_label, fast_pair_budget)
     fast_pair_budget.valueChanged.connect(
         lambda value: preferences.setValue("auto_tool/fast_pair_budget_seconds", int(value))
     )
