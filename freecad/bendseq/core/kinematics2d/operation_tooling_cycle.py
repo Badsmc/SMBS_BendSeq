@@ -79,6 +79,7 @@ def operation_tooling_identity(assignment, profiles):
     payload = {
         "operation_id": assignment.operation_id,
         "punch": punch.to_dict(),
+        "punch_reversed": bool(assignment.punch_reversed),
         "die": die.to_dict(),
     }
     encoded = json.dumps(
