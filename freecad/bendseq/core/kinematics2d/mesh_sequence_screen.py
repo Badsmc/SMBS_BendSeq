@@ -302,6 +302,12 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         cycle.loading_orientation_by_bend = preview_cycle.loading_orientation_by_bend
         cycle.loading_rear_frame_for_step = getattr(preview_cycle, "loading_rear_frame_for_step", None)
         cycle.assisted_retract_preview_bends = set(preview_cycle.assisted_retract_preview_bends)
+        cycle.operation_tooling_assignments = dict(
+            getattr(preview_cycle, "operation_tooling_assignments", {})
+        )
+        cycle.operation_tooling_identities = dict(
+            getattr(preview_cycle, "operation_tooling_identities", {})
+        )
         installed = None
         operation_installed = None
         if operation_tool_meshes is not None:
