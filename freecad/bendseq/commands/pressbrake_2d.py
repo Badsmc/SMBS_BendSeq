@@ -10230,6 +10230,9 @@ class _PreviewPanel:
             def _on_operation_tool_assignment_changed(self, operation_id, field_name, value):
                 if self.session is None:
                     return
+                if self.session.station_draft is not None:
+                    self.status.setText(tr("stations_draft_notice"))
+                    return
                 book = self.session.tool_assignments
                 assignment = book.get(operation_id)
                 if assignment is None:
@@ -10274,6 +10277,7 @@ class _PreviewPanel:
                         or not self._qt_is_valid(self.operations)):
                     return
                 operations = tuple(self.session.controller.operation_steps)
+                station_draft = self.session.station_draft
                 book = self.session.tool_assignments
                 previous_ids = {item.operation_id for item in book}
                 book.reconcile(operations)
@@ -10299,9 +10303,19 @@ class _PreviewPanel:
                     assignment = book.get(operation.operation_id)
                     if assignment is None:
                         continue
+                    station = (
+                        station_draft.assigned_station(operation.operation_id)
+                        if station_draft is not None else None
+                    )
+                    punch_id = station.punch_id if station is not None else assignment.punch_tool_id
+                    die_id = station.die_id if station is not None else assignment.die_tool_id
+                    display_mode = (
+                        ToolAssignmentMode.MANUAL.value if station is not None
+                        else assignment.mode.value
+                    )
                     for kind, column, tool_id in (
-                        ("punch", 11, assignment.punch_tool_id),
-                        ("die", 12, assignment.die_tool_id),
+                        ("punch", 11, punch_id),
+                        ("die", 12, die_id),
                     ):
                         combo = self.operations.itemWidget(item, column)
                         if not isinstance(combo, QtWidgets.QComboBox):
@@ -10338,10 +10352,13 @@ class _PreviewPanel:
                         selected = combo.findData(tool_id or "")
                         combo.setCurrentIndex(max(0, selected))
                         combo.setToolTip(
+                            (tr("stations_draft_notice") + ": " + station.name)
+                            if station is not None else
                             tr("tool_assignment_manual_mode")
                             if assignment.mode is ToolAssignmentMode.MANUAL
                             else tr("tool_assignment_auto_mode")
                         )
+                        combo.setEnabled(station_draft is None)
                         combo.blockSignals(blocked)
 
                     mode_combo = self.operations.itemWidget(item, 13)
@@ -10363,8 +10380,9 @@ class _PreviewPanel:
                         )
                         self.operations.setItemWidget(item, 13, mode_combo)
                     blocked = mode_combo.blockSignals(True)
-                    mode_index = mode_combo.findData(assignment.mode.value)
+                    mode_index = mode_combo.findData(display_mode)
                     mode_combo.setCurrentIndex(max(0, mode_index))
+                    mode_combo.setEnabled(station_draft is None)
                     mode_combo.blockSignals(blocked)
 
                     status_key = {
@@ -10373,7 +10391,9 @@ class _PreviewPanel:
                         ToolAssignmentStatus.INCOMPATIBLE: "tool_assignment_incompatible",
                         ToolAssignmentStatus.UNVERIFIED: "tool_assignment_unverified",
                     }[assignment.status]
-                    if not assignment.has_pair:
+                    if station is not None:
+                        status_key = "tool_assignment_unverified"
+                    elif not assignment.has_pair:
                         status_key = "tool_assignment_missing_pair"
                     item.setText(14, tr(status_key))
                     item.setToolTip(
