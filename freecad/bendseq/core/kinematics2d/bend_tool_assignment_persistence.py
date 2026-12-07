@@ -36,7 +36,7 @@ def encode_tool_assignments(book, operations):
 
 
 def decode_tool_assignments(payload, operations, *, legacy_punch_id=None,
-                            legacy_die_id=None):
+                            legacy_die_id=None, legacy_punch_reversed=False):
     expected = {
         str(op.operation_id): str(op.bend_id)
         for op in operations
@@ -54,6 +54,7 @@ def decode_tool_assignments(payload, operations, *, legacy_punch_id=None,
                 die_tool_id=legacy_die_id,
                 status=ToolAssignmentStatus.PENDING,
                 reason="Inherited from legacy global tooling; recheck required.",
+                punch_reversed=legacy_punch_reversed,
             ))
         return BendToolAssignmentBook(defaults)
 
