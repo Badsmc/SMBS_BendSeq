@@ -259,6 +259,7 @@ def search_smart_sequences(
             alternatives = ()
             diagnostics.append({"state": examined, "operation_id": operation_id,
                                 "outcome": "TOOL_OPTIONS_ERROR", "error": str(exc)})
+        valid_alternatives = []
         for alternative in alternatives:
             if not isinstance(alternative, BendToolAssignment):
                 continue
@@ -268,18 +269,25 @@ def search_smart_sequences(
                 alternative.punch_id, alternative.die_id, alternative.station_id
             ) == (current.punch_id, current.die_id, current.station_id):
                 continue
-            branch = dict(assignments)
-            branch[operation_id] = BendToolAssignment(
-                alternative.operation_id, alternative.bend_id,
-                alternative.punch_id, alternative.die_id, alternative.station_id,
-                TOOL_REPLACEMENT, alternative.punch_variant, alternative.die_variant,
-            )
-            attempts += 1
-            queue.append((candidate, branch, dict(stages)))
-            trace("SMART_SEQUENCE_TOOL_RETRY_QUEUED", operation_id=operation_id,
-                  punch=alternative.punch_id, die=alternative.die_id)
+            valid_alternatives.append(alternative)
 
-        # Queue all library alternatives before staged and conditional fallbacks.
+        if valid_alternatives:
+            # Exhaust compatible tool pairs for this bend before falling back
+            # to a different process operation.
+            for alternative in valid_alternatives:
+                branch = dict(assignments)
+                branch[operation_id] = BendToolAssignment(
+                    alternative.operation_id, alternative.bend_id,
+                    alternative.punch_id, alternative.die_id, alternative.station_id,
+                    TOOL_REPLACEMENT, alternative.punch_variant, alternative.die_variant,
+                )
+                attempts += 1
+                queue.append((candidate, branch, dict(stages)))
+                trace("SMART_SEQUENCE_TOOL_RETRY_QUEUED", operation_id=operation_id,
+                      punch=alternative.punch_id, die=alternative.die_id)
+            continue
+
+        # No remaining compatible library pair solved this bend: try PREBEND.
         if operation_id not in stages:
             try:
                 stage = try_prebend(candidate, operation_id, dict(assignments), dict(stages))
@@ -293,8 +301,11 @@ def search_smart_sequences(
                 attempts += 1
                 queue.append((candidate, dict(assignments), branch_stages))
                 trace("SMART_SEQUENCE_PREBEND_QUEUED", operation_id=operation_id, stage=stage)
+                continue
 
-        if current is not None and current.recovery != CONDITIONAL_PUNCH:
+        # PREBEND unavailable or already exhausted: last resort is a
+        # conditional punch whose physical end relief is checked in replay.
+        if current is None or current.recovery != CONDITIONAL_PUNCH:
             try:
                 conditional = try_conditional_punch(
                     candidate, operation_id, dict(assignments), dict(stages))
@@ -313,9 +324,8 @@ def search_smart_sequences(
                 queue.append((candidate, branch, dict(stages)))
                 trace("SMART_SEQUENCE_CONDITIONAL_PUNCH_QUEUED",
                       operation_id=operation_id, punch=conditional.punch_id)
-
-        if not alternatives and operation_id not in stages and current is None:
-            unresolved += 1
+            else:
+                unresolved += 1
 
     if queue and len(accepted) < max_results and complete:
         complete = False
