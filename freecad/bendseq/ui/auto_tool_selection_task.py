@@ -740,6 +740,15 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
         assignment_book = getattr(workspace.session, "tool_assignments", None)
         if assignment_book is not None:
             old_assignments = assignment_book.to_dict()
+            incomplete_manual = [
+                item.operation_id for item in assignment_book
+                if item.mode is ToolAssignmentMode.MANUAL and not item.has_pair
+            ]
+            if incomplete_manual:
+                raise ValueError(
+                    "Complete the manual punch/die pair for: "
+                    + ", ".join(incomplete_manual)
+                )
             manual_pairs = {
                 (item.punch_tool_id, item.die_tool_id, item.punch_reversed)
                 for item in assignment_book
