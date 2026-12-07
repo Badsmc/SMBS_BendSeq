@@ -4267,7 +4267,7 @@ class _PreviewPanel:
                     return
                 dialog = QtWidgets.QDialog(self)
                 layout = QtWidgets.QVBoxLayout(dialog)
-                note = QtWidgets.QLabel(tr("fast_candidate_sequences_unverified"))
+                note = QtWidgets.QLabel(tr("fast_choose_tooling_mode_before_search"))
                 note.setWordWrap(True)
                 layout.addWidget(note)
                 auto_tools = QtWidgets.QCheckBox(tr("auto_tool_title"))
