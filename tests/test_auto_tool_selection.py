@@ -33,6 +33,36 @@ class AutoToolSelectionTests(unittest.TestCase):
         self.assertTrue(mock.call_args.kwargs["full_coverage"])
         self.assertEqual(r.candidates[0].status, "CANDIDATE_UNVERIFIED")
 
+    def test_continuous_length_mode_ignores_segment_inventory(self):
+        c = catalog([tool("punch", "p", 100, 0)], [tool("die", "d", 100, 0)])
+        lengths = {("punch", "p"): 800.0, ("die", "d"): 800.0}
+        continuous_plan = dict(status="ASSEMBLY_CANDIDATE_UNVERIFIED",
+            punch_segments=[{"length_mm": 800.0}], die_segments=[{"length_mm": 800.0}],
+            punch_total_mm=800.0, die_total_mm=800.0)
+        with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_continuous_tools",
+                   return_value=continuous_plan) as planner:
+            r = shortlist(c, [BendRequirement("B01", 155)], object(),
+                          ignore_segments=True, continuous_lengths=lengths)
+        self.assertEqual(len(r.candidates), 1)
+        self.assertEqual(r.candidates[0].plan["punch_total_mm"], 800.0)
+        self.assertEqual(r.rejected, ())
+        planner.assert_called_once()
+
+    def test_continuous_length_mode_rejects_tool_shorter_than_bend(self):
+        c = catalog([tool("punch", "p", 100, 0)], [tool("die", "d", 100, 0)])
+        lengths = {("punch", "p"): 154.9, ("die", "d"): 800.0}
+        r = shortlist(c, [BendRequirement("B01", 155)], object(),
+                      ignore_segments=True, continuous_lengths=lengths)
+        self.assertFalse(r.candidates)
+        self.assertIn(("p", "", "INSUFFICIENT_TOOL_LENGTH"), r.rejected)
+
+    def test_continuous_length_mode_requires_measured_native_length(self):
+        c = catalog([tool("punch", "p")], [tool("die", "d")])
+        r = shortlist(c, [BendRequirement("B01", 100)], object(),
+                      ignore_segments=True, continuous_lengths={})
+        self.assertFalse(r.candidates)
+        self.assertTrue(all(row[2] == "TOOL_LENGTH_UNAVAILABLE" for row in r.rejected))
+
     def test_nominal_flange_warning_ranks_lower(self):
         c = catalog([tool("punch", "p")], [tool("die", "wide", v_width_mm=30),
                                           tool("die", "narrow", v_width_mm=12)])
