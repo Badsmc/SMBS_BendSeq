@@ -8486,7 +8486,7 @@ class _PreviewPanel:
                     unresolved = len(report["unresolved"])
                     if hits:
                         state, summary = "error", tr("confirmed_collisions", count=hits)
-                    elif report["pending"] or unresolved:
+                    elif report["pending"] or unresolved or report.get("reason"):
                         state, summary = "warning", tr("the_check_is_incomplete")
                     elif conditional:
                         state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
@@ -8519,8 +8519,11 @@ class _PreviewPanel:
                     )
                     if report["pending"]:
                         details += "\n" + tr("remaining", order=", ".join(report["pending"]))
-                        reason = report["reason"]
-                        details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
+                    reason = report.get("reason", "")
+                    if reason:
+                        details += "\n" + (
+                            tr("time_limit_reached") if reason == "TIME_BUDGET" else reason
+                        )
                     self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
                     self._mesh_task_result_identity = self._mesh_collision_identity
                     message = f"Mesh · {summary} {details}"
