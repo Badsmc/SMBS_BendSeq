@@ -39,17 +39,15 @@ def tooling_for_operation(base_tooling, assignment, profiles):
 
     punch = _profile(profiles, "punch", assignment.punch_tool_id)
     die = _profile(profiles, "die", assignment.die_tool_id)
+    punch = replace(
+        punch, punch_reversed=bool(assignment.punch_reversed),
+    )
     same_pair = (
         getattr(getattr(base_tooling, "punch", None), "tool_id", None)
         == assignment.punch_tool_id
         and getattr(getattr(base_tooling, "die", None), "tool_id", None)
         == assignment.die_tool_id
     )
-    if same_pair and getattr(base_tooling, "punch", None) is not None:
-        punch = replace(
-            punch,
-            punch_reversed=bool(base_tooling.punch.punch_reversed),
-        )
 
     tooling = copy(base_tooling)
     tooling.select_punch(punch)
