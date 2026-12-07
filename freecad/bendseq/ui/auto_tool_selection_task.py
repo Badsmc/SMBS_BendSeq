@@ -363,17 +363,9 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 for review in state["reviews"].values()):
             statuses = {review.status for review in state["reviews"].values()}
             if "TIME_BUDGET_UNVERIFIED" in statuses or "BUDGET_EXCEEDED" in statuses:
-                details.appendPlainText(
-                    "Tooling candidates found; FAST sequence search exceeded its "
-                    "time budget. No sequence was verified. Increase the search "
-                    "budget or review candidates manually."
-                )
+                details.appendPlainText(tr("auto_tool_fast_pair_budget_exceeded"))
             elif "NO_FAST_CANDIDATE" in statuses:
-                details.appendPlainText(
-                    "Tooling candidates found; FAST completed without finding a "
-                    "sequence for the reviewed pairs. This does not mean that no "
-                    "compatible tooling exists."
-                )
+                details.appendPlainText(tr("auto_tool_fast_no_sequence"))
 
     def review_next():
         if state["closed"]:
