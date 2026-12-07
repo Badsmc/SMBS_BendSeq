@@ -5,11 +5,19 @@ from unittest.mock import Mock, patch
 from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
     review_pair, PairFastReview, ranked_seed_candidates,
 )
+from freecad.bendseq.ui.auto_tool_selection_task import _clamp_fast_pair_budget_seconds
 
 MODULE = "freecad.bendseq.core.kinematics2d.auto_tool_fast_review"
 
 
 class AutoToolFastReviewTests(unittest.TestCase):
+    def test_fast_pair_budget_is_clamped_to_engine_limit(self):
+        self.assertEqual(_clamp_fast_pair_budget_seconds(120), 30)
+        self.assertEqual(_clamp_fast_pair_budget_seconds(45), 30)
+        self.assertEqual(_clamp_fast_pair_budget_seconds(15), 15)
+        self.assertEqual(_clamp_fast_pair_budget_seconds(1), 5)
+        self.assertEqual(_clamp_fast_pair_budget_seconds("invalid"), 30)
+
     def test_reuses_fast_and_stage_b_without_live_fold_state(self):
         live = NS(graph=object(), fixed_panel="P0")
         state = object()
