@@ -45,7 +45,8 @@ class SelectionResult:
 
 def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.0,
               max_results=20, max_pairs=500, budget_s=10.0, cancelled=lambda: False, trace=lambda *a, **k: None,
-              technology_inputs=None, ignore_segments=False, continuous_lengths=None):
+              technology_inputs=None, ignore_segments=False, continuous_lengths=None,
+              continuous_length_mode="PHYSICAL"):
     """Rank common full-coverage segment plans, not bend feasibility.
 
     A successful plan only proves a candidate inventory/clamp layout. All
@@ -67,6 +68,11 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
     rejected, candidates = [], []
     stock = {}
     continuous_lengths = continuous_lengths or {}
+    continuous_length_mode = str(continuous_length_mode or "PHYSICAL").upper()
+    if continuous_length_mode not in ("PHYSICAL", "VIRTUAL_ACTIVE_BEND"):
+        raise ValueError("Invalid continuous tool length mode")
+    if not ignore_segments and continuous_length_mode != "PHYSICAL":
+        raise ValueError("Virtual active-bend length requires continuous-length mode")
     for tool in catalog.all_tools():
         key = (tool.kind, tool.tool_id)
         try:
@@ -90,7 +96,9 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
         except (AssemblyPlanningError, TypeError, ValueError) as exc:
             rejected.append((tool.tool_id if tool.kind == "punch" else "",
                              tool.tool_id if tool.kind == "die" else "", str(exc)))
-    trace('INVENTORY_FILTER', mode="CONTINUOUS_TOOL_LENGTH" if ignore_segments else "SEGMENT_INVENTORY",
+    trace('INVENTORY_FILTER',
+          mode=("VIRTUAL_ACTIVE_BEND_LENGTH" if continuous_length_mode == "VIRTUAL_ACTIVE_BEND"
+                else "PHYSICAL_CONTINUOUS_TOOL_LENGTH" if ignore_segments else "SEGMENT_INVENTORY"),
           rejected=tuple(rejected), accepted=tuple(stock), required_mm=required)
     count = 0
     complete = True
@@ -113,7 +121,11 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
                 opening = positive_mm(die.metadata.get("v_opening_mm"))
             warnings = ["TECHNOLOGY_AND_COLLISIONS_NOT_CHECKED" if technology_inputs is None else "COLLISIONS_NOT_CHECKED"]
             if ignore_segments:
-                warnings.append("SEGMENT_INVENTORY_IGNORED_CONTINUOUS_LENGTH_USED")
+                warnings.append(
+                    "SEGMENT_INVENTORY_IGNORED_VIRTUAL_ACTIVE_BEND_LENGTH_USED"
+                    if continuous_length_mode == "VIRTUAL_ACTIVE_BEND"
+                    else "SEGMENT_INVENTORY_IGNORED_PHYSICAL_CONTINUOUS_LENGTH_USED"
+                )
             technology = None
             if technology_inputs is not None:
                 technology = assess_technology(bends, opening, punch.metadata, die.metadata, technology_inputs)
