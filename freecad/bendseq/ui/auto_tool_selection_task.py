@@ -133,6 +133,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     material_box.hide()
     advanced.hide()
     material_box.show()
+    material_box.setTitle(tr("auto_tool_search_settings"))
     # Only the FAST time-budget control is exposed; material and machine
     # technology inputs remain hidden unless the advanced workflow is enabled.
     for row_index in range(form.rowCount()):
