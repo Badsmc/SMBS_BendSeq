@@ -4406,6 +4406,18 @@ class _PreviewPanel:
                     evidence="GEOMETRY_MATCH_REQUIRES_NEW_2D_3D_CHECKS",
                 )
                 try:
+                    operation_cycle = self._ensure_press_cycle_controller()
+                    per_operation_tooling = None
+                    if (operation_cycle is not None
+                            and operation_cycle.operation_setup is not None):
+                        if len(operation_cycle.operation_setup) != len(operations):
+                            raise FastSearchError(
+                                "Per-operation tooling does not match the current bend plan"
+                            )
+                        per_operation_tooling = {
+                            step.operation_id: operation_cycle.operation_setup[index][0]
+                            for index, step in enumerate(operations)
+                        }
                     report = search_fast_candidates(
                         self.session.fold_state, operations,
                         fixed_orientations=pinned,
@@ -4413,7 +4425,8 @@ class _PreviewPanel:
                         weights=self._selected_operation_weights().to_dict(),
                         screen_tool_center_axis=True,
                         axis_clearance_mm=1.0,
-                        tooling_setup=self.tooling_setup,
+                        tooling_setup=None if per_operation_tooling is not None else self.tooling_setup,
+                        tooling_by_operation=per_operation_tooling,
                         backgauge_model=self.backgauge_model,
                         limit_seconds=30.0,
                         beam_width=32,
