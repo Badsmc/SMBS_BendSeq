@@ -285,7 +285,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 QtCore.QTimer.singleShot(0, apply_pair)
                 return
         if not rows:
-            details.setPlainText(tr("auto_tool_no_compatible_pair"))
+            details.setPlainText(tr("auto_tool_simple_no_clear"))
 
     def review_next():
         if state["closed"]:
