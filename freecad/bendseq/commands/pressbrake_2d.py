@@ -5951,7 +5951,7 @@ class _PreviewPanel:
                         station_cycle, station_ids = build_station_cycle(
                             station_draft, ctrl, station_profiles,
                             self._effective_operation_orientation_map(),
-                            self._rear_frame_for_preview(), self.cycle_config,
+                            self.session.panel_vertices_xy, self.cycle_config,
                         )
                         station_cycle._cross_section_provider = lambda: (
                             self.session.cross_section(segments=16)
