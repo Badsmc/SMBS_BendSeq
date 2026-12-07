@@ -1196,6 +1196,5 @@
   "y_mm_positions": "Y{}: {}, {:.1f} mm, {} positions",
   "yes": "YES",
   "z_center_mm": "Z center (mm)",
-  "z_mm_occ_collision": "{bend} · {phase} · Z={z:+.2f} mm · OCC collision",
-  "auto_tool_ignore_segments": "Ignore segment inventory; use each tool's verified continuous CAD length"
+  "z_mm_occ_collision": "{bend} · {phase} · Z={z:+.2f} mm · OCC collision"
 }
