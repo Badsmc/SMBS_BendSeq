@@ -1,0 +1,123 @@
+"""Build the shared press-cycle tooling layout from per-operation assignments."""
+from __future__ import annotations
+
+from copy import copy
+from dataclasses import replace
+from hashlib import sha256
+import json
+
+from .press_cycle import PressCycleController, PressCycleError
+from .tooling_25d import ToolKind, ValidationStatus
+
+
+def _profile(profiles, kind, tool_id):
+    try:
+        profile = profiles[(kind, tool_id)]
+    except KeyError as exc:
+        raise PressCycleError(
+            f"Missing {kind} profile for assigned tool '{tool_id}'"
+        ) from exc
+    expected = ToolKind.PUNCH if kind == "punch" else ToolKind.DIE
+    if profile.kind is not expected:
+        raise PressCycleError(
+            f"Assigned tool '{tool_id}' is not a {expected.value} profile"
+        )
+    if profile.validation_status is ValidationStatus.INVALID:
+        raise PressCycleError(
+            f"Assigned tool '{tool_id}' has INVALID profile status"
+        )
+    return profile
+
+
+def tooling_for_operation(base_tooling, assignment, profiles):
+    """Create an isolated 2.5D setup for one operation without mutating global tooling."""
+    if assignment is None or not assignment.has_pair:
+        operation = getattr(assignment, "operation_id", "unknown")
+        raise PressCycleError(f"{operation}: punch and die are not both assigned")
+
+    punch = _profile(profiles, "punch", assignment.punch_tool_id)
+    die = _profile(profiles, "die", assignment.die_tool_id)
+    same_pair = (
+        getattr(getattr(base_tooling, "punch", None), "tool_id", None)
+        == assignment.punch_tool_id
+        and getattr(getattr(base_tooling, "die", None), "tool_id", None)
+        == assignment.die_tool_id
+    )
+    if same_pair and getattr(base_tooling, "punch", None) is not None:
+        punch = replace(
+            punch,
+            punch_reversed=bool(base_tooling.punch.punch_reversed),
+        )
+
+    tooling = copy(base_tooling)
+    tooling.select_punch(punch)
+    tooling.select_die(die)
+    if same_pair:
+        tooling.tool_assembly = getattr(base_tooling, "tool_assembly", None)
+        tooling.punch_section_offsets_xm = tuple(
+            getattr(base_tooling, "punch_section_offsets_xm", ())
+        )
+        tooling.die_section_offsets_xm = tuple(
+            getattr(base_tooling, "die_section_offsets_xm", ())
+        )
+    else:
+        # Segment stock and physical sections belong to a specific pair.
+        # Never carry them across a per-operation tool change.
+        tooling.tool_assembly = None
+        tooling.punch_section_offsets_xm = ()
+        tooling.die_section_offsets_xm = ()
+    tooling.sheet_bottom_z_mm = 0.0
+    return tooling
+
+
+def operation_tooling_identity(assignment, profiles):
+    """Stable identity for collision-cache keys and evidence invalidation."""
+    if assignment is None or not assignment.has_pair:
+        raise PressCycleError("Cannot fingerprint an unresolved operation tooling pair")
+    punch = _profile(profiles, "punch", assignment.punch_tool_id)
+    die = _profile(profiles, "die", assignment.die_tool_id)
+    payload = {
+        "operation_id": assignment.operation_id,
+        "punch": punch.to_dict(),
+        "die": die.to_dict(),
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return sha256(encoded).hexdigest()
+
+
+def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles,
+                               orientations, vertices, config):
+    """Build one existing PressCycleController with an isolated setup per operation."""
+    operations = tuple(sequence.operation_steps)
+    if not operations:
+        raise PressCycleError("No operations")
+    layouts = []
+    resolved = {}
+    identities = {}
+    for operation in operations:
+        assignment = assignment_book.get(operation.operation_id)
+        if assignment is None or assignment.bend_id != operation.bend_id:
+            raise PressCycleError(
+                f"{operation.operation_id}: missing or mismatched tooling assignment"
+            )
+        tooling = tooling_for_operation(base_tooling, assignment, profiles)
+        identity = operation_tooling_identity(assignment, profiles)
+        layouts.append((tooling, 0.0))
+        resolved[operation.operation_id] = assignment
+        identities[operation.operation_id] = identity
+    cycle = PressCycleController(
+        sequence_controller=sequence,
+        tooling_setup=layouts[0][0],
+        config=config,
+        follow_sheet_contact_preview=True,
+        animate_workpiece_transfer=True,
+        operation_setup=tuple(layouts),
+    )
+    cycle.loading_orientation_by_bend = dict(orientations or {})
+    cycle.loading_rear_frame_for_step = lambda _index: vertices
+    cycle.operation_tooling_assignments = resolved
+    cycle.operation_tooling_identities = identities
+    return cycle, identities
