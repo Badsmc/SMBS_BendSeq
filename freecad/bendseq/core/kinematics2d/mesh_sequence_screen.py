@@ -245,7 +245,8 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
 
 def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, mounted_meshes=None,
-                         station_ids=None, trace=lambda *a, **k: None, native_scene=None):
+                         station_ids=None, operation_tool_meshes=None,
+                         trace=lambda *a, **k: None, native_scene=None):
     """Check sampled surfaces using the same press-cycle pose and native meshes.
 
     With installed station meshes, every punch shares ram Z, all dies stay
@@ -255,6 +256,20 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     order = tuple(order)
     if (mounted_meshes is None) != (station_ids is None):
         raise ValueError("Station meshes and assignment IDs must be supplied together")
+    if station_ids is not None and operation_tool_meshes is not None:
+        raise ValueError("Station and per-operation tooling cannot be combined")
+    if operation_tool_meshes is not None:
+        if (not isinstance(operation_tool_meshes, dict)
+                or set(operation_tool_meshes) != set(order)
+                or preview_cycle.operation_setup is None
+                or len(preview_cycle.operation_setup) != len(order)):
+            raise ValueError("Per-operation tool meshes do not match the simulation order")
+        for operation_id, pair in operation_tool_meshes.items():
+            if not isinstance(pair, dict) or set(pair) != {"punch", "die"}:
+                raise ValueError(f"{operation_id}: both punch and die meshes are required")
+            if any(not isinstance(value, tuple) or len(value) != 2 or not value[1]
+                   for value in pair.values()):
+                raise ValueError(f"{operation_id}: assigned tool mesh is empty or invalid")
     if station_ids is not None:
         station_ids = tuple(station_ids)
         if (len(station_ids) != len(order) or preview_cycle.operation_setup is None
@@ -280,7 +295,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     transfer_samples = 0
     reason = ""
     try:
-        layouts = None if station_ids is None else tuple(
+        layouts = None if preview_cycle.operation_setup is None else tuple(
             (copy(t), midpoint) for t, midpoint in preview_cycle.operation_setup)
         cycle = PressCycleController(sequence, tooling, config=preview_cycle.config,
                                      operation_setup=layouts)
@@ -288,6 +303,17 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         cycle.loading_rear_frame_for_step = getattr(preview_cycle, "loading_rear_frame_for_step", None)
         cycle.assisted_retract_preview_bends = set(preview_cycle.assisted_retract_preview_bends)
         installed = None
+        operation_installed = None
+        if operation_tool_meshes is not None:
+            operation_installed = {}
+            for operation_id, pair in operation_tool_meshes.items():
+                operation_installed[operation_id] = {}
+                for kind, (tool, triangles) in pair.items():
+                    check_budget()
+                    operation_installed[operation_id][(None, kind)] = (
+                        tool, _tree([(_bounds(t), t) for t in triangles], check_budget)
+                    )
+            trace("OPERATION_TOOL_BVHS_READY", operations=list(operation_installed))
         if station_ids is not None:
             installed = {}
             for sid, kind, tool, triangles in mounted_meshes:
@@ -316,12 +342,20 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             active_station = station_ids[index] if station_ids is not None else None
             if installed is not None:
                 tools = installed
+            elif operation_installed is not None:
+                tools = operation_installed[operation_id]
             else:
                 virtual_length = length if tooling.match_active_bend_length else None
                 if virtual_length not in tool_cache:
                     tool_cache[virtual_length] = _native_tool_trees(tooling, virtual_length, check_budget)
                 tools = {(None, kind): value for kind,value in tool_cache[virtual_length].items()}
+            active_tooling = cycle.tooling
+            assignment = getattr(cycle, "operation_tooling_assignments", {}).get(operation_id)
+            tooling_identity = getattr(cycle, "operation_tooling_identities", {}).get(operation_id)
             trace("OPERATION_STARTED", operation=operation_id, active_station=active_station,
+                  punch_tool_id=getattr(getattr(active_tooling, "punch", None), "tool_id", None),
+                  die_tool_id=getattr(getattr(active_tooling, "die", None), "tool_id", None),
+                  tooling_identity=tooling_identity,
                   tool_count=len(tools), bend=bend_id, midpoint_xm=(
                       layouts[index][1] if layouts is not None else None))
             start_angle = cycle.current_angle_deg
@@ -394,6 +428,9 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                                 "phase": phase.value, "fraction": fraction,
                                 "tool": kind, "component": component,
                                 "ram_z_mm": cycle.ram_z_mm, "angle_deg": cycle.current_angle_deg,
+                                "punch_tool_id": getattr(getattr(active_tooling, "punch", None), "tool_id", None),
+                                "die_tool_id": getattr(getattr(active_tooling, "die", None), "tool_id", None),
+                                "tooling_identity": tooling_identity,
                             }
                             if station_ids is not None:
                                 hit.update(station=sid, active_station=active_station,
@@ -412,8 +449,8 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                                         tool_shapes[sid, kind], panel_prisms, check_budget,
                                         min_overlap_mm3=min_overlap_mm3,
                                         end_zone_length=(
-                                            tooling.end_zone_length_mm
-                                            if station_ids is None and kind == "punch" and tooling.allow_end_zone_collision
+                                            active_tooling.end_zone_length_mm
+                                            if station_ids is None and kind == "punch" and active_tooling.allow_end_zone_collision
                                             else None
                                         ),
                                     )
@@ -500,5 +537,10 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                           "MACHINE_BODY", "SIMULTANEOUS_GROUPED_FORMING", "TOOL_TOOL_CONTACT",
                           "CONTAINMENT_WITHOUT_SURFACE_CROSSING"]),
             "native_scene_checked": native_scene is not None}
-           if station_ids is not None else {}),
+           if station_ids is not None else
+           ({"scope": "PER_OPERATION_TOOLING_SAMPLED",
+             "unchecked": ["CONTINUOUS_MOTION", "CLAMPS", "BACKGAUGE",
+                           "MACHINE_BODY", "TOOL_TOOL_CONTACT",
+                           "CONTAINMENT_WITHOUT_SURFACE_CROSSING"]}
+            if operation_tool_meshes is not None else {})),
     }
