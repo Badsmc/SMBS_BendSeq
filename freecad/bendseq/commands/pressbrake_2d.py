@@ -4279,7 +4279,7 @@ class _PreviewPanel:
                     tr("ignore_segment_inventory_use_verified_continuous_cad_length")
                 )
                 ignore_segments.setObjectName("SMBS_FastIgnoreSegments")
-                ignore_segments.setToolTip(ignore_segments_label)
+                ignore_segments.setToolTip(tr("ignore_segment_inventory_use_verified_continuous_cad_length"))
                 ignore_segments.setEnabled(False)
                 ignore_segments.setVisible(False)
                 layout.addWidget(ignore_segments)
