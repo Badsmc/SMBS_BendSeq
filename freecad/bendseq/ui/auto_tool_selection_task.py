@@ -228,6 +228,9 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     choices = widgets.QComboBox()
     layout.addWidget(choices)
     choices.hide()
+    sequence_choices = widgets.QComboBox()
+    layout.addWidget(sequence_choices)
+    sequence_choices.hide()
     details = widgets.QPlainTextEdit()
     details.setReadOnly(True)
     layout.addWidget(details)
@@ -246,8 +249,11 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         control.hide()
     retry_mesh.setEnabled(False)
     def show_advanced(checked):
-        for control in (material_box, both_orientations, run_mesh, retry_mesh):
+        for control in (material_box, both_orientations, run_mesh, retry_mesh, choices):
             control.setVisible(checked)
+        sequence_choices.setVisible(
+            checked and sequence_choices.count() > 1
+        )
     advanced.toggled.connect(show_advanced)
     timer = QtCore.QTimer(dialog)
     timer.setInterval(100)
@@ -270,6 +276,26 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         index = choices.currentIndex()
         return state["rows"][index] if 0 <= index < len(state["rows"]) else None
 
+    def selected_sequence():
+        tool_candidate = selected()
+        review = state["reviews"].get(key(tool_candidate)) if tool_candidate else None
+        index = sequence_choices.currentIndex()
+        if review is None:
+            return None
+        if review.ranked_candidates and 0 <= index < len(review.ranked_candidates):
+            return review.ranked_candidates[index]
+        return review.candidate
+
+    def selected_sequence_status():
+        tool_candidate = selected()
+        review = state["reviews"].get(key(tool_candidate)) if tool_candidate else None
+        index = sequence_choices.currentIndex()
+        if review is None:
+            return "NOT_CHECKED"
+        if review.ranked_checks and 0 <= index < len(review.ranked_checks):
+            return review.ranked_checks[index].status
+        return review.status
+
     def key(c):
         return variant_key(c)
 
@@ -290,13 +316,33 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             raise ValueError(tr("auto_tool_stale"))
         return current
 
+    def refresh_sequences(*_):
+        tool_candidate = selected()
+        review = state["reviews"].get(key(tool_candidate)) if tool_candidate else None
+        sequence_choices.blockSignals(True)
+        sequence_choices.clear()
+        if review is not None and review.ranked_candidates:
+            for index, sequence in enumerate(review.ranked_candidates):
+                check = (review.ranked_checks[index]
+                         if index < len(review.ranked_checks) else None)
+                status = check.status if check is not None else review.status
+                order = " → ".join(sequence.operation_ids)
+                sequence_choices.addItem(
+                    f"{index + 1}. {order} | {sequence.estimated_cost:.3f} | {status}"
+                )
+        sequence_choices.blockSignals(False)
+        sequence_choices.setCurrentIndex(0 if sequence_choices.count() else -1)
+        sequence_choices.setVisible(advanced.isChecked() and sequence_choices.count() > 1)
+
     def refresh(*_):
         candidate = selected()
+        sequence = selected_sequence()
+        sequence_status = selected_sequence_status()
         result = state["result"]
         review = state["reviews"].get(key(candidate)) if candidate else None
         apply.setEnabled(candidate is not None and not busy()
-                         and review is not None and review.candidate is not None
-                         and (advanced.isChecked() or review.status in SAMPLED_CLEAR))
+                         and sequence is not None
+                         and (advanced.isChecked() or sequence_status in SAMPLED_CLEAR))
         if result is None:
             return
         lines = [tr("auto_tool_examined") + ": " + str(result.examined),
@@ -317,9 +363,18 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                     f"{seg['length_mm']:g}" for seg in segments) + " mm")
             if review:
                 lines.append("FAST / 2D: " + review.status)
-                if review.candidate:
-                    lines += [" -> ".join(review.candidate.operation_ids),
-                              "Weight: " + str(round(review.candidate.estimated_cost, 3))]
+                if sequence is not None:
+                    lines += ["Selected sequence: " + " → ".join(sequence.operation_ids),
+                              "Sequence status: " + sequence_status,
+                              "Weight: " + str(round(sequence.estimated_cost, 3))]
+                if review.ranked_candidates:
+                    lines.append("Ranked FAST sequences:")
+                    for index, item in enumerate(review.ranked_candidates, 1):
+                        check = (review.ranked_checks[index - 1]
+                                 if index - 1 < len(review.ranked_checks) else None)
+                        status = check.status if check is not None else review.status
+                        lines.append(f"{index}. {' → '.join(item.operation_ids)} | "
+                                     f"{item.estimated_cost:.3f} | {status}")
         lines += ["", tr("auto_tool_rejected")]
         lines += [" / ".join(filter(None, (p, d))) + ": " + reason
                   for p, d, reason in result.rejected[:100]]
@@ -368,6 +423,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             ranking=[dict(punch=c.punch_id, die=c.die_id, punch_reversed=c.punch_reversed,
                           status=state["reviews"][key(c)].status if key(c) in state["reviews"] else "NOT_CHECKED")
                      for c in rows])
+        refresh_sequences()
         refresh()
         # The normal operator workflow is one click: choose the highest-ranked
         # candidate with positive sampled 2D evidence and apply it through the
@@ -655,7 +711,12 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             error("APPLY_ERROR", exc)
             details.appendPlainText(str(exc))
             return
-        candidate = review.candidate
+        candidate = selected_sequence()
+        if candidate is None:
+            return
+        selected_status = selected_sequence_status()
+        if not advanced.isChecked() and selected_status not in SAMPLED_CLEAR:
+            return
         check_mesh = run_mesh.isChecked()
         run_id = state["run"]
         retry = check_mesh and retry_mesh.isChecked()
@@ -681,8 +742,11 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     timer.timeout.connect(poll)
     search.clicked.connect(start)
     stop.clicked.connect(cancel_search)
+    choices.currentIndexChanged.connect(refresh_sequences)
     choices.currentIndexChanged.connect(refresh)
+    sequence_choices.currentIndexChanged.connect(refresh)
     advanced.toggled.connect(refresh)
+    advanced.toggled.connect(refresh_sequences)
     apply.clicked.connect(apply_pair)
     dialog.finished.connect(close)
     dialog.destroyed.connect(close)
