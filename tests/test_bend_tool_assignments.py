@@ -33,6 +33,16 @@ class BendToolAssignmentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "MANUAL"):
             assignment.with_resolution("PUNCH_B", "DIE_B")
 
+    def test_manual_tool_components_can_be_selected_incrementally(self):
+        assignment = BendToolAssignment("B01", "B01").with_manual_mode()
+        assignment = assignment.with_manual_tool("punch", "P1")
+        self.assertIs(assignment.mode, ToolAssignmentMode.MANUAL)
+        self.assertEqual(assignment.punch_tool_id, "P1")
+        self.assertIsNone(assignment.die_tool_id)
+        assignment = assignment.with_manual_tool("die", "D1")
+        self.assertTrue(assignment.has_pair)
+        self.assertEqual(assignment.die_tool_id, "D1")
+
     def test_auto_assignment_can_store_resolved_pair_and_identity(self):
         assignment = BendToolAssignment("B01", "B01").with_resolution(
             "PUNCH_A", "DIE_A",
