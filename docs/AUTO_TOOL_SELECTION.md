@@ -241,6 +241,24 @@ same V/2 helper. FLANGE_DIE_CHECK, AUTO_TOOL_FLANGE_SUPPORT and
 AUTO_TOOL_STATION_FLANGE_SUPPORT record the full opening, flat flange and
 nominal threshold. A passed geometric screen is not a forming guarantee.
 
+## Segment inventory prerequisite
+
+Automatic single-pair selection requires a declared physical stock inventory for
+every punch and die. The FCStd profile and its reference geometry do not prove
+how many physical segments are available or their lengths. The selector
+therefore does not convert `reference_length_mm`, a parametric recipe length,
+or a zero quantity into stock.
+
+Before running Auto Tool Selection, open Tooling, select each punch and die,
+and use its Punch Segments / Die Segments inventory editor. Enter each actual
+segment length (mm) and available quantity, then save. A monolithic tool is
+entered as one segment with its actual usable length and quantity 1. Do not
+enter nominal profile length unless it is the real usable segment length.
+Tools with absent/empty inventories are rejected as `NO_SEGMENT_INVENTORY`;
+the simple Auto Tool Selection result now displays each tool's exact inventory
+rejection reason instead of replacing it with a generic no-candidate message.
+The search never fabricates stock data.
+
 ## FAST operator workflow
 
 Clicking FAST opens the native Task Panel options only; this initial menu is
