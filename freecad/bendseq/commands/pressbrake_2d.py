@@ -3813,7 +3813,7 @@ class _PreviewPanel:
                 if self.session is not None:
                     self._update_3d_preview(force=True)
 
-            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None):
+            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
                 if (self.session is None or self._task_progress_busy or self.timer.isActive()
                         or self.playing or not self.session.can_reorder()):
@@ -3826,7 +3826,8 @@ class _PreviewPanel:
                     return
                 if fallback_reason is not None or self._apply_typed_manual_order():
                     show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind,
-                        seed_candidates=seed_candidates, fallback_reason=fallback_reason)
+                        seed_candidates=seed_candidates, fallback_reason=fallback_reason,
+                        ignore_segments=ignore_segments)
 
 
             def _show_manual_tooling_assembly(self):
@@ -4274,17 +4275,26 @@ class _PreviewPanel:
                 auto_tools.setObjectName("SMBS_FastAutoTooling")
                 auto_tools.setToolTip(tr("auto_tool_simple_note"))
                 layout.addWidget(auto_tools)
+                ignore_segments = QtWidgets.QCheckBox(tr("auto_tool_ignore_segments"))
+                ignore_segments.setObjectName("SMBS_FastIgnoreSegments")
+                ignore_segments.setToolTip(tr("auto_tool_ignore_segments"))
+                ignore_segments.setEnabled(False)
+                ignore_segments.setVisible(False)
+                layout.addWidget(ignore_segments)
+                auto_tools.toggled.connect(ignore_segments.setVisible)
+                auto_tools.toggled.connect(ignore_segments.setEnabled)
                 search = QtWidgets.QPushButton(tr("auto_tool_search"))
                 search.setObjectName("SMBS_FastSearch")
                 search.setDefault(True)
                 layout.addWidget(search)
                 def start_search():
                     use_library = auto_tools.isChecked()
+                    use_continuous_length = ignore_segments.isChecked()
                     dialog.accept()
                     QtCore.QTimer.singleShot(
                         0,
-                        self._show_auto_tool_selection if use_library
-                        else self._execute_fast_sequence_search,
+                        (lambda: self._show_auto_tool_selection(ignore_segments=use_continuous_length))
+                        if use_library else self._execute_fast_sequence_search,
                     )
                 search.clicked.connect(start_search)
                 embed_task_dialog(self, dialog, tr("fast_find_sequences_up_to_30_s"),
