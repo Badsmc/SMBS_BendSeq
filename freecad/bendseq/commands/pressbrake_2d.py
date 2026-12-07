@@ -4407,6 +4407,12 @@ class _PreviewPanel:
                 )
                 try:
                     operation_cycle = self._ensure_press_cycle_controller()
+                    assignment_book = getattr(self.session, "tool_assignments", None)
+                    if (operation_cycle is None and assignment_book is not None
+                            and len(assignment_book)):
+                        raise FastSearchError(
+                            "Resolve every operation's punch and die assignment before FAST"
+                        )
                     per_operation_tooling = None
                     if (operation_cycle is not None
                             and operation_cycle.operation_setup is not None):
