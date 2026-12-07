@@ -383,6 +383,21 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>С текущей оснасткой не найден результат без пересечений в проверенных 2D-положениях. Сначала проверяются уже найденные последовательности с другой оснасткой. Текущий комплект не меняется до применения.</translation>
     </message>
     <message>
+      <source>Tooling candidates found; FAST completed without finding a sequence for the reviewed pairs. This does not mean that no compatible tooling exists.</source>
+      <comment>auto_tool_fast_no_sequence</comment>
+      <translation>Оснастка найдена, но FAST не смог построить последовательность для проверенных пар. Это не означает, что совместимой оснастки не существует.</translation>
+    </message>
+    <message>
+      <source>FAST time budget per tooling pair</source>
+      <comment>auto_tool_fast_pair_budget</comment>
+      <translation>Лимит времени FAST на одну пару оснастки</translation>
+    </message>
+    <message>
+      <source>Tooling candidates found; FAST sequence search exceeded its time budget. No sequence was verified. Increase the search budget or review candidates manually.</source>
+      <comment>auto_tool_fast_pair_budget_exceeded</comment>
+      <translation>Оснастка найдена, но поиск FAST превысил лимит времени. Последовательность не подтверждена. Увеличьте лимит или проверьте варианты вручную.</translation>
+    </message>
+    <message>
       <source>90° air-bending reference estimate</source>
       <comment>auto_tool_force_reference</comment>
       <translation>Оценка усилия воздушной гибки 90°</translation>
