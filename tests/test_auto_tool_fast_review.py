@@ -25,6 +25,7 @@ class AutoToolFastReviewTests(unittest.TestCase):
         candidate_a = NS(estimated_cost=2)
         candidate_b = NS(estimated_cost=5)
         report = Mock(candidates=(candidate_a, candidate_b))
+        per_operation = {"B01": object()}
         screen = Mock(ranked_indices=(1, 0), checks=(
             NS(status="POTENTIAL_2D_INTERFERENCE"),
             NS(status="SAMPLED_2D_TOOLS_ONLY")))
@@ -35,7 +36,8 @@ class AutoToolFastReviewTests(unittest.TestCase):
              patch(MODULE + ".search_fast_candidates", return_value=report) as fast, \
              patch(MODULE + ".screen_fast_shortlist", return_value=screen) as check:
             result = review_pair(live, operations, {}, object(), pinned={"B01": True},
-                                 weights={}, backgauge_model=None, trace=trace)
+                                 weights={}, backgauge_model=None, trace=trace,
+                                 tooling_by_operation=per_operation)
         clone.assert_called_once_with(live.graph, "P0")
         self.assertIs(fast.call_args.args[0], state)
         self.assertIs(check.call_args.args[0], state)
@@ -64,7 +66,7 @@ class AutoToolFastReviewTests(unittest.TestCase):
                         pinned={}, weights={}, backgauge_model=None)
         self.assertEqual(fast.call_args.kwargs["limit_seconds"], 30.0)
         self.assertEqual(fast.call_args.kwargs["beam_width"], 32)
-        self.assertEqual(fast.call_args.kwargs["max_candidates"], 5)
+        self.assertEqual(fast.call_args.kwargs["max_candidates"], 10)
 
     def test_fast_timeout_without_candidates_is_not_reported_as_no_candidate(self):
         live = NS(graph=object(), fixed_panel="P0")
