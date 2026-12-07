@@ -35,7 +35,8 @@ class BendToolAssignmentPersistenceTests(unittest.TestCase):
 
     def test_legacy_global_pair_is_seeded_as_pending_auto_not_verified(self):
         restored = decode_tool_assignments(
-            None, self.operations, legacy_punch_id="GLOBAL_P", legacy_die_id="GLOBAL_D"
+            None, self.operations, legacy_punch_id="GLOBAL_P", legacy_die_id="GLOBAL_D",
+            legacy_punch_reversed=True,
         )
         for operation in self.operations:
             item = restored.get(operation.operation_id)
@@ -43,6 +44,7 @@ class BendToolAssignmentPersistenceTests(unittest.TestCase):
             self.assertEqual(item.punch_tool_id, "GLOBAL_P")
             self.assertEqual(item.die_tool_id, "GLOBAL_D")
             self.assertIs(item.status, ToolAssignmentStatus.PENDING)
+            self.assertTrue(item.punch_reversed)
 
     def test_obsolete_or_wrong_bend_operation_is_rejected(self):
         book = BendToolAssignmentBook((
