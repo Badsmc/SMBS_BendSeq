@@ -198,7 +198,10 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     state = {"snapshot": None, "result": None, "cancel": None, "queue": None,
              "run": None, "reviews": {}, "rows": [], "pending": [],
              "reviewing": False, "closed": False, "started": 0.0,
-             "variants": [], "both_orientations": False, "technology": None, "technology_reports": {}}
+             "variants": [], "both_orientations": False, "technology": None, "technology_reports": {},
+             # FAST passes this option to the task factory. Keep it in task state
+             # because start() and the inventory worker both consume the value.
+             "ignore_segments": bool(ignore_segments), "continuous_lengths": {}}
 
     def log(event, **data):
         debug_event("AUTO_TOOL_" + event, run_id=state["run"], **data)
