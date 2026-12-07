@@ -518,6 +518,11 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>Автоматический подбор оснастки</translation>
     </message>
     <message>
+      <source>Automatic</source>
+      <comment>automatic</comment>
+      <translation>Автоматически</translation>
+    </message>
+    <message>
       <source>Automatic: account for formed geometry and thickness</source>
       <comment>automatic_account_for_formed_geometry_and_thickness</comment>
       <translation>Авто: учитывать уже согнутую геометрию и толщину</translation>
@@ -5753,6 +5758,46 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <source>Tool added</source>
       <comment>tool_added</comment>
       <translation>Инструмент добавлен</translation>
+    </message>
+    <message>
+      <source>Automatic assignment</source>
+      <comment>tool_assignment_auto_mode</comment>
+      <translation>Автоматический подбор</translation>
+    </message>
+    <message>
+      <source>— Select —</source>
+      <comment>tool_assignment_choose</comment>
+      <translation>— Выбрать —</translation>
+    </message>
+    <message>
+      <source>Incompatible</source>
+      <comment>tool_assignment_incompatible</comment>
+      <translation>Несовместимо</translation>
+    </message>
+    <message>
+      <source>Manual assignment</source>
+      <comment>tool_assignment_manual_mode</comment>
+      <translation>Ручной выбор</translation>
+    </message>
+    <message>
+      <source>Assign both punch and die</source>
+      <comment>tool_assignment_missing_pair</comment>
+      <translation>Назначьте пуансон и матрицу</translation>
+    </message>
+    <message>
+      <source>Pending</source>
+      <comment>tool_assignment_pending</comment>
+      <translation>Ожидает проверки</translation>
+    </message>
+    <message>
+      <source>Resolved</source>
+      <comment>tool_assignment_resolved</comment>
+      <translation>Назначено</translation>
+    </message>
+    <message>
+      <source>Unverified</source>
+      <comment>tool_assignment_unverified</comment>
+      <translation>Не проверено</translation>
     </message>
     <message>
       <source>Tool details</source>
