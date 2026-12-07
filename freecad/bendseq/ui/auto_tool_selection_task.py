@@ -79,7 +79,7 @@ def _snapshot(workspace):
             workspace._current_native_tooling_identity())
 
 
-def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None):
+def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
     QtCore, _, widgets = qt()
     dialog = widgets.QDialog(workspace)
     layout = widgets.QVBoxLayout(dialog)
@@ -441,8 +441,29 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         try:
             snap = _snapshot(workspace)
             state["technology"] = TechnologyInputs(None, None)
+            continuous_lengths = {}
+            if state["ignore_segments"]:
+                # FreeCAD/OCC source loading is deliberately performed on the
+                # GUI thread. The worker receives only measured scalar lengths.
+                from freecad.bendseq.core.kinematics2d.native_tool_loader import (
+                    load_native_punch, load_native_die,
+                )
+                from freecad.bendseq.core.kinematics2d.verified_tool_spans import span_from_native_shape
+                for tool in snap[3].all_tools():
+                    try:
+                        loaded = (load_native_punch(tool.fcstd_path, library_root=snap[3].library_root)
+                                  if tool.kind == "punch" else
+                                  load_native_die(tool.fcstd_path, library_root=snap[3].library_root))
+                        span = span_from_native_shape(loaded, tool.kind.upper())
+                        continuous_lengths[(tool.kind, tool.tool_id)] = span[1] - span[0]
+                        log("CONTINUOUS_TOOL_LENGTH", tool_id=tool.tool_id, kind=tool.kind,
+                            length_mm=span[1] - span[0], source="verified_native_fcstd_shape")
+                    except Exception as length_error:
+                        log("CONTINUOUS_TOOL_LENGTH_UNAVAILABLE", tool_id=tool.tool_id,
+                            kind=tool.kind, error=str(length_error))
+                state["continuous_lengths"] = continuous_lengths
             log("SIMPLE_ENTRY", fallback_reason=fallback_reason, seed_count=len(seed_candidates),
-                advanced=False, operator_inputs=False)
+                advanced=False, operator_inputs=False, ignore_segments=state["ignore_segments"])
             if not snap[4].centres_mm:
                 raise ValueError(
                     "Automatic tooling search cannot determine clamp positions. "
@@ -458,7 +479,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 tools=[dict(id=t.tool_id, kind=t.kind, path=str(t.fcstd_path), metadata=t.metadata)
                        for t in snap[3].all_tools()], weights=dict(snap[10]),
                 fast_pair_limit=5, total_budget_s=40,
-                both_punch_orientations=state["both_orientations"], technology=asdict(state["technology"]))
+                both_punch_orientations=state["both_orientations"], technology=asdict(state["technology"]),
+                ignore_segments=state["ignore_segments"], continuous_lengths=continuous_lengths)
         except Exception as exc:
             error("START_ERROR", exc)
             details.setPlainText(str(exc))
@@ -476,7 +498,9 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 debug_event("AUTO_TOOL_" + event, run_id=run_id, **data)
             try:
                 result = shortlist(catalog, bends, clamps, required_span_mm=span,
-                                   cancelled=cancel.is_set, trace=trace, technology_inputs=technology)
+                                   cancelled=cancel.is_set, trace=trace, technology_inputs=technology,
+                                   ignore_segments=state["ignore_segments"],
+                                   continuous_lengths=continuous_lengths)
                 queue.put((result, None))
             except Exception as exc:
                 trace("INVENTORY_ERROR", error=str(exc), traceback=traceback.format_exc())
