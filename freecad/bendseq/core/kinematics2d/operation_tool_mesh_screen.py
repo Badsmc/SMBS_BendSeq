@@ -27,6 +27,8 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
             session.controller, base_tooling, assignment_book, profiles,
             orientations, session.panel_vertices_xy, config,
         )
+        if cycle.operation_setup is None or len(cycle.operation_setup) != len(order):
+            raise ValueError("Per-operation cycle layout does not cover every operation")
         check_budget()
         meshes = {}
         for operation_id, (tooling, _midpoint) in zip(order, cycle.operation_setup):
@@ -74,6 +76,7 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
             progress=progress, on_collision=on_collision,
             operation_tool_meshes=meshes, trace=trace,
         )
+        report.setdefault("scope", "PER_OPERATION_TOOLING_SAMPLED")
         report["tooling_assignments"] = {
             operation_id: {
                 "punch_tool_id": assignment_book.get(operation_id).punch_tool_id,
