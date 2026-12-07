@@ -2322,6 +2322,15 @@ class _PreviewPanel:
                 body = QtWidgets.QWidget()
                 sim_body = QtWidgets.QVBoxLayout(body)
                 sim_body.setContentsMargins(0, 0, 0, 0)
+                # One-click operator entry point: keep automatic tooling beside
+                # the simulation controls, not buried in the tooling settings page.
+                self.auto_tool_selection_btn = style_action(
+                    QtWidgets.QPushButton(tr("auto_tool_title")), primary=True
+                )
+                self.auto_tool_selection_btn.setObjectName("SMBS_AutoToolSelection")
+                self.auto_tool_selection_btn.setToolTip(tr("auto_tool_simple_note"))
+                self.auto_tool_selection_btn.clicked.connect(self._show_auto_tool_selection)
+                sim_body.addWidget(self.auto_tool_selection_btn)
                 # Same native TaskView scrolling as SheetMetal and CAM.
                 sim_layout.addWidget(body)
                 for btn in (
@@ -2677,9 +2686,6 @@ class _PreviewPanel:
                 )
                 tool_main_layout.addRow(tr("punch"), self.select_punch_combo)
                 tool_main_layout.addRow(tr("die"), self.select_die_combo)
-                self.auto_tool_selection_btn = style_action(QtWidgets.QPushButton(tr("auto_tool_title")), compact=True)
-                self.auto_tool_selection_btn.clicked.connect(self._show_auto_tool_selection)
-                tool_main_layout.addRow(self.auto_tool_selection_btn)
                 # Keep diagnostics in the shared task status area, not
                 # as an extra paragraph below the two selectors.
                 self.tooling_status.setParent(self)
