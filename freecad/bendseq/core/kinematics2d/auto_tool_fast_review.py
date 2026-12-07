@@ -47,7 +47,7 @@ def usable_seed_candidates(seeds, operations, pinned):
         if key not in seen:
             seen.add(key)
             result.append(candidate)
-        if len(result) == 5:
+        if len(result) == 10:
             break
     return tuple(result)
 
@@ -58,6 +58,8 @@ class PairFastReview:
     candidate: object = None
     fast_report: object = None
     screen_report: object = None
+    ranked_candidates: tuple = ()
+    ranked_checks: tuple = ()
 
     def rank(self):
         order = {
@@ -88,8 +90,13 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
         trace("SEED_REPLAY_RESULT", report=seed_screen.to_dict())
         if seed_screen.ranked_indices:
             best = seed_screen.ranked_indices[0]
-            seed_review = PairFastReview(seed_screen.checks[best].status,
-                                        seeds[best], screen_report=seed_screen)
+            seed_order = tuple(seed_screen.ranked_indices)
+            seed_review = PairFastReview(
+                seed_screen.checks[best].status, seeds[best],
+                screen_report=seed_screen,
+                ranked_candidates=tuple(seeds[i] for i in seed_order),
+                ranked_checks=tuple(seed_screen.checks[i] for i in seed_order),
+            )
             if seed_review.status in SAMPLED_CLEAR:
                 return seed_review
         else:
@@ -127,5 +134,10 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
         trace("2D_NO_RANKED_RESULT", reason="NO_RANKED_SCREEN_RESULT")
     else:
         best = screen.ranked_indices[0]
-        fresh = PairFastReview(screen.checks[best].status, report.candidates[best], report, screen)
+        ranked = tuple(screen.ranked_indices)
+        fresh = PairFastReview(
+            screen.checks[best].status, report.candidates[best], report, screen,
+            tuple(report.candidates[i] for i in ranked),
+            tuple(screen.checks[i] for i in ranked),
+        )
     return min((seed_review, fresh), key=lambda r: r.rank()) if seed_review else fresh
