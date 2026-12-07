@@ -21,6 +21,11 @@ from freecad.bendseq.core.kinematics2d.tooling_assembly import ToolAssembly
 from freecad.bendseq.ui.localization import tr
 
 
+PAIR_FAST_BUDGET_S = 30.0
+PAIR_SCREEN_BUDGET_S = 3.0
+TOTAL_REVIEW_BUDGET_S = 180.0
+
+
 def _snapshot(workspace):
     session = workspace.session
     if session is None:
@@ -306,6 +311,9 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             choices.addItem(f"{c.punch_id} / {c.die_id} | V {opening} mm | "
                             + mode_label(c) + " | " + (review.status if review else "NOT_CHECKED"))
         log("FINISHED", reason=reason, elapsed_s=monotonic()-state["started"],
+            total_review_budget_s=TOTAL_REVIEW_BUDGET_S,
+            pair_fast_budget_s=PAIR_FAST_BUDGET_S,
+            pair_screen_budget_s=PAIR_SCREEN_BUDGET_S,
             reviewed=len(state["reviews"]), total_candidates=len(rows),
             ranking=[dict(punch=c.punch_id, die=c.die_id, punch_reversed=c.punch_reversed,
                           status=state["reviews"][key(c)].status if key(c) in state["reviews"] else "NOT_CHECKED")
@@ -322,14 +330,32 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                     status=review.status, candidate=review.candidate.to_dict())
                 QtCore.QTimer.singleShot(0, apply_pair)
                 return
-        # refresh() above already presents the no-result state and the
-        # exact inventory rejection reasons; do not overwrite it with a
-        # generic message.
+        # Keep inventory success distinct from an unsuccessful or
+        # time-limited sequence search. A populated shortlist is not
+        # "no tooling"; FAST timeout is also not proof of impossibility.
+        if rows and not any(
+                review is not None and review.candidate is not None
+                for review in state["reviews"].values()):
+            statuses = {review.status for review in state["reviews"].values()}
+            if "TIME_BUDGET_UNVERIFIED" in statuses or "BUDGET_EXCEEDED" in statuses:
+                details.appendPlainText(
+                    "Tooling candidates found; FAST sequence search exceeded its "
+                    "time budget. No sequence was verified. Increase the search "
+                    "budget or review candidates manually."
+                )
+            elif "NO_FAST_CANDIDATE" in statuses:
+                details.appendPlainText(
+                    "Tooling candidates found; FAST completed without finding a "
+                    "sequence for the reviewed pairs. This does not mean that no "
+                    "compatible tooling exists."
+                )
 
     def review_next():
         if state["closed"]:
             return
-        if state["cancel"].is_set() or monotonic()-state["started"] >= 40 or not state["pending"]:
+        if (state["cancel"].is_set()
+                or monotonic()-state["started"] >= TOTAL_REVIEW_BUDGET_S
+                or not state["pending"]):
             finish_reviews("CANCELLED" if state["cancel"].is_set() else
                            "LIMIT" if state["pending"] else "REVIEWED_SHORTLIST")
             return
@@ -377,8 +403,9 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             pinned = pinned_orientations(operations, dict(snap[7]), dict(snap[8]), set(snap[9]))
             review = review_pair(snap[0].fold_state, operations, snap[0].panel_vertices_xy,
                                  setup, pinned=pinned, weights=dict(snap[10]),
-                                 backgauge_model=workspace.backgauge_model, trace=pair_log,
-                                 seed_candidates=seed_candidates)
+                                 backgauge_model=workspace.backgauge_model,
+                                 fast_s=PAIR_FAST_BUDGET_S, screen_s=PAIR_SCREEN_BUDGET_S,
+                                 trace=pair_log, seed_candidates=seed_candidates)
             if review.candidate is not None:
                 try:
                     strokes = verify_candidate_layout(review.candidate, operations,
@@ -521,7 +548,10 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 clamps=asdict(snap[4]), tool_count=len(snap[3].all_tools()),
                 tools=[dict(id=t.tool_id, kind=t.kind, path=str(t.fcstd_path), metadata=t.metadata)
                        for t in snap[3].all_tools()], weights=dict(snap[10]),
-                fast_pair_limit=5, total_budget_s=40,
+                fast_pair_limit=5, pair_fast_budget_s=PAIR_FAST_BUDGET_S,
+                pair_screen_budget_s=PAIR_SCREEN_BUDGET_S,
+                total_review_budget_s=TOTAL_REVIEW_BUDGET_S,
+                fast_beam_width=32, fast_max_candidates=5,
                 both_punch_orientations=state["both_orientations"], technology=asdict(state["technology"]),
                 ignore_segments=state["ignore_segments"], continuous_lengths=continuous_lengths,
                 continuous_length_mode=("VIRTUAL_ACTIVE_BEND" if snap[-1] else "PHYSICAL"))
