@@ -90,7 +90,7 @@ class OperationToolMeshScreenTests(unittest.TestCase):
             )
         self.assertEqual(report["completed"], [])
         self.assertEqual(report["pending"], ["B01", "B02"])
-        self.assertIn("operation_setup", report["reason"])
+        self.assertIn("does not cover every operation", report["reason"])
         self.assertEqual(report["scope"], "PER_OPERATION_TOOLING_NOT_COMPLETED")
 
 
