@@ -5959,7 +5959,6 @@ class _PreviewPanel:
                             else None
                         )
                         station_cycle.station_ids = station_ids
-                        station_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
                         station_cycle.loading_orientation_by_bend = (
                             self._effective_operation_orientation_map()
                         )
