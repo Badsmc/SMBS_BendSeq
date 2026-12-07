@@ -8503,6 +8503,11 @@ class _PreviewPanel:
                                 f"{tr(label)} — {item['operation']}, {tr(tool_names[item['tool']])}, "
                                 f"{item['component']}, {item['phase']}"
                             )
+                            if item.get("punch_tool_id") or item.get("die_tool_id"):
+                                finding += (
+                                    f" · P: {item.get('punch_tool_id') or '—'}"
+                                    f" · D: {item.get('die_tool_id') or '—'}"
+                                )
                             if item.get("reason"):
                                 finding += f" — {item['reason']}"
                             findings.append(finding)
