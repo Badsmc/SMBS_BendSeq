@@ -116,14 +116,16 @@ class SmartSequenceSearchTests(unittest.TestCase):
                 return {"status": "SAMPLED_2D_TOOLS_ONLY", "complete": True}
             return {"status": "POTENTIAL_2D_INTERFERENCE",
                     "findings": [{"operation": "B01"}]}
-        result, _ = self.run_search(
+        result, calls = self.run_search(
             evaluate,
             tools={("B01", "P0"): (assignment(punch="P1"),),
                    ("B02", None): (assignment("B02", "P2", "D2"),)},
             candidates=(candidate(("B01", "B02")),),
         )
-        self.assertTrue(any(row[0] == "P1" for row in observed))
-        self.assertTrue(result.candidates)
+        self.assertIn(("tools", "B01", "P0"), calls, msg=str(result.to_dict()))
+        self.assertTrue(any(row[0] == "P1" for row in observed),
+                        msg="Observed replays: " + repr(observed) + "; calls: " + repr(calls))
+        self.assertTrue(result.candidates, msg=str(result.to_dict()))
 
     def test_candidates_are_ranked_by_combined_weight_and_limited_to_ten(self):
         plans = tuple(candidate((f"B{i:02}",), cost=float(i)) for i in range(12))
