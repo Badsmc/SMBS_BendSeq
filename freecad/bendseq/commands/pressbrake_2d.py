@@ -3429,15 +3429,10 @@ class _PreviewPanel:
                         bounds = [entry["bbox"] for entry in collision_preview_boxes(blocker)]
                         message = tr("z_mm_occ_collision", bend=bend_id, phase=actual['phase'], z=ram_z)
                     else:
-                        active_cycle = self._ensure_press_cycle_controller()
-                        if (self.session.station_draft is not None
-                                and active_cycle is not None):
-                            fold_state = active_cycle.sequence.fold_state
-                            placement = active_cycle.current_workpiece_placement_3d()
-                        else:
-                            fold_state = self.session.fold_state
-                            placement = self._current_preview_machine_placement()
+                        fold_state = self.session.fold_state
+                        placement = self._current_preview_machine_placement()
                         ram_z = float(self.tooling_setup.ram_z_mm)
+                        active_cycle = self._ensure_press_cycle_controller()
                         operation_book = getattr(self.session, "tool_assignments", None)
                         if (active_cycle is None and operation_book is not None
                                 and len(operation_book)):
@@ -3691,8 +3686,7 @@ class _PreviewPanel:
                 controller = self.session.controller
                 bid = controller.operation_at(index).bend_id
                 single = (bid,)
-                if (self.session.station_draft is not None
-                        or controller.has_stages or self._partial_preview_limit is not None
+                if (controller.has_stages or self._partial_preview_limit is not None
                         or self._last_manual_sequence_report):
                     return single
                 group = next((g for g in self._continuous_tool_strokes()
@@ -5928,9 +5922,7 @@ class _PreviewPanel:
                 if ctrl is None:
                     return self.press_cycle
 
-                station_draft = getattr(self.session, "station_draft", None)
-                if station_draft is not None:
-                    operations = tuple(getattr(ctrl, "operation_steps", ()))
+                operations = tuple(getattr(ctrl, "operation_steps", ()))
                     station_signature = (
                         "STATION", repr(station_draft), operations,
                         tuple(sorted(self._effective_operation_orientation_map().items())),
