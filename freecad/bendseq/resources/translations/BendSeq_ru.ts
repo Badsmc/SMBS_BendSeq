@@ -1697,6 +1697,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>FAST — варианты последовательности (UNVERIFIED)</translation>
     </message>
     <message>
+      <source>Choose whether FAST should use only the currently selected punch and die or search the tooling library. Press Search to begin.</source>
+      <comment>fast_choose_tooling_mode_before_search</comment>
+      <translation>Выберите режим: использовать только выбранные пуансон и матрицу или искать оснастку в библиотеке. Нажмите «Поиск», чтобы начать.</translation>
+    </message>
+    <message>
       <source>FAST · Find sequences (up to 30 s)</source>
       <comment>fast_find_sequences_up_to_30_s</comment>
       <translation>FAST · найти последовательности (до 30 с)</translation>
