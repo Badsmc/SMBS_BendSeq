@@ -57,6 +57,8 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertEqual(library_fallback_reason(have_tools=True,candidate_count=1,
             screen=NS(checks=[NS(status="BUDGET_EXCEEDED")])), "NO_CURRENT_SAMPLED_CLEAR_CANDIDATE")
         self.assertEqual(library_fallback_reason(have_tools=True,candidate_count=0),"NO_CURRENT_FAST_CANDIDATES")
+        self.assertEqual(library_fallback_reason(have_tools=True,candidate_count=2,screen=None),
+                         "CURRENT_2D_UNAVAILABLE")
         self.assertEqual(library_fallback_reason(have_tools=False,candidate_count=2),"CURRENT_TOOLING_MISSING")
 
     def test_existing_sequence_is_replayed_before_new_fast_search(self):
