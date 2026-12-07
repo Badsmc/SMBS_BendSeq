@@ -94,6 +94,31 @@ class BendToolAssignment:
             tooling_identity="",
         )
 
+    def with_manual_tool(self, kind: str, tool_id: str | None) -> "BendToolAssignment":
+        """Pin or clear one tool component while the operator edits a pair."""
+        normalized = str(kind).strip().lower()
+        if normalized not in ("punch", "die"):
+            raise ValueError("Manual tool kind must be 'punch' or 'die'.")
+        value = str(tool_id).strip() if tool_id is not None else ""
+        return replace(
+            self,
+            mode=ToolAssignmentMode.MANUAL,
+            punch_tool_id=(value or None) if normalized == "punch" else self.punch_tool_id,
+            die_tool_id=(value or None) if normalized == "die" else self.die_tool_id,
+            status=ToolAssignmentStatus.PENDING,
+            reason="Manual tooling edited; compatibility and collision review required.",
+            tooling_identity="",
+        )
+
+    def with_manual_mode(self) -> "BendToolAssignment":
+        return replace(
+            self,
+            mode=ToolAssignmentMode.MANUAL,
+            status=ToolAssignmentStatus.PENDING,
+            reason="Manual tooling assignment requires compatibility review.",
+            tooling_identity="",
+        )
+
     def use_automatic(self) -> "BendToolAssignment":
         return replace(
             self,
