@@ -10190,8 +10190,22 @@ class _PreviewPanel:
                     return
                 operations = tuple(self.session.controller.operation_steps)
                 book = self.session.tool_assignments
-                if len(book) == 0:
-                    book.reconcile(operations)
+                previous_ids = {item.operation_id for item in book}
+                book.reconcile(operations)
+                global_punch = getattr(getattr(self.tooling_setup, "punch", None), "tool_id", None)
+                global_die = getattr(getattr(self.tooling_setup, "die", None), "tool_id", None)
+                if global_punch and global_die:
+                    for operation in operations:
+                        assignment = book.get(operation.operation_id)
+                        if (operation.operation_id not in previous_ids
+                                and assignment is not None and not assignment.has_pair
+                                and assignment.mode is ToolAssignmentMode.AUTO):
+                            from dataclasses import replace as replace_assignment
+                            book.set(replace_assignment(
+                                assignment, punch_tool_id=global_punch,
+                                die_tool_id=global_die,
+                                reason="Inherited from the current global tooling selection; recheck required.",
+                            ))
                 for index, operation in enumerate(operations):
                     item = self.operations.topLevelItem(index)
                     if item is None:
