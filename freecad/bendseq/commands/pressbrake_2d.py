@@ -5073,12 +5073,9 @@ class _PreviewPanel:
                         if not self._qt_is_valid(choices):
                             return
                         populate_fast_choices(screen)
-                        fallback_reason = library_fallback_reason(have_tools=have_tools,
-                            candidate_count=len(all_candidates), screen=screen)
-                        _desktop_debug_event("FAST_LIBRARY_FALLBACK_DECISION",
-                            reason=fallback_reason or "CURRENT_SAMPLED_2D_RESULT_FOUND",
-                            current_candidate_count=len(all_candidates),
-                            status=[check.status for check in screen.checks])
+                        # Library auto-selection is explicit in the FAST options.
+                        # Do not silently fall back here: when the checkbox is
+                        # off, FAST must use only the operator-selected tools.
                         clear = sum(
                             entry.status.startswith("SAMPLED_2D_TOOLS")
                             for entry in screen.checks
