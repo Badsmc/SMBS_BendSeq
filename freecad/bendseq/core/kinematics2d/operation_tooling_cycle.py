@@ -5,6 +5,7 @@ from copy import copy
 from dataclasses import replace
 from hashlib import sha256
 import json
+from math import dist
 
 from .press_cycle import PressCycleController, PressCycleError
 from .bend_tool_assignments import ToolAssignmentStatus
@@ -109,6 +110,11 @@ def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles
                 f"{operation.operation_id}: assigned punch/die pair is marked incompatible"
             )
         tooling = tooling_for_operation(base_tooling, assignment, profiles)
+        if tooling.match_active_bend_length:
+            bend = sequence.fold_state.bends[operation.bend_id]
+            tooling.set_match_active_bend_length(
+                True, dist(*bend.axis_xyz),
+            )
         identity = operation_tooling_identity(assignment, profiles)
         layouts.append((tooling, 0.0))
         resolved[operation.operation_id] = assignment
