@@ -35,6 +35,8 @@ from freecad.bendseq.core.kinematics2d.fold_sequence import (
     parse_manual_bend_order,
 )
 from freecad.bendseq.core.kinematics2d.staged_bends import StagedBendSequenceController
+from freecad.bendseq.core.kinematics2d.bend_tool_assignments import BendToolAssignmentBook
+from freecad.bendseq.core.kinematics2d.bend_tool_assignment_persistence import decode_tool_assignments
 from freecad.bendseq.core.kinematics2d.staged_orientation import (
     expanded_operation_orientations, reverse_axis_for_operation,
 )
@@ -364,6 +366,7 @@ class LoadedPartSession:
     local_bend_dimensions_mm: dict = field(default_factory=dict)
     controller: BendSequenceController = field(init=False)
     station_draft: object = None
+    tool_assignments: BendToolAssignmentBook = field(default_factory=BendToolAssignmentBook)
 
     def __post_init__(self) -> None:
         self.controller = StagedBendSequenceController(self.fold_state)
@@ -7967,8 +7970,24 @@ class _PreviewPanel:
                     tr("sequence_and_settings_restored_from_fcstd_checks_are_historical")
                 )
                 from freecad.bendseq.core.kinematics2d.station_persistence import decode_project_stations
-                self.session.station_draft = decode_project_stations(opts,
-                    [step.operation_id for step in self.session.controller.operation_steps])
+                current_operations = tuple(self.session.controller.operation_steps)
+                operation_ids = [step.operation_id for step in current_operations]
+                self.session.station_draft = decode_project_stations(opts, operation_ids)
+                try:
+                    self.session.tool_assignments = decode_tool_assignments(
+                        opts.get("operation_assignments"), current_operations,
+                        legacy_punch_id=(opts.get("punch") or {}).get("id"),
+                        legacy_die_id=(opts.get("die") or {}).get("id"),
+                    )
+                except (ValueError, TypeError, KeyError) as exc:
+                    raise EmbeddedSessionError(
+                        "Invalid saved per-operation tooling assignments: " + str(exc)
+                    ) from exc
+                _desktop_debug_event(
+                    "OPERATION_TOOL_ASSIGNMENTS_RESTORED",
+                    assignments=[item.to_dict() for item in self.session.tool_assignments],
+                    evidence="UNVERIFIED_RECHECK_REQUIRED",
+                )
                 if self.session.station_draft is not None:
                     self._invalidate_station_draft_evidence()
                     self._update_station_assignment_column()
