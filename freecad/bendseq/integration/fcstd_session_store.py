@@ -440,7 +440,7 @@ def build_snapshot(
             SimpleNamespace(operation_id=bid, bend_id=bid) for bid in order
         )
         assignment_book = getattr(session, "tool_assignments", None)
-        if assignment_book is None:
+        if assignment_book is None or len(assignment_book) == 0:
             legacy_punch_id = getattr(getattr(tooling, "punch", None), "tool_id", None)
             legacy_die_id = getattr(getattr(tooling, "die", None), "tool_id", None)
             assignment_book = BendToolAssignmentBook(
