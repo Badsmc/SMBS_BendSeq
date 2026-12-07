@@ -59,7 +59,8 @@ class OperationToolingCycleTests(unittest.TestCase):
         sequence = FakeSequence()
         book = BendToolAssignmentBook((
             BendToolAssignment("B01", "B01", punch_tool_id="P1", die_tool_id="D1"),
-            BendToolAssignment("B02", "B02", punch_tool_id="P2", die_tool_id="D2"),
+            BendToolAssignment("B02", "B02", punch_tool_id="P2", die_tool_id="D2",
+                               punch_reversed=True),
         ))
         class CycleStub:
             def __init__(self, **kwargs):
@@ -77,6 +78,7 @@ class OperationToolingCycleTests(unittest.TestCase):
         self.assertEqual(layouts[0][0].die.tool_id, "D1")
         self.assertEqual(layouts[1][0].punch.tool_id, "P2")
         self.assertEqual(layouts[1][0].die.tool_id, "D2")
+        self.assertTrue(layouts[1][0].punch.punch_reversed)
         self.assertNotEqual(identities["B01"], identities["B02"])
 
     def test_tool_change_does_not_carry_old_segment_assembly(self):
