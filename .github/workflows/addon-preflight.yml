@@ -48,6 +48,11 @@ jobs:
           name: BendSeq-Qt-translations
           path: freecad/bendseq/resources/translations/BendSeq_ru.qm
           if-no-files-found: error
+      - name: Emit generated Qt catalog for branch synchronization
+        run: |
+          echo QM_B64_BEGIN
+          base64 -w0 freecad/bendseq/resources/translations/BendSeq_ru.qm | fold -w 30000 | sed 's/^/QM_B64:/'
+          echo QM_B64_END
       - name: Check compiled catalog is current
         run: git diff --exit-code -- freecad/bendseq/resources/translations/BendSeq_ru.qm
 
