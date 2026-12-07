@@ -5939,6 +5939,7 @@ class _PreviewPanel:
                             assignment = BendToolAssignment(
                                 operation.operation_id, operation.bend_id,
                                 punch_tool_id=global_punch, die_tool_id=global_die,
+                                punch_reversed=bool(getattr(self.tooling_setup.punch, "punch_reversed", False)),
                                 reason="Inherited from the current global tooling selection; recheck required.",
                             )
                             book.set(assignment)
@@ -5951,6 +5952,7 @@ class _PreviewPanel:
                                 die_tool_id=global_die,
                                 status=ToolAssignmentStatus.PENDING,
                                 reason="Inherited from the current global tooling selection; recheck required.",
+                                punch_reversed=bool(getattr(self.tooling_setup.punch, "punch_reversed", False)),
                             ))
 
                 has_operation_assignments = bool(operations) and all(
@@ -8153,6 +8155,7 @@ class _PreviewPanel:
                         opts.get("operation_assignments"), current_operations,
                         legacy_punch_id=(opts.get("punch") or {}).get("id"),
                         legacy_die_id=(opts.get("die") or {}).get("id"),
+                        legacy_punch_reversed=opts.get("punch_reversed", False),
                     )
                 except (ValueError, TypeError, KeyError) as exc:
                     raise EmbeddedSessionError(
