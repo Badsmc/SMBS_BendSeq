@@ -4876,6 +4876,29 @@ Simulation and Verification are ready.</source>
       <translation>SMBS JSON не вложен в FCStd: {error}</translation>
     </message>
     <message>
+      <source>SMBS BendSeq: preliminary-use only; independently verify all outputs with a qualified specialist before manufacturing.</source>
+      <comment>smbs_manufacturing_warning_console</comment>
+      <translation>SMBS BendSeq: программа предназначена только для предварительной оценки. Перед изготовлением независимо проверьте все результаты с квалифицированным специалистом.</translation>
+    </message>
+    <message>
+      <source>SMBS BendSeq is an auxiliary tool for preliminary engineering assessment, not a certified production-planning system.
+
+Before manufacturing, a qualified engineer and/or experienced press-brake operator must independently verify the geometry, bend sequence, tooling, clearances and machine settings.
+
+Results may be inaccurate. No detected collision does not guarantee safety or manufacturability. The software is provided AS IS, without warranty.</source>
+      <comment>smbs_manufacturing_warning_message</comment>
+      <translation>SMBS BendSeq — вспомогательный инструмент для предварительной инженерной оценки, а не сертифицированная система подготовки производства.
+
+До начала изготовления квалифицированный инженер и/или опытный оператор листогибочного пресса обязан независимо проверить геометрию, последовательность гибки, оснастку, зазоры и настройки станка.
+
+Результаты могут быть неточными. Отсутствие обнаруженных коллизий не гарантирует безопасность или возможность изготовления. Программа предоставляется «КАК ЕСТЬ» (AS IS), без каких-либо гарантий.</translation>
+    </message>
+    <message>
+      <source>SMBS BendSeq — Manufacturing Warning</source>
+      <comment>smbs_manufacturing_warning_title</comment>
+      <translation>SMBS BendSeq — предупреждение о производстве</translation>
+    </message>
+    <message>
       <source>SMBS: no part loaded.\n</source>
       <comment>smbs_no_part_loaded_n</comment>
       <translation>SMBS: деталь не загружена.\n</translation>
