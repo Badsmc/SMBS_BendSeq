@@ -4275,9 +4275,15 @@ class _PreviewPanel:
                 auto_tools.setObjectName("SMBS_FastAutoTooling")
                 auto_tools.setToolTip(tr("auto_tool_simple_note"))
                 layout.addWidget(auto_tools)
-                ignore_segments = QtWidgets.QCheckBox(tr("auto_tool_ignore_segments"))
+                from freecad.bendseq.ui.localization import interface_language
+                ignore_segments_label = (
+                    "Не учитывать сегменты; использовать проверенную непрерывную длину инструмента"
+                    if interface_language() == "ru" else
+                    "Ignore segment inventory; use each tool's verified continuous CAD length"
+                )
+                ignore_segments = QtWidgets.QCheckBox(ignore_segments_label)
                 ignore_segments.setObjectName("SMBS_FastIgnoreSegments")
-                ignore_segments.setToolTip(tr("auto_tool_ignore_segments"))
+                ignore_segments.setToolTip(ignore_segments_label)
                 ignore_segments.setEnabled(False)
                 ignore_segments.setVisible(False)
                 layout.addWidget(ignore_segments)
