@@ -14,12 +14,13 @@ class BendToolAssignmentTests(unittest.TestCase):
         source = BendToolAssignment(
             "B03.1", "B03", ToolAssignmentMode.MANUAL,
             "PUNCH_A", "DIE_B", ToolAssignmentStatus.UNVERIFIED,
-            "native geometry is incomplete", "library:123",
+            "native geometry is incomplete", "library:123", True,
         )
         restored = BendToolAssignment.from_dict(source.to_dict())
         self.assertEqual(restored, source)
         self.assertTrue(restored.has_pair)
         self.assertTrue(restored.is_manual)
+        self.assertTrue(restored.punch_reversed)
 
     def test_manual_pair_requires_both_tools(self):
         assignment = BendToolAssignment("B01", "B01")
@@ -35,10 +36,11 @@ class BendToolAssignmentTests(unittest.TestCase):
 
     def test_manual_tool_components_can_be_selected_incrementally(self):
         assignment = BendToolAssignment("B01", "B01").with_manual_mode()
-        assignment = assignment.with_manual_tool("punch", "P1")
+        assignment = assignment.with_manual_tool("punch", "P1", punch_reversed=True)
         self.assertIs(assignment.mode, ToolAssignmentMode.MANUAL)
         self.assertEqual(assignment.punch_tool_id, "P1")
         self.assertIsNone(assignment.die_tool_id)
+        self.assertTrue(assignment.punch_reversed)
         assignment = assignment.with_manual_tool("die", "D1")
         self.assertTrue(assignment.has_pair)
         self.assertEqual(assignment.die_tool_id, "D1")
