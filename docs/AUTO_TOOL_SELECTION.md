@@ -243,8 +243,9 @@ nominal threshold. A passed geometric screen is not a forming guarantee.
 
 ## FAST operator workflow
 
-Clicking FAST opens the native Task Panel options only; it does not inspect the
-part, run a sequence search, screen tooling or start the inventory worker.
+Clicking FAST opens the native Task Panel options only; this initial menu is
+side-effect-free. It does not inspect the part, run a sequence search, screen
+tooling or start the inventory worker.
 The panel contains one checkbox, "Auto Tool Selection", and one Search button.
 
 - Checkbox OFF: Search runs the existing FAST sequence search with only the
