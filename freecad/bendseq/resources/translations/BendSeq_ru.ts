@@ -5785,6 +5785,11 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <translation>Назначьте пуансон и матрицу</translation>
     </message>
     <message>
+      <source>Mode</source>
+      <comment>tool_assignment_mode</comment>
+      <translation>Режим</translation>
+    </message>
+    <message>
       <source>Pending</source>
       <comment>tool_assignment_pending</comment>
       <translation>Ожидает проверки</translation>
@@ -5793,6 +5798,11 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <source>Resolved</source>
       <comment>tool_assignment_resolved</comment>
       <translation>Назначено</translation>
+    </message>
+    <message>
+      <source>Tool status</source>
+      <comment>tool_assignment_status</comment>
+      <translation>Статус оснастки</translation>
     </message>
     <message>
       <source>Unverified</source>
