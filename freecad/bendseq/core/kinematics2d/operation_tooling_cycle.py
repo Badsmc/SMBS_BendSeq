@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 
 from .press_cycle import PressCycleController, PressCycleError
+from .bend_tool_assignments import ToolAssignmentStatus
 from .tooling_25d import ToolKind, ValidationStatus
 
 
@@ -102,6 +103,10 @@ def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles
         if assignment is None or assignment.bend_id != operation.bend_id:
             raise PressCycleError(
                 f"{operation.operation_id}: missing or mismatched tooling assignment"
+            )
+        if assignment.status is ToolAssignmentStatus.INCOMPATIBLE:
+            raise PressCycleError(
+                f"{operation.operation_id}: assigned punch/die pair is marked incompatible"
             )
         tooling = tooling_for_operation(base_tooling, assignment, profiles)
         identity = operation_tooling_identity(assignment, profiles)
