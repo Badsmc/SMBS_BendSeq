@@ -2026,6 +2026,7 @@ class _PreviewPanel:
                 self.operations.setHeaderLabels([
                     tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
                     tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"), tr("stations_station"),
+                    tr("punch"), tr("die"), tr("automatic"), tr("tool_assignment_pending"),
                 ])
                 self.operations.setColumnHidden(10, True)
                 self.operations.setDragDropMode(QtWidgets.QAbstractItemView.InternalMove)
@@ -10095,6 +10096,164 @@ class _PreviewPanel:
                 finally:
                     if self._qt_is_valid(self.operations):
                         self.operations.blockSignals(signals_were_blocked)
+                self._update_operation_tooling_columns()
+
+            def _operation_tool_choices(self, kind):
+                cache = getattr(self, "_operation_tool_choice_cache", None)
+                if cache is None:
+                    cache = {}
+                    self._operation_tool_choice_cache = cache
+                if kind not in cache:
+                    try:
+                        cache[kind] = tuple(self.tool_library.list_tools(kind.upper()))
+                    except Exception as exc:
+                        cache[kind] = ()
+                        _desktop_debug_event(
+                            "OPERATION_TOOL_CHOICES_FAILED", kind=kind, error=str(exc),
+                        )
+                return cache[kind]
+
+            def _on_operation_tool_assignment_changed(self, operation_id, field_name, value):
+                if self.session is None:
+                    return
+                book = self.session.tool_assignments
+                assignment = book.get(operation_id)
+                if assignment is None:
+                    operation = next(
+                        (op for op in self.session.controller.operation_steps
+                         if op.operation_id == operation_id), None
+                    )
+                    if operation is None:
+                        return
+                    assignment = BendToolAssignment(operation_id, operation.bend_id)
+                if field_name == "mode":
+                    assignment = (
+                        assignment.use_automatic()
+                        if value == ToolAssignmentMode.AUTO.value
+                        else assignment.with_manual_mode()
+                    )
+                else:
+                    assignment = assignment.with_manual_tool(field_name, value)
+                book.set(assignment)
+                self._press_cycle_tool_assignment_signature = None
+                self._mesh_collision_hits = ()
+                self._mesh_collision_index = None
+                self._mesh_collision_identity = None
+                self._mesh_task_result_identity = None
+                self._latest_mesh_collision = None
+                if self._qt_is_valid(self.mesh_show_collision_btn):
+                    self.mesh_show_collision_btn.hide()
+                self._set_task_result(
+                    "Mesh", "warning", tr("tooling_changed_check_the_current_setup"),
+                )
+                _desktop_debug_event(
+                    "OPERATION_TOOL_ASSIGNMENT_CHANGED",
+                    assignment=assignment.to_dict(),
+                    invalidated="MESH_AND_SEQUENCE_EVIDENCE",
+                )
+                self._ensure_press_cycle_controller()
+                self._update_operation_tooling_columns()
+                self.draw()
+
+            def _update_operation_tooling_columns(self):
+                if (self.session is None or not self._playback_alive()
+                        or not self._qt_is_valid(self.operations)):
+                    return
+                operations = tuple(self.session.controller.operation_steps)
+                book = self.session.tool_assignments
+                if len(book) == 0:
+                    book.reconcile(operations)
+                for index, operation in enumerate(operations):
+                    item = self.operations.topLevelItem(index)
+                    if item is None:
+                        continue
+                    assignment = book.get(operation.operation_id)
+                    if assignment is None:
+                        continue
+                    for kind, column, tool_id in (
+                        ("punch", 11, assignment.punch_tool_id),
+                        ("die", 12, assignment.die_tool_id),
+                    ):
+                        combo = self.operations.itemWidget(item, column)
+                        if not isinstance(combo, QtWidgets.QComboBox):
+                            combo = QtWidgets.QComboBox(self.operations)
+                            combo.setObjectName(
+                                "SMBS_OperationPunch" if kind == "punch"
+                                else "SMBS_OperationDie"
+                            )
+                            combo.setMinimumContentsLength(8)
+                            combo.setSizeAdjustPolicy(
+                                QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon
+                            )
+                            combo.currentIndexChanged.connect(
+                                lambda _index, op_id=operation.operation_id,
+                                       field=kind, widget=combo:
+                                self._on_operation_tool_assignment_changed(
+                                    op_id, field, widget.currentData()
+                                )
+                            )
+                            self.operations.setItemWidget(item, column, combo)
+                        blocked = combo.blockSignals(True)
+                        combo.clear()
+                        combo.addItem(tr("tool_assignment_choose"), "")
+                        found = False
+                        for profile in self._operation_tool_choices(kind):
+                            combo.addItem(
+                                f"{profile.name} [{profile.tool_id}]",
+                                profile.tool_id,
+                            )
+                            if profile.tool_id == tool_id:
+                                found = True
+                        if tool_id and not found:
+                            combo.addItem(f"Missing: {tool_id}", tool_id)
+                        selected = combo.findData(tool_id or "")
+                        combo.setCurrentIndex(max(0, selected))
+                        combo.setToolTip(
+                            tr("tool_assignment_manual_mode")
+                            if assignment.mode is ToolAssignmentMode.MANUAL
+                            else tr("tool_assignment_auto_mode")
+                        )
+                        combo.blockSignals(blocked)
+
+                    mode_combo = self.operations.itemWidget(item, 13)
+                    if not isinstance(mode_combo, QtWidgets.QComboBox):
+                        mode_combo = QtWidgets.QComboBox(self.operations)
+                        mode_combo.setObjectName("SMBS_OperationToolMode")
+                        mode_combo.addItem(
+                            tr("automatic"), ToolAssignmentMode.AUTO.value
+                        )
+                        mode_combo.addItem(
+                            tr("manual"), ToolAssignmentMode.MANUAL.value
+                        )
+                        mode_combo.currentIndexChanged.connect(
+                            lambda _index, op_id=operation.operation_id,
+                                   widget=mode_combo:
+                            self._on_operation_tool_assignment_changed(
+                                op_id, "mode", widget.currentData()
+                            )
+                        )
+                        self.operations.setItemWidget(item, 13, mode_combo)
+                    blocked = mode_combo.blockSignals(True)
+                    mode_index = mode_combo.findData(assignment.mode.value)
+                    mode_combo.setCurrentIndex(max(0, mode_index))
+                    mode_combo.blockSignals(blocked)
+
+                    status_key = {
+                        ToolAssignmentStatus.PENDING: "tool_assignment_pending",
+                        ToolAssignmentStatus.RESOLVED: "tool_assignment_resolved",
+                        ToolAssignmentStatus.INCOMPATIBLE: "tool_assignment_incompatible",
+                        ToolAssignmentStatus.UNVERIFIED: "tool_assignment_unverified",
+                    }[assignment.status]
+                    if not assignment.has_pair:
+                        status_key = "tool_assignment_missing_pair"
+                    item.setText(14, tr(status_key))
+                    item.setToolTip(
+                        14, assignment.reason or tr(status_key)
+                    )
+                for column in (11, 12, 13, 14):
+                    self.operations.header().setSectionResizeMode(
+                        column, QtWidgets.QHeaderView.ResizeToContents
+                    )
 
             def _configure_for_active_bend(self, *, angle_only=False):
                 if self.session is None:
