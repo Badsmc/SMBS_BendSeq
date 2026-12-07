@@ -4272,7 +4272,9 @@ class _PreviewPanel:
                 from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import (
                     search_fast_candidates, FastSearchError,
                 )
-                from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import library_fallback_reason
+                from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
+                    library_fallback_reason, ranked_seed_candidates,
+                )
                 controller = self.session.controller
                 operations = tuple(controller.operation_steps)
                 original_tooling = self._current_native_tooling_identity()
@@ -5136,8 +5138,7 @@ class _PreviewPanel:
                         # Retain the current FAST page for inspection or Cancel.
                         # On a Stage B exception there is no screen report to rank.
                         screen_report = locals().get("screen")
-                        seeds = (tuple(all_candidates[i] for i in screen_report.ranked_indices)
-                                 if screen_report is not None else ())
+                        seeds = ranked_seed_candidates(screen_report, all_candidates)
                         QtCore.QTimer.singleShot(0, lambda reason=fallback_reason, seeds=seeds:
                                                  try_library(reason, seeds))
 
