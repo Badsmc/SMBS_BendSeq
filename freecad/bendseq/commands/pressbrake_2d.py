@@ -2026,7 +2026,7 @@ class _PreviewPanel:
                 self.operations.setHeaderLabels([
                     tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
                     tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"), tr("stations_station"),
-                    tr("punch"), tr("die"), tr("automatic"), tr("tool_assignment_pending"),
+                    tr("punch"), tr("die"), tr("tool_assignment_mode"), tr("tool_assignment_status"),
                 ])
                 self.operations.setColumnHidden(10, True)
                 self.operations.setDragDropMode(QtWidgets.QAbstractItemView.InternalMove)
