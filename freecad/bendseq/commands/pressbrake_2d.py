@@ -5972,7 +5972,6 @@ class _PreviewPanel:
                     return self.press_cycle
 
                 operations = tuple(getattr(ctrl, "operation_steps", ()))
-                operations = tuple(getattr(ctrl, "operation_steps", ()))
                 book = getattr(self.session, "tool_assignments", None)
                 if book is None:
                     book = BendToolAssignmentBook()
