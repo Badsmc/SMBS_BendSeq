@@ -246,8 +246,11 @@ nominal threshold. A passed geometric screen is not a forming guarantee.
 FAST first runs its existing selected-tool beam, multi-side and recovery
 stages. When no candidate is returned, or no candidate has a complete sampled
 2D clear status after Stage B, it automatically opens the library shortlist
-and starts searching. A timeout/incomplete result is not proof of infeasibility.
-The original FAST page remains available. Each alternative first replays up to
+and starts searching. If Stage B raises an error or returns no ranked result, the
+library search still opens with no seed candidates; the failed check is recorded
+as unavailable, never as proof that the current tooling is impossible. A
+timeout/incomplete result is not proof of infeasibility. The original FAST page
+remains available. Each alternative first replays up to
 five existing pinned-compatible sequences using its own tool profiles, then
 runs fresh FAST if none passes. The separate Auto Tool Selection button starts
 immediately as well. Advanced controls are collapsed by default; no material
