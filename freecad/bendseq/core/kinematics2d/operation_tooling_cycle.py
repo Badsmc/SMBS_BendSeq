@@ -115,6 +115,14 @@ def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles
                 True, dist(*bend.axis_xyz),
             )
         identity = operation_tooling_identity(assignment, profiles)
+        if assignment.tooling_identity and assignment.tooling_identity != identity:
+            assignment = replace(
+                assignment,
+                status=ToolAssignmentStatus.PENDING,
+                reason="Tool library geometry changed; collision review must be repeated.",
+                tooling_identity="",
+            )
+            assignment_book.set(assignment)
         layouts.append((tooling, 0.0))
         resolved[operation.operation_id] = assignment
         identities[operation.operation_id] = identity
