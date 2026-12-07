@@ -13,6 +13,7 @@ from hashlib import sha256
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 
 from freecad.bendseq.integration.document_group import group_document_objects
@@ -20,6 +21,9 @@ from freecad.bendseq.integration.document_group import group_document_objects
 from freecad.bendseq.core.kinematics2d.station_persistence import encode_station_setup, decode_project_stations
 from freecad.bendseq.core.kinematics2d.bend_tool_assignment_persistence import (
     encode_tool_assignments, decode_tool_assignments,
+)
+from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+    BendToolAssignment, BendToolAssignmentBook,
 )
 
 SCHEMA = "org.smbs.pressbrakesim.fcstd.session"
@@ -432,16 +436,24 @@ def build_snapshot(
     }
     op_ids=[str(op.operation_id) for op in operation_records] or order
     try:
+        effective_operations = operation_records or tuple(
+            SimpleNamespace(operation_id=bid, bend_id=bid) for bid in order
+        )
+        assignment_book = getattr(session, "tool_assignments", None)
+        if assignment_book is None:
+            legacy_punch_id = getattr(getattr(tooling, "punch", None), "tool_id", None)
+            legacy_die_id = getattr(getattr(tooling, "die", None), "tool_id", None)
+            assignment_book = BendToolAssignmentBook(
+                BendToolAssignment(
+                    operation_id=str(op.operation_id),
+                    bend_id=str(op.bend_id),
+                    punch_tool_id=legacy_punch_id,
+                    die_tool_id=legacy_die_id,
+                )
+                for op in effective_operations
+            )
         snapshot["tooling"]["operation_assignments"] = encode_tool_assignments(
-            getattr(session, "tool_assignments", None)
-            or __import__(
-                "freecad.bendseq.core.kinematics2d.bend_tool_assignments",
-                fromlist=["BendToolAssignmentBook"],
-            ).BendToolAssignmentBook(),
-            operation_records or tuple(
-                type("OperationRef", (), {"operation_id": bid, "bend_id": bid})()
-                for bid in order
-            ),
+            assignment_book, effective_operations,
         )
     except (ValueError, TypeError, AttributeError) as exc:
         raise EmbeddedSessionError("Invalid operation tooling assignments: " + str(exc)) from exc
@@ -582,10 +594,10 @@ def decode_snapshot(raw):
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
     current_operations = (
-        [type("OperationRef", (), {"operation_id": s["operation_id"], "bend_id": s["bend_id"]})()
+        [SimpleNamespace(operation_id=s["operation_id"], bend_id=s["bend_id"])
          for s in operation_steps]
         if operation_steps else
-        [type("OperationRef", (), {"operation_id": bid, "bend_id": bid})() for bid in order]
+        [SimpleNamespace(operation_id=bid, bend_id=bid) for bid in order]
     )
     try:
         decode_project_stations(tooling, [op.operation_id for op in current_operations])
