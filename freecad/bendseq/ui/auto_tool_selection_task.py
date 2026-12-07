@@ -539,7 +539,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                 result = shortlist(catalog, bends, clamps, required_span_mm=span,
                                    cancelled=cancel.is_set, trace=trace, technology_inputs=technology,
                                    ignore_segments=state["ignore_segments"],
-                                   continuous_lengths=continuous_lengths)
+                                   continuous_lengths=continuous_lengths,
+                                   continuous_length_mode=("VIRTUAL_ACTIVE_BEND" if snap[-1] else "PHYSICAL"))
                 queue.put((result, None))
             except Exception as exc:
                 trace("INVENTORY_ERROR", error=str(exc), traceback=traceback.format_exc())
