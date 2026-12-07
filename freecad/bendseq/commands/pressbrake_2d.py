@@ -3583,6 +3583,7 @@ class _PreviewPanel:
                     _warn(f"Failed to auto-select tooling: {exc}")
 
             def _refresh_tooling_combos(self):
+                self._operation_tool_choice_cache = None
                 try:
                     punches = self.tool_library.list_tools(ToolKind.PUNCH)
                     dies = self.tool_library.list_tools(ToolKind.DIE)
