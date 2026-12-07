@@ -5134,8 +5134,12 @@ class _PreviewPanel:
                             screen_button.setEnabled(True)
                     if fallback_reason is not None:
                         # Retain the current FAST page for inspection or Cancel.
-                        seeds = tuple(all_candidates[i] for i in screen.ranked_indices)
-                        QtCore.QTimer.singleShot(0, lambda: try_library(fallback_reason, seeds))
+                        # On a Stage B exception there is no screen report to rank.
+                        screen_report = locals().get("screen")
+                        seeds = (tuple(all_candidates[i] for i in screen_report.ranked_indices)
+                                 if screen_report is not None else ())
+                        QtCore.QTimer.singleShot(0, lambda reason=fallback_reason, seeds=seeds:
+                                                 try_library(reason, seeds))
 
                 screen_button.clicked.connect(check_fast_shortlist_2d)
                 buttons = QtWidgets.QDialogButtonBox(
