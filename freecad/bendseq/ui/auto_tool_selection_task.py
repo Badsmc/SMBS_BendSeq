@@ -132,6 +132,20 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     # never be guessed from a popup form during an automatic tooling search.
     material_box.hide()
     advanced.hide()
+    material_box.show()
+    # Only the FAST time-budget control is exposed; material and machine
+    # technology inputs remain hidden unless the advanced workflow is enabled.
+    for row_index in range(form.rowCount()):
+        label_item = form.itemAt(row_index, widgets.QFormLayout.LabelRole)
+        field_item = form.itemAt(row_index, widgets.QFormLayout.FieldRole)
+        for item in (label_item, field_item):
+            widget = item.widget() if item is not None else None
+            if widget is not None and widget is not fast_pair_budget:
+                widget.hide()
+
+    def review_budget_s():
+        return max(TOTAL_REVIEW_BUDGET_S,
+                   fast_pair_budget.value() * 5 + PAIR_SCREEN_BUDGET_S * 5 + 30.0)
 
     def pick_material(*_):
         item = materials.get(material.currentData())
@@ -164,6 +178,16 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
 
     material.currentIndexChanged.connect(pick_material)
     save_material.clicked.connect(store_material)
+    fast_pair_budget = widgets.QSpinBox()
+    fast_pair_budget.setRange(5, 120)
+    fast_pair_budget.setSingleStep(5)
+    fast_pair_budget.setSuffix(" s")
+    fast_pair_budget.setValue(int(preferences.value(
+        "auto_tool/fast_pair_budget_seconds", 30, type=int)))
+    form.addRow(tr("auto_tool_fast_pair_budget"), fast_pair_budget)
+    fast_pair_budget.valueChanged.connect(
+        lambda value: preferences.setValue("auto_tool/fast_pair_budget_seconds", int(value))
+    )
     search = widgets.QPushButton(tr("auto_tool_search"))
     stop = widgets.QPushButton(tr("auto_tool_stop"))
     stop.setEnabled(False)
@@ -311,8 +335,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             choices.addItem(f"{c.punch_id} / {c.die_id} | V {opening} mm | "
                             + mode_label(c) + " | " + (review.status if review else "NOT_CHECKED"))
         log("FINISHED", reason=reason, elapsed_s=monotonic()-state["started"],
-            total_review_budget_s=TOTAL_REVIEW_BUDGET_S,
-            pair_fast_budget_s=PAIR_FAST_BUDGET_S,
+            total_review_budget_s=review_budget_s(),
+            pair_fast_budget_s=float(fast_pair_budget.value()),
             pair_screen_budget_s=PAIR_SCREEN_BUDGET_S,
             reviewed=len(state["reviews"]), total_candidates=len(rows),
             ranking=[dict(punch=c.punch_id, die=c.die_id, punch_reversed=c.punch_reversed,
@@ -354,7 +378,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         if state["closed"]:
             return
         if (state["cancel"].is_set()
-                or monotonic()-state["started"] >= TOTAL_REVIEW_BUDGET_S
+                or monotonic()-state["started"] >= review_budget_s()
                 or not state["pending"]):
             finish_reviews("CANCELLED" if state["cancel"].is_set() else
                            "LIMIT" if state["pending"] else "REVIEWED_SHORTLIST")
@@ -404,7 +428,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             review = review_pair(snap[0].fold_state, operations, snap[0].panel_vertices_xy,
                                  setup, pinned=pinned, weights=dict(snap[10]),
                                  backgauge_model=workspace.backgauge_model,
-                                 fast_s=PAIR_FAST_BUDGET_S, screen_s=PAIR_SCREEN_BUDGET_S,
+                                 fast_s=float(fast_pair_budget.value()), screen_s=PAIR_SCREEN_BUDGET_S,
                                  trace=pair_log, seed_candidates=seed_candidates)
             if review.candidate is not None:
                 try:
@@ -550,7 +574,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                        for t in snap[3].all_tools()], weights=dict(snap[10]),
                 fast_pair_limit=5, pair_fast_budget_s=PAIR_FAST_BUDGET_S,
                 pair_screen_budget_s=PAIR_SCREEN_BUDGET_S,
-                total_review_budget_s=TOTAL_REVIEW_BUDGET_S,
+                total_review_budget_s=review_budget_s(),
                 fast_beam_width=32, fast_max_candidates=5,
                 both_punch_orientations=state["both_orientations"], technology=asdict(state["technology"]),
                 ignore_segments=state["ignore_segments"], continuous_lengths=continuous_lengths,
