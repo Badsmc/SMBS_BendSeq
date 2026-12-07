@@ -48,6 +48,32 @@ class AutoToolSelectionTests(unittest.TestCase):
         self.assertEqual(r.rejected, ())
         planner.assert_called_once()
 
+    def test_virtual_active_bend_mode_uses_virtual_span_not_source_stock(self):
+        c = catalog([tool("punch", "p", 100, 0)], [tool("die", "d", 100, 0)])
+        lengths = {("punch", "p"): 498.18, ("die", "d"): 498.18}
+        continuous_plan = dict(status="ASSEMBLY_CANDIDATE_UNVERIFIED",
+            punch_segments=[{"length_mm": 498.18}], die_segments=[{"length_mm": 498.18}],
+            punch_total_mm=498.18, die_total_mm=498.18)
+        events = []
+        with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_continuous_tools",
+                   return_value=continuous_plan) as planner:
+            r = shortlist(c, [BendRequirement("B01", 155)], object(),
+                          required_span_mm=498.18, ignore_segments=True,
+                          continuous_lengths=lengths, continuous_length_mode="VIRTUAL_ACTIVE_BEND",
+                          trace=lambda event, **data: events.append((event, data)))
+        self.assertEqual(len(r.candidates), 1)
+        self.assertIn("SEGMENT_INVENTORY_IGNORED_VIRTUAL_ACTIVE_BEND_LENGTH_USED",
+                      r.candidates[0].warnings)
+        self.assertEqual(planner.call_args.args[:3], (498.18, 498.18, 498.18))
+        self.assertEqual(next(data["mode"] for event, data in events if event == "INVENTORY_FILTER"),
+                         "VIRTUAL_ACTIVE_BEND_LENGTH")
+
+    def test_virtual_mode_requires_continuous_length_mode(self):
+        c = catalog([tool("punch", "p")], [tool("die", "d")])
+        with self.assertRaisesRegex(ValueError, "requires continuous-length mode"):
+            shortlist(c, [BendRequirement("B01", 100)], object(),
+                      continuous_length_mode="VIRTUAL_ACTIVE_BEND")
+
     def test_continuous_length_mode_rejects_tool_shorter_than_bend(self):
         c = catalog([tool("punch", "p", 100, 0)], [tool("die", "d", 100, 0)])
         lengths = {("punch", "p"): 154.9, ("die", "d"): 800.0}
