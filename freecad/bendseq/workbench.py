@@ -94,6 +94,35 @@ class _SMBSAutoOpenObserver:
             owner._schedule_saved_document(document)
 
 
+
+_DISCLAIMER_ACKNOWLEDGED = False
+
+
+def _show_manufacturing_disclaimer() -> None:
+    """Show the mandatory preliminary-use notice once per FreeCAD session."""
+    global _DISCLAIMER_ACKNOWLEDGED
+    if _DISCLAIMER_ACKNOWLEDGED:
+        return
+    try:
+        from PySide import QtWidgets
+        app = QtWidgets.QApplication.instance()
+        if app is None:
+            return
+        QtWidgets.QMessageBox.warning(
+            None,
+            tr("smbs_manufacturing_warning_title"),
+            tr("smbs_manufacturing_warning_message"),
+        )
+        _DISCLAIMER_ACKNOWLEDGED = True
+    except Exception:
+        # Keep startup robust if the host Qt UI is not available.
+        try:
+            import FreeCAD as App
+            App.Console.PrintWarning(tr("smbs_manufacturing_warning_console") + "\\n")
+        except Exception:
+            pass
+
+
 class SMBSWorkbench(Workbench):
     MenuText = "PressBrakeSim"
     ToolTip = "SheetMetal press-brake bending preview and tooling"
@@ -115,6 +144,7 @@ class SMBSWorkbench(Workbench):
         self.appendToolbar(tr(TOOLING_TOOLBAR), _TOOLING_ACTIONS)
 
     def Activated(self) -> None:
+        _show_manufacturing_disclaimer()
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
             return
