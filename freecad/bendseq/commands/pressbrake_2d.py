@@ -9803,7 +9803,7 @@ class _PreviewPanel:
                 for bid, flange in check["short_bends"]:
                     if bid == bend_id:
                         return tr("flange_below_die_opening", bend=bid, flange=flange,
-                                  opening=check["opening_mm"])
+                                  opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
                 return ""
 
             def _refresh_flange_warning(self, *, notify=False):
@@ -9814,7 +9814,7 @@ class _PreviewPanel:
                 die = self.tooling_setup.die
                 check = assess_flanges(self.session, die)
                 warnings = [tr("flange_below_die_opening", bend=bid, flange=flange,
-                               opening=check["opening_mm"])
+                               opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
                             for bid, flange in check["short_bends"]]
                 if die is not None and self.session is not None:
                     if check["opening_mm"] is None:
@@ -9825,7 +9825,7 @@ class _PreviewPanel:
                 banner.setText(text)
                 banner.setVisible(bool(text))
                 signature = (id(self.session), getattr(die, "tool_id", None),
-                             check["opening_mm"], tuple(check["dimensions_mm"].items()))
+                             check["opening_mm"], check["nominal_min_flange_mm"], tuple(check["dimensions_mm"].items()))
                 if signature != self._flange_warning_signature:
                     self._flange_warning_signature = signature
                     _desktop_debug_event("FLANGE_DIE_CHECK", die=getattr(die, "tool_id", None),
