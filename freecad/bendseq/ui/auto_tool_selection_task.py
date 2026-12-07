@@ -364,11 +364,11 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
             if review:
                 lines.append("FAST / 2D: " + review.status)
                 if sequence is not None:
-                    lines += ["Selected sequence: " + " → ".join(sequence.operation_ids),
-                              "Sequence status: " + sequence_status,
+                    lines += [tr("smart_fast_selected_sequence") + ": " + " → ".join(sequence.operation_ids),
+                              tr("smart_fast_sequence_status") + ": " + sequence_status,
                               "Weight: " + str(round(sequence.estimated_cost, 3))]
                 if review.ranked_candidates:
-                    lines.append("Ranked FAST sequences:")
+                    lines.append(tr("smart_fast_ranked_sequences") + ":")
                     for index, item in enumerate(review.ranked_candidates, 1):
                         check = (review.ranked_checks[index - 1]
                                  if index - 1 < len(review.ranked_checks) else None)
