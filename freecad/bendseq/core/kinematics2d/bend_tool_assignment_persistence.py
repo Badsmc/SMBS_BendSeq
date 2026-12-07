@@ -5,7 +5,6 @@ from .bend_tool_assignments import (
     BendToolAssignment,
     BendToolAssignmentBook,
     ToolAssignmentMode,
-    ToolAssignmentStatus,
 )
 
 
@@ -76,8 +75,6 @@ def decode_tool_assignments(payload, operations, *, legacy_punch_id=None,
                 "Operation tooling assignment does not match the current plan: "
                 + assignment.operation_id
             )
-        if assignment.mode is ToolAssignmentMode.MANUAL and not assignment.has_pair:
-            raise ValueError("Manual tooling assignment requires a punch and a die")
         book.set(assignment)
     # Missing records are new operations. Do not silently inherit another
     # row's manually pinned pair during document restore.
