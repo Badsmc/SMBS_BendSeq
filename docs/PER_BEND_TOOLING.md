@@ -1,0 +1,74 @@
+# Per-Bend Tooling Assignment
+
+## Goal
+
+Make the bend operation list the authoritative source for the punch and die used by each operation. The same resolved assignment must be consumed by sequence search, playback/simulation, native 3D collision checks, Mesh screening, and bend reports.
+
+This is an operation-level model keyed by the stable `operation_id`, not by the visible row number. Ordinary bends have one operation. A staged PREBEND/FINISH pair may have separate rows and can therefore carry separate tooling assignments when the operator needs that.
+
+## Operation table
+
+Add the following columns to the existing operations tree:
+
+- Punch: selected or resolved punch tool ID/name.
+- Die: selected or resolved die tool ID/name.
+- Tool mode: Automatic or Manual.
+- Tool status: Pending, Resolved, Incompatible, or Unverified.
+
+The tool columns must not change the existing operation ordering, drag/drop, angle, orientation, gauge, station, or stage behavior. Editing a tool cell must not reorder the row.
+
+Manual mode pins the chosen punch and die for that operation. Automatic mode runs the existing compatibility and tooling-library selection for that operation and stores the resulting IDs as the current resolution. A failed or inconclusive automatic result must remain visible and must not silently fall back to another operation's tools.
+
+## Single source of truth
+
+Introduce an operation-keyed assignment book owned by the loaded part session/workspace and persisted with the FCStd project. It stores:
+
+- `operation_id` and `bend_id`;
+- assignment mode (`AUTO` or `MANUAL`);
+- requested/resolved `punch_tool_id` and `die_tool_id`;
+- resolution status and diagnostic reason;
+- a tooling/library identity stamp so stale assignments can be detected.
+
+The current global tooling selection remains the default seed for newly created operations and for backward compatibility. Once an operation has an explicit assignment, all downstream consumers must use its resolved pair instead of reading the global pair.
+
+## Existing engine integration
+
+The press-cycle controller already accepts `operation_setup` and switches its active `ToolingSetup2D` by operation index. Reuse this contract to avoid a second simulation architecture.
+
+Extend the operation-setup builder so it creates one tooling setup per operation from the assignment book, including each tool's orientation, segment layout, virtual-length policy, offsets/spans, and bend-specific alignment. The operation table and active simulation state must both display the same resolved IDs.
+
+The current Mesh sequence screen has a per-operation tooling path coupled to `station_ids`. Generalize it so different tooling setups can be supplied per operation without requiring a multi-station transfer. Preserve the existing station path and its validation. Each operation's native punch/die meshes must be loaded from that operation's assigned pair; collision attribution must include operation ID and tool IDs.
+
+FAST must use the same assignment model:
+- Manual assignments are fixed constraints for their operations.
+- Automatic assignments may be optimized from the local library.
+- FAST may update only AUTO assignments; it must never overwrite a MANUAL assignment.
+- A candidate is not applied if any operation has unresolved or incompatible tooling.
+- Sequence ranking and collision review must use the same per-operation tool mapping.
+
+## Invalidation and persistence
+
+Changing an operation's punch, die, mode, orientation, segment layout, or virtual-length setting invalidates the affected operation's collision evidence and all sequence-level evidence that depends on it. Recheck the edited operation and any later operations whose folded workpiece state changes.
+
+When operations are added, removed, split, merged, or reordered, reconcile assignments by stable operation ID. A new staged operation may inherit the physical bend's previous assignment as a starting value, but it must remain editable and must not overwrite an existing distinct PREBEND/FINISH assignment. Removed operation IDs must be pruned.
+
+Legacy FCStd documents without the assignment book must migrate from the current global punch/die selection as AUTO defaults. Do not mutate the shared tooling library while migrating a document.
+
+## Acceptance criteria
+
+1. Every operation row shows its punch, die, mode, and resolution state.
+2. Manual changes affect only the selected operation.
+3. Automatic assignment uses the existing tool library and compatibility checks.
+4. Playback switches punch/die when the active operation changes, including reverse playback and slider seeking.
+5. The displayed simulation geometry matches the operation row's assigned tools.
+6. Mesh/native collision checks load and test the same tools shown in the row, and reports identify those tool IDs.
+7. Changing one operation's tooling invalidates stale collision results; a prior CLEAR result cannot be reused for a different tool pair.
+8. FAST respects manual pins and can resolve AUTO rows without changing manual rows.
+9. Save/reopen preserves all per-operation assignments.
+10. Existing single-tool documents and multi-station workflows remain compatible.
+11. Headless tests cover assignment persistence, operation reconciliation, per-operation setup selection, and collision cache identity.
+12. Native FreeCAD acceptance tests confirm the actual Coin3D/OCC geometry switches with the active operation. CI success alone is not treated as FreeCAD runtime validation.
+
+## Safety and evidence
+
+A sampled Mesh CLEAR result remains sampled evidence, not proof of continuous collision-free motion or manufacturing safety. Missing, stale, virtual-only, or incomplete tool geometry must remain explicitly unverified; never convert it into a clear/verified status.
