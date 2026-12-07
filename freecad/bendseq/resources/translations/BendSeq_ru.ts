@@ -4831,6 +4831,21 @@ Simulation and Verification are ready.</source>
       <translation>Симуляция без подтверждённого результата OCC</translation>
     </message>
     <message>
+      <source>Ranked FAST sequences</source>
+      <comment>smart_fast_ranked_sequences</comment>
+      <translation>Ранжированные последовательности FAST</translation>
+    </message>
+    <message>
+      <source>Selected sequence</source>
+      <comment>smart_fast_selected_sequence</comment>
+      <translation>Выбранная последовательность</translation>
+    </message>
+    <message>
+      <source>Sequence status</source>
+      <comment>smart_fast_sequence_status</comment>
+      <translation>Статус последовательности</translation>
+    </message>
+    <message>
       <source>SMBS — Backgauge (FCStd preview)</source>
       <comment>smbs_backgauge_fcstd_preview</comment>
       <translation>SMBS — Задний упор (FCStd, визуализация)</translation>
