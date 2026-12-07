@@ -40,6 +40,20 @@ def _snapshot(workspace):
         strokes = workspace._continuous_tool_strokes(workspace._tool_assembly_order())
         span = max(dist(*stroke_axis(group, bends)) for group in strokes)
     catalog = ToolingLibrary(workspace.tool_library.library_root).list_tools()
+    clamps = workspace._current_clamp_config()
+    # Prefer the actual clamp spans already loaded with the press-brake model.
+    # This is the same source used by the bend-information/segment preview;
+    # it avoids asking the operator to re-enter machine clamp positions.
+    if not clamps.centres_mm:
+        machine = getattr(getattr(workspace, "_preview_3d", None), "_machine", None)
+        clamp_spans = tuple(getattr(machine, "clamp_spans", ()) or ())
+        if clamp_spans:
+            centres = tuple(sorted(
+                (float(left) + float(right)) / 2.0 for left, right in clamp_spans
+            ))
+            if centres:
+                clamps = replace(clamps, positions_mm=centres)
+                debug_event("AUTO_TOOL_CLAMPS_FROM_MACHINE", centres_mm=centres)
     # File changes may not alter the parsed sidecar metadata. Record source
     # and sidecar stat identity to invalidate stale candidates before reuse.
     def stamp(path):
@@ -53,7 +67,7 @@ def _snapshot(workspace):
     files = tuple((stamp(tool.fcstd_path), stamp(tool.sidecar_path), profile_stamp(tool))
                   for tool in catalog.all_tools())
     from freecad.bendseq.ui.mesh_preferences import mesh_defaults
-    return (session, requirements, span, catalog, workspace._current_clamp_config(),
+    return (session, requirements, span, catalog, clamps,
             tuple(session.bend_order), tuple(session.controller.operation_steps),
             tuple(sorted(workspace._manual_operation_orientation_overrides.items())),
             tuple(sorted(workspace._manual_orientation_overrides.items())),
