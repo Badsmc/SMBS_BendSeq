@@ -265,4 +265,5 @@ Auto Tool Selection button on the Simulation page have been removed. The
 selected-tool and library workflows are now explicitly chosen by the checkbox.
 Multi-station tools remain a separate workflow and are not substituted by the
 single-pair search. Native FreeCAD acceptance is still required; sampled 2D
-results are not continuous 3D clearance proof.
+results are not continuous 3D clearance proof. English and Russian startup
+warning text is sourced from the runtime translation catalogs.
