@@ -22,8 +22,18 @@ from freecad.bendseq.ui.localization import tr
 
 
 PAIR_FAST_BUDGET_S = 30.0
+PAIR_FAST_BUDGET_MIN_S = 5
 PAIR_SCREEN_BUDGET_S = 3.0
 TOTAL_REVIEW_BUDGET_S = 180.0
+
+
+def _clamp_fast_pair_budget_seconds(value):
+    """Keep the per-pair budget within the FAST engine's supported range."""
+    try:
+        seconds = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        seconds = int(PAIR_FAST_BUDGET_S)
+    return max(PAIR_FAST_BUDGET_MIN_S, min(int(PAIR_FAST_BUDGET_S), seconds))
 
 
 def _snapshot(workspace):
@@ -172,11 +182,12 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     material.currentIndexChanged.connect(pick_material)
     save_material.clicked.connect(store_material)
     fast_pair_budget = widgets.QSpinBox()
-    fast_pair_budget.setRange(5, 120)
+    fast_pair_budget.setRange(PAIR_FAST_BUDGET_MIN_S, int(PAIR_FAST_BUDGET_S))
     fast_pair_budget.setSingleStep(5)
     fast_pair_budget.setSuffix(" s")
-    fast_pair_budget.setValue(int(preferences.value(
-        "auto_tool/fast_pair_budget_seconds", int(PAIR_FAST_BUDGET_S), type=int)))
+    stored_fast_pair_budget = preferences.value(
+        "auto_tool/fast_pair_budget_seconds", int(PAIR_FAST_BUDGET_S), type=int)
+    fast_pair_budget.setValue(_clamp_fast_pair_budget_seconds(stored_fast_pair_budget))
     fast_pair_budget_label = widgets.QLabel(tr("auto_tool_fast_pair_budget"))
     form.addRow(fast_pair_budget_label, fast_pair_budget)
     # Hide the advanced material/machine fields only after the FAST budget
@@ -191,6 +202,18 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     fast_pair_budget.valueChanged.connect(
         lambda value: preferences.setValue("auto_tool/fast_pair_budget_seconds", int(value))
     )
+    # Older builds exposed 120 s even though FAST itself rejects values above
+    # 30 s. Persist the clamped value so the invalid preference is corrected.
+    if int(stored_fast_pair_budget) != fast_pair_budget.value():
+        preferences.setValue(
+            "auto_tool/fast_pair_budget_seconds", int(fast_pair_budget.value())
+        )
+        debug_event(
+            "AUTO_TOOL_FAST_BUDGET_CLAMPED",
+            stored_seconds=stored_fast_pair_budget,
+            effective_seconds=fast_pair_budget.value(),
+            maximum_seconds=int(PAIR_FAST_BUDGET_S),
+        )
     search = widgets.QPushButton(tr("auto_tool_search"))
     stop = widgets.QPushButton(tr("auto_tool_stop"))
     stop.setEnabled(False)
