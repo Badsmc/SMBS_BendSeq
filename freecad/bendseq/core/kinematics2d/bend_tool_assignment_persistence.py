@@ -5,6 +5,7 @@ from .bend_tool_assignments import (
     BendToolAssignment,
     BendToolAssignmentBook,
     ToolAssignmentMode,
+    ToolAssignmentStatus,
 )
 
 
