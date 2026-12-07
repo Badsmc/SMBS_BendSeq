@@ -1196,5 +1196,6 @@
   "y_mm_positions": "Y{}: {}, {:.1f} мм, {} поз",
   "yes": "ДА",
   "z_center_mm": "Центр z (мм)",
-  "z_mm_occ_collision": "{bend} · {phase} · Z={z:+.2f} мм · коллизия OCC"
+  "z_mm_occ_collision": "{bend} · {phase} · Z={z:+.2f} мм · коллизия OCC",
+  "auto_tool_ignore_segments": "Не учитывать сегменты; использовать проверенную непрерывную длину инструмента"
 }
