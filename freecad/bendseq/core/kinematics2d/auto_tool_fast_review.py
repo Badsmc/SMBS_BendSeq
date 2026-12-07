@@ -65,14 +65,15 @@ class PairFastReview:
             "PARTIAL_UNVERIFIED": 2, "STAGED_UNSUPPORTED": 3,
             "BUDGET_EXCEEDED": 3, "NOT_CHECKED": 3,
             "POTENTIAL_2D_INTERFERENCE": 4, "STATIC_TOOLING_BLOCK": 5,
-            "NO_FAST_CANDIDATE": 6, "ESTIMATED_LIMIT_EXCEEDED": 7, "ERROR": 7,
+            "NO_FAST_CANDIDATE": 6, "TIME_BUDGET_UNVERIFIED": 7,
+            "ESTIMATED_LIMIT_EXCEEDED": 8, "ERROR": 8,
         }
         return (order.get(self.status, 3),
                 getattr(self.candidate, "estimated_cost", float("inf")))
 
 
 def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
-                backgauge_model, fast_s=4.0, screen_s=2.0,
+                backgauge_model, fast_s=30.0, screen_s=3.0,
                 trace=lambda *a, **k: None, seed_candidates=()):
     # Never temporarily fold the live simulation's geometry.
     state = FoldState(fold_state.graph, fold_state.fixed_panel)
@@ -100,10 +101,18 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
         state, operations, fixed_orientations=pinned, panel_vertices_xy=outlines,
         weights=weights, screen_tool_center_axis=True, axis_clearance_mm=1.0,
         tooling_setup=tooling, backgauge_model=backgauge_model,
-        limit_seconds=fast_s, beam_width=32, max_candidates=3)
+        limit_seconds=fast_s, beam_width=32, max_candidates=5)
     trace("FAST_RESULT", report=report.to_dict())
     if not report.candidates:
-        return seed_review or PairFastReview("NO_FAST_CANDIDATE", fast_report=report)
+        status = ("TIME_BUDGET_UNVERIFIED"
+                  if getattr(report, "status", "") == "TIME_BUDGET_UNVERIFIED"
+                  else "NO_FAST_CANDIDATE")
+        trace("FAST_NO_CANDIDATE_CLASSIFIED", status=status,
+              fast_status=getattr(report, "status", None),
+              elapsed_s=getattr(report, "elapsed_seconds", None),
+              explored_states=getattr(report, "explored_states", None))
+        fresh = PairFastReview(status, fast_report=report)
+        return min((seed_review, fresh), key=lambda r: r.rank()) if seed_review else fresh
     trace("2D_STARTED", budget_s=screen_s, candidate_count=len(report.candidates))
     screen = screen_fast_shortlist(
         state, operations, report.candidates, outlines, tooling,
