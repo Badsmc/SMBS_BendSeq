@@ -288,3 +288,23 @@ Multi-station tools remain a separate workflow and are not substituted by the
 single-pair search. Native FreeCAD acceptance is still required; sampled 2D
 results are not continuous 3D clearance proof. English and Russian startup
 warning text is sourced from the runtime translation catalogs.
+
+## Continuous tool-length mode
+
+The FAST options dialog provides a separate option to ignore segment inventory.
+When enabled, automatic selection measures each punch and die from its native
+FCStd solid in machine coordinates and uses the verified continuous source-CAD
+span as the available tool length. The complete punch and die are each treated
+as one continuous section; segment counts and sidecar `metadata.segments` are
+not consulted.
+
+A pair is length-eligible only when both the measured punch and die spans cover
+the longest shared bend stroke. For example, an 800 mm punch can cover a 155 mm
+bend line, while a 155 mm punch cannot cover a 156 mm line. This mode does not
+stretch or synthesize tools, and it does not infer lengths from filenames or
+reference-length fields. If native source geometry or its machine-space span
+cannot be verified, that tool is rejected as `TOOL_LENGTH_UNAVAILABLE`.
+
+The normal segment-inventory mode remains unchanged when the checkbox is off.
+Continuous length mode still performs clamp-layout checks and the same FAST/2D
+review; it does not certify mounting, forming force, or collision-free operation.
