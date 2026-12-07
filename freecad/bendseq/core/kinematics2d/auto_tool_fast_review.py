@@ -74,7 +74,8 @@ class PairFastReview:
 
 def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
                 backgauge_model, fast_s=30.0, screen_s=3.0,
-                trace=lambda *a, **k: None, seed_candidates=()):
+                trace=lambda *a, **k: None, seed_candidates=(),
+                tooling_by_operation=None):
     # Never temporarily fold the live simulation's geometry.
     state = FoldState(fold_state.graph, fold_state.fixed_panel)
     seeds = usable_seed_candidates(seed_candidates, operations, pinned)
@@ -82,7 +83,8 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
     if seeds:
         trace("SEED_REPLAY_STARTED", count=len(seeds), budget_s=screen_s)
         seed_screen = screen_fast_shortlist(state, operations, seeds, outlines, tooling,
-            backgauge_model=backgauge_model, budget_seconds=screen_s)
+            backgauge_model=backgauge_model, tooling_by_operation=tooling_by_operation,
+            budget_seconds=screen_s)
         trace("SEED_REPLAY_RESULT", report=seed_screen.to_dict())
         if seed_screen.ranked_indices:
             best = seed_screen.ranked_indices[0]
@@ -100,8 +102,9 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
     report = search_fast_candidates(
         state, operations, fixed_orientations=pinned, panel_vertices_xy=outlines,
         weights=weights, screen_tool_center_axis=True, axis_clearance_mm=1.0,
-        tooling_setup=tooling, backgauge_model=backgauge_model,
-        limit_seconds=fast_s, beam_width=32, max_candidates=5)
+        tooling_setup=tooling, tooling_by_operation=tooling_by_operation,
+        backgauge_model=backgauge_model,
+        limit_seconds=fast_s, beam_width=32, max_candidates=10)
     trace("FAST_RESULT", report=report.to_dict())
     if not report.candidates:
         status = ("TIME_BUDGET_UNVERIFIED"
@@ -116,7 +119,8 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
     trace("2D_STARTED", budget_s=screen_s, candidate_count=len(report.candidates))
     screen = screen_fast_shortlist(
         state, operations, report.candidates, outlines, tooling,
-        backgauge_model=backgauge_model, budget_seconds=screen_s)
+        backgauge_model=backgauge_model, tooling_by_operation=tooling_by_operation,
+        budget_seconds=screen_s)
     trace("2D_RESULT", report=screen.to_dict())
     if not screen.ranked_indices:
         fresh = PairFastReview("BUDGET_EXCEEDED", fast_report=report, screen_report=screen)
