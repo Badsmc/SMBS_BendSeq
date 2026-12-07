@@ -1,4 +1,5 @@
 """Per-operation Mesh/OCC screening using the same tooling as playback."""
+from math import isfinite
 from time import perf_counter
 import traceback
 
