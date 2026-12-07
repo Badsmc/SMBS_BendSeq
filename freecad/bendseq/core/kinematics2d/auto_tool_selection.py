@@ -2,7 +2,8 @@
 from dataclasses import dataclass
 from math import isfinite
 from time import monotonic
-from .segment_assembly_planner import (validate_inventory, plan_pair_for_bend,\n    plan_pair_for_continuous_tools, AssemblyPlanningError)
+from .segment_assembly_planner import (validate_inventory, plan_pair_for_bend,
+    plan_pair_for_continuous_tools, AssemblyPlanningError)
 from .flange_die_check import positive_mm
 from .gauge_motion_limits import flange_below_opening, nominal_flange_support_mm
 from .bending_technology import TechnologyInputs, assess_technology
