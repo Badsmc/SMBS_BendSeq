@@ -45,6 +45,37 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertIsNone(result.candidate)
         check.assert_not_called()
 
+    def test_pair_review_matches_standard_fast_budget(self):
+        live = NS(graph=object(), fixed_panel="P0")
+        report = Mock(candidates=(NS(estimated_cost=1),), status="CANDIDATES_UNVERIFIED")
+        screen = Mock(ranked_indices=(0,), checks=(NS(status="SAMPLED_2D_TOOLS_ONLY"),))
+        with patch(MODULE + ".FoldState"), \
+             patch(MODULE + ".search_fast_candidates", return_value=report) as fast, \
+             patch(MODULE + ".screen_fast_shortlist", return_value=screen):
+            review_pair(live, (NS(operation_id="B01"),), {}, object(),
+                        pinned={}, weights={}, backgauge_model=None)
+        self.assertEqual(fast.call_args.kwargs["limit_seconds"], 30.0)
+        self.assertEqual(fast.call_args.kwargs["beam_width"], 32)
+        self.assertEqual(fast.call_args.kwargs["max_candidates"], 5)
+
+    def test_fast_timeout_without_candidates_is_not_reported_as_no_candidate(self):
+        live = NS(graph=object(), fixed_panel="P0")
+        report = Mock(candidates=(), status="TIME_BUDGET_UNVERIFIED",
+                      elapsed_seconds=30.0, explored_states=180)
+        events = []
+        with patch(MODULE + ".FoldState"), \
+             patch(MODULE + ".search_fast_candidates", return_value=report), \
+             patch(MODULE + ".screen_fast_shortlist") as screen:
+            result = review_pair(
+                live, (NS(operation_id="B01"),), {}, object(),
+                pinned={}, weights={}, backgauge_model=None,
+                trace=lambda name, **data: events.append((name, data)))
+        self.assertEqual(result.status, "TIME_BUDGET_UNVERIFIED")
+        self.assertIs(result.fast_report, report)
+        screen.assert_not_called()
+        self.assertIn("FAST_NO_CANDIDATE_CLASSIFIED",
+                      [name for name, _ in events])
+
     def test_sampled_clear_ranks_before_potential_interference(self):
         candidate = NS(estimated_cost=10)
         self.assertLess(PairFastReview("SAMPLED_2D_TOOLS_ONLY", candidate).rank(),
