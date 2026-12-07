@@ -75,3 +75,13 @@ class NativePreferencesTest(unittest.TestCase):
         group = self.groups[ROOT + "/Mesh"]
         self.assertEqual(group.GetInt("BudgetSeconds", 0), 95)
         self.assertEqual(group.GetFloat("MinimumOverlapMM3", 0.0), 0.002)
+
+    def test_auto_tool_fast_budget_has_a_native_preference_group(self):
+        self.legacy["auto_tool/fast_pair_budget_seconds"] = 45
+        self.assertEqual(
+            self.prefs.value("auto_tool/fast_pair_budget_seconds", 30, type=int), 45
+        )
+        self.prefs.setValue("auto_tool/fast_pair_budget_seconds", 60)
+        group = self.groups[ROOT + "/AutoTool"]
+        self.assertEqual(group.GetInt("fast_pair_budget_seconds", 0), 60)
+        self.assertEqual(self.reads, ["auto_tool/fast_pair_budget_seconds"])
