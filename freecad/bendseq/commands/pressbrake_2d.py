@@ -3432,6 +3432,18 @@ class _PreviewPanel:
                         fold_state = self.session.fold_state
                         placement = self._current_preview_machine_placement()
                         ram_z = float(self.tooling_setup.ram_z_mm)
+                        active_cycle = self._ensure_press_cycle_controller()
+                        operation_book = getattr(self.session, "tool_assignments", None)
+                        if (active_cycle is None and operation_book is not None
+                                and len(operation_book)):
+                            raise PreviewMeshError(
+                                "Per-operation tooling is incomplete; assign both punch and die."
+                            )
+                        if active_cycle is not None and active_cycle.operation_setup is not None:
+                            active_cycle._sync_bounds_and_orientation_for_active_bend(
+                                reposition_tools=False
+                            )
+                            ram_z = float(active_cycle.ram_z_mm)
                         from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
 
                         playback_group = self._playback_tool_stroke(self.session.controller.active_index)
@@ -3461,6 +3473,23 @@ class _PreviewPanel:
                     viewer.set_sheet_faces(faces, highlighted=highlighted,
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
                     tooling = self.tooling_setup
+                    if mesh_hit:
+                        active_cycle = self._ensure_press_cycle_controller()
+                        if active_cycle is not None and active_cycle.operation_setup is not None:
+                            active_index = next(
+                                (i for i, step in enumerate(self.session.controller.operation_steps)
+                                 if step.operation_id == mesh_hit.get("operation")), None
+                            )
+                            if active_index is None:
+                                raise PreviewMeshError("Missing operation tooling for collision preview")
+                            tooling = active_cycle.operation_setup[active_index][0]
+                    elif not inspection and not show_proposal:
+                        active_cycle = self._ensure_press_cycle_controller()
+                        if active_cycle is not None and active_cycle.operation_setup is not None:
+                            active_cycle._sync_bounds_and_orientation_for_active_bend(
+                                reposition_tools=False
+                            )
+                            tooling = active_cycle.tooling
                     stations, contact, gauge_note = self._coin_backgauge_positions(
                         self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
                     )
