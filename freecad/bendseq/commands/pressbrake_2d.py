@@ -10238,6 +10238,7 @@ class _PreviewPanel:
                             book.set(replace_assignment(
                                 assignment, punch_tool_id=global_punch,
                                 die_tool_id=global_die,
+                                punch_reversed=bool(getattr(self.tooling_setup.punch, "punch_reversed", False)),
                                 reason="Inherited from the current global tooling selection; recheck required.",
                             ))
                 for index, operation in enumerate(operations):
