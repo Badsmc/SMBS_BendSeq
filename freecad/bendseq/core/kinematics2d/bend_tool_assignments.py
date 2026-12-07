@@ -145,6 +145,7 @@ class BendToolAssignment:
             status=ToolAssignmentStatus.PENDING,
             reason="",
             tooling_identity="",
+            punch_reversed=False,
         )
 
     def to_dict(self) -> dict:
