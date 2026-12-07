@@ -71,11 +71,17 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
         seed_screen = screen_fast_shortlist(state, operations, seeds, outlines, tooling,
             backgauge_model=backgauge_model, budget_seconds=screen_s)
         trace("SEED_REPLAY_RESULT", report=seed_screen.to_dict())
-        best = seed_screen.ranked_indices[0]
-        seed_review = PairFastReview(seed_screen.checks[best].status,
-                                    seeds[best], screen_report=seed_screen)
-        if seed_review.status in SAMPLED_CLEAR:
-            return seed_review
+        if seed_screen.ranked_indices:
+            best = seed_screen.ranked_indices[0]
+            seed_review = PairFastReview(seed_screen.checks[best].status,
+                                        seeds[best], screen_report=seed_screen)
+            if seed_review.status in SAMPLED_CLEAR:
+                return seed_review
+        else:
+            # A zero-result/budget-limited replay is unknown, not a hard
+            # failure. Continue with a fresh FAST search for this tool pair.
+            seed_review = PairFastReview("BUDGET_EXCEEDED", screen_report=seed_screen)
+            trace("SEED_REPLAY_NO_RESULT", reason="NO_RANKED_SCREEN_RESULT")
     trace("FAST_STARTED", operation_ids=[o.operation_id for o in operations],
           pinned=pinned, weights=weights, budget_s=fast_s)
     report = search_fast_candidates(
@@ -91,6 +97,10 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
         state, operations, report.candidates, outlines, tooling,
         backgauge_model=backgauge_model, budget_seconds=screen_s)
     trace("2D_RESULT", report=screen.to_dict())
-    best = screen.ranked_indices[0]
-    fresh = PairFastReview(screen.checks[best].status, report.candidates[best], report, screen)
+    if not screen.ranked_indices:
+        fresh = PairFastReview("BUDGET_EXCEEDED", fast_report=report, screen_report=screen)
+        trace("2D_NO_RANKED_RESULT", reason="NO_RANKED_SCREEN_RESULT")
+    else:
+        best = screen.ranked_indices[0]
+        fresh = PairFastReview(screen.checks[best].status, report.candidates[best], report, screen)
     return min((seed_review, fresh), key=lambda r: r.rank()) if seed_review else fresh
