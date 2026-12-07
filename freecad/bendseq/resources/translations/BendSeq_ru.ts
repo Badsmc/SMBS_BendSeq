@@ -478,6 +478,11 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>Поиск</translation>
     </message>
     <message>
+      <source>Automatic search settings</source>
+      <comment>auto_tool_search_settings</comment>
+      <translation>Параметры автоматического поиска</translation>
+    </message>
+    <message>
       <source>Searching tooling inventory</source>
       <comment>auto_tool_searching</comment>
       <translation>Поиск по складу оснастки</translation>
