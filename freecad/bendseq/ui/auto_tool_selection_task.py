@@ -518,7 +518,8 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                        for t in snap[3].all_tools()], weights=dict(snap[10]),
                 fast_pair_limit=5, total_budget_s=40,
                 both_punch_orientations=state["both_orientations"], technology=asdict(state["technology"]),
-                ignore_segments=state["ignore_segments"], continuous_lengths=continuous_lengths)
+                ignore_segments=state["ignore_segments"], continuous_lengths=continuous_lengths,
+                continuous_length_mode=("VIRTUAL_ACTIVE_BEND" if snap[-1] else "PHYSICAL"))
         except Exception as exc:
             error("START_ERROR", exc)
             details.setPlainText(str(exc))
