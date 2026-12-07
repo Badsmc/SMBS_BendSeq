@@ -5115,6 +5115,20 @@ class _PreviewPanel:
                                 tr("2d_check_unavailable_fast_candidates_remain_unverified")
                                 .format(str(exc))
                             )
+                        # A failed selected-tool Stage B check is not evidence
+                        # that the selected tools are impossible. Continue with
+                        # the library shortlist, explicitly marked as 2D-unavailable.
+                        fallback_reason = library_fallback_reason(
+                            have_tools=have_tools,
+                            candidate_count=len(all_candidates),
+                            screen=None,
+                        )
+                        _desktop_debug_event(
+                            "FAST_LIBRARY_FALLBACK_DECISION",
+                            reason=fallback_reason or "CURRENT_TOOLING_NOT_REJECTED",
+                            current_candidate_count=len(all_candidates),
+                            status="CURRENT_2D_UNAVAILABLE",
+                        )
                     finally:
                         if self._qt_is_valid(screen_button):
                             screen_button.setEnabled(True)
