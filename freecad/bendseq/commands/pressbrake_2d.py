@@ -7550,6 +7550,7 @@ class _PreviewPanel:
                         self._manual_orientation_selection(self.session.bend_order).items()
                     )),
                     "bend_order": self.session.bend_order,
+                    "station_setup": repr(getattr(self.session, "station_draft", None)),
                     "operation_tool_assignments": tuple(
                         (step.operation_id,
                          self.session.tool_assignments.get(step.operation_id).to_dict()
@@ -8308,6 +8309,7 @@ class _PreviewPanel:
                     self._current_native_tooling_identity(),
                     tuple(self.session.controller.operation_steps),
                     assignment_identity,
+                    repr(getattr(self.session, "station_draft", None)),
                     self._effective_operation_orientation_map(),
                     frozenset(self._fast_advisory_orientation_keys), interface_language(),
                 )
