@@ -408,6 +408,9 @@ def build_snapshot(
         "tooling": {
             "punch": tool_reference(getattr(tooling, "punch", None)),
             "die": tool_reference(getattr(tooling, "die", None)),
+            "punch_reversed": bool(
+                getattr(getattr(tooling, "punch", None), "punch_reversed", False)
+            ),
             "match_active_bend_length": bool(tooling.match_active_bend_length),
             "segment_assembly_active": getattr(tooling, "tool_assembly", None) is not None,
             "allow_end_zone_collision": bool(tooling.allow_end_zone_collision),
@@ -449,6 +452,9 @@ def build_snapshot(
                     bend_id=str(op.bend_id),
                     punch_tool_id=legacy_punch_id,
                     die_tool_id=legacy_die_id,
+                    punch_reversed=bool(
+                        getattr(getattr(tooling, "punch", None), "punch_reversed", False)
+                    ),
                 )
                 for op in effective_operations
             )
@@ -590,6 +596,8 @@ def decode_snapshot(raw):
         raise EmbeddedSessionError("Invalid execution mode")
     if type(tooling.get("segment_assembly_active", False)) is not bool:
         raise EmbeddedSessionError("Invalid segmented tooling setting")
+    if type(tooling.get("punch_reversed", False)) is not bool:
+        raise EmbeddedSessionError("Invalid punch orientation setting")
     # Prior version-1 FCStd documents omit these optional sections.
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
@@ -605,6 +613,7 @@ def decode_snapshot(raw):
             tooling.get("operation_assignments"), current_operations,
             legacy_punch_id=(tooling.get("punch") or {}).get("id"),
             legacy_die_id=(tooling.get("die") or {}).get("id"),
+            legacy_punch_reversed=tooling.get("punch_reversed", False),
         )
     except (ValueError, TypeError, KeyError) as exc:
         raise EmbeddedSessionError("Invalid saved station draft: " + str(exc)) from exc
