@@ -1,5 +1,6 @@
 import unittest
 from dataclasses import dataclass
+from unittest.mock import patch
 
 from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
     BendToolAssignment, BendToolAssignmentBook,
@@ -60,14 +61,22 @@ class OperationToolingCycleTests(unittest.TestCase):
             BendToolAssignment("B01", "B01", punch_tool_id="P1", die_tool_id="D1"),
             BendToolAssignment("B02", "B02", punch_tool_id="P2", die_tool_id="D2"),
         ))
-        cycle, identities = build_operation_tool_cycle(
-            sequence, self.base, book, self.profiles, {}, {}, None,
-        )
-        self.assertEqual(len(cycle.operation_setup), 2)
-        self.assertEqual(cycle.operation_setup[0][0].punch.tool_id, "P1")
-        self.assertEqual(cycle.operation_setup[0][0].die.tool_id, "D1")
-        self.assertEqual(cycle.operation_setup[1][0].punch.tool_id, "P2")
-        self.assertEqual(cycle.operation_setup[1][0].die.tool_id, "D2")
+        class CycleStub:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+        with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tooling_cycle.PressCycleController",
+            CycleStub,
+        ):
+            cycle, identities = build_operation_tool_cycle(
+                sequence, self.base, book, self.profiles, {}, {}, None,
+            )
+        layouts = cycle.kwargs["operation_setup"]
+        self.assertEqual(len(layouts), 2)
+        self.assertEqual(layouts[0][0].punch.tool_id, "P1")
+        self.assertEqual(layouts[0][0].die.tool_id, "D1")
+        self.assertEqual(layouts[1][0].punch.tool_id, "P2")
+        self.assertEqual(layouts[1][0].die.tool_id, "D2")
         self.assertNotEqual(identities["B01"], identities["B02"])
 
     def test_tool_change_does_not_carry_old_segment_assembly(self):
@@ -93,10 +102,17 @@ class OperationToolingCycleTests(unittest.TestCase):
             BendToolAssignment("B01", "B01", punch_tool_id="P1"),
             BendToolAssignment("B02", "B02", punch_tool_id="P2", die_tool_id="D2"),
         ))
-        with self.assertRaisesRegex(ValueError, "not both assigned"):
-            build_operation_tool_cycle(
-                sequence, self.base, book, self.profiles, {}, {}, None,
-            )
+        class CycleStub:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+        with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tooling_cycle.PressCycleController",
+            CycleStub,
+        ):
+            with self.assertRaisesRegex(ValueError, "not both assigned"):
+                build_operation_tool_cycle(
+                    sequence, self.base, book, self.profiles, {}, {}, None,
+                )
 
     def test_missing_profile_fails_closed(self):
         assignment = BendToolAssignment(
