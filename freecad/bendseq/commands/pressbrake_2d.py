@@ -7409,6 +7409,14 @@ class _PreviewPanel:
                         self._manual_orientation_selection(self.session.bend_order).items()
                     )),
                     "bend_order": self.session.bend_order,
+                    "operation_tool_assignments": tuple(
+                        (step.operation_id,
+                         self.session.tool_assignments.get(step.operation_id).to_dict()
+                         if getattr(self.session, "tool_assignments", None) is not None
+                         and self.session.tool_assignments.get(step.operation_id) is not None
+                         else None)
+                        for step in self.session.controller.operation_steps
+                    ),
                     "session_identity": id(self.session),
                 }
 
