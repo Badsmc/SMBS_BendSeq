@@ -5967,7 +5967,7 @@ class _PreviewPanel:
                             error=str(exc), assignments=signature,
                         )
                         self.status.setText(
-                            tr("operation_tooling_assignment_incomplete", error=exc)
+                            tr("the_check_is_incomplete") + ": " + str(exc)
                         )
                         self._press_cycle_tool_assignment_signature = signature
                         return None
@@ -8113,9 +8113,21 @@ class _PreviewPanel:
                 return note
 
             def _mesh_preview_identity(self):
+                operation_assignments = getattr(self.session, "tool_assignments", None)
+                assignment_identity = (
+                    tuple(
+                        (step.operation_id,
+                         operation_assignments.get(step.operation_id).to_dict()
+                         if operation_assignments is not None
+                         and operation_assignments.get(step.operation_id) is not None else None)
+                        for step in self.session.controller.operation_steps
+                    )
+                    if operation_assignments is not None else ()
+                )
                 return (
                     self._current_native_tooling_identity(),
                     tuple(self.session.controller.operation_steps),
+                    assignment_identity,
                     self._effective_operation_orientation_map(),
                     frozenset(self._fast_advisory_orientation_keys), interface_language(),
                 )
@@ -8300,13 +8312,45 @@ class _PreviewPanel:
                         nonlocal latest_collision
                         latest_collision = (hit, component, tool, common)
 
-                    report = screen_mesh_sequence(
-                        self.session, cycle,
-                        tuple(step.operation_id for step in operations),
-                        budget_seconds=default_budget,
-                        min_overlap_mm3=default_overlap,
-                        progress=progress, on_collision=capture_collision,
-                    )
+                    assignment_book = getattr(self.session, "tool_assignments", None)
+                    if assignment_book is not None and len(assignment_book):
+                        from freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen import (
+                            screen_operation_tool_sequence,
+                        )
+                        assigned_profiles = {}
+                        for step in self.session.controller.operation_steps:
+                            assignment = assignment_book.get(step.operation_id)
+                            if assignment is None or not assignment.has_pair:
+                                raise ValueError(
+                                    f"{step.operation_id}: assign both punch and die before Mesh"
+                                )
+                            for kind, tool_id in (
+                                ("punch", assignment.punch_tool_id),
+                                ("die", assignment.die_tool_id),
+                            ):
+                                key = kind, tool_id
+                                if key not in assigned_profiles:
+                                    assigned_profiles[key] = self.tool_library.load_tool(
+                                        tool_id, kind.upper(), use_cache=False,
+                                    )
+                        report = screen_operation_tool_sequence(
+                            self.session, self.tooling_setup, assignment_book,
+                            assigned_profiles, self._effective_operation_orientation_map(),
+                            self.cycle_config, budget_seconds=default_budget,
+                            min_overlap_mm3=default_overlap,
+                            progress=progress, on_collision=capture_collision,
+                            trace=lambda event, **data: _desktop_debug_event(
+                                "OPERATION_TOOL_MESH_" + event, **data
+                            ),
+                        )
+                    else:
+                        report = screen_mesh_sequence(
+                            self.session, cycle,
+                            tuple(step.operation_id for step in operations),
+                            budget_seconds=default_budget,
+                            min_overlap_mm3=default_overlap,
+                            progress=progress, on_collision=capture_collision,
+                        )
                     self._latest_mesh_collision = latest_collision
                     _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
                     if auto_tool_run_id:
