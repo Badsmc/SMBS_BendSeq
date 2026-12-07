@@ -36,6 +36,7 @@ class BendToolAssignment:
     status: ToolAssignmentStatus = ToolAssignmentStatus.PENDING
     reason: str = ""
     tooling_identity: str = ""
+    punch_reversed: bool = False
 
     def __post_init__(self) -> None:
         operation_id = str(self.operation_id).strip()
@@ -52,6 +53,9 @@ class BendToolAssignment:
             object.__setattr__(self, name, value or None)
         object.__setattr__(self, "reason", str(self.reason or ""))
         object.__setattr__(self, "tooling_identity", str(self.tooling_identity or ""))
+        if type(self.punch_reversed) is not bool:
+            raise ValueError("punch_reversed must be a boolean.")
+        object.__setattr__(self, "punch_reversed", self.punch_reversed)
 
     @property
     def has_pair(self) -> bool:
@@ -69,6 +73,7 @@ class BendToolAssignment:
         status: ToolAssignmentStatus = ToolAssignmentStatus.RESOLVED,
         reason: str = "",
         tooling_identity: str = "",
+        punch_reversed: bool | None = None,
     ) -> "BendToolAssignment":
         if self.is_manual:
             raise ValueError("Automatic resolution cannot overwrite a MANUAL assignment.")
@@ -79,9 +84,14 @@ class BendToolAssignment:
             status=status,
             reason=reason,
             tooling_identity=tooling_identity,
+            punch_reversed=(
+                self.punch_reversed if punch_reversed is None else punch_reversed
+            ),
         )
 
-    def with_manual_pair(self, punch_tool_id: str, die_tool_id: str) -> "BendToolAssignment":
+    def with_manual_pair(
+        self, punch_tool_id: str, die_tool_id: str, *, punch_reversed: bool = False,
+    ) -> "BendToolAssignment":
         if not str(punch_tool_id or "").strip() or not str(die_tool_id or "").strip():
             raise ValueError("Manual mode requires both a punch and a die.")
         return replace(
@@ -92,9 +102,12 @@ class BendToolAssignment:
             status=ToolAssignmentStatus.PENDING,
             reason="",
             tooling_identity="",
+            punch_reversed=punch_reversed,
         )
 
-    def with_manual_tool(self, kind: str, tool_id: str | None) -> "BendToolAssignment":
+    def with_manual_tool(
+        self, kind: str, tool_id: str | None, *, punch_reversed: bool | None = None,
+    ) -> "BendToolAssignment":
         """Pin or clear one tool component while the operator edits a pair."""
         normalized = str(kind).strip().lower()
         if normalized not in ("punch", "die"):
@@ -108,6 +121,10 @@ class BendToolAssignment:
             status=ToolAssignmentStatus.PENDING,
             reason="Manual tooling edited; compatibility and collision review required.",
             tooling_identity="",
+            punch_reversed=(
+                self.punch_reversed if punch_reversed is None
+                else punch_reversed
+            ) if normalized == "punch" else self.punch_reversed,
         )
 
     def with_manual_mode(self) -> "BendToolAssignment":
@@ -140,6 +157,7 @@ class BendToolAssignment:
             "status": self.status.value,
             "reason": self.reason,
             "tooling_identity": self.tooling_identity,
+            "punch_reversed": self.punch_reversed,
         }
 
     @classmethod
@@ -155,6 +173,7 @@ class BendToolAssignment:
             status=data.get("status", ToolAssignmentStatus.PENDING.value),
             reason=data.get("reason", ""),
             tooling_identity=data.get("tooling_identity", ""),
+            punch_reversed=data.get("punch_reversed", False),
         )
 
 
