@@ -5913,6 +5913,55 @@ class _PreviewPanel:
                     )
                 )
 
+            def _operation_tool_profile_stamps(self, book=None, operations=None):
+                if self.session is None:
+                    return ()
+                book = book or getattr(self.session, "tool_assignments", None)
+                operations = tuple(
+                    operations if operations is not None
+                    else self.session.controller.operation_steps
+                )
+                stamps = []
+                if book is None:
+                    return ()
+                for operation in operations:
+                    assignment = book.get(operation.operation_id)
+                    if assignment is None:
+                        continue
+                    for kind, tool_id in (
+                        ("PUNCH", assignment.punch_tool_id),
+                        ("DIE", assignment.die_tool_id),
+                    ):
+                        if not tool_id:
+                            continue
+                        try:
+                            path = self.tool_library.profile_path(tool_id, kind)
+                            if path.is_file():
+                                stat = path.stat()
+                                stamp = (str(path), stat.st_size, stat.st_mtime_ns)
+                            else:
+                                stamp = (str(path), None, None)
+                        except Exception as exc:
+                            stamp = (str(tool_id), "ERROR", str(exc))
+                        stamps.append((operation.operation_id, kind, stamp))
+                return tuple(stamps)
+
+            def _operation_tooling_cycle_signature(self, book, operations):
+                return (
+                    tuple(
+                        (
+                            op.operation_id,
+                            book.get(op.operation_id).mode.value,
+                            book.get(op.operation_id).punch_tool_id,
+                            book.get(op.operation_id).die_tool_id,
+                            book.get(op.operation_id).punch_reversed,
+                        ) if book.get(op.operation_id) is not None
+                        else (op.operation_id, None)
+                        for op in operations
+                    ),
+                    self._operation_tool_profile_stamps(book, operations),
+                )
+
             def _ensure_press_cycle_controller(self) -> PressCycleController | None:
                 if self.session is None:
                     self.press_cycle = None
@@ -6031,16 +6080,7 @@ class _PreviewPanel:
                     and book.get(op.operation_id).has_pair
                     for op in operations
                 )
-                signature = tuple(
-                    (
-                        op.operation_id,
-                        book.get(op.operation_id).mode.value,
-                        book.get(op.operation_id).punch_tool_id,
-                        book.get(op.operation_id).die_tool_id,
-                        book.get(op.operation_id).punch_reversed,
-                    ) if book.get(op.operation_id) is not None else (op.operation_id, None)
-                    for op in operations
-                )
+                signature = self._operation_tooling_cycle_signature(book, operations)
                 if (self.press_cycle is not None
                         and getattr(self.press_cycle, "sequence", None) is ctrl
                         and getattr(self, "_press_cycle_tool_assignment_signature", None) == signature):
@@ -6138,6 +6178,7 @@ class _PreviewPanel:
                     if self.backgauge_model is not None else 0.0
                 )
                 self.press_cycle.set_execution_mode(self.execution_mode)
+                signature = self._operation_tooling_cycle_signature(book, operations)
                 self._press_cycle_tool_assignment_signature = signature
                 return self.press_cycle
 
@@ -7556,6 +7597,7 @@ class _PreviewPanel:
                     )),
                     "bend_order": self.session.bend_order,
                     "station_setup": repr(getattr(self.session, "station_draft", None)),
+                    "operation_tool_profile_stamps": self._operation_tool_profile_stamps(),
                     "operation_tool_assignments": tuple(
                         (
                             step.operation_id,
