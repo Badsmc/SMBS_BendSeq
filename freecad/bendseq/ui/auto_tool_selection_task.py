@@ -183,7 +183,7 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     fast_pair_budget.setSingleStep(5)
     fast_pair_budget.setSuffix(" s")
     fast_pair_budget.setValue(int(preferences.value(
-        "auto_tool/fast_pair_budget_seconds", 30, type=int)))
+        "auto_tool/fast_pair_budget_seconds", int(PAIR_FAST_BUDGET_S), type=int)))
     fast_pair_budget_label = widgets.QLabel(tr("auto_tool_fast_pair_budget"))
     form.addRow(fast_pair_budget_label, fast_pair_budget)
     fast_pair_budget.valueChanged.connect(
