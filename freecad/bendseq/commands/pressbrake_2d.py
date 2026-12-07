@@ -5930,9 +5930,12 @@ class _PreviewPanel:
                         tuple(sorted(self._effective_operation_orientation_map().items())),
                     )
                     if (self.press_cycle is not None
-                            and getattr(self.press_cycle, "sequence", None) is ctrl
                             and getattr(self, "_press_cycle_tool_assignment_signature", None)
-                            == station_signature):
+                            == station_signature
+                            and tuple(getattr(self.press_cycle.sequence, "operation_steps", ()))
+                            == operations):
+                        if self.press_cycle.active_index != ctrl.active_index:
+                            self.press_cycle.select_operation(ctrl.active_index)
                         return self.press_cycle
                     try:
                         from freecad.bendseq.core.kinematics2d.station_cycle import (
