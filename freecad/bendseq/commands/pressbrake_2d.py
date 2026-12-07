@@ -35,7 +35,10 @@ from freecad.bendseq.core.kinematics2d.fold_sequence import (
     parse_manual_bend_order,
 )
 from freecad.bendseq.core.kinematics2d.staged_bends import StagedBendSequenceController
-from freecad.bendseq.core.kinematics2d.bend_tool_assignments import BendToolAssignmentBook
+from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+    BendToolAssignment, BendToolAssignmentBook, ToolAssignmentMode,
+    ToolAssignmentStatus,
+)
 from freecad.bendseq.core.kinematics2d.bend_tool_assignment_persistence import decode_tool_assignments
 from freecad.bendseq.core.kinematics2d.staged_orientation import (
     expanded_operation_orientations, reverse_axis_for_operation,
@@ -5859,32 +5862,142 @@ class _PreviewPanel:
             def _ensure_press_cycle_controller(self) -> PressCycleController | None:
                 if self.session is None:
                     self.press_cycle = None
+                    self._press_cycle_tool_assignment_signature = None
                     return None
-                if self.press_cycle is not None:
-                    ctrl = getattr(self.session, "controller", None)
-                    if ctrl is None or getattr(self.press_cycle, "sequence", None) is ctrl:
-                        self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
-                        self.press_cycle.loading_orientation_by_bend = (
-                            self._effective_operation_orientation_map()
-                        )
-                        self.press_cycle.initial_feed_preview_mm = (
-                            self.backgauge_model.initial_feed_preview_mm
-                            if self.backgauge_model is not None else 0.0
-                        )
-                        return self.press_cycle
                 ctrl = getattr(self.session, "controller", None)
                 if ctrl is None:
                     return self.press_cycle
-                self.press_cycle = PressCycleController(
-                    sequence_controller=ctrl,
-                    tooling_setup=self.tooling_setup,
-                    config=self.cycle_config,
-                    cross_section_provider=lambda: (
-                        self.session.cross_section(segments=16) if self.session is not None and hasattr(self.session, "cross_section") else None
-                    ),
-                    follow_sheet_contact_preview=True,
-                    animate_workpiece_transfer=True,
+
+                operations = tuple(getattr(ctrl, "operation_steps", ()))
+                book = getattr(self.session, "tool_assignments", None)
+                if book is None:
+                    book = BendToolAssignmentBook()
+                    self.session.tool_assignments = book
+
+                global_punch = getattr(getattr(self.tooling_setup, "punch", None), "tool_id", None)
+                global_die = getattr(getattr(self.tooling_setup, "die", None), "tool_id", None)
+                had_assignments = len(book) > 0
+                if had_assignments:
+                    book.reconcile(operations)
+                if global_punch and global_die:
+                    for operation in operations:
+                        assignment = book.get(operation.operation_id)
+                        if assignment is None:
+                            assignment = BendToolAssignment(
+                                operation.operation_id, operation.bend_id,
+                                punch_tool_id=global_punch, die_tool_id=global_die,
+                                reason="Inherited from the current global tooling selection; recheck required.",
+                            )
+                            book.set(assignment)
+                        elif (not assignment.has_pair
+                                and assignment.mode is ToolAssignmentMode.AUTO):
+                            from dataclasses import replace as replace_assignment
+                            book.set(replace_assignment(
+                                assignment,
+                                punch_tool_id=global_punch,
+                                die_tool_id=global_die,
+                                status=ToolAssignmentStatus.PENDING,
+                                reason="Inherited from the current global tooling selection; recheck required.",
+                            ))
+
+                has_operation_assignments = bool(operations) and all(
+                    book.get(op.operation_id) is not None
+                    and book.get(op.operation_id).has_pair
+                    for op in operations
                 )
+                signature = tuple(
+                    (op.operation_id,
+                     book.get(op.operation_id).to_dict()
+                     if book.get(op.operation_id) is not None else None)
+                    for op in operations
+                )
+                if (self.press_cycle is not None
+                        and getattr(self.press_cycle, "sequence", None) is ctrl
+                        and getattr(self, "_press_cycle_tool_assignment_signature", None) == signature):
+                    self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
+                    self.press_cycle.loading_orientation_by_bend = (
+                        self._effective_operation_orientation_map()
+                    )
+                    self.press_cycle.initial_feed_preview_mm = (
+                        self.backgauge_model.initial_feed_preview_mm
+                        if self.backgauge_model is not None else 0.0
+                    )
+                    return self.press_cycle
+
+                self.press_cycle = None
+                if has_operation_assignments:
+                    try:
+                        from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
+                            build_operation_tool_cycle,
+                        )
+                        profiles = {}
+                        for operation in operations:
+                            assignment = book.get(operation.operation_id)
+                            for kind, tool_id, current in (
+                                ("punch", assignment.punch_tool_id, self.tooling_setup.punch),
+                                ("die", assignment.die_tool_id, self.tooling_setup.die),
+                            ):
+                                key = kind, tool_id
+                                if key in profiles:
+                                    continue
+                                if current is not None and current.tool_id == tool_id:
+                                    profiles[key] = current
+                                else:
+                                    profiles[key] = self.tool_library.load_tool(
+                                        tool_id, kind.upper(), use_cache=False,
+                                    )
+                        self.press_cycle, identities = build_operation_tool_cycle(
+                            ctrl, self.tooling_setup, book, profiles,
+                            self._effective_operation_orientation_map(),
+                            self._rear_frame_for_preview(), self.cycle_config,
+                        )
+                        self.press_cycle._cross_section_provider = lambda: (
+                            self.session.cross_section(segments=16)
+                            if self.session is not None and hasattr(self.session, "cross_section")
+                            else None
+                        )
+                        _desktop_debug_event(
+                            "OPERATION_TOOLING_CYCLE_READY",
+                            assignments=signature, identities=identities,
+                            evidence="ASSIGNED_TOOLING_USED_UNVERIFIED_UNTIL_COLLISION_REVIEW",
+                        )
+                    except Exception as exc:
+                        _desktop_debug_event(
+                            "OPERATION_TOOLING_CYCLE_BLOCKED",
+                            error=str(exc), assignments=signature,
+                        )
+                        self.status.setText(
+                            tr("operation_tooling_assignment_incomplete", error=exc)
+                        )
+                        self._press_cycle_tool_assignment_signature = signature
+                        return None
+                else:
+                    if had_assignments and operations:
+                        missing = [
+                            op.operation_id for op in operations
+                            if book.get(op.operation_id) is None
+                            or not book.get(op.operation_id).has_pair
+                        ]
+                        if missing:
+                            message = "Unresolved punch/die assignment: " + ", ".join(missing)
+                            _desktop_debug_event(
+                                "OPERATION_TOOLING_CYCLE_BLOCKED",
+                                error=message, assignments=signature,
+                            )
+                            self.status.setText(message)
+                            self._press_cycle_tool_assignment_signature = signature
+                            return None
+                    self.press_cycle = PressCycleController(
+                        sequence_controller=ctrl,
+                        tooling_setup=self.tooling_setup,
+                        config=self.cycle_config,
+                        cross_section_provider=lambda: (
+                            self.session.cross_section(segments=16)
+                            if self.session is not None and hasattr(self.session, "cross_section") else None
+                        ),
+                        follow_sheet_contact_preview=True,
+                        animate_workpiece_transfer=True,
+                    )
                 self.press_cycle.shared_stroke_for_step = self._playback_tool_stroke
                 self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
                 self.press_cycle.loading_orientation_by_bend = (
@@ -5895,6 +6008,7 @@ class _PreviewPanel:
                     if self.backgauge_model is not None else 0.0
                 )
                 self.press_cycle.set_execution_mode(self.execution_mode)
+                self._press_cycle_tool_assignment_signature = signature
                 return self.press_cycle
 
             def set_cycle_mode(self, mode: CycleExecutionMode | str) -> None:
