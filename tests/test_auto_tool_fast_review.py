@@ -94,9 +94,11 @@ class AutoToolFastReviewTests(unittest.TestCase):
         fresh = NS(estimated_cost=2)
         empty = Mock(ranked_indices=(), checks=())
         clear = Mock(ranked_indices=(0,), checks=(NS(status="SAMPLED_2D_TOOLS_ONLY"),))
-        with patch(MODULE + ".FoldState"), \\
-             patch(MODULE + ".search_fast_candidates", return_value=Mock(candidates=(fresh,))) as search, \\
-             patch(MODULE + ".screen_fast_shortlist", side_effect=(empty, clear)):
+        with (
+            patch(MODULE + ".FoldState"),
+            patch(MODULE + ".search_fast_candidates", return_value=Mock(candidates=(fresh,))) as search,
+            patch(MODULE + ".screen_fast_shortlist", side_effect=(empty, clear)),
+        ):
             result = review_pair(live, ops, {}, object(), pinned={}, weights={},
                                  backgauge_model=None, seed_candidates=(seed,))
         search.assert_called_once()
@@ -107,9 +109,11 @@ class AutoToolFastReviewTests(unittest.TestCase):
         live = NS(graph=object(), fixed_panel="P0")
         report = Mock(candidates=(NS(estimated_cost=1),))
         empty = Mock(ranked_indices=(), checks=())
-        with patch(MODULE + ".FoldState"), \\
-             patch(MODULE + ".search_fast_candidates", return_value=report), \\
-             patch(MODULE + ".screen_fast_shortlist", return_value=empty):
+        with (
+            patch(MODULE + ".FoldState"),
+            patch(MODULE + ".search_fast_candidates", return_value=report),
+            patch(MODULE + ".screen_fast_shortlist", return_value=empty),
+        ):
             result = review_pair(live, (NS(operation_id="B01"),), {}, object(),
                                  pinned={}, weights={}, backgauge_model=None)
         self.assertEqual(result.status, "BUDGET_EXCEEDED")
