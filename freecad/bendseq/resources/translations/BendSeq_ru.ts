@@ -1280,9 +1280,9 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>Матрица:</translation>
     </message>
     <message>
-      <source>Die is unsuitable for the flange</source>
+      <source>Flat flange support warning</source>
       <comment>die_flange_warning_title</comment>
-      <translation>Матрица не подходит для полки</translation>
+      <translation>Предупреждение: опора полки</translation>
     </message>
     <message>
       <source>Die, mm × qty</source>
@@ -1657,9 +1657,9 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>{operation}  —  {angle:+.1f}° (закреплён)</translation>
     </message>
     <message>
-      <source>{bend}: flange {flange:.2f} mm is shorter than die opening V={opening:.2f} mm. This die is unsuitable under the minimum-flange rule.</source>
+      <source>{bend}: flat flange {flange:.2f} mm is shorter than nominal support V/2={minimum:.2f} mm (V={opening:.2f} mm). Check the die and actual forming limits.</source>
       <comment>flange_below_die_opening</comment>
-      <translation>{bend}: полка {flange:.2f} мм короче раскрытия V={opening:.2f} мм. По правилу минимальной полки эта матрица не подходит.</translation>
+      <translation>{bend}: полка по развёртке {flange:.2f} мм короче номинальной опоры V/2={minimum:.2f} мм (V={opening:.2f} мм). Проверьте матрицу и реальные ограничения гибки.</translation>
     </message>
     <message>
       <source>Flange dimension unavailable for: {bends}. Compatibility is unverified.</source>
