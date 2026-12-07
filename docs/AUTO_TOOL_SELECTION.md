@@ -241,23 +241,27 @@ same V/2 helper. FLANGE_DIE_CHECK, AUTO_TOOL_FLANGE_SUPPORT and
 AUTO_TOOL_STATION_FLANGE_SUPPORT record the full opening, flat flange and
 nominal threshold. A passed geometric screen is not a forming guarantee.
 
-## One-click FAST fallback
+## FAST operator workflow
 
-FAST first runs its existing selected-tool beam, multi-side and recovery
-stages. When no candidate is returned, or no candidate has a complete sampled
-2D clear status after Stage B, it automatically opens the library shortlist
-and starts searching. If Stage B raises an error or returns no ranked result, the
-library search still opens with no seed candidates; the failed check is recorded
-as unavailable, never as proof that the current tooling is impossible. A
-timeout/incomplete result is not proof of infeasibility. The original FAST page
-remains available. Each alternative first replays up to
-five existing pinned-compatible sequences using its own tool profiles, then
-runs fresh FAST if none passes. The separate Auto Tool Selection button starts
-immediately as well. Advanced controls are collapsed by default; no material
-entry is required, no library-default punch reversal is changed, and Mesh is
-opt-in. In simple mode only sampled-clear alternatives are applicable.
-Existing stock and clamp data are still required; missing data is logged rather
-than invented. The user explicitly applies the selected pair and sequence.
-FAST_LIBRARY_FALLBACK_* and AUTO_TOOL_SIMPLE_ENTRY/SEED_REPLAY_* record the
-branch decision and every alternative. Changing tooling invalidates the old
-FAST page's apply action. Multi-station workflow remains independent.
+Clicking FAST opens the native Task Panel options only; it does not inspect the
+part, run a sequence search, screen tooling or start the inventory worker.
+The panel contains one checkbox, "Auto Tool Selection", and one Search button.
+
+- Checkbox OFF: Search runs the existing FAST sequence search with only the
+  punch and die currently selected by the operator. It never substitutes tools
+  from the library, including when no sequence is found or the 2D screen fails.
+- Checkbox ON: Search starts the automatic tooling workflow. The add-on
+  searches compatible punch/die pairs from the local library, reviews each
+  candidate with its own tooling profiles, and searches for a bend sequence.
+  A candidate is only applied when its existing sampled review permits it;
+  inconclusive or blocked candidates are not silently applied.
+- Closing the options page or changing no setting performs no calculation.
+  The result stays in the existing native Tasks workflow; no second viewer
+  shell is introduced.
+
+The former implicit FAST-to-library fallback and the separate prominent
+Auto Tool Selection button on the Simulation page have been removed. The
+selected-tool and library workflows are now explicitly chosen by the checkbox.
+Multi-station tools remain a separate workflow and are not substituted by the
+single-pair search. Native FreeCAD acceptance is still required; sampled 2D
+results are not continuous 3D clearance proof.
