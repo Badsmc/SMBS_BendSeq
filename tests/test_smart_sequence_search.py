@@ -112,7 +112,7 @@ class SmartSequenceSearchTests(unittest.TestCase):
             if assignments["B01"].punch_id == "P1":
                 return {"status": "POTENTIAL_2D_INTERFERENCE",
                         "findings": [{"operation": "B02"}]}
-            if assignments["B02"].punch_id == "P2":
+            if assignments.get("B02") is not None and assignments["B02"].punch_id == "P2":
                 return {"status": "SAMPLED_2D_TOOLS_ONLY", "complete": True}
             return {"status": "POTENTIAL_2D_INTERFERENCE",
                     "findings": [{"operation": "B01"}]}
