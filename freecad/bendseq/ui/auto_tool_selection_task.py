@@ -136,14 +136,6 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     material_box.setTitle(tr("auto_tool_search_settings"))
     # Only the FAST time-budget control is exposed; material and machine
     # technology inputs remain hidden unless the advanced workflow is enabled.
-    for row_index in range(form.rowCount()):
-        label_item = form.itemAt(row_index, widgets.QFormLayout.LabelRole)
-        field_item = form.itemAt(row_index, widgets.QFormLayout.FieldRole)
-        for item in (label_item, field_item):
-            widget = item.widget() if item is not None else None
-            if widget is not None and widget not in (fast_pair_budget, fast_pair_budget_label):
-                widget.hide()
-
     def review_budget_s():
         return max(TOTAL_REVIEW_BUDGET_S,
                    fast_pair_budget.value() * 5 + PAIR_SCREEN_BUDGET_S * 5 + 30.0)
@@ -187,6 +179,15 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         "auto_tool/fast_pair_budget_seconds", int(PAIR_FAST_BUDGET_S), type=int)))
     fast_pair_budget_label = widgets.QLabel(tr("auto_tool_fast_pair_budget"))
     form.addRow(fast_pair_budget_label, fast_pair_budget)
+    # Hide the advanced material/machine fields only after the FAST budget
+    # widgets exist; otherwise the exclusion check raises UnboundLocalError.
+    for row_index in range(form.rowCount()):
+        label_item = form.itemAt(row_index, widgets.QFormLayout.LabelRole)
+        field_item = form.itemAt(row_index, widgets.QFormLayout.FieldRole)
+        for item in (label_item, field_item):
+            widget = item.widget() if item is not None else None
+            if widget is not None and widget not in (fast_pair_budget, fast_pair_budget_label):
+                widget.hide()
     fast_pair_budget.valueChanged.connect(
         lambda value: preferences.setValue("auto_tool/fast_pair_budget_seconds", int(value))
     )
