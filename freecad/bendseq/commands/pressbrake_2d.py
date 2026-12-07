@@ -3698,6 +3698,10 @@ class _PreviewPanel:
                     return single
                 length = math.dist(*stroke_axis(group, state.bends))
                 setup = self.tooling_setup
+                cycle = getattr(self, "press_cycle", None)
+                if (cycle is not None and cycle.operation_setup is not None
+                        and 0 <= index < len(cycle.operation_setup)):
+                    setup = cycle.operation_setup[index][0]
                 if setup.match_active_bend_length and setup.punch is not None and setup.die is not None:
                     return group
                 if setup.tool_assembly is not None:
