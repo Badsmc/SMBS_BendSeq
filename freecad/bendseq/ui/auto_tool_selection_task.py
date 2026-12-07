@@ -19,7 +19,7 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
 from freecad.bendseq.core.kinematics2d.tooling_assembly import ToolAssembly
 from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
-    ToolAssignmentMode, ToolAssignmentStatus,
+    BendToolAssignmentBook, ToolAssignmentMode, ToolAssignmentStatus,
 )
 from freecad.bendseq.ui.localization import tr
 
@@ -698,6 +698,8 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
         debug_event("AUTO_TOOL_" + event, run_id=run_id, **data)
 
     old_setup = None
+    old_assignments = None
+    assignment_book = None
     changed = False
     sequence_applied = False
     try:
@@ -737,6 +739,7 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
         virtual_mode = bool(snap[-1])
         assignment_book = getattr(workspace.session, "tool_assignments", None)
         if assignment_book is not None:
+            old_assignments = assignment_book.to_dict()
             manual_pairs = {
                 (item.punch_tool_id, item.die_tool_id, item.punch_reversed)
                 for item in assignment_book
@@ -840,6 +843,12 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
                     workspace.virtual_tool_len_checkbox.setChecked(old_setup.match_active_bend_length)
                 finally:
                     workspace.virtual_tool_len_checkbox.blockSignals(blocked)
+                if old_assignments is not None and workspace.session is not None:
+                    workspace.session.tool_assignments = BendToolAssignmentBook.from_dict(
+                        old_assignments
+                    )
+                    workspace._press_cycle_tool_assignment_signature = None
+                    workspace._update_operation_tooling_columns()
                 workspace.press_cycle = None
                 workspace._refresh_tooling_combos()
                 workspace._update_tooling_status_label()
