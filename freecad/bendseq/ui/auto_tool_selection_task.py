@@ -265,13 +265,24 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         lines += [" / ".join(filter(None, (p, d))) + ": " + reason
                   for p, d, reason in result.rejected[:100]]
         if not advanced.isChecked():
-            lines = lines[:2] + ([tr("auto_tool_simple_no_clear")] if
-                not any(r.status in SAMPLED_CLEAR and r.candidate is not None for r in state["reviews"].values())
-                and not busy() else []) + ([tr("punch") + ": " + candidate.punch_id,
-                  tr("die") + ": " + candidate.die_id,
-                  "FAST / 2D: " + (review.status if review else "NOT_CHECKED"),
-                  " → ".join(review.candidate.operation_ids) if review and review.candidate else ""]
-                  if candidate else [])
+            simple_lines = lines[:2]
+            if (not any(r.status in SAMPLED_CLEAR and r.candidate is not None
+                        for r in state["reviews"].values()) and not busy()):
+                simple_lines.append(tr("auto_tool_simple_no_clear"))
+            if candidate is not None:
+                simple_lines += [tr("punch") + ": " + candidate.punch_id,
+                                 tr("die") + ": " + candidate.die_id,
+                                 "FAST / 2D: " + (review.status if review else "NOT_CHECKED"),
+                                 " → ".join(review.candidate.operation_ids)
+                                 if review and review.candidate else ""]
+            # Keep inventory rejection reasons visible in the simple workflow.
+            # Operators need to know whether stock data, segment lengths or
+            # clamp support prevented a candidate from reaching FAST/2D.
+            if result is not None and result.rejected:
+                simple_lines += ["", tr("auto_tool_rejected")]
+                simple_lines += [" / ".join(filter(None, (p, d))) + ": " + reason
+                                 for p, d, reason in result.rejected[:100]]
+            lines = simple_lines
         details.setPlainText("\n".join(lines))
 
     def finish_reviews(reason):
@@ -307,8 +318,9 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
                     status=review.status, candidate=review.candidate.to_dict())
                 QtCore.QTimer.singleShot(0, apply_pair)
                 return
-        if not rows:
-            details.setPlainText(tr("auto_tool_simple_no_clear"))
+        # refresh() above already presents the no-result state and the
+        # exact inventory rejection reasons; do not overwrite it with a
+        # generic message.
 
     def review_next():
         if state["closed"]:
