@@ -8552,6 +8552,46 @@ class _PreviewPanel:
                             progress=progress, on_collision=capture_collision,
                         )
                     self._latest_mesh_collision = latest_collision
+                    assignment_book = getattr(self.session, "tool_assignments", None)
+                    assignment_evidence = report.get("tooling_assignments", {})
+                    if assignment_book is not None and assignment_evidence:
+                        finding_operations = {
+                            item.get("operation") for item in report.get("findings", ())
+                        }
+                        unresolved_operations = {
+                            item.get("operation") for item in report.get("unresolved", ())
+                        }
+                        conditional_operations = {
+                            item.get("operation") for item in report.get("conditional_findings", ())
+                        }
+                        for operation_id in report.get("completed", ()):
+                            assignment = assignment_book.get(operation_id)
+                            evidence = assignment_evidence.get(operation_id)
+                            if assignment is None or evidence is None:
+                                continue
+                            if operation_id in finding_operations:
+                                reason = (
+                                    "Sampled collision detected; the assigned pair remains unverified."
+                                )
+                            elif operation_id in unresolved_operations:
+                                reason = (
+                                    "Native collision evidence is unresolved; full verification is pending."
+                                )
+                            elif operation_id in conditional_operations:
+                                reason = (
+                                    "Conditional sampled overlap; full verification is pending."
+                                )
+                            else:
+                                reason = (
+                                    "No collision at sampled positions; continuous motion and machine clearance remain unverified."
+                                )
+                            assignment_book.set(replace(
+                                assignment,
+                                status=ToolAssignmentStatus.UNVERIFIED,
+                                reason=reason,
+                                tooling_identity=evidence.get("identity", ""),
+                            ))
+                        self._update_operation_tooling_columns()
                     _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
                     if auto_tool_run_id:
                         _desktop_debug_event("AUTO_TOOL_MESH_RESULT", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
