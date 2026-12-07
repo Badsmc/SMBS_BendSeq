@@ -18,6 +18,9 @@ from freecad.bendseq.core.kinematics2d.auto_tool_retry import (attempt_order, me
 from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
 from freecad.bendseq.core.kinematics2d.tooling_assembly import ToolAssembly
+from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+    ToolAssignmentMode, ToolAssignmentStatus,
+)
 from freecad.bendseq.ui.localization import tr
 
 
@@ -732,6 +735,19 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
         log("APPLY_ORIENTATION", punch=c.punch_id, library_default=library_punch.punch_reversed,
             actual=punch.punch_reversed, library_written=False)
         virtual_mode = bool(snap[-1])
+        assignment_book = getattr(workspace.session, "tool_assignments", None)
+        if assignment_book is not None:
+            manual_pairs = {
+                (item.punch_tool_id, item.die_tool_id, item.punch_reversed)
+                for item in assignment_book
+                if item.mode is ToolAssignmentMode.MANUAL and item.has_pair
+            }
+            selected_pair = (c.punch_id, c.die_id, bool(punch.punch_reversed))
+            if manual_pairs and any(pair != selected_pair for pair in manual_pairs):
+                raise ValueError(
+                    "Auto Tool Selection uses one pair for AUTO rows. "
+                    "A different MANUAL operation pair is pinned; use FAST with the per-operation assignments."
+                )
         setup = replace(workspace.tooling_setup, tool_assembly=None,
                         match_active_bend_length=virtual_mode, punch_section_offsets_xm=(),
                         die_section_offsets_xm=())
@@ -772,6 +788,24 @@ def _apply_selection(workspace, tool_kind, snap, c, candidate, run_id, check_mes
             workspace._apply_tool_assembly(assembly)
             if workspace.tooling_setup.tool_assembly != assembly:
                 raise RuntimeError("Selected assembly was not applied")
+        if assignment_book is not None:
+            operations_for_assignment = tuple(workspace.session.controller.operation_steps)
+            assignment_book.reconcile(operations_for_assignment)
+            for operation in operations_for_assignment:
+                assignment = assignment_book.get(operation.operation_id)
+                if assignment is not None and assignment.mode is ToolAssignmentMode.AUTO:
+                    assignment_book.set(replace(
+                        assignment,
+                        punch_tool_id=c.punch_id,
+                        die_tool_id=c.die_id,
+                        punch_reversed=bool(punch.punch_reversed),
+                        status=ToolAssignmentStatus.PENDING,
+                        reason="Auto Tool Selection pair applied; Mesh collision review required.",
+                        tooling_identity="",
+                    ))
+            workspace.press_cycle = None
+            workspace._press_cycle_tool_assignment_signature = None
+            workspace._update_operation_tooling_columns()
         log("APPLY_SEQUENCE_STARTED", candidate=candidate.to_dict(), pinned=pinned)
         # Use the same code path as the normal FAST result dialog.
         workspace._set_task_result("FAST", "running", tr("apply_unverified_sequence"))
