@@ -107,7 +107,11 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     advanced = widgets.QCheckBox(tr("advanced"))
     layout.addWidget(advanced)
     layout.addWidget(material_box)
+    # FAST auto mode is intentionally operator-input-free. Technology limits
+    # remain unknown unless supplied by the machine/project model; they must
+    # never be guessed from a popup form during an automatic tooling search.
     material_box.hide()
+    advanced.hide()
 
     def pick_material(*_):
         item = materials.get(material.currentData())
@@ -145,17 +149,22 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
     stop.setEnabled(False)
     layout.addWidget(search)
     layout.addWidget(stop)
+    # The inventory search starts automatically after FAST's Search button.
+    # Do not expose a second form asking the operator to choose candidates.
+    search.hide()
     both_orientations = widgets.QCheckBox(tr("auto_tool_both_orientations"))
     both_orientations.setChecked(False)
     layout.addWidget(both_orientations)
     choices = widgets.QComboBox()
     layout.addWidget(choices)
+    choices.hide()
     details = widgets.QPlainTextEdit()
     details.setReadOnly(True)
     layout.addWidget(details)
     apply = widgets.QPushButton(tr("auto_tool_apply") + " + " + tr("apply_unverified_sequence"))
     apply.setEnabled(False)
     layout.addWidget(apply)
+    apply.hide()
     run_mesh = widgets.QCheckBox(tr("run_mesh"))
     run_mesh.setChecked(False)
     layout.addWidget(run_mesh)
@@ -399,17 +408,22 @@ def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates
         if busy():
             return
         state.update(result=None, reviews={}, rows=[], pending=[], variants=[], technology_reports={}, run=uuid4().hex,
-                     both_orientations=both_orientations.isChecked(),
+                     both_orientations=False,
                      started=monotonic())
         choices.clear()
         apply.setEnabled(False)
         try:
             snap = _snapshot(workspace)
-            state["technology"] = read_technology()
+            state["technology"] = TechnologyInputs(None, None)
             log("SIMPLE_ENTRY", fallback_reason=fallback_reason, seed_count=len(seed_candidates),
-                advanced=advanced.isChecked())
+                advanced=False, operator_inputs=False)
             if not snap[4].centres_mm:
-                raise ValueError(tr("set_clamp_centres_or_their_count_in_the_clamps"))
+                raise ValueError(
+                    "Automatic tooling search cannot determine clamp positions. "
+                    "Load a press-brake model with clamp geometry or define the clamp "
+                    "layout once in the tooling-library configuration. FAST will not "
+                    "invent machine clamp positions."
+                )
             if not snap[0].can_reorder():
                 raise ValueError(tr("auto_tool_stale"))
             log("STARTED", part=snap[0].part_label, bends=[asdict(b) for b in snap[1]],
