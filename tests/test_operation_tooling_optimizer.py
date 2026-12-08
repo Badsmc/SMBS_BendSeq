@@ -153,6 +153,8 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         self.assertEqual(first.die_tool_id, "D1")
         self.assertEqual(first.segment_plan, plan_data)
         self.assertEqual(first.tooling_identity, "identity-1")
+        self.assertEqual(first.status.value, "UNVERIFIED")
+        self.assertIn("native Mesh review remains required", first.reason)
         self.assertEqual(second.segment_plan, plan_data)
         self.assertEqual(second.tooling_identity, "identity-2")
         self.assertEqual(self.book.get("B03").tooling_identity, "identity-3")
