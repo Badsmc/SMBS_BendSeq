@@ -251,9 +251,9 @@ def show_operation_auto_tool_selection(
                             run_id=state["run_id"], **data,
                         ),
                     )
-                    state["queue"].put((inventory, None))
+                    state["queue"].put(("inventory", inventory, None))
                 except Exception as exc:
-                    state["queue"].put((None, (str(exc), traceback.format_exc())))
+                    state["queue"].put(("inventory", None, (str(exc), traceback.format_exc())))
             Thread(target=worker, daemon=True, name="BendSeqPerOperationInventory").start()
             state["timer"].start()
             log("INVENTORY_STARTED", operation_count=len(operations),
@@ -263,7 +263,7 @@ def show_operation_auto_tool_selection(
         except Exception as exc:
             fail(str(exc), exc)
 
-    def review_and_apply(inventory):
+    def start_review(inventory):
         try:
             if not snapshot_is_current():
                 raise ValueError(tr("auto_tool_stale"))
@@ -276,32 +276,57 @@ def show_operation_auto_tool_selection(
                 BendToolAssignmentBook,
             )
             book = BendToolAssignmentBook.from_dict(state["book_snapshot"])
-            result = state["optimizer"](
-                state["snapshot"][0].fold_state,
-                state["operations"],
-                state["snapshot"][0].panel_vertices_xy,
-                workspace.tooling_setup,
-                book,
-                state["profiles"],
-                inventory.candidates_by_operation,
-                pinned=state["pinned"],
-                weights=dict(state["snapshot"][10]),
-                backgauge_model=workspace.backgauge_model,
-                clearance_mm=float(workspace.cycle_config.initial_clearance_mm),
-                fast_s=5.0,
-                screen_s=1.5,
-                max_results=10,
-                beam_width=8,
-                budget_s=55.0,
-                seed_candidates=seed_candidates,
-                cancelled=state["cancel"].is_set,
-                trace=log,
-            )
+            base_tooling = replace(workspace.tooling_setup)
+            backgauge_model = workspace.backgauge_model
+            clearance_mm = float(workspace.cycle_config.initial_clearance_mm)
+            fold_state = state["snapshot"][0].fold_state
+            outlines = state["snapshot"][0].panel_vertices_xy
+            def review_worker():
+                try:
+                    result = state["optimizer"](
+                        fold_state,
+                        state["operations"],
+                        outlines,
+                        base_tooling,
+                        book,
+                        state["profiles"],
+                        inventory.candidates_by_operation,
+                        pinned=state["pinned"],
+                        weights=dict(state["snapshot"][10]),
+                        backgauge_model=backgauge_model,
+                        clearance_mm=clearance_mm,
+                        fast_s=5.0,
+                        screen_s=1.5,
+                        max_results=10,
+                        beam_width=8,
+                        budget_s=55.0,
+                        seed_candidates=seed_candidates,
+                        cancelled=state["cancel"].is_set,
+                        trace=log,
+                    )
+                    state["queue"].put(("review", (inventory, result), None))
+                except Exception as exc:
+                    state["queue"].put(("review", None, (str(exc), traceback.format_exc())))
+            Thread(
+                target=review_worker, daemon=True,
+                name="BendSeqPerOperationFASTReview",
+            ).start()
+        except Exception as exc:
+            fail(str(exc), exc)
+
+    def apply_review_result(inventory, result):
+        try:
             if state["cancel"].is_set():
                 fail(tr("auto_tool_stop"))
                 return
             if not snapshot_is_current():
                 raise ValueError(tr("auto_tool_stale"))
+            from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+                BendToolAssignmentBook,
+            )
+            from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
+                apply_operation_tool_plan,
+            )
             selected = next((
                 (index, plan) for index, plan in enumerate(result.search_result.plans)
                 if plan.status in SAMPLED_CLEAR
@@ -468,21 +493,24 @@ def show_operation_auto_tool_selection(
         if state["closed"]:
             return
         try:
-            inventory, failure = state["queue"].get_nowait()
+            stage, payload, failure = state["queue"].get_nowait()
         except Empty:
             return
-        state["timer"].stop()
         if failure is not None:
+            state["timer"].stop()
             fail(failure[0])
-            log("INVENTORY_ERROR", error=failure[0], traceback=failure[1])
+            log(stage.upper() + "_ERROR", error=failure[0], traceback=failure[1])
             return
         if state["cancel"].is_set():
+            state["timer"].stop()
             fail(tr("auto_tool_stop"))
             return
-        try:
-            review_and_apply(inventory)
-        except Exception as exc:
-            fail(str(exc), exc)
+        if stage == "inventory":
+            start_review(payload)
+            return
+        state["timer"].stop()
+        inventory, result = payload
+        apply_review_result(inventory, result)
 
     state["timer"] = QtCore.QTimer(dialog)
     state["timer"].setInterval(100)
