@@ -104,6 +104,11 @@ movable-clamp repositioning instead of silently reusing the global assembly.
 The tooling identity hash includes the exact segment plan, so changing only a
 segment boundary invalidates prior collision evidence.
 
+`build_candidate_tooling_map` can now turn a complete optimizer candidate map
+into isolated per-operation `ToolingSetup2D` instances for FAST proxy search
+and sampled 2D screening. It checks full operation coverage and refuses any
+candidate that attempts to replace a MANUAL row.
+
 The optimizer also recognizes the sampled-clear status names returned by
 the existing FAST/2D review lifecycle.
 
