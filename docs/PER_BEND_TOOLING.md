@@ -96,6 +96,9 @@ lists for AUTO rows by running the existing library/segment planner against
 each operation's own bend length, flange, thickness, and angle. MANUAL rows
 are excluded from inventory generation and remain pinned by the optimizer.
 Each candidate retains its exact pair-specific segment plan in its payload.
+When the planner leaves punch reversal unspecified, the inventory uses the
+loaded library profile's actual default orientation; it does not assume a
+normal mounting when that orientation is unavailable.
 
 The assignment record now persists that segment plan alongside the tool IDs,
 punch reversal and tooling identity. The reviewed-plan application helper
