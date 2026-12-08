@@ -75,9 +75,31 @@ class OperationToolCandidateInventoryTests(unittest.TestCase):
                 ignore_segments=True,
                 continuous_lengths={("punch", "P1"): 500.0, ("die", "D1"): 500.0},
                 continuous_length_mode="VIRTUAL_ACTIVE_BEND",
+                punch_orientation_defaults={"P1": False},
             )
         saved = result.candidates_by_operation["OP1"][0].payload.plan
         self.assertEqual(saved["continuous_length_mode"], "VIRTUAL_ACTIVE_BEND")
+
+    def test_missing_library_default_orientation_rejects_candidate_without_guessing(self):
+        operation = SimpleNamespace(operation_id="OP1", bend_id="B1", kind="SINGLE")
+        book = BendToolAssignmentBook((BendToolAssignment("OP1", "B1"),))
+        requirement = BendRequirement("B1", 300.0, 12.0, 2.0, 90.0)
+        candidate = ToolCandidate(
+            "P1", "D1", 12.0,
+            {"status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+             "punch_segments": [{"length_mm": 300.0}],
+             "die_segments": [{"length_mm": 300.0}]},
+            (), (0,),
+        )
+        with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_candidate_inventory.shortlist",
+            return_value=SelectionResult((candidate,), (), True, 1),
+        ):
+            result = build_operation_candidate_inventory(
+                object(), (operation,), {"B1": requirement}, book, object(),
+            )
+        self.assertEqual(result.candidates_by_operation["OP1"], ())
+        self.assertEqual(result.rejected_operations, ("OP1",))
 
     def test_manual_assignment_is_not_replaced_by_inventory(self):
         operation = SimpleNamespace(operation_id="OP1", bend_id="B1", kind="SINGLE")
