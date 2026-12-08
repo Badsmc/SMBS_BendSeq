@@ -83,7 +83,8 @@ def coarse_tool_gate(screen: Any) -> CoarseToolGate:
     """
     found: dict[tuple[int, str, bool], dict] = {}
     for check in getattr(screen, "checks", ()):
-        if getattr(check, "status", None) != "POTENTIAL_2D_INTERFERENCE":
+        if getattr(check, "status", None) not in (
+                "NEEDS_3D_REVIEW", "POTENTIAL_2D_INTERFERENCE"):
             continue
         transition = getattr(check, "failed_transition", None)
         if (not isinstance(transition, tuple) or len(transition) != 3
