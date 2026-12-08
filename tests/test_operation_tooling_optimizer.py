@@ -179,7 +179,7 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
             self.book, reviewed,
             tooling_identities={"B01": "id-1", "B03": "id-3"},
         )
-        self.assertIs(self.book.get("B02").mode.value, "MANUAL")
+        self.assertEqual(self.book.get("B02").mode.value, "MANUAL")
         self.assertEqual(self.book.get("B02").punch_tool_id, "PM")
         self.assertEqual(self.book.get("B02").die_tool_id, "DM")
 
