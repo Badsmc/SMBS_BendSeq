@@ -1,5 +1,6 @@
 import unittest
 from dataclasses import dataclass
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
