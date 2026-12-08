@@ -259,7 +259,7 @@ def show_operation_auto_tool_selection(
                             for (kind, tool_id), profile in profiles.items()
                             if kind == "punch"
                         },
-                        max_candidates_per_operation=6,
+                        max_candidates_per_operation=10,
                         max_pairs_per_operation=250,
                         budget_s_per_operation=3.0,
                         cancelled=cancel.is_set,
@@ -312,10 +312,10 @@ def show_operation_auto_tool_selection(
                         weights=dict(state["snapshot"][10]),
                         backgauge_model=backgauge_model,
                         clearance_mm=clearance_mm,
-                        fast_s=PAIR_FAST_BUDGET_S,
+                        fast_s=8.0,
                         screen_s=PAIR_SCREEN_BUDGET_S,
                         max_results=10,
-                        beam_width=8,
+                        beam_width=30,
                         budget_s=TOTAL_REVIEW_BUDGET_S,
                         seed_candidates=seed_candidates,
                         cancelled=state["cancel"].is_set,
@@ -421,6 +421,68 @@ def show_operation_auto_tool_selection(
                             "Nothing was changed. " + detail
                         )
                     return
+            # Show the ranked complete solutions instead of silently applying
+            # the first result. Each row exposes the sequence, per-operation
+            # tooling map, and the independent FAST/tooling score components.
+            selected_status = str(selected[1].status).upper()
+            if selected_status in SAMPLED_CLEAR:
+                selectable = [
+                    (i, candidate_plan)
+                    for i, candidate_plan in enumerate(result.search_result.plans)
+                    if str(candidate_plan.status).upper() in SAMPLED_CLEAR
+                    and getattr(candidate_plan.report, "candidate", None) is not None
+                ]
+            else:
+                selectable = [
+                    (i, candidate_plan)
+                    for i, candidate_plan in enumerate(result.search_result.plans)
+                    if str(candidate_plan.status).upper() in NEEDS_3D_REVIEW
+                    and getattr(candidate_plan.report, "candidate", None) is not None
+                ]
+            if selectable:
+                labels = []
+                for rank, (plan_index, candidate_plan) in enumerate(selectable, 1):
+                    sequence = tuple(getattr(
+                        candidate_plan.report.candidate, "operation_ids", (),
+                    ))
+                    assignment_text = " | ".join(
+                        f"{item.operation_id}:{item.punch_tool_id}/{item.die_tool_id}"
+                        for item in candidate_plan.assignments
+                    )
+                    sequence_text = " → ".join(sequence) if sequence else "sequence unavailable"
+                    fast_candidate = candidate_plan.report.candidate
+                    labels.append(
+                        f"#{rank} [{candidate_plan.status}] "
+                        f"tool={candidate_plan.score:.2f} · "
+                        f"FAST={getattr(fast_candidate, 'estimated_cost', 0.0):.2f} · "
+                        f"risk={getattr(fast_candidate, 'proximity_risk', 0.0):.2f} · "
+                        f"{sequence_text} · {assignment_text}"
+                    )
+                chosen_label, accepted = widgets.QInputDialog.getItem(
+                    dialog,
+                    "Ranked bend solutions",
+                    "Select a complete sequence and its per-bend tooling:",
+                    labels, 0, False,
+                )
+                if not accepted:
+                    finish("No changes were made. Solution selection was cancelled.", "CANCELLED")
+                    return
+                chosen_index = labels.index(chosen_label)
+                selected = selectable[chosen_index]
+                log(
+                    "SOLUTION_SELECTED",
+                    rank=chosen_index + 1,
+                    plan_index=selected[0],
+                    status=selected[1].status,
+                    score=selected[1].score,
+                    sequence=list(getattr(
+                        selected[1].report.candidate, "operation_ids", (),
+                    )),
+                    assignments={
+                        item.operation_id: item.pair_key
+                        for item in selected[1].assignments
+                    },
+                )
             index, plan = selected
             sequence_candidate = plan.report.candidate
             live_book = workspace.session.tool_assignments
