@@ -192,13 +192,20 @@ def build_candidate_tooling_map(
     assignment_book,
     base_tooling,
     profiles,
+    *,
+    cross_sections_by_operation=None,
+    clearance_mm=None,
+    bend_zones_by_operation=None,
 ):
     """Build isolated ToolingSetup2D instances for a complete FAST candidate map.
 
     AUTO rows use the candidate's own pair and segment plan. MANUAL rows are
     checked against the pinned assignment and use that assignment unchanged.
-    The returned mapping is suitable for FAST proxy search and sampled 2D
-    screening; it does not itself constitute collision evidence.
+    When cross-sections are supplied, every setup is independently aligned to
+    its operation's bend section; a missing section is a hard error rather than
+    silently reusing the active bend's alignment. The returned mapping is
+    suitable for FAST proxy search and sampled 2D screening; it does not itself
+    constitute collision evidence.
     """
     operations = tuple(operations)
     expected = {str(operation.operation_id) for operation in operations}
@@ -252,7 +259,27 @@ def build_candidate_tooling_map(
                 punch_reversed=candidate.punch_reversed,
                 segment_plan=plan,
             )
-        setups[operation_id] = tooling_for_operation(
-            base_tooling, resolved, profiles,
-        )
+        tooling = tooling_for_operation(base_tooling, resolved, profiles)
+        if cross_sections_by_operation is not None:
+            if operation_id not in cross_sections_by_operation:
+                raise PressCycleError(
+                    f"{operation_id}: operation-specific cross-section is unavailable"
+                )
+            section = cross_sections_by_operation[operation_id]
+            if not isinstance(section, dict) or section.get("bend_id") != operation.bend_id:
+                raise PressCycleError(
+                    f"{operation_id}: cross-section does not match the assigned bend"
+                )
+            if clearance_mm is None:
+                raise PressCycleError(
+                    "clearance_mm is required when aligning operation-specific tooling"
+                )
+            bend_zone = (bend_zones_by_operation or {}).get(operation_id)
+            tooling.align_to_cross_section(
+                section,
+                clearance_mm=float(clearance_mm),
+                bend_id=operation.bend_id,
+                bend_zone=bend_zone,
+            )
+        setups[operation_id] = tooling
     return setups
