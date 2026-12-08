@@ -203,7 +203,7 @@ class OperationToolingCycleTests(unittest.TestCase):
                 },
             },
         )
-        with self.assertRaisesRegex(ValueError, "actual clamp centers"):
+        with self.assertRaisesRegex(ValueError, "unconfirmed clamp repositioning"):
             tooling_for_operation(self.base, assignment, self.profiles)
 
     def test_unresolved_pair_fails_closed(self):
