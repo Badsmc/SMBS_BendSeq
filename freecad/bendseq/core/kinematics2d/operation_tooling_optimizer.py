@@ -91,6 +91,18 @@ def _manual_candidate(operation, assignment):
     )
 
 
+def _review_clear_prefix(report):
+    """Return the sampled-clear prefix of the best FAST sequence in a review."""
+    screen = getattr(report, "screen_report", None)
+    checks = tuple(getattr(screen, "checks", ()) or ())
+    ranked = tuple(getattr(screen, "ranked_indices", ()) or ())
+    if ranked:
+        index = ranked[0]
+        if type(index) is int and 0 <= index < len(checks):
+            return max(0, int(getattr(checks[index], "clear_prefix_steps", 0)))
+    return 0
+
+
 def optimize_operation_tooling(
     operations,
     assignment_book,
@@ -204,10 +216,14 @@ def optimize_operation_tooling(
             status, report = "ERROR", {"reason": str(exc)}
         reviewed.append(OperationToolPlan(chosen, status, score, report))
         examined += 1
+        clear_prefix = _review_clear_prefix(report)
         trace("OP_TOOL_REVIEW", status=status, score=score,
+              clear_prefix_steps=clear_prefix,
               assignments={key: value.pair_key for key, value in mapping.items()})
     reviewed.sort(key=lambda plan: (
-        _CLEAR_RANK.get(plan.status, 3), plan.score,
+        _CLEAR_RANK.get(plan.status, 3),
+        -_review_clear_prefix(plan.report),
+        plan.score,
         tuple(item.pair_key for item in plan.assignments),
     ))
     return OperationToolSearchResult(
