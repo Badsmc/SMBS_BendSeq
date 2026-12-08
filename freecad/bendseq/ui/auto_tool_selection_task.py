@@ -313,7 +313,7 @@ def show_operation_auto_tool_selection(
                         # Preserve at least one candidate per library die.
                         # Search the full punch/die inventory rather than a
                         # fixed first-N pair window.
-                        max_candidates_per_operation=max(10, len(catalog.dies)),
+                        max_candidates_per_operation=max(10, len(catalog.dies) * 2),
                         max_pairs_per_operation=max(
                             250, len(catalog.punches) * len(catalog.dies)
                         ),
