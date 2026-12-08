@@ -53,6 +53,9 @@ class PerOperationShortlistScreeningTests(unittest.TestCase):
         )
         self.assertEqual(seen, [("B01", "P1", "D1"), ("B02", "P2", "D2")])
         self.assertEqual(report.checks[0].status, "SAMPLED_2D_TOOLS_GAUGE_CLEAR")
+        self.assertEqual(
+            report.checks[0].to_dict()["score_breakdown"]["estimated_cost"], 1.0,
+        )
         self.assertEqual(state.angles, {})
         self.assertEqual(state.transforms, {})
 
