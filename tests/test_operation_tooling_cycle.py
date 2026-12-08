@@ -98,6 +98,57 @@ class OperationToolingCycleTests(unittest.TestCase):
         tooling = tooling_for_operation(self.base, assignment, self.profiles)
         self.assertIs(tooling.tool_assembly, assembly)
 
+    def test_operation_specific_segment_plan_is_rebuilt_and_used(self):
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 300.0,
+            "punch_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "die_segments": [
+                {"start_x_mm": -150.0, "end_x_mm": -25.0},
+                {"start_x_mm": -25.0, "end_x_mm": 150.0},
+            ],
+            "clamps": {
+                "centers_mm": [-100.0, 100.0],
+                "width_mm": 30.0,
+                "proposed_reposition": False,
+            },
+        }
+        assignment = BendToolAssignment(
+            "B02", "B02", punch_tool_id="P2", die_tool_id="D2",
+            segment_plan=plan,
+        )
+        tooling = tooling_for_operation(self.base, assignment, self.profiles)
+        self.assertEqual(
+            tooling.punch_section_spans_xm,
+            ((-150.0, 150.0),),
+        )
+        self.assertEqual(
+            tooling.die_section_spans_xm,
+            ((-150.0, -25.0), (-25.0, 150.0)),
+        )
+        self.assertEqual(
+            tooling.tool_assembly.clamp_spans_xm,
+            ((-115.0, -85.0), (85.0, 115.0)),
+        )
+
+    def test_unverified_movable_clamp_plan_fails_closed(self):
+        assignment = BendToolAssignment(
+            "B02", "B02", punch_tool_id="P2", die_tool_id="D2",
+            segment_plan={
+                "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+                "required_mm": 300.0,
+                "punch_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+                "die_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+                "clamps": {
+                    "centers_mm": [-100.0, 100.0],
+                    "width_mm": 30.0,
+                    "proposed_reposition": True,
+                },
+            },
+        )
+        with self.assertRaisesRegex(ValueError, "actual clamp centers"):
+            tooling_for_operation(self.base, assignment, self.profiles)
+
     def test_unresolved_pair_fails_closed(self):
         sequence = FakeSequence()
         book = BendToolAssignmentBook((
