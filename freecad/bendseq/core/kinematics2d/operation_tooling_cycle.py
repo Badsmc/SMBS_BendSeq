@@ -133,8 +133,12 @@ def operation_tooling_identity(assignment, profiles):
     return sha256(encoded).hexdigest()
 
 
-def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles,
-                               orientations, vertices, config):
+def build_operation_tool_cycle(
+    sequence, base_tooling, assignment_book, profiles,
+    orientations, vertices, config, *,
+    cross_sections_by_operation=None, clearance_mm=None,
+    bend_zones_by_operation=None,
+):
     """Build one existing PressCycleController with an isolated setup per operation."""
     operations = tuple(sequence.operation_steps)
     if not operations:
@@ -153,6 +157,22 @@ def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles
                 f"{operation.operation_id}: assigned punch/die pair is marked incompatible"
             )
         tooling = tooling_for_operation(base_tooling, assignment, profiles)
+        if cross_sections_by_operation is not None:
+            section = cross_sections_by_operation.get(operation.operation_id)
+            if not isinstance(section, dict) or section.get("bend_id") != operation.bend_id:
+                raise PressCycleError(
+                    f"{operation.operation_id}: operation-specific cross-section is unavailable or mismatched"
+                )
+            if clearance_mm is None:
+                raise PressCycleError(
+                    "clearance_mm is required for operation-specific tooling alignment"
+                )
+            tooling.align_to_cross_section(
+                section,
+                clearance_mm=float(clearance_mm),
+                bend_id=operation.bend_id,
+                bend_zone=(bend_zones_by_operation or {}).get(operation.operation_id),
+            )
         if tooling.match_active_bend_length:
             bend = sequence.fold_state.bends[operation.bend_id]
             tooling.set_match_active_bend_length(
