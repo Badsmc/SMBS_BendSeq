@@ -69,6 +69,23 @@ Legacy FCStd documents without the assignment book must migrate from the current
 11. Headless tests cover assignment persistence, operation reconciliation, per-operation setup selection, and collision cache identity.
 12. Native FreeCAD acceptance tests confirm the actual Coin3D/OCC geometry switches with the active operation. CI success alone is not treated as FreeCAD runtime validation.
 
+## Independent AUTO pairing search
+
+The core now includes a bounded, headless per-operation optimizer in
+`operation_tooling_optimizer.py`. It accepts a candidate list for each AUTO
+operation, keeps every MANUAL row pinned, and ranks complete assignment maps
+using candidate compatibility score, adjacent tool-change penalties, punch
+orientation-flip penalties, and a caller-supplied full-sequence review. It
+returns at most ten plans and preserves incomplete/error/collision outcomes
+instead of treating them as clear.
+
+This optimizer is an engine primitive, not yet the live Auto Tool Selection
+workflow. The current dialog still generates and reviews common punch/die
+pairs before applying the selected pair to AUTO rows. The next integration
+step is to generate candidate lists independently for each operation and feed
+each complete map into the same FAST/2D and native Mesh review path. Do not
+present the optimizer primitive as an already available one-click feature.
+
 ## Safety and evidence
 
 A sampled Mesh CLEAR result remains sampled evidence, not proof of continuous collision-free motion or manufacturing safety. Missing, stale, virtual-only, or incomplete tool geometry must remain explicitly unverified; never convert it into a clear/verified status.
