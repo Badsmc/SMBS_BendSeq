@@ -1,21 +1,18 @@
 """Native contextual shortlist with bounded FAST/2D review and local diagnostics."""
+from dataclasses import replace
 from math import dist
 from queue import Queue, Empty
 from threading import Event, Thread
-from time import monotonic
 from uuid import uuid4
 import traceback
 
 from freecad.bendseq.core.geometry_backend.io.tooling_library import ToolingLibrary
-from freecad.bendseq.core.kinematics2d.auto_tool_selection import BendRequirement, shortlist
+from freecad.bendseq.core.kinematics2d.auto_tool_selection import BendRequirement
 from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations
 from freecad.bendseq.core.kinematics2d.bending_technology import TechnologyInputs
 from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
 from freecad.bendseq.core.kinematics2d.tooling_assembly import ToolAssembly
-from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
-    BendToolAssignmentBook, ToolAssignmentMode, ToolAssignmentStatus,
-)
 from freecad.bendseq.ui.localization import tr
 
 
