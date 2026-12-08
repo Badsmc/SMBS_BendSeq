@@ -131,7 +131,7 @@ class AutoToolFastReviewTests(unittest.TestCase):
             patch("freecad.bendseq.core.kinematics2d.operation_tooling_cycle.operation_tooling_identity",
                   return_value="hash"),
             patch("freecad.bendseq.core.kinematics2d.operation_tooling_optimizer.optimize_operation_tooling",
-                  return_value=search_result) as optimize,
+                  side_effect=lambda *args, **kwargs: (kwargs["review"]({"B01": candidate}), search_result)[1]) as optimize,
         ):
             result = optimize_and_review_operation_tooling(
                 "fold", operations, {}, "base", book, {}, {"B01": (candidate,)},
