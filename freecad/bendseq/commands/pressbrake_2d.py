@@ -2535,6 +2535,9 @@ class _PreviewPanel:
                 sim_body.addWidget(order_card, 1)
                 # Keep the live sequence directly beneath the fixed controls.
                 playback_layout.addWidget(self.operations, 1)
+                # Inline AUTO tooling results belong directly below the live
+                # operation table, in the same Simulation task page.
+                self._simulation_playback_layout = playback_layout
                 self.fast_save_template_btn = style_action(
                     QtWidgets.QPushButton(tr("save_verified_bend_template")),
                     compact=True,
