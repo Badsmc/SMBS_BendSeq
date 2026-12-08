@@ -75,7 +75,8 @@ class OperationToolMeshScreenTests(unittest.TestCase):
             return_value=expected_report,
         ) as screen:
             report = screen_operation_tool_sequence(
-                self.session, object(), self.assignments, {}, {}, object(),
+                self.session, object(), self.assignments, {}, {},
+                SimpleNamespace(initial_clearance_mm=2.0),
                 budget_seconds=10.0,
             )
         cross_sections.assert_called_once_with(
@@ -106,7 +107,8 @@ class OperationToolMeshScreenTests(unittest.TestCase):
             return_value=(cycle, {"B01": "identity-1"}),
         ):
             report = screen_operation_tool_sequence(
-                self.session, object(), self.assignments, {}, {}, object(),
+                self.session, object(), self.assignments, {}, {},
+                SimpleNamespace(initial_clearance_mm=2.0),
                 budget_seconds=10.0,
             )
         self.assertEqual(report["completed"], [])
