@@ -9,7 +9,9 @@ import traceback
 from freecad.bendseq.core.geometry_backend.io.tooling_library import ToolingLibrary
 from freecad.bendseq.core.kinematics2d.auto_tool_selection import BendRequirement
 from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations
-from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import SAMPLED_CLEAR
+from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
+    NEEDS_3D_REVIEW, SAMPLED_CLEAR,
+)
 from freecad.bendseq.core.kinematics2d.bending_technology import TechnologyInputs
 from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
@@ -347,12 +349,54 @@ def show_operation_auto_tool_selection(
                 if plan.status in SAMPLED_CLEAR
                 and getattr(plan.report, "candidate", None) is not None
             ), None)
+            allow_unverified = False
             if selected is None:
+                unverified = next((
+                    (index, plan)
+                    for index, plan in enumerate(result.search_result.plans)
+                    if plan.status in NEEDS_3D_REVIEW
+                    and getattr(plan.report, "candidate", None) is not None
+                ), None)
+                if unverified is not None:
+                    index, candidate_plan = unverified
+                    assignment_lines = [
+                        "{}: {} / {}".format(
+                            item.operation_id, item.punch_tool_id, item.die_tool_id,
+                        )
+                        for item in candidate_plan.assignments
+                    ]
+                    details = "\\n".join(assignment_lines)
+                    answer = widgets.QMessageBox.question(
+                        dialog,
+                        "Apply unverified per-operation tooling?",
+                        "The 2D preview found possible section interference. "
+                        "This is NOT a confirmed 3D collision and is NOT proof of clearance. "
+                        "The selected map will be marked UNVERIFIED and must be checked with "
+                        "native Mesh before relying on it.\n\n"
+                        + details + "\n\nApply this tooling map and its FAST sequence?",
+                        widgets.QMessageBox.Yes | widgets.QMessageBox.No,
+                        widgets.QMessageBox.No,
+                    )
+                    if answer != widgets.QMessageBox.Yes:
+                        log("UNVERIFIED_PLAN_DECLINED", status=candidate_plan.status,
+                            assignments={item.operation_id: item.pair_key
+                                         for item in candidate_plan.assignments})
+                        finish("No changes were made. The unverified tooling map was declined.",
+                               "BLOCKED")
+                        return
+                    selected = unverified
+                    allow_unverified = True
+                    log("UNVERIFIED_PLAN_CONFIRMED", status=candidate_plan.status,
+                        assignments={item.operation_id: item.pair_key
+                                     for item in candidate_plan.assignments})
                 statuses = [
                     f"{plan.status}: {plan.score:.3f}"
                     for plan in result.search_result.plans
                 ]
-                budget_exhausted = (
+                if selected is not None:
+                    pass
+                else:
+                    budget_exhausted = (
                     not result.search_result.complete
                     and not state["cancel"].is_set()
                 ) or any(
@@ -364,20 +408,21 @@ def show_operation_auto_tool_selection(
                     examined=result.search_result.examined,
                     rejected=inventory.rejected_operations,
                     time_budget_exhausted=budget_exhausted)
-                if budget_exhausted:
-                    # Exhausting the search budget is not evidence that no
-                    # feasible tooling map exists. Nothing is applied.
-                    finish(
-                        tr("auto_tool_fast_pair_budget_exceeded")
-                        + " Nothing was changed. " + detail,
-                        "TIME_BUDGET_UNVERIFIED",
-                    )
-                else:
-                    fail(
-                        "No complete per-operation tooling map received sampled-clear "
-                        "FAST/2D evidence. Nothing was changed. " + detail
-                    )
-                return
+                    if budget_exhausted:
+                        # Exhausting the search budget is not evidence that no
+                        # feasible tooling map exists. Nothing is applied.
+                        finish(
+                            tr("auto_tool_fast_pair_budget_exceeded")
+                            + " Nothing was changed. " + detail,
+                            "TIME_BUDGET_UNVERIFIED",
+                        )
+                    else:
+                        fail(
+                            "No complete per-operation tooling map received sampled-clear "
+                            "FAST/2D evidence or an explicitly approved 3D-review candidate. "
+                            "Nothing was changed. " + detail
+                        )
+                    return
             index, plan = selected
             sequence_candidate = plan.report.candidate
             live_book = workspace.session.tool_assignments
@@ -388,6 +433,9 @@ def show_operation_auto_tool_selection(
                 proposed_book,
                 plan,
                 tooling_identities=result.tooling_identities_by_plan[index],
+                accepted_statuses=(
+                    {str(plan.status).upper()} if allow_unverified else SAMPLED_CLEAR
+                ),
             )
             # Validate the exact saved pairs and segment plans by constructing
             # the operation setup map before mutating the live assignment book.
@@ -471,12 +519,20 @@ def show_operation_auto_tool_selection(
                 status=plan.status, score=plan.score,
                 assignments={item.operation_id: item.pair_key for item in plan.assignments},
                 sequence=sequence_candidate.to_dict(),
-                evidence="SAMPLED_2D_ONLY_NATIVE_MESH_NOT_RUN")
-            finish(
-                "Per-operation punch/die assignments and segment plans were applied. "
-                "FAST/2D evidence is sampled only; native Mesh review remains required.",
-                "APPLIED_SAMPLED_CLEAR",
-            )
+                evidence=("2D_INTERFERENCE_REQUIRES_NATIVE_MESH"
+                          if allow_unverified else "SAMPLED_2D_ONLY_NATIVE_MESH_NOT_RUN"))
+            if allow_unverified:
+                finish(
+                    "The per-operation tooling map and FAST sequence were applied as "
+                    "UNVERIFIED. Run native Mesh now; do not treat this result as clear.",
+                    "APPLIED_UNVERIFIED_NEEDS_MESH",
+                )
+            else:
+                finish(
+                    "Per-operation punch/die assignments and segment plans were applied. "
+                    "FAST/2D evidence is sampled only; native Mesh review remains required.",
+                    "APPLIED_SAMPLED_CLEAR",
+                )
         except Exception as exc:
             # If activation failed after the sequence was applied, restore the
             # original assignment book and rebuild the previous tooling cycle.
