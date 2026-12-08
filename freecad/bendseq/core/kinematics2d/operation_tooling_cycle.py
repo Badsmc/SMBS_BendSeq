@@ -54,14 +54,24 @@ def tooling_for_operation(base_tooling, assignment, profiles):
     tooling.select_punch(punch)
     tooling.select_die(die)
     if assignment.segment_plan is not None:
-        try:
-            tooling.tool_assembly = ToolAssembly.from_plan(assignment.segment_plan)
-        except (KeyError, TypeError, ValueError) as exc:
-            raise PressCycleError(
-                f"{assignment.operation_id}: invalid pair-specific segment plan: {exc}"
-            ) from exc
-        tooling.punch_section_offsets_xm = ()
-        tooling.die_section_offsets_xm = ()
+        if tooling.match_active_bend_length:
+            if assignment.segment_plan.get("layout_mode") != "CONTINUOUS_TOOL_LENGTH":
+                raise PressCycleError(
+                    f"{assignment.operation_id}: physical segment layout cannot be used "
+                    "with virtual active-bend tool length"
+                )
+            tooling.tool_assembly = None
+            tooling.punch_section_offsets_xm = ()
+            tooling.die_section_offsets_xm = ()
+        else:
+            try:
+                tooling.tool_assembly = ToolAssembly.from_plan(assignment.segment_plan)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise PressCycleError(
+                    f"{assignment.operation_id}: invalid pair-specific segment plan: {exc}"
+                ) from exc
+            tooling.punch_section_offsets_xm = ()
+            tooling.die_section_offsets_xm = ()
     elif same_pair:
         tooling.tool_assembly = getattr(base_tooling, "tool_assembly", None)
         tooling.punch_section_offsets_xm = tuple(
@@ -91,6 +101,7 @@ def operation_tooling_identity(assignment, profiles):
         "punch": punch.to_dict(),
         "punch_reversed": bool(assignment.punch_reversed),
         "die": die.to_dict(),
+        "segment_plan": assignment.segment_plan,
     }
     encoded = json.dumps(
         payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
