@@ -186,6 +186,50 @@ def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles
 
 
 
+def build_operation_cross_sections(fold_state, operations, panel_vertices_xy, *, segments=16):
+    """Build bend-keyed section geometry from one immutable fold-state snapshot.
+
+    Staged operations that share a physical bend intentionally share its
+    geometric section, but each operation receives its own keyed record and
+    is validated against its bend ID by build_candidate_tooling_map.
+    """
+    operations = tuple(operations)
+    sections = {}
+    zones = {}
+    for operation in operations:
+        operation_id = str(operation.operation_id)
+        bend_id = str(operation.bend_id)
+        if operation_id in sections:
+            raise PressCycleError(
+                f"{operation_id}: duplicate operation in cross-section request"
+            )
+        if bend_id not in fold_state.bends:
+            raise PressCycleError(
+                f"{operation_id}: physical bend {bend_id} is unavailable"
+            )
+        try:
+            section = fold_state.cross_section_2d(
+                bend_id, panel_vertices_xy, segments=segments,
+            )
+        except Exception as exc:
+            raise PressCycleError(
+                f"{operation_id}: cannot build cross-section for bend {bend_id}: {exc}"
+            ) from exc
+        if not isinstance(section, dict) or section.get("bend_id") != bend_id:
+            raise PressCycleError(
+                f"{operation_id}: cross-section provider returned the wrong bend"
+            )
+        if not section.get("neutral_curve"):
+            raise PressCycleError(
+                f"{operation_id}: bend {bend_id} has no neutral cross-section curve"
+            )
+        sections[operation_id] = section
+        zones[operation_id] = getattr(fold_state.bends[bend_id], "bend_zone", None)
+    if set(sections) != {str(op.operation_id) for op in operations}:
+        raise PressCycleError("Operation cross-section map is incomplete")
+    return sections, zones
+
+
 def build_candidate_tooling_map(
     operations,
     candidate_by_operation,
