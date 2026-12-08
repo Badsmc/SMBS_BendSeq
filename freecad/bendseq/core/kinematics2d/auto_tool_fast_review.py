@@ -5,6 +5,7 @@ from .fast_shortlist_screening import screen_fast_shortlist
 from .panel_kinematics import FoldState
 
 SAMPLED_CLEAR = frozenset(("SAMPLED_2D_TOOLS_GAUGE_CLEAR", "SAMPLED_2D_TOOLS_ONLY"))
+NEEDS_3D_REVIEW = frozenset(("NEEDS_3D_REVIEW",))
 
 
 def library_fallback_reason(*, have_tools, candidate_count, screen=None):
@@ -285,7 +286,8 @@ def optimize_and_review_operation_tooling(
     identities_by_plan = []
     for plan in result.plans:
         identities = {}
-        if str(plan.status).upper() not in SAMPLED_CLEAR:
+        if (str(plan.status).upper() not in SAMPLED_CLEAR
+                and str(plan.status).upper() not in NEEDS_3D_REVIEW):
             identities_by_plan.append(identities)
             continue
         for candidate in plan.assignments:
