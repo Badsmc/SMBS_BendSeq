@@ -98,6 +98,34 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
             {"V24"},
         )
 
+    def test_manual_die_is_reused_by_auto_rows_when_feasible(self):
+        self.book.set(
+            BendToolAssignment("B02", "B02").with_manual_pair("PM", "DM")
+        )
+        candidates = {
+            "B01": (
+                self.candidate("B01", "P1", "D_OTHER", score=0.0),
+                self.candidate("B01", "P1", "DM", score=1.0),
+            ),
+            "B03": (
+                self.candidate("B03", "P3", "D_OTHER", score=0.0),
+                self.candidate("B03", "P3", "DM", score=1.0),
+            ),
+        }
+        result = optimize_operation_tooling(
+            self.operations, self.book, candidates,
+            review=lambda mapping: "SAMPLED_NO_COLLISION",
+        )
+        self.assertTrue(result.plans)
+        self.assertEqual(
+            {item.die_tool_id for item in result.plans[0].assignments},
+            {"DM"},
+        )
+        self.assertEqual(
+            result.plans[0].as_mapping()["B02"].pair_key[:2],
+            ("PM", "DM"),
+        )
+
     def test_uses_minimum_number_of_dies_when_no_single_die_covers_all(self):
         candidates = {
             "B01": (
