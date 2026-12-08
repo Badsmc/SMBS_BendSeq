@@ -399,6 +399,25 @@ def show_operation_auto_tool_selection(
             )
             log("FINISHED", outcome="APPLIED_SAMPLED_CLEAR")
         except Exception as exc:
+            # If activation failed after the sequence was applied, restore the
+            # original assignment book and rebuild the previous tooling cycle.
+            if workspace.session is not None and state.get("book_snapshot") is not None:
+                try:
+                    from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+                        BendToolAssignmentBook,
+                    )
+                    workspace.session.tool_assignments = BendToolAssignmentBook.from_dict(
+                        state["book_snapshot"]
+                    )
+                    workspace.press_cycle = None
+                    workspace._press_cycle_tool_assignment_signature = None
+                    workspace._ensure_press_cycle_controller()
+                    workspace._update_operation_tooling_columns()
+                    workspace.draw()
+                    log("ASSIGNMENT_ROLLBACK")
+                except Exception as rollback_error:
+                    log("ASSIGNMENT_ROLLBACK_ERROR", error=str(rollback_error),
+                        traceback=traceback.format_exc())
             fail(str(exc), exc)
 
     def poll():
