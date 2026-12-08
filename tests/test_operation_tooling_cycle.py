@@ -6,7 +6,11 @@ from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
     BendToolAssignment, BendToolAssignmentBook,
 )
 from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
-    build_operation_tool_cycle, operation_tooling_identity, tooling_for_operation,
+    build_candidate_tooling_map, build_operation_tool_cycle,
+    operation_tooling_identity, tooling_for_operation,
+)
+from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
+    OperationToolCandidate,
 )
 from freecad.bendseq.core.kinematics2d.tooling_25d import (
     ToolKind, ToolingSetup2D, ValidationStatus,
@@ -80,6 +84,62 @@ class OperationToolingCycleTests(unittest.TestCase):
         self.assertEqual(layouts[1][0].die.tool_id, "D2")
         self.assertTrue(layouts[1][0].punch.punch_reversed)
         self.assertNotEqual(identities["B01"], identities["B02"])
+
+    def test_complete_candidate_map_builds_independent_tooling_setups(self):
+        operations = FakeSequence().operation_steps
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 300.0,
+            "punch_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "die_segments": [
+                {"start_x_mm": -150.0, "end_x_mm": -25.0},
+                {"start_x_mm": -25.0, "end_x_mm": 150.0},
+            ],
+            "clamps": {
+                "centers_mm": [-100.0, 100.0],
+                "width_mm": 30.0,
+                "proposed_reposition": False,
+            },
+        }
+        book = BendToolAssignmentBook((
+            BendToolAssignment("B01", "B01"),
+            BendToolAssignment("B02", "B02"),
+        ))
+        candidates = {
+            "B01": OperationToolCandidate(
+                "B01", "P1", "D1", payload=SimpleNamespace(plan=plan),
+            ),
+            "B02": OperationToolCandidate(
+                "B02", "P2", "D2", payload=SimpleNamespace(plan=plan),
+            ),
+        }
+        setups = build_candidate_tooling_map(
+            operations, candidates, book, self.base, self.profiles,
+        )
+        self.assertEqual(set(setups), {"B01", "B02"})
+        self.assertEqual(setups["B01"].punch.tool_id, "P1")
+        self.assertEqual(setups["B02"].punch.tool_id, "P2")
+        self.assertEqual(setups["B02"].die.tool_id, "D2")
+        self.assertEqual(
+            setups["B02"].die_section_spans_xm,
+            ((-150.0, -25.0), (-25.0, 150.0)),
+        )
+
+    def test_candidate_map_cannot_override_manual_operation_pair(self):
+        operations = FakeSequence().operation_steps
+        manual = BendToolAssignment("B02", "B02").with_manual_pair("PM", "DM")
+        book = BendToolAssignmentBook((
+            BendToolAssignment("B01", "B01"),
+            manual,
+        ))
+        candidates = {
+            "B01": OperationToolCandidate("B01", "P1", "D1"),
+            "B02": OperationToolCandidate("B02", "P2", "D2"),
+        }
+        with self.assertRaisesRegex(ValueError, "MANUAL tooling"):
+            build_candidate_tooling_map(
+                operations, candidates, book, self.base, self.profiles,
+            )
 
     def test_tool_change_does_not_carry_old_segment_assembly(self):
         self.base.tool_assembly = object()
