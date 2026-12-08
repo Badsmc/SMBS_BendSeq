@@ -67,6 +67,10 @@ class PerOperationShortlistScreeningTests(unittest.TestCase):
         cache = {}
         first = dict(self.tools)
         second = dict(self.tools)
+        second["B01"] = NS(
+            punch=NS(tool_id="P9", punch_reversed=False), die=NS(tool_id="D9"),
+            tool_assembly=None, match_active_bend_length=False,
+        )
         second["B02"] = NS(
             punch=NS(tool_id="P3", punch_reversed=True), die=NS(tool_id="D3"),
             tool_assembly=None, match_active_bend_length=False,
@@ -83,7 +87,7 @@ class PerOperationShortlistScreeningTests(unittest.TestCase):
         )
         self.assertEqual(seen, [
             ("B01", "P1"), ("B02", "P2"),
-            ("B01", "P1"), ("B02", "P3"),
+            ("B01", "P9"), ("B02", "P3"),
         ])
 
     def test_mapping_must_cover_every_operation(self):
