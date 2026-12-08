@@ -833,6 +833,7 @@ def screen_candidate_stage_b(
                     timing_ms=tuple(timing_ms.items()),
                     diagnostic_findings=tuple(diagnostic_findings),
                     touch_summary=_touch_summary(),
+                    pose_diagnostics=tuple(pose_diagnostics),
                 )
 
         return PreliminaryScreeningReport(
