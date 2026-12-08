@@ -168,9 +168,41 @@ class AutoToolFastReviewTests(unittest.TestCase):
     def test_sampled_clear_ranks_before_potential_interference(self):
         candidate = NS(estimated_cost=10)
         self.assertLess(PairFastReview("SAMPLED_2D_TOOLS_ONLY", candidate).rank(),
+                        PairFastReview("NEEDS_3D_REVIEW", NS(estimated_cost=1)).rank())
+        self.assertLess(PairFastReview("NEEDS_3D_REVIEW").rank(),
                         PairFastReview("POTENTIAL_2D_INTERFERENCE", NS(estimated_cost=1)).rank())
         self.assertLess(PairFastReview("NOT_CHECKED").rank(), PairFastReview("ERROR").rank())
 
+
+    def test_unverified_tool_maps_are_ranked_by_clear_sequence_prefix(self):
+        from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
+            OperationToolCandidate, optimize_operation_tooling,
+        )
+        operation = NS(operation_id="B01", bend_id="B01")
+        assignment = NS(is_manual=False)
+        book = NS(get=lambda _operation_id: assignment)
+        shorter = OperationToolCandidate(
+            "B01", "P_SHORT", "D1", local_score=0.0, payload=object(),
+        )
+        longer = OperationToolCandidate(
+            "B01", "P_LONG", "D1", local_score=2.0, payload=object(),
+        )
+
+        def review(mapping):
+            prefix = 0 if mapping["B01"].punch_tool_id == "P_SHORT" else 1
+            report = NS(screen_report=NS(
+                checks=(NS(clear_prefix_steps=prefix),),
+                ranked_indices=(0,),
+            ))
+            return "NEEDS_3D_REVIEW", report
+
+        result = optimize_operation_tooling(
+            (operation,), book, {"B01": (shorter, longer)},
+            review=review, beam_width=4, budget_s=2.0,
+        )
+        self.assertEqual(
+            result.plans[0].assignments[0].punch_tool_id, "P_LONG",
+        )
 
     def test_fallback_only_without_current_sampled_clear(self):
         from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import library_fallback_reason
