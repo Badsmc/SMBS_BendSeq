@@ -251,7 +251,37 @@ def optimize_operation_tooling(
             item[0],
             tuple(row.pair_key for row in item[1])
         ))
-        beam = next_beam[:beam_width]
+        # Preserve at least one partial path for each distinct die set before
+        # filling the remaining beam slots. This prevents a narrow but
+        # ultimately unusable die from crowding out a wider die that may be
+        # the only one compatible with later operations.
+        diverse = []
+        seen_die_sets = set()
+        for item in next_beam:
+            die_set = tuple(sorted({row.die_tool_id for row in item[1]}))
+            if die_set in seen_die_sets:
+                continue
+            seen_die_sets.add(die_set)
+            diverse.append(item)
+            if len(diverse) >= beam_width:
+                break
+        if len(diverse) < beam_width:
+            selected_keys = {
+                (tuple(row.operation_id for row in item[1]),
+                 tuple(row.pair_key for row in item[1]))
+                for item in diverse
+            }
+            for item in next_beam:
+                key = (
+                    tuple(row.operation_id for row in item[1]),
+                    tuple(row.pair_key for row in item[1]),
+                )
+                if key in selected_keys:
+                    continue
+                diverse.append(item)
+                if len(diverse) >= beam_width:
+                    break
+        beam = diverse
         trace("OP_TOOL_BEAM", operation=operations[index].operation_id,
               depth=index + 1, retained=len(beam), complete=complete)
         if not complete:
