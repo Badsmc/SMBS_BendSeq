@@ -62,6 +62,78 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         for plan in result.plans:
             self.assertEqual(plan.as_mapping()["B02"].pair_key[:2], ("PM", "DM"))
 
+    def test_prefers_narrowest_single_die_for_all_operations(self):
+        candidates = {
+            op.operation_id: (
+                self.candidate(op.operation_id, "P24", "V24", score=0.0),
+                OperationToolCandidate(
+                    op.operation_id, "P12", "V12", local_score=1.0,
+                    payload=SimpleNamespace(opening_mm=12.0),
+                ),
+            )
+            for op in self.operations
+        }
+        # The wider V24 has a better local score on every operation. A common
+        # die is the primary objective, and V12 wins the single-die tie-break.
+        for op_id in candidates:
+            candidates[op_id] = (
+                OperationToolCandidate(
+                    op_id, "P24", "V24", local_score=0.0,
+                    payload=SimpleNamespace(opening_mm=24.0),
+                ),
+                candidates[op_id][1],
+            )
+        result = optimize_operation_tooling(
+            self.operations, self.book, candidates,
+            review=lambda mapping: "SAMPLED_NO_COLLISION",
+            beam_width=32, max_results=10,
+        )
+        self.assertTrue(result.plans)
+        self.assertEqual(
+            {item.die_tool_id for item in result.plans[0].assignments},
+            {"V12"},
+        )
+
+    def test_uses_minimum_number_of_dies_when_no_single_die_covers_all(self):
+        candidates = {
+            "B01": (
+                OperationToolCandidate(
+                    "B01", "P12", "V12", local_score=0.0,
+                    payload=SimpleNamespace(opening_mm=12.0),
+                ),
+            ),
+            "B02": (
+                OperationToolCandidate(
+                    "B02", "P24", "V24", local_score=0.0,
+                    payload=SimpleNamespace(opening_mm=24.0),
+                ),
+            ),
+            "B03": (
+                OperationToolCandidate(
+                    "B03", "P12", "V12", local_score=0.0,
+                    payload=SimpleNamespace(opening_mm=12.0),
+                ),
+                OperationToolCandidate(
+                    "B03", "P24", "V24", local_score=0.0,
+                    payload=SimpleNamespace(opening_mm=24.0),
+                ),
+            ),
+        }
+        result = optimize_operation_tooling(
+            self.operations, self.book, candidates,
+            review=lambda mapping: "SAMPLED_NO_COLLISION",
+            beam_width=32, max_results=10,
+        )
+        self.assertTrue(result.plans)
+        self.assertEqual(
+            {item.die_tool_id for item in result.plans[0].assignments},
+            {"V12", "V24"},
+        )
+        self.assertTrue(all(
+            len({item.die_tool_id for item in plan.assignments}) == 2
+            for plan in result.plans
+        ))
+
     def test_manual_row_without_pair_fails_closed(self):
         self.book.set(BendToolAssignment("B02", "B02").with_manual_mode())
         with self.assertRaisesRegex(ValueError, "MANUAL mode"):
