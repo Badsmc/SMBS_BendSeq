@@ -130,3 +130,52 @@ def review_pair(fold_state, operations, outlines, tooling, *, pinned, weights,
         best = screen.ranked_indices[0]
         fresh = PairFastReview(screen.checks[best].status, report.candidates[best], report, screen)
     return min((seed_review, fresh), key=lambda r: r.rank()) if seed_review else fresh
+
+
+
+def review_operation_tooling_map(
+    fold_state,
+    operations,
+    outlines,
+    base_tooling,
+    candidate_by_operation,
+    assignment_book,
+    profiles,
+    *,
+    pinned,
+    weights,
+    backgauge_model,
+    fast_s=30.0,
+    screen_s=3.0,
+    trace=lambda *args, **kwargs: None,
+    seed_candidates=(),
+):
+    """Run the existing FAST + sampled 2D lifecycle with independent tool pairs.
+
+    Candidate-specific ToolingSetup2D instances are built before search. The
+    returned PairFastReview keeps the same evidence semantics as review_pair;
+    it is not a native 3D collision certification.
+    """
+    from .operation_tooling_cycle import build_candidate_tooling_map
+
+    tooling_by_operation = build_candidate_tooling_map(
+        operations,
+        candidate_by_operation,
+        assignment_book,
+        base_tooling,
+        profiles,
+    )
+    return review_pair(
+        fold_state,
+        operations,
+        outlines,
+        base_tooling,
+        pinned=pinned,
+        weights=weights,
+        backgauge_model=backgauge_model,
+        fast_s=fast_s,
+        screen_s=screen_s,
+        trace=trace,
+        seed_candidates=seed_candidates,
+        tooling_by_operation=tooling_by_operation,
+    )
