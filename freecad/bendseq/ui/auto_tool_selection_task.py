@@ -124,16 +124,19 @@ def show_operation_auto_tool_selection(
         if timer is not None and timer.isActive():
             timer.stop()
 
-    def fail(message, exc=None):
+    def finish(message, outcome):
         timer = state.get("timer")
         if timer is not None and timer.isActive():
             timer.stop()
-        if exc is not None:
-            log("ERROR", error=str(exc), traceback=traceback.format_exc())
         progress.setText(str(message))
         stop.setEnabled(False)
         close_button.setText(tr("close"))
-        log("FINISHED", outcome="ERROR" if exc is not None else "BLOCKED")
+        log("FINISHED", outcome=outcome)
+
+    def fail(message, exc=None):
+        if exc is not None:
+            log("ERROR", error=str(exc), traceback=traceback.format_exc())
+        finish(message, "ERROR" if exc is not None else "BLOCKED")
 
     def snapshot_is_current():
         current = _snapshot(workspace)
@@ -302,11 +305,11 @@ def show_operation_auto_tool_selection(
                         weights=dict(state["snapshot"][10]),
                         backgauge_model=backgauge_model,
                         clearance_mm=clearance_mm,
-                        fast_s=5.0,
-                        screen_s=1.5,
+                        fast_s=PAIR_FAST_BUDGET_S,
+                        screen_s=PAIR_SCREEN_BUDGET_S,
                         max_results=10,
                         beam_width=8,
-                        budget_s=55.0,
+                        budget_s=TOTAL_REVIEW_BUDGET_S,
                         seed_candidates=seed_candidates,
                         cancelled=state["cancel"].is_set,
                         trace=log,
@@ -344,14 +347,28 @@ def show_operation_auto_tool_selection(
                     f"{plan.status}: {plan.score:.3f}"
                     for plan in result.search_result.plans
                 ]
-                fail(
-                    "No complete per-operation tooling map received sampled-clear "
-                    "FAST/2D evidence. Nothing was changed. "
-                    + ("; ".join(statuses) if statuses else result.search_result.reason)
+                budget_exhausted = any(
+                    str(plan.status) == "TIME_BUDGET_UNVERIFIED"
+                    for plan in result.search_result.plans
                 )
+                detail = ("; ".join(statuses) if statuses else result.search_result.reason)
                 log("NO_APPLICABLE_PLAN", complete=result.search_result.complete,
                     examined=result.search_result.examined,
-                    rejected=inventory.rejected_operations)
+                    rejected=inventory.rejected_operations,
+                    time_budget_exhausted=budget_exhausted)
+                if budget_exhausted:
+                    # Exhausting the search budget is not evidence that no
+                    # feasible tooling map exists. Nothing is applied.
+                    finish(
+                        tr("auto_tool_fast_pair_budget_exceeded")
+                        + " Nothing was changed. " + detail,
+                        "TIME_BUDGET_UNVERIFIED",
+                    )
+                else:
+                    fail(
+                        "No complete per-operation tooling map received sampled-clear "
+                        "FAST/2D evidence. Nothing was changed. " + detail
+                    )
                 return
             index, plan = selected
             sequence_candidate = plan.report.candidate
@@ -447,11 +464,11 @@ def show_operation_auto_tool_selection(
                 assignments={item.operation_id: item.pair_key for item in plan.assignments},
                 sequence=sequence_candidate.to_dict(),
                 evidence="SAMPLED_2D_ONLY_NATIVE_MESH_NOT_RUN")
-            fail(
+            finish(
                 "Per-operation punch/die assignments and segment plans were applied. "
-                "FAST/2D evidence is sampled only; native Mesh review remains required."
+                "FAST/2D evidence is sampled only; native Mesh review remains required.",
+                "APPLIED_SAMPLED_CLEAR",
             )
-            log("FINISHED", outcome="APPLIED_SAMPLED_CLEAR")
         except Exception as exc:
             # If activation failed after the sequence was applied, restore the
             # original assignment book and rebuild the previous tooling cycle.
