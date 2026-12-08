@@ -120,13 +120,23 @@ search and Stage A/Stage B 2D review lifecycle, returning the same
 The optimizer also recognizes the sampled-clear status names returned by
 the existing FAST/2D review lifecycle.
 
-These are still engine primitives, not yet the live Auto Tool Selection
-workflow. The dialog does not yet invoke the per-operation inventory builder,
-construct a complete per-operation native setup map, or apply an optimized
-mixed-pair plan to the assignment book. The persistence and press-cycle
-reconstruction primitives are now present, but the live GUI/FAST integration
-and native Mesh acceptance remain outstanding. Do not present independent
-AUTO pairing as an already available one-click feature.
+The FAST Auto Tool Selection entry point now invokes the per-operation
+workflow. It builds independent AUTO inventories from each operation's bend
+requirements, preserves MANUAL rows, loads candidate profiles, derives bend
+cross-sections from one fold-state snapshot, and runs bounded complete-sequence
+FAST plus sampled 2D reviews for candidate maps. A sampled-clear plan is applied
+to AUTO rows with its pair-specific segment plans and profile/plan identity
+stamps. The resulting sequence is connected to the existing press-cycle
+controller, and active operation setups are checked against the assignment book
+before the UI reports success. Invalid library profiles are isolated so they
+do not prevent other candidate pairs from being considered.
+
+This is now the live one-click per-operation FAST tooling workflow, but it is
+still preliminary sampled evidence. Native Mesh acceptance and an actual
+FreeCAD runtime test are outstanding. Staged PREBEND/FINISH operations remain
+unsupported by the current FAST shortlist screen, and Conditional Punch relief
+geometry is not implemented. Do not describe the result as a continuous-motion
+collision guarantee or manufacturing safety certification.
 
 ## Safety and evidence
 
@@ -135,7 +145,7 @@ A sampled Mesh CLEAR result remains sampled evidence, not proof of continuous co
 
 ## Implementation boundary
 
-The branch now contains the assignment model and FCStd persistence, operation-table editing, per-operation press-cycle reconstruction, candidate inventory generation, bounded assignment optimization, and FAST/Stage A/Stage B 2D review primitives. The common-pair Auto Tool Selection dialog is still the active GUI workflow; it has not yet been replaced by the independent per-operation optimizer. Therefore mixed AUTO pairs are not yet available as a completed one-click GUI feature.
+The branch now contains the assignment model and FCStd persistence, operation-table editing, per-operation press-cycle reconstruction, candidate inventory generation, bounded assignment optimization, and FAST/Stage A/Stage B 2D review primitives. The FAST Auto Tool Selection entry point now uses the independent per-operation optimizer. Mixed AUTO pairs are applied only after a complete sampled-clear FAST/2D review, and MANUAL rows remain pinned.
 
 The candidate-map builder now supports bend-specific alignment. Callers must supply a cross-section for every operation and the section's bend_id must match that operation. Missing or mismatched sections fail closed. Reusing the currently active bend's alignment for all operation-specific setups is not accepted.
 
@@ -147,4 +157,4 @@ Do not treat the current per-operation Mesh/OCC path as natively accepted. FreeC
 
 
 Bend-specific setup alignment is exposed by build_candidate_tooling_map(..., cross_sections_by_operation=..., clearance_mm=...). The section map must cover every operation and each section must identify the matching physical bend. This prevents a mixed-tool candidate from being screened with a stale alignment inherited from the active bend.
-The shared extraction helper is build_operation_cross_sections(fold_state, operations, panel_vertices_xy). It derives each section from the same FoldState snapshot and returns operation-keyed sections plus the matching BendZone objects. Staged PREBEND/FINISH operations that share a physical bend receive separate operation keys but derive their section from that same bend. Missing bend geometry, malformed sections, and missing neutral curves fail closed. The GUI still needs to call this helper from its per-operation inventory/review path; the existing common-pair dialog has not yet been switched to the independent optimizer.
+The shared extraction helper is build_operation_cross_sections(fold_state, operations, panel_vertices_xy). It derives each section from the same FoldState snapshot and returns operation-keyed sections plus the matching BendZone objects. Staged PREBEND/FINISH operations that share a physical bend receive separate operation keys but derive their section from that same bend. Missing bend geometry, malformed sections, and missing neutral curves fail closed. The inventory/review workflow and the active press-cycle builder both call this helper so candidate review and playback use bend-specific alignment.
