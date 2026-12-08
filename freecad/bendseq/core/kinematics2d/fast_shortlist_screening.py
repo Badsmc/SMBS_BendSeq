@@ -33,6 +33,7 @@ class ShortlistCandidateCheck:
     # Number of consecutive operations whose sampled tool-section verdict
     # was CLEAR/TOUCH; never a count of physically 3D-certified bends.
     clear_prefix_steps: int = 0
+    score_breakdown: tuple[tuple[str, float], ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -41,6 +42,7 @@ class ShortlistCandidateCheck:
             "sampled_steps": self.sampled_steps,
             "cached_steps": self.cached_steps,
             "clear_prefix_steps": self.clear_prefix_steps,
+            "score_breakdown": dict(self.score_breakdown),
             "first_issue": self.first_issue,
             "failed_transition": (
                 {"completed_mask": self.failed_transition[0],
@@ -390,10 +392,19 @@ def screen_fast_shortlist(
                 else:
                     if any_tool_only:
                         status = "SAMPLED_2D_TOOLS_ONLY"
+            score_fields = (
+                "estimated_cost", "proximity_risk", "ergonomic_penalty",
+                "nested_fold_penalty", "axis_penalty", "feedback_penalty",
+                "proxy_tool_penalty", "gauge_penalty",
+            )
+            score_breakdown = tuple(
+                (name, float(getattr(candidate, name, 0.0)))
+                for name in score_fields
+            )
             checks[candidate_index] = ShortlistCandidateCheck(
                 tuple(candidate.operation_ids), status, sampled, cached,
                 issue, clock() - c_start, first_blocker,
-                len(done_angles),
+                len(done_angles), score_breakdown,
             )
     finally:
         fold_state.angles.clear()
