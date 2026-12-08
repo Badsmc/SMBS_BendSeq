@@ -170,5 +170,27 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
         if not complete:
             break
     trace('INVENTORY_FINISHED', complete=complete, examined=count, rejected=rejected, candidate_count=len(candidates), elapsed_s=monotonic()-start)
-    return SelectionResult(tuple(sorted(candidates, key=lambda c: c.score)[:max_results]),
-                           tuple(rejected), complete, count)
+    ranked = sorted(candidates, key=lambda candidate: candidate.score)
+    # Keep the best candidate for every distinct die before filling remaining
+    # slots by score. This prevents a popular die from crowding every other
+    # library die out of the per-operation inventory.
+    diverse = []
+    seen_dies = set()
+    for candidate in ranked:
+        if candidate.die_id in seen_dies:
+            continue
+        seen_dies.add(candidate.die_id)
+        diverse.append(candidate)
+        if len(diverse) >= max_results:
+            break
+    if len(diverse) < max_results:
+        selected = {(item.punch_id, item.die_id) for item in diverse}
+        for candidate in ranked:
+            key = (candidate.punch_id, candidate.die_id)
+            if key in selected:
+                continue
+            diverse.append(candidate)
+            selected.add(key)
+            if len(diverse) >= max_results:
+                break
+    return SelectionResult(tuple(diverse), tuple(rejected), complete, count)
