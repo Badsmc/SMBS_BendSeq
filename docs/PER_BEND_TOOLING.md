@@ -91,17 +91,26 @@ lists for AUTO rows by running the existing library/segment planner against
 each operation's own bend length, flange, thickness, and angle. MANUAL rows
 are excluded from inventory generation and remain pinned by the optimizer.
 Each candidate retains its exact pair-specific segment plan in its payload.
-The optimizer now also recognizes the sampled-clear status names returned by
+
+The assignment record now persists that segment plan alongside the tool IDs,
+punch reversal and tooling identity. The reviewed-plan application helper
+validates complete operation coverage, accepts only sampled-clear full-sequence
+results, requires a tooling identity for every AUTO row, and applies changes
+atomically without changing MANUAL rows. The press-cycle setup reconstructs
+each saved plan as its own `ToolAssembly`; it rejects layouts that depend on
+unconfirmed movable-clamp repositioning instead of silently reusing the
+global assembly.
+
+The optimizer also recognizes the sampled-clear status names returned by
 the existing FAST/2D review lifecycle.
 
 These are still engine primitives, not yet the live Auto Tool Selection
 workflow. The dialog does not yet invoke the per-operation inventory builder,
-construct a complete per-operation native/segment setup map, or apply an
-optimized mixed-pair plan to the assignment book. Do not present independent
-AUTO pairing as an already available one-click feature. The next integration
-step is pair-specific segment-plan persistence and setup reconstruction,
-followed by wiring the inventory, optimizer, full-sequence review, and atomic
-assignment application into the existing dialog.
+construct a complete per-operation native setup map, or apply an optimized
+mixed-pair plan to the assignment book. The persistence and press-cycle
+reconstruction primitives are now present, but the live GUI/FAST integration
+and native Mesh acceptance remain outstanding. Do not present independent
+AUTO pairing as an already available one-click feature.
 
 ## Safety and evidence
 
