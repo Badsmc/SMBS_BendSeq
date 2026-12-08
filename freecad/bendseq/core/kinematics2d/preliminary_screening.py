@@ -36,7 +36,9 @@ from .panel_kinematics import FoldState
 from .tooling_25d import ToolingSetup2D
 from .screening_execution_metrics import record_station_preview
 from .workpiece_placement_3d import WorkpiecePlacement3D
-from .machine_pose_contract import compute_machine_pose, bend_support_plane_zm
+from .machine_pose_contract import (
+    compute_machine_pose, compute_machine_pose_frame, bend_support_plane_zm,
+)
 
 
 class ScreeningDecision(str, Enum):
@@ -58,6 +60,7 @@ class PreliminaryScreeningReport:
     timing_ms: Tuple[Tuple[str, float], ...] = ()
     diagnostic_findings: Tuple[Tuple[str, str, str, str, str], ...] = ()
     touch_summary: Tuple[Tuple[str, str, str, str, int], ...] = ()
+    pose_diagnostics: Tuple[Dict[str, Any], ...] = ()
 
     @property
     def is_blocking(self) -> bool:
@@ -82,6 +85,7 @@ class PreliminaryScreeningReport:
                 {"phase": p, "tool": t, "component": c, "reason": r, "count": n}
                 for p, t, c, r, n in self.touch_summary
             ],
+            "pose_diagnostics": [dict(item) for item in self.pose_diagnostics],
         }
 
 
@@ -372,7 +376,7 @@ def screen_candidate_stage_b(
 
         try:
             # Check initial contact section and explicitly align tooling for candidate_bend_id
-            first_pose = compute_machine_pose(
+            first_pose_frame = compute_machine_pose_frame(
                 fold_state,
                 candidate_bend_id,
                 phase="SETUP",
@@ -384,6 +388,8 @@ def screen_candidate_stage_b(
                     else None
                 ),
             )
+            first_pose_diagnostics = first_pose_frame.diagnostics()
+            first_pose = first_pose_frame.placement
             first_sec = compute_machine_cutting_plane_section(
                 fold_state,
                 panel_vertices_xy,
@@ -415,6 +421,7 @@ def screen_candidate_stage_b(
         station_reports: List[Dict[str, Any]] = []
         contact_statuses: List[str] = []
         diagnostic_findings: List[Tuple[str, str, str, str, str]] = []
+        pose_diagnostics: List[Dict[str, Any]] = [first_pose_diagnostics]
         retract_warning_found = False
         touch_counts: Dict[Tuple[str, str, str, str], int] = {}
 
@@ -574,6 +581,7 @@ def screen_candidate_stage_b(
                     timing_ms=tuple(timing_ms.items()),
                     diagnostic_findings=tuple(diagnostic_findings),
                     touch_summary=_touch_summary(),
+                    pose_diagnostics=tuple(pose_diagnostics),
                 )
             sample_start = perf_counter()
             sampled_phases.append(phase)
@@ -585,7 +593,7 @@ def screen_candidate_stage_b(
                 stroke = coupled.stroke_for_angle(abs(angle_at_probe))
                 supp_z = bend_support_plane_zm(outer_r,stroke)
             try:
-                pose = compute_machine_pose(
+                pose_frame = compute_machine_pose_frame(
                     fold_state,
                     candidate_bend_id,
                     phase=phase,
@@ -597,6 +605,8 @@ def screen_candidate_stage_b(
                         else None
                     ),
                 )
+                pose = pose_frame.placement
+                pose_diagnostics.append(pose_frame.diagnostics())
                 sec = compute_machine_cutting_plane_section(
                     fold_state,
                     panel_vertices_xy,
@@ -807,6 +817,7 @@ def screen_candidate_stage_b(
                         timing_ms=tuple(timing_ms.items()),
                         diagnostic_findings=tuple(diagnostic_findings),
                         touch_summary=_touch_summary(),
+                        pose_diagnostics=tuple(pose_diagnostics),
                     )
             except Exception as exc:
                 # Never prune on section computation failure; forward to exact 3D check
@@ -843,6 +854,7 @@ def screen_candidate_stage_b(
             timing_ms=tuple(timing_ms.items()),
             diagnostic_findings=tuple(diagnostic_findings),
             touch_summary=_touch_summary(),
+            pose_diagnostics=tuple(pose_diagnostics),
         )
 
     finally:
