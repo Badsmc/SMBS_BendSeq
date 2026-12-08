@@ -380,8 +380,8 @@ def optimize_operation_tooling(
 
     reviewed.sort(key=lambda plan: (
         _CLEAR_RANK.get(plan.status, 3),
-        -_review_clear_prefix(plan.report),
         _die_count_key(plan.assignments),
+        -_review_clear_prefix(plan.report),
         _review_sequence_key(plan.report),
         plan.score,
         tuple(item.pair_key for item in plan.assignments),
