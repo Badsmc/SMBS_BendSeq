@@ -54,8 +54,22 @@ def tooling_for_operation(base_tooling, assignment, profiles):
     tooling.select_punch(punch)
     tooling.select_die(die)
     if assignment.segment_plan is not None:
+        segment_plan = assignment.segment_plan
+        if segment_plan.get("status") != "ASSEMBLY_CANDIDATE_UNVERIFIED":
+            raise PressCycleError(
+                f"{assignment.operation_id}: segment plan is not a valid assembly candidate"
+            )
+        clamp_plan = segment_plan.get("clamps")
+        if not isinstance(clamp_plan, dict):
+            raise PressCycleError(
+                f"{assignment.operation_id}: segment plan has no clamp layout"
+            )
+        if clamp_plan.get("proposed_reposition"):
+            raise PressCycleError(
+                f"{assignment.operation_id}: segment plan requires unconfirmed clamp repositioning"
+            )
         if tooling.match_active_bend_length:
-            if assignment.segment_plan.get("layout_mode") != "CONTINUOUS_TOOL_LENGTH":
+            if segment_plan.get("layout_mode") != "CONTINUOUS_TOOL_LENGTH":
                 raise PressCycleError(
                     f"{assignment.operation_id}: physical segment layout cannot be used "
                     "with virtual active-bend tool length"
@@ -65,7 +79,7 @@ def tooling_for_operation(base_tooling, assignment, profiles):
             tooling.die_section_offsets_xm = ()
         else:
             try:
-                tooling.tool_assembly = ToolAssembly.from_plan(assignment.segment_plan)
+                tooling.tool_assembly = ToolAssembly.from_plan(segment_plan)
             except (KeyError, TypeError, ValueError) as exc:
                 raise PressCycleError(
                     f"{assignment.operation_id}: invalid pair-specific segment plan: {exc}"
