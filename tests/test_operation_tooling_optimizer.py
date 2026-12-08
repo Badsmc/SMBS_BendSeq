@@ -62,16 +62,14 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         for plan in result.plans:
             self.assertEqual(plan.as_mapping()["B02"].pair_key[:2], ("PM", "DM"))
 
-    def test_single_die_choice_uses_full_sequence_quality_not_v_width(self):
+    def test_single_die_choice_uses_full_sequence_quality_not_tool_name(self):
         candidates = {
             op.operation_id: (
                 OperationToolCandidate(
-                    op.operation_id, "P24", "V24", local_score=2.0,
-                    payload=SimpleNamespace(opening_mm=24.0),
+                    op.operation_id, "P24", "DIE_ALPHA", local_score=2.0,
                 ),
                 OperationToolCandidate(
-                    op.operation_id, "P12", "V12", local_score=0.0,
-                    payload=SimpleNamespace(opening_mm=12.0),
+                    op.operation_id, "P12", "DIE_BETA", local_score=0.0,
                 ),
             )
             for op in self.operations
@@ -81,9 +79,9 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
             die_ids = {item.die_tool_id for item in mapping.values()}
             if len(die_ids) != 1:
                 return "CONFIRMED_COLLISION"
-            # V24 has the better complete FAST result even though its local
-            # inventory score is worse and its V opening is wider.
-            cost = 1.0 if die_ids == {"V24"} else 5.0
+            # DIE_ALPHA has the better complete FAST result despite its worse
+            # local inventory score. Tool IDs and nominal openings are irrelevant.
+            cost = 1.0 if die_ids == {"DIE_ALPHA"} else 5.0
             report = SimpleNamespace(candidate=SimpleNamespace(
                 estimated_cost=cost, proximity_risk=0.1,
             ))
@@ -96,7 +94,7 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         self.assertTrue(result.plans)
         self.assertEqual(
             {item.die_tool_id for item in result.plans[0].assignments},
-            {"V24"},
+            {"DIE_ALPHA"},
         )
 
     def test_manual_die_is_reused_by_auto_rows_when_feasible(self):
@@ -131,24 +129,20 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         candidates = {
             "B01": (
                 OperationToolCandidate(
-                    "B01", "P12", "V12", local_score=0.0,
-                    payload=SimpleNamespace(opening_mm=12.0),
+                    "B01", "P12", "DIE_BETA", local_score=0.0,
                 ),
             ),
             "B02": (
                 OperationToolCandidate(
-                    "B02", "P24", "V24", local_score=0.0,
-                    payload=SimpleNamespace(opening_mm=24.0),
+                    "B02", "P24", "DIE_ALPHA", local_score=0.0,
                 ),
             ),
             "B03": (
                 OperationToolCandidate(
-                    "B03", "P12", "V12", local_score=0.0,
-                    payload=SimpleNamespace(opening_mm=12.0),
+                    "B03", "P12", "DIE_BETA", local_score=0.0,
                 ),
                 OperationToolCandidate(
-                    "B03", "P24", "V24", local_score=0.0,
-                    payload=SimpleNamespace(opening_mm=24.0),
+                    "B03", "P24", "DIE_ALPHA", local_score=0.0,
                 ),
             ),
         }
@@ -160,7 +154,7 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         self.assertTrue(result.plans)
         self.assertEqual(
             {item.die_tool_id for item in result.plans[0].assignments},
-            {"V12", "V24"},
+            {"DIE_BETA", "DIE_ALPHA"},
         )
         self.assertTrue(all(
             len({item.die_tool_id for item in plan.assignments}) == 2
