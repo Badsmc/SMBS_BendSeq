@@ -212,6 +212,7 @@ def screen_fast_shortlist(
     panel_vertices_xy: Mapping,
     tooling,
     *,
+    tooling_by_operation: Mapping[str, object] | None = None,
     backgauge_model=None,
     budget_seconds: float = 3.0,
     probe: Callable | None = None,
@@ -243,6 +244,11 @@ def screen_fast_shortlist(
         raise ValueError("operation IDs must be unique")
     if any(not isinstance(candidate, FastCandidate) for candidate in candidates):
         raise TypeError("Expected FAST candidates")
+    operation_tooling = dict(tooling_by_operation or {})
+    if operation_tooling and set(operation_tooling) != set(by_id):
+        raise ValueError("tooling_by_operation must cover every operation exactly")
+    if any(value is None for value in operation_tooling.values()):
+        raise ValueError("tooling_by_operation contains missing tooling")
     start = clock()
     deadline = start + budget_seconds
     # Search feedback should verify newly generated candidates first,
@@ -286,7 +292,18 @@ def screen_fast_shortlist(
                 for oid in candidate.operation_ids:
                     op = by_id[oid]
                     reverse = candidate.orientations()[oid]
-                    cache_key = (tuple(sorted(done_angles.items())), op.bend_id, reverse)
+                    step_tooling = operation_tooling.get(oid, tooling)
+                    tool_identity = (
+                        getattr(getattr(step_tooling, "punch", None), "tool_id", None),
+                        getattr(getattr(step_tooling, "die", None), "tool_id", None),
+                        bool(getattr(getattr(step_tooling, "punch", None), "punch_reversed", False)),
+                        repr(getattr(step_tooling, "tool_assembly", None)),
+                        bool(getattr(step_tooling, "match_active_bend_length", False)),
+                    )
+                    cache_key = (
+                        tuple(sorted(done_angles.items())), op.bend_id, reverse,
+                        tool_identity,
+                    )
                     if cache_key in memo:
                         step_status, step_reason = memo[cache_key]
                         cached += 1
@@ -307,12 +324,12 @@ def screen_fast_shortlist(
                         try:
                             if probe is None:
                                 step_status, step_reason = _probe_existing_stage_b(
-                                    fold_state, op, reverse, tooling, panel_vertices_xy,
+                                    fold_state, op, reverse, step_tooling, panel_vertices_xy,
                                     deadline, backgauge_model=backgauge_model,
                                 )
                             else:
                                 step_status, step_reason = probe(
-                                    fold_state, op, reverse, tooling,
+                                    fold_state, op, reverse, step_tooling,
                                     panel_vertices_xy, deadline,
                                 )
                         except Exception as exc:
