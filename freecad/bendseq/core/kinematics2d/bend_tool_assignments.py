@@ -7,6 +7,7 @@ This module is deliberately FreeCAD/Qt independent.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import json
 from enum import Enum
 from typing import Iterable, Mapping
 
@@ -37,6 +38,7 @@ class BendToolAssignment:
     reason: str = ""
     tooling_identity: str = ""
     punch_reversed: bool = False
+    segment_plan: dict | None = None
 
     def __post_init__(self) -> None:
         operation_id = str(self.operation_id).strip()
@@ -53,6 +55,16 @@ class BendToolAssignment:
             object.__setattr__(self, name, value or None)
         object.__setattr__(self, "reason", str(self.reason or ""))
         object.__setattr__(self, "tooling_identity", str(self.tooling_identity or ""))
+        if self.segment_plan is not None:
+            if not isinstance(self.segment_plan, Mapping):
+                raise ValueError("segment_plan must be a mapping")
+            try:
+                normalized_plan = json.loads(json.dumps(
+                    dict(self.segment_plan), allow_nan=False, sort_keys=True,
+                ))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("segment_plan must contain finite JSON data") from exc
+            object.__setattr__(self, "segment_plan", normalized_plan)
         if type(self.punch_reversed) is not bool:
             raise ValueError("punch_reversed must be a boolean.")
         object.__setattr__(self, "punch_reversed", self.punch_reversed)
@@ -74,6 +86,7 @@ class BendToolAssignment:
         reason: str = "",
         tooling_identity: str = "",
         punch_reversed: bool | None = None,
+        segment_plan: Mapping | None = None,
     ) -> "BendToolAssignment":
         if self.is_manual:
             raise ValueError("Automatic resolution cannot overwrite a MANUAL assignment.")
@@ -87,6 +100,7 @@ class BendToolAssignment:
             punch_reversed=(
                 self.punch_reversed if punch_reversed is None else punch_reversed
             ),
+            segment_plan=(dict(segment_plan) if segment_plan is not None else None),
         )
 
     def with_manual_pair(
@@ -103,6 +117,7 @@ class BendToolAssignment:
             reason="",
             tooling_identity="",
             punch_reversed=punch_reversed,
+            segment_plan=None,
         )
 
     def with_manual_tool(
@@ -125,6 +140,7 @@ class BendToolAssignment:
                 self.punch_reversed if punch_reversed is None
                 else punch_reversed
             ) if normalized == "punch" else self.punch_reversed,
+            segment_plan=None,
         )
 
     def with_manual_mode(self) -> "BendToolAssignment":
@@ -146,6 +162,7 @@ class BendToolAssignment:
             reason="",
             tooling_identity="",
             punch_reversed=False,
+            segment_plan=None,
         )
 
     def to_dict(self) -> dict:
@@ -159,6 +176,7 @@ class BendToolAssignment:
             "reason": self.reason,
             "tooling_identity": self.tooling_identity,
             "punch_reversed": self.punch_reversed,
+            "segment_plan": self.segment_plan,
         }
 
     @classmethod
@@ -175,6 +193,7 @@ class BendToolAssignment:
             reason=data.get("reason", ""),
             tooling_identity=data.get("tooling_identity", ""),
             punch_reversed=data.get("punch_reversed", False),
+            segment_plan=data.get("segment_plan"),
         )
 
 
