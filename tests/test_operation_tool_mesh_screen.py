@@ -95,6 +95,13 @@ class OperationToolMeshScreenTests(unittest.TestCase):
     def test_preparation_fails_closed_when_assignment_missing(self):
         cycle = SimpleNamespace(operation_setup=((self.toolings[0], 0.0),))
         with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.build_operation_cross_sections",
+            return_value=(
+                {"B01": {"bend_id": "B01", "neutral_curve": ((0.0, 0.0),)},
+                 "B02": {"bend_id": "B02", "neutral_curve": ((1.0, 0.0),)}},
+                {"B01": None, "B02": None},
+            ),
+        ), patch(
             "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.build_operation_tool_cycle",
             return_value=(cycle, {"B01": "identity-1"}),
         ):
