@@ -119,7 +119,7 @@ def show_operation_auto_tool_selection(
     close_button = widgets.QPushButton(tr("cancel"))
     layout.addWidget(close_button)
     state = {"closed": False, "cancel": Event(), "queue": Queue(), "timer": None,
-             "snapshot": None, "run_id": uuid4().hex}
+             "snapshot": None, "run_id": uuid4().hex, "live_assignment_mutated": False}
 
     def log(event, **data):
         debug_event("AUTO_TOOL_PER_OPERATION_" + event, run_id=state["run_id"], **data)
@@ -369,6 +369,7 @@ def show_operation_auto_tool_selection(
                 state["operations"], state["pinned"], 0,
             ) is not True:
                 raise RuntimeError("FAST sequence application did not complete.")
+            state["live_assignment_mutated"] = True
             workspace.session.tool_assignments = proposed_book
             workspace.press_cycle = None
             workspace._press_cycle_tool_assignment_signature = None
@@ -401,7 +402,8 @@ def show_operation_auto_tool_selection(
         except Exception as exc:
             # If activation failed after the sequence was applied, restore the
             # original assignment book and rebuild the previous tooling cycle.
-            if workspace.session is not None and state.get("book_snapshot") is not None:
+            if (workspace.session is not None and state.get("book_snapshot") is not None
+                    and state.get("live_assignment_mutated")):
                 try:
                     from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
                         BendToolAssignmentBook,
