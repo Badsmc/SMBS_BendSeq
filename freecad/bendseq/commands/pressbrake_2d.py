@@ -5975,6 +5975,7 @@ class _PreviewPanel:
                         for op in operations
                     ),
                     self._operation_tool_profile_stamps(book, operations),
+                    repr(self.cycle_config),
                 )
 
             def _ensure_press_cycle_controller(self) -> PressCycleController | None:
