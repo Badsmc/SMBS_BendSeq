@@ -27,6 +27,26 @@ class BendToolAssignmentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "both a punch and a die"):
             assignment.with_manual_pair("PUNCH_A", "")
 
+    def test_switching_existing_pair_to_manual_preserves_tooling_identity(self):
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 200.0,
+            "punch_segments": [{"start_x_mm": -100.0, "end_x_mm": 100.0}],
+            "die_segments": [{"start_x_mm": -100.0, "end_x_mm": 100.0}],
+            "clamps": {
+                "centers_mm": [-70.0, 70.0],
+                "width_mm": 20.0,
+                "proposed_reposition": False,
+            },
+        }
+        assignment = BendToolAssignment("B01", "B01").with_resolution(
+            "P1", "D1", tooling_identity="geometry-hash", segment_plan=plan,
+        )
+        manual = assignment.with_manual_mode()
+        self.assertTrue(manual.is_manual)
+        self.assertEqual(manual.tooling_identity, "geometry-hash")
+        self.assertEqual(manual.segment_plan, plan)
+
     def test_auto_resolution_cannot_overwrite_manual_assignment(self):
         assignment = BendToolAssignment("B01", "B01").with_manual_pair(
             "PUNCH_A", "DIE_A"
