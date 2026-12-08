@@ -86,13 +86,22 @@ punch/die setup. The transition cache includes operation ID, target angle,
 tool IDs, punch orientation, segment-assembly identity, and virtual-length
 mode, so evidence from a different pair cannot be reused.
 
-This optimizer and map-aware review API are engine primitives, not yet the
-live Auto Tool Selection workflow. The current dialog still generates and
-reviews common punch/die pairs before applying the selected pair to AUTO rows.
-The next integration step is to generate candidate lists independently for
-each operation, construct their segment/native setups, and submit complete
-maps to the optimizer. Do not present independent AUTO pairing as an already
-available one-click feature.
+The new `operation_tool_candidate_inventory.py` builds independent candidate
+lists for AUTO rows by running the existing library/segment planner against
+each operation's own bend length, flange, thickness, and angle. MANUAL rows
+are excluded from inventory generation and remain pinned by the optimizer.
+Each candidate retains its exact pair-specific segment plan in its payload.
+The optimizer now also recognizes the sampled-clear status names returned by
+the existing FAST/2D review lifecycle.
+
+These are still engine primitives, not yet the live Auto Tool Selection
+workflow. The dialog does not yet invoke the per-operation inventory builder,
+construct a complete per-operation native/segment setup map, or apply an
+optimized mixed-pair plan to the assignment book. Do not present independent
+AUTO pairing as an already available one-click feature. The next integration
+step is pair-specific segment-plan persistence and setup reconstruction,
+followed by wiring the inventory, optimizer, full-sequence review, and atomic
+assignment application into the existing dialog.
 
 ## Safety and evidence
 
