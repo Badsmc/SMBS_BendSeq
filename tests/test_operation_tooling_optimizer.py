@@ -1,0 +1,127 @@
+import unittest
+from types import SimpleNamespace
+
+from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+    BendToolAssignment, BendToolAssignmentBook,
+)
+from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
+    OperationToolCandidate, optimize_operation_tooling,
+)
+
+
+class PerOperationToolingOptimizerTests(unittest.TestCase):
+    def setUp(self):
+        self.operations = (
+            SimpleNamespace(operation_id="B01", bend_id="B01"),
+            SimpleNamespace(operation_id="B02", bend_id="B02"),
+            SimpleNamespace(operation_id="B03", bend_id="B03"),
+        )
+        self.book = BendToolAssignmentBook(
+            BendToolAssignment(op.operation_id, op.bend_id)
+            for op in self.operations
+        )
+
+    def candidate(self, op, punch, die, score=0.0, reversed=False):
+        return OperationToolCandidate(op, punch, die, reversed, score)
+
+    def test_auto_rows_can_choose_different_pairs_independently(self):
+        candidates = {
+            "B01": (self.candidate("B01", "P1", "D1"),),
+            "B02": (self.candidate("B02", "P2", "D2"),),
+            "B03": (self.candidate("B03", "P1", "D1"),),
+        }
+        seen = []
+        result = optimize_operation_tooling(
+            self.operations, self.book, candidates,
+            review=lambda mapping: (seen.append(mapping) or "SAMPLED_NO_COLLISION"),
+        )
+        self.assertEqual(len(result.plans), 1)
+        plan = result.plans[0]
+        self.assertEqual(
+            [item.pair_key[:2] for item in plan.assignments],
+            [("P1", "D1"), ("P2", "D2"), ("P1", "D1")],
+        )
+        self.assertEqual(len(seen), 1)
+
+    def test_manual_rows_are_pinned_and_not_replaced(self):
+        self.book.set(
+            BendToolAssignment("B02", "B02").with_manual_pair("PM", "DM")
+        )
+        candidates = {
+            op.operation_id: (
+                self.candidate(op.operation_id, "PA", "DA"),
+                self.candidate(op.operation_id, "PB", "DB", 1.0),
+            )
+            for op in self.operations
+        }
+        result = optimize_operation_tooling(
+            self.operations, self.book, candidates,
+            review=lambda mapping: "SAMPLED_NO_COLLISION",
+        )
+        for plan in result.plans:
+            self.assertEqual(plan.as_mapping()["B02"].pair_key[:2], ("PM", "DM"))
+
+    def test_manual_row_without_pair_fails_closed(self):
+        self.book.set(BendToolAssignment("B02", "B02").with_manual_mode())
+        with self.assertRaisesRegex(ValueError, "MANUAL mode"):
+            optimize_operation_tooling(
+                self.operations, self.book, {},
+                review=lambda mapping: "SAMPLED_NO_COLLISION",
+            )
+
+    def test_tool_change_and_flip_penalties_affect_ranking(self):
+        candidates = {
+            "B01": (self.candidate("B01", "P1", "D1"),),
+            "B02": (
+                self.candidate("B02", "P1", "D1", score=0.2),
+                self.candidate("B02", "P2", "D2", score=0.0, reversed=True),
+            ),
+        }
+        result = optimize_operation_tooling(
+            self.operations[:2], self.book, candidates,
+            review=lambda mapping: "SAMPLED_NO_COLLISION",
+            tool_change_weight=2.0, flip_weight=1.0,
+        )
+        self.assertEqual(result.plans[0].as_mapping()["B02"].pair_key[:2], ("P1", "D1"))
+
+    def test_clear_plan_ranks_ahead_of_lower_cost_collision(self):
+        candidates = {
+            "B01": (
+                self.candidate("B01", "P1", "D1", 0.0),
+                self.candidate("B01", "P2", "D2", 5.0),
+            ),
+            "B02": (self.candidate("B02", "P1", "D1"),),
+            "B03": (self.candidate("B03", "P1", "D1"),),
+        }
+        def review(mapping):
+            return "CONFIRMED_COLLISION" if mapping["B01"].punch_tool_id == "P1" else "SAMPLED_NO_COLLISION"
+        result = optimize_operation_tooling(
+            self.operations, self.book, candidates, review=review,
+        )
+        self.assertEqual(result.plans[0].status, "SAMPLED_NO_COLLISION")
+        self.assertEqual(result.plans[0].as_mapping()["B01"].punch_tool_id, "P2")
+
+    def test_returns_at_most_ten_ranked_plans(self):
+        candidates = {
+            "B01": tuple(self.candidate("B01", f"P{i}", f"D{i}", i) for i in range(5)),
+            "B02": tuple(self.candidate("B02", f"P{i}", f"D{i}", i) for i in range(5)),
+            "B03": tuple(self.candidate("B03", f"P{i}", f"D{i}", i) for i in range(5)),
+        }
+        result = optimize_operation_tooling(
+            self.operations, self.book, candidates,
+            review=lambda mapping: "NOT_CHECKED", max_results=10, beam_width=40,
+        )
+        self.assertLessEqual(len(result.plans), 10)
+        self.assertEqual(len(result.plans), 10)
+
+    def test_incomplete_candidate_list_does_not_fall_back_to_global_pair(self):
+        candidates = {"B01": (self.candidate("B01", "P1", "D1"),)}
+        with self.assertRaisesRegex(ValueError, "B02.*no compatible"):
+            optimize_operation_tooling(
+                self.operations, self.book, candidates,
+                review=lambda mapping: "SAMPLED_NO_COLLISION",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
