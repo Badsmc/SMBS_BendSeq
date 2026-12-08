@@ -145,7 +145,7 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertEqual(result.tooling_identities_by_plan, (identities,))
         self.assertIs(review.call_args.kwargs["cross_sections_by_operation"], sections)
         self.assertEqual(review.call_args.kwargs["clearance_mm"], 2.0)
-        self.assertIs(optimize.call_args.args[2], {"B01": (candidate,)})
+        self.assertEqual(optimize.call_args.args[2], {"B01": (candidate,)})
 
     def test_fast_timeout_without_candidates_is_not_reported_as_no_candidate(self):
         live = NS(graph=object(), fixed_panel="P0")
