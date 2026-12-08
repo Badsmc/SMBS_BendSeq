@@ -355,7 +355,7 @@ def optimize_operation_tooling(
                         continue
                     targeted.append((_score_map(variant), variant, key))
                 targeted.sort(key=lambda item: (
-                    _die_preference_key(item[1]),
+                    _die_count_key(item[1]),
                     item[0],
                     tuple(row.pair_key for row in item[1]),
                 ))
