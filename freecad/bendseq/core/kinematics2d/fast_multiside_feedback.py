@@ -80,7 +80,8 @@ def transition_feedback_penalties(screen, *, interference_weight=1500.0):
         transition = getattr(entry, "failed_transition", None)
         if transition is None:
             continue
-        if entry.status not in ("POTENTIAL_2D_INTERFERENCE",
+        if entry.status not in ("NEEDS_3D_REVIEW",
+                                "POTENTIAL_2D_INTERFERENCE",
                                 "STATIC_TOOLING_BLOCK"):
             continue
         penalties[transition] = max(
@@ -322,7 +323,8 @@ def search_feedback_recovery(
         if transition is None:
             continue
         if check.status not in (
-                "POTENTIAL_2D_INTERFERENCE", "STATIC_TOOLING_BLOCK"):
+                "NEEDS_3D_REVIEW", "POTENTIAL_2D_INTERFERENCE",
+                "STATIC_TOOLING_BLOCK"):
             continue
         _mask, failed_op, previous_reverse = transition
         if failed_op in pins:
