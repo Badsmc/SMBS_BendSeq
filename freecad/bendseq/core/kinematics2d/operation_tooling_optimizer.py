@@ -129,6 +129,40 @@ def _tool_map_key(chosen):
     )
 
 
+def _die_preference_key(chosen):
+    """Prefer fewer distinct dies, then the narrowest available die set.
+
+    The die opening is carried by the existing shortlist candidate payload
+    (ToolCandidate.opening_mm). Unknown openings remain neutral within the
+    same die-count tier rather than being guessed from a tool ID.
+    """
+    openings_by_die = {}
+    for candidate in chosen:
+        die_id = candidate.die_tool_id
+        if die_id in openings_by_die:
+            continue
+        payload = candidate.payload
+        opening = getattr(payload, "opening_mm", None)
+        try:
+            opening = float(opening)
+        except (TypeError, ValueError, OverflowError):
+            opening = None
+        if opening is None or not isfinite(opening) or opening <= 0:
+            openings_by_die[die_id] = None
+        else:
+            openings_by_die[die_id] = opening
+    known = [value for value in openings_by_die.values() if value is not None]
+    # If any opening is unknown, do not claim that this set is narrower.
+    total_opening = (
+        sum(known) if len(known) == len(openings_by_die) else float("inf")
+    )
+    return (
+        len(openings_by_die),
+        total_opening,
+        tuple(sorted(openings_by_die)),
+    )
+
+
 def optimize_operation_tooling(
     operations,
     assignment_book,
@@ -213,7 +247,9 @@ def optimize_operation_tooling(
             beam = []
             break
         next_beam.sort(key=lambda item: (
-            item[0], tuple(row.pair_key for row in item[1])
+            _die_preference_key(item[1]),
+            item[0],
+            tuple(row.pair_key for row in item[1])
         ))
         beam = next_beam[:beam_width]
         trace("OP_TOOL_BEAM", operation=operations[index].operation_id,
@@ -302,7 +338,9 @@ def optimize_operation_tooling(
                         continue
                     targeted.append((_score_map(variant), variant, key))
                 targeted.sort(key=lambda item: (
-                    item[0], tuple(row.pair_key for row in item[1]),
+                    _die_preference_key(item[1]),
+                    item[0],
+                    tuple(row.pair_key for row in item[1]),
                 ))
                 for retry_score, variant, key in reversed(targeted):
                     # Keep the bounded review count fixed: replace the
@@ -326,6 +364,7 @@ def optimize_operation_tooling(
     reviewed.sort(key=lambda plan: (
         _CLEAR_RANK.get(plan.status, 3),
         -_review_clear_prefix(plan.report),
+        _die_preference_key(plan.assignments),
         plan.score,
         tuple(item.pair_key for item in plan.assignments),
     ))
