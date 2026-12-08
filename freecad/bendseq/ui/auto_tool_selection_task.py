@@ -98,8 +98,341 @@ def _snapshot(workspace):
             bool(workspace.tooling_setup.match_active_bend_length))
 
 
-def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
+def show_operation_auto_tool_selection(
+    workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None,
+    ignore_segments=False,
+):
+    """Run FAST's independent AUTO assignment workflow from the existing button."""
     QtCore, _, widgets = qt()
+    dialog = widgets.QDialog(workspace)
+    dialog.setWindowTitle(tr("auto_tool_title"))
+    layout = widgets.QVBoxLayout(dialog)
+    note = widgets.QLabel(tr("auto_tool_fallback_note" if fallback_reason else "auto_tool_simple_note"))
+    note.setWordWrap(True)
+    layout.addWidget(note)
+    progress = widgets.QLabel(tr("auto_tool_searching"))
+    progress.setWordWrap(True)
+    layout.addWidget(progress)
+    stop = widgets.QPushButton(tr("auto_tool_stop"))
+    stop.setEnabled(False)
+    layout.addWidget(stop)
+    close_button = widgets.QPushButton(tr("cancel"))
+    layout.addWidget(close_button)
+    state = {"closed": False, "cancel": Event(), "queue": Queue(), "timer": None,
+             "snapshot": None, "run_id": uuid4().hex}
+
+    def log(event, **data):
+        debug_event("AUTO_TOOL_PER_OPERATION_" + event, run_id=state["run_id"], **data)
+
+    def close(*_):
+        state["closed"] = True
+        state["cancel"].set()
+
+    def fail(message, exc=None):
+        if exc is not None:
+            log("ERROR", error=str(exc), traceback=traceback.format_exc())
+        progress.setText(str(message))
+        stop.setEnabled(False)
+        close_button.setText(tr("close"))
+        log("FINISHED", outcome="ERROR" if exc is not None else "BLOCKED")
+
+    def snapshot_is_current():
+        current = _snapshot(workspace)
+        previous = state["snapshot"]
+        return (
+            previous is not None and current[0] is previous[0]
+            and current[1:] == previous[1:]
+            and workspace.session is not None
+            and workspace.session.can_reorder()
+            and not workspace._task_progress_busy
+            and not workspace.timer.isActive() and not workspace.playing
+        )
+
+    def start():
+        try:
+            if (workspace.session is None or workspace._task_progress_busy
+                    or workspace.timer.isActive() or workspace.playing
+                    or not workspace.session.can_reorder()):
+                raise ValueError(tr("auto_tool_stale"))
+            # Ensure the authoritative assignment book exists and has one row
+            # for every stable operation ID before inventory generation.
+            workspace._ensure_press_cycle_controller()
+            snap = _snapshot(workspace)
+            state["snapshot"] = snap
+            operations = tuple(snap[6])
+            book = getattr(workspace.session, "tool_assignments", None)
+            if book is None:
+                raise ValueError("The operation tooling assignment table is unavailable.")
+            book.reconcile(operations)
+            if len(book) != len(operations):
+                raise ValueError("The tooling assignment table does not cover every FAST operation.")
+            if not snap[4].centres_mm:
+                raise ValueError(
+                    "Automatic per-bend tooling selection requires known clamp positions."
+                )
+            profiles = {}
+            for tool in snap[3].all_tools():
+                kind = str(tool.kind).lower()
+                profiles[(kind, tool.tool_id)] = workspace.tool_library.load_tool(
+                    tool.tool_id,
+                    tool_kind.PUNCH if kind == "punch" else tool_kind.DIE,
+                    use_cache=False,
+                )
+            continuous_lengths = {}
+            continuous_mode = "VIRTUAL_ACTIVE_BEND" if snap[-1] else "PHYSICAL"
+            if ignore_segments:
+                from freecad.bendseq.core.kinematics2d.native_tool_loader import (
+                    load_native_punch, load_native_die,
+                )
+                if snap[-1]:
+                    for tool in snap[3].all_tools():
+                        loaded = (
+                            load_native_punch(
+                                tool.fcstd_path, library_root=snap[3].library_root,
+                                virtual_length_mm=float(snap[2]),
+                                tool_length_mode="ACTIVE_BEND_LENGTH",
+                            ) if tool.kind == "punch" else
+                            load_native_die(
+                                tool.fcstd_path, library_root=snap[3].library_root,
+                                virtual_length_mm=float(snap[2]),
+                                tool_length_mode="ACTIVE_BEND_LENGTH",
+                            )
+                        )
+                        continuous_lengths[(tool.kind, tool.tool_id)] = float(snap[2])
+                        log("VIRTUAL_TOOL_LENGTH_VALIDATED", tool_id=tool.tool_id,
+                            kind=tool.kind, source_length_mm=loaded.source_length_mm,
+                            planning_length_mm=float(snap[2]))
+                else:
+                    from freecad.bendseq.core.kinematics2d.verified_tool_spans import span_from_native_shape
+                    for tool in snap[3].all_tools():
+                        loaded = (
+                            load_native_punch(tool.fcstd_path, library_root=snap[3].library_root)
+                            if tool.kind == "punch" else
+                            load_native_die(tool.fcstd_path, library_root=snap[3].library_root)
+                        )
+                        span = span_from_native_shape(loaded, tool.kind.upper())
+                        continuous_lengths[(tool.kind, tool.tool_id)] = span[1] - span[0]
+            from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+                BendToolAssignmentBook,
+            )
+            from freecad.bendseq.core.kinematics2d.operation_tool_candidate_inventory import (
+                build_operation_candidate_inventory,
+            )
+            from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
+                apply_operation_tool_plan,
+            )
+            from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
+                optimize_and_review_operation_tooling, SAMPLED_CLEAR,
+            )
+            from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
+                operation_tooling_identity,
+            )
+            pinned = pinned_orientations(
+                operations, dict(snap[7]), dict(snap[8]), set(snap[9])
+            )
+            requirements_by_bend = {item.bend_id: item for item in snap[1]}
+            assignment_snapshot = book.to_dict()
+            cancel = state["cancel"]
+            state["profiles"] = profiles
+            state["book_snapshot"] = assignment_snapshot
+            state["operations"] = operations
+            state["pinned"] = pinned
+            state["requirements_by_bend"] = requirements_by_bend
+            state["continuous_lengths"] = continuous_lengths
+            state["continuous_mode"] = continuous_mode
+            state["inventory_builder"] = build_operation_candidate_inventory
+            state["optimizer"] = optimize_and_review_operation_tooling
+            state["apply_plan"] = apply_operation_tool_plan
+            state["identity_builder"] = operation_tooling_identity
+            state["assignment_book_type"] = BendToolAssignmentBook
+            catalog, clamps = snap[3], snap[4]
+            technology = TechnologyInputs(None, None)
+            progress.setText("Preparing a separate punch/die shortlist for each operation…")
+            stop.setEnabled(True)
+            def worker():
+                try:
+                    inventory = build_operation_candidate_inventory(
+                        catalog, operations, requirements_by_bend, book, clamps,
+                        technology_inputs=technology,
+                        ignore_segments=bool(ignore_segments),
+                        continuous_lengths=continuous_lengths,
+                        continuous_length_mode=continuous_mode,
+                        max_candidates_per_operation=6,
+                        max_pairs_per_operation=250,
+                        budget_s_per_operation=3.0,
+                        cancelled=cancel.is_set,
+                        trace=lambda event, **data: debug_event(
+                            "AUTO_TOOL_PER_OPERATION_" + event,
+                            run_id=state["run_id"], **data,
+                        ),
+                    )
+                    state["queue"].put((inventory, None))
+                except Exception as exc:
+                    state["queue"].put((None, (str(exc), traceback.format_exc())))
+            Thread(target=worker, daemon=True, name="BendSeqPerOperationInventory").start()
+            state["timer"].start()
+            log("INVENTORY_STARTED", operation_count=len(operations),
+                auto_count=sum(not book.get(op.operation_id).is_manual for op in operations),
+                manual_count=sum(book.get(op.operation_id).is_manual for op in operations),
+                tool_count=len(catalog.all_tools()), ignore_segments=bool(ignore_segments))
+        except Exception as exc:
+            fail(str(exc), exc)
+
+    def review_and_apply(inventory):
+        try:
+            if not snapshot_is_current():
+                raise ValueError(tr("auto_tool_stale"))
+            if not inventory.candidates_by_operation and any(
+                not state["book_snapshot"] for _ in ()
+            ):
+                raise ValueError("No automatic tooling candidates were found.")
+            if inventory.rejected_operations:
+                log("INVENTORY_REJECTED_OPERATIONS",
+                    operations=inventory.rejected_operations,
+                    complete=inventory.complete)
+            progress.setText("Reviewing complete FAST sequences with operation-specific tooling…")
+            from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+                BendToolAssignmentBook,
+            )
+            book = BendToolAssignmentBook.from_dict(state["book_snapshot"])
+            result = state["optimizer"](
+                state["snapshot"][0].fold_state,
+                state["operations"],
+                state["snapshot"][0].panel_vertices_xy,
+                workspace.tooling_setup,
+                book,
+                state["profiles"],
+                inventory.candidates_by_operation,
+                pinned=state["pinned"],
+                weights=dict(state["snapshot"][10]),
+                backgauge_model=workspace.backgauge_model,
+                clearance_mm=float(workspace.cycle_config.initial_clearance_mm),
+                fast_s=5.0,
+                screen_s=1.5,
+                max_results=10,
+                beam_width=8,
+                budget_s=55.0,
+                seed_candidates=seed_candidates,
+                cancelled=state["cancel"].is_set,
+                trace=log,
+            )
+            if state["cancel"].is_set():
+                fail(tr("auto_tool_stop"))
+                return
+            if not snapshot_is_current():
+                raise ValueError(tr("auto_tool_stale"))
+            selected = next((
+                (index, plan) for index, plan in enumerate(result.search_result.plans)
+                if plan.status in SAMPLED_CLEAR
+                and getattr(plan.report, "candidate", None) is not None
+            ), None)
+            if selected is None:
+                statuses = [
+                    f"{plan.status}: {plan.score:.3f}"
+                    for plan in result.search_result.plans
+                ]
+                fail(
+                    "No complete per-operation tooling map received sampled-clear "
+                    "FAST/2D evidence. Nothing was changed. "
+                    + ("; ".join(statuses) if statuses else result.search_result.reason)
+                )
+                log("NO_APPLICABLE_PLAN", complete=result.search_result.complete,
+                    examined=result.search_result.examined,
+                    rejected=inventory.rejected_operations)
+                return
+            index, plan = selected
+            sequence_candidate = plan.report.candidate
+            live_book = workspace.session.tool_assignments
+            if live_book.to_dict() != state["book_snapshot"]:
+                raise ValueError("Operation tooling assignments changed during FAST review.")
+            proposed_book = BendToolAssignmentBook.from_dict(state["book_snapshot"])
+            apply_operation_tool_plan(
+                proposed_book,
+                plan,
+                tooling_identities=result.tooling_identities_by_plan[index],
+            )
+            # Validate the exact saved pairs and segment plans by constructing
+            # the operation setup map before mutating the live assignment book.
+            from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
+                build_candidate_tooling_map,
+            )
+            candidate_map = plan.as_mapping()
+            build_candidate_tooling_map(
+                state["operations"], candidate_map, live_book,
+                workspace.tooling_setup, state["profiles"],
+                cross_sections_by_operation=result.cross_sections_by_operation,
+                clearance_mm=float(workspace.cycle_config.initial_clearance_mm),
+                bend_zones_by_operation=result.bend_zones_by_operation,
+            )
+            if workspace._apply_fast_sequence_candidate(
+                sequence_candidate, state["snapshot"][0].controller,
+                state["operations"], state["pinned"], 0,
+            ) is not True:
+                raise RuntimeError("FAST sequence application did not complete.")
+            workspace.session.tool_assignments = proposed_book
+            workspace.press_cycle = None
+            workspace._press_cycle_tool_assignment_signature = None
+            cycle = workspace._ensure_press_cycle_controller()
+            if cycle is None or len(getattr(cycle, "operation_setup", ())) != len(state["operations"]):
+                raise RuntimeError("Per-operation press-cycle tooling could not be activated.")
+            for step, (setup, _offset) in zip(state["operations"], cycle.operation_setup):
+                assignment = proposed_book.get(step.operation_id)
+                if (
+                    getattr(getattr(setup, "punch", None), "tool_id", None) != assignment.punch_tool_id
+                    or getattr(getattr(setup, "die", None), "tool_id", None) != assignment.die_tool_id
+                ):
+                    raise RuntimeError(
+                        f"{step.operation_id}: active simulation tooling differs from the assignment table."
+                    )
+            workspace._update_operation_tooling_columns()
+            workspace._update_tooling_status_label()
+            workspace.draw()
+            log("PER_OPERATION_PLAN_APPLIED",
+                status=plan.status, score=plan.score,
+                assignments={item.operation_id: item.pair_key for item in plan.assignments},
+                sequence=sequence_candidate.to_dict(),
+                evidence="SAMPLED_2D_ONLY_NATIVE_MESH_NOT_RUN")
+            fail(
+                "Per-operation punch/die assignments and segment plans were applied. "
+                "FAST/2D evidence is sampled only; native Mesh review remains required."
+            )
+            log("FINISHED", outcome="APPLIED_SAMPLED_CLEAR")
+        except Exception as exc:
+            fail(str(exc), exc)
+
+    def poll():
+        if state["closed"]:
+            return
+        try:
+            inventory, failure = state["queue"].get_nowait()
+        except Empty:
+            return
+        state["timer"].stop()
+        if failure is not None:
+            fail(failure[0])
+            log("INVENTORY_ERROR", error=failure[0], traceback=failure[1])
+            return
+        if state["cancel"].is_set():
+            fail(tr("auto_tool_stop"))
+            return
+        try:
+            review_and_apply(inventory)
+        except Exception as exc:
+            fail(str(exc), exc)
+
+    state["timer"] = QtCore.QTimer(dialog)
+    state["timer"].setInterval(100)
+    state["timer"].timeout.connect(poll)
+    stop.clicked.connect(lambda: state["cancel"].set())
+    close_button.clicked.connect(dialog.reject)
+    dialog.finished.connect(close)
+    dialog.destroyed.connect(close)
+    embed(workspace, dialog, tr("auto_tool_title"), "auto_tool_selection")
+    QtCore.QTimer.singleShot(0, start)
+
+
+def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
+    return show_operation_auto_tool_selection(\n        workspace, qt, embed, tool_kind, seed_candidates=seed_candidates,\n        fallback_reason=fallback_reason, ignore_segments=ignore_segments,\n    )\n    QtCore, _, widgets = qt()
     dialog = widgets.QDialog(workspace)
     layout = widgets.QVBoxLayout(dialog)
     note = widgets.QLabel(tr("auto_tool_fallback_note" if fallback_reason else "auto_tool_simple_note"))
