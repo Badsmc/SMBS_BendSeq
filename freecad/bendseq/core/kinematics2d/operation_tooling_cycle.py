@@ -183,3 +183,69 @@ def build_operation_tool_cycle(sequence, base_tooling, assignment_book, profiles
     cycle.operation_tooling_assignments = resolved
     cycle.operation_tooling_identities = identities
     return cycle, identities
+
+
+
+def build_candidate_tooling_map(
+    operations,
+    candidate_by_operation,
+    assignment_book,
+    base_tooling,
+    profiles,
+):
+    """Build isolated ToolingSetup2D instances for a complete FAST candidate map.
+
+    AUTO rows use the candidate's own pair and segment plan. MANUAL rows are
+    checked against the pinned assignment and use that assignment unchanged.
+    The returned mapping is suitable for FAST proxy search and sampled 2D
+    screening; it does not itself constitute collision evidence.
+    """
+    operations = tuple(operations)
+    expected = {str(operation.operation_id) for operation in operations}
+    if len(expected) != len(operations):
+        raise PressCycleError("Duplicate operation IDs in candidate tooling map")
+    supplied = dict(candidate_by_operation or {})
+    if set(supplied) != expected:
+        raise PressCycleError("Candidate tooling map must cover every operation exactly")
+
+    setups = {}
+    for operation in operations:
+        operation_id = str(operation.operation_id)
+        assignment = assignment_book.get(operation_id)
+        candidate = supplied[operation_id]
+        if assignment is None or assignment.bend_id != operation.bend_id:
+            raise PressCycleError(
+                f"{operation_id}: missing or mismatched operation assignment"
+            )
+        if getattr(candidate, "operation_id", None) != operation_id:
+            raise PressCycleError(
+                f"{operation_id}: candidate operation identity mismatch"
+            )
+        if assignment.is_manual:
+            if (
+                assignment.punch_tool_id != candidate.punch_tool_id
+                or assignment.die_tool_id != candidate.die_tool_id
+                or assignment.punch_reversed != candidate.punch_reversed
+            ):
+                raise PressCycleError(
+                    f"{operation_id}: candidate attempts to change MANUAL tooling"
+                )
+            resolved = assignment
+        else:
+            plan = getattr(getattr(candidate, "payload", None), "plan", None)
+            if not isinstance(plan, dict):
+                raise PressCycleError(
+                    f"{operation_id}: AUTO candidate has no segment plan"
+                )
+            resolved = assignment.with_resolution(
+                candidate.punch_tool_id,
+                candidate.die_tool_id,
+                status=ToolAssignmentStatus.PENDING,
+                reason="Temporary FAST candidate setup; not yet applied.",
+                punch_reversed=candidate.punch_reversed,
+                segment_plan=plan,
+            )
+        setups[operation_id] = tooling_for_operation(
+            base_tooling, resolved, profiles,
+        )
+    return setups
