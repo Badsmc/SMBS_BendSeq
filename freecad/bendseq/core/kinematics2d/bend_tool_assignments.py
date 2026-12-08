@@ -149,7 +149,6 @@ class BendToolAssignment:
             mode=ToolAssignmentMode.MANUAL,
             status=ToolAssignmentStatus.PENDING,
             reason="Manual tooling assignment requires compatibility review.",
-            tooling_identity="",
         )
 
     def use_automatic(self) -> "BendToolAssignment":
