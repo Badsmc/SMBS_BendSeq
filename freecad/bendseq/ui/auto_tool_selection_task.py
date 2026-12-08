@@ -367,6 +367,10 @@ def show_operation_auto_tool_selection(
             clearance_mm = float(workspace.cycle_config.initial_clearance_mm)
             fold_state = state["snapshot"][0].fold_state
             outlines = state["snapshot"][0].panel_vertices_xy
+            # The catalog is part of the immutable search snapshot. Capture it
+            # here so the background review worker never reads an undefined
+            # start()-local variable.
+            catalog = state["snapshot"][3]
             def review_worker():
                 try:
                     result = state["optimizer"](
