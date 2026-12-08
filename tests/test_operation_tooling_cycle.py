@@ -7,7 +7,7 @@ from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
     BendToolAssignment, BendToolAssignmentBook,
 )
 from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
-    build_candidate_tooling_map, build_operation_tool_cycle,
+    build_candidate_tooling_map, build_operation_cross_sections, build_operation_tool_cycle,
     operation_tooling_identity, tooling_for_operation,
 )
 from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
