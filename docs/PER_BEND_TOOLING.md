@@ -79,12 +79,20 @@ orientation-flip penalties, and a caller-supplied full-sequence review. It
 returns at most ten plans and preserves incomplete/error/collision outcomes
 instead of treating them as clear.
 
-This optimizer is an engine primitive, not yet the live Auto Tool Selection
-workflow. The current dialog still generates and reviews common punch/die
-pairs before applying the selected pair to AUTO rows. The next integration
-step is to generate candidate lists independently for each operation and feed
-each complete map into the same FAST/2D and native Mesh review path. Do not
-present the optimizer primitive as an already available one-click feature.
+The FAST engine and sampled 2D shortlist reviewer now accept a complete
+operation-keyed tooling map. Each FAST transition selects the proxy for that
+operation, and Stage A/Stage B screening uses that same operation's actual
+punch/die setup. The transition cache includes operation ID, target angle,
+tool IDs, punch orientation, segment-assembly identity, and virtual-length
+mode, so evidence from a different pair cannot be reused.
+
+This optimizer and map-aware review API are engine primitives, not yet the
+live Auto Tool Selection workflow. The current dialog still generates and
+reviews common punch/die pairs before applying the selected pair to AUTO rows.
+The next integration step is to generate candidate lists independently for
+each operation, construct their segment/native setups, and submit complete
+maps to the optimizer. Do not present independent AUTO pairing as an already
+available one-click feature.
 
 ## Safety and evidence
 
