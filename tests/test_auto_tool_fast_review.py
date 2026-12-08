@@ -179,7 +179,7 @@ class AutoToolFastReviewTests(unittest.TestCase):
             OperationToolCandidate, optimize_operation_tooling,
         )
         operation = NS(operation_id="B01", bend_id="B01")
-        assignment = NS(is_manual=False)
+        assignment = NS(is_manual=False, bend_id="B01")
         book = NS(get=lambda _operation_id: assignment)
         shorter = OperationToolCandidate(
             "B01", "P_SHORT", "D1", local_score=0.0, payload=object(),
