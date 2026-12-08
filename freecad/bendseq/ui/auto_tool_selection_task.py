@@ -354,7 +354,10 @@ def show_operation_auto_tool_selection(
                 unverified = next((
                     (index, plan)
                     for index, plan in enumerate(result.search_result.plans)
-                    if plan.status in NEEDS_3D_REVIEW
+                    if (
+                        str(plan.status).upper() in NEEDS_3D_REVIEW
+                        or str(plan.status).upper() == "POTENTIAL_2D_INTERFERENCE"
+                    )
                     and getattr(plan.report, "candidate", None) is not None
                 ), None)
                 if unverified is not None:
@@ -421,70 +424,122 @@ def show_operation_auto_tool_selection(
                             "Nothing was changed. " + detail
                         )
                     return
-            # Show the ranked complete solutions instead of silently applying
-            # the first result. Each row exposes the sequence, per-operation
-            # tooling map, and the independent FAST/tooling score components.
+            # Expand each reviewed tooling map into its individually screened
+            # FAST sequence candidates. A single tooling map can therefore
+            # contribute several distinct complete bend-order solutions.
             selected_status = str(selected[1].status).upper()
-            if selected_status in SAMPLED_CLEAR:
-                selectable = [
-                    (i, candidate_plan)
-                    for i, candidate_plan in enumerate(result.search_result.plans)
-                    if str(candidate_plan.status).upper() in SAMPLED_CLEAR
-                    and getattr(candidate_plan.report, "candidate", None) is not None
-                ]
-            else:
-                selectable = [
-                    (i, candidate_plan)
-                    for i, candidate_plan in enumerate(result.search_result.plans)
-                    if str(candidate_plan.status).upper() in NEEDS_3D_REVIEW
-                    and getattr(candidate_plan.report, "candidate", None) is not None
-                ]
-            if selectable:
-                labels = []
-                for rank, (plan_index, candidate_plan) in enumerate(selectable, 1):
-                    sequence = tuple(getattr(
-                        candidate_plan.report.candidate, "operation_ids", (),
+            target_statuses = (
+                set(SAMPLED_CLEAR) if selected_status in SAMPLED_CLEAR
+                else set(NEEDS_3D_REVIEW) | {"POTENTIAL_2D_INTERFERENCE"}
+            )
+            selectable = []
+            seen_solutions = set()
+            for plan_index, base_plan in enumerate(result.search_result.plans):
+                review = base_plan.report
+                screen = getattr(review, "screen_report", None)
+                fast_report = getattr(review, "fast_report", None)
+                if screen is None or fast_report is None:
+                    continue
+                fast_candidates = tuple(getattr(fast_report, "candidates", ()) or ())
+                checks = tuple(getattr(screen, "checks", ()) or ())
+                for candidate_index in getattr(screen, "ranked_indices", ()):
+                    if (type(candidate_index) is not int
+                            or candidate_index < 0
+                            or candidate_index >= len(checks)
+                            or candidate_index >= len(fast_candidates)):
+                        continue
+                    check = checks[candidate_index]
+                    check_status = str(getattr(check, "status", "")).upper()
+                    if check_status not in target_statuses:
+                        continue
+                    sequence = fast_candidates[candidate_index]
+                    solution_key = (
+                        tuple(getattr(sequence, "operation_ids", ())),
+                        tuple(sorted(sequence.orientations().items())),
+                        tuple((item.operation_id, item.pair_key) for item in base_plan.assignments),
+                    )
+                    if solution_key in seen_solutions:
+                        continue
+                    seen_solutions.add(solution_key)
+                    selectable.append((
+                        plan_index, base_plan, sequence, check, check_status,
                     ))
-                    assignment_text = " | ".join(
-                        f"{item.operation_id}:{item.punch_tool_id}/{item.die_tool_id}"
-                        for item in candidate_plan.assignments
-                    )
-                    sequence_text = " → ".join(sequence) if sequence else "sequence unavailable"
-                    fast_candidate = candidate_plan.report.candidate
-                    labels.append(
-                        f"#{rank} [{candidate_plan.status}] "
-                        f"tool={candidate_plan.score:.2f} · "
-                        f"FAST={getattr(fast_candidate, 'estimated_cost', 0.0):.2f} · "
-                        f"risk={getattr(fast_candidate, 'proximity_risk', 0.0):.2f} · "
-                        f"{sequence_text} · {assignment_text}"
-                    )
-                chosen_label, accepted = widgets.QInputDialog.getItem(
+            if not selectable:
+                # Preserve compatibility with a review result that contains
+                # only one candidate and no shortlist report.
+                selectable = [(
+                    selected[0], selected[1], selected[1].report.candidate,
+                    None, str(selected[1].status).upper(),
+                )]
+            labels = []
+            for rank, (plan_index, candidate_plan, sequence, check, check_status) in enumerate(selectable, 1):
+                assignment_text = " | ".join(
+                    f"{item.operation_id}:{item.punch_tool_id}/{item.die_tool_id}"
+                    for item in candidate_plan.assignments
+                )
+                sequence_text = " → ".join(tuple(getattr(sequence, "operation_ids", ())))
+                fast_cost = float(getattr(sequence, "estimated_cost", 0.0))
+                proximity = float(getattr(sequence, "proximity_risk", 0.0))
+                breakdown = dict(getattr(check, "score_breakdown", ()) or ())
+                breakdown_text = ", ".join(
+                    f"{name}={value:.2f}" for name, value in breakdown.items()
+                )
+                labels.append(
+                    f"#{rank} [{check_status}] tooling={candidate_plan.score:.2f} · "
+                    f"FAST={fast_cost:.2f} · proximity={proximity:.2f} · "
+                    f"{sequence_text} · {assignment_text}"
+                    + (f" · weights: {breakdown_text}" if breakdown_text else "")
+                )
+            chosen_label, accepted = widgets.QInputDialog.getItem(
+                dialog,
+                "Ranked bend solutions",
+                "Select a complete sequence with its per-bend punch/die assignments:",
+                labels, 0, False,
+            )
+            if not accepted:
+                finish("No changes were made. Solution selection was cancelled.", "CANCELLED")
+                return
+            chosen_index = labels.index(chosen_label)
+            plan_index, base_plan, sequence_candidate, selected_check, selected_status = selectable[chosen_index]
+            # Keep the selected sequence candidate and its exact evidence
+            # attached to the same immutable tooling plan.
+            if selected_check is not None:
+                plan = replace(
+                    base_plan,
+                    status=selected_status,
+                    report=replace(base_plan.report, candidate=sequence_candidate),
+                )
+            else:
+                plan = base_plan
+            index = plan_index
+            allow_unverified = selected_status not in SAMPLED_CLEAR
+            if allow_unverified:
+                answer = widgets.QMessageBox.question(
                     dialog,
-                    "Ranked bend solutions",
-                    "Select a complete sequence and its per-bend tooling:",
-                    labels, 0, False,
+                    "Apply unverified solution?",
+                    "This candidate is not sampled-clear in 2D and requires native Mesh review. "
+                    "It will be saved as UNVERIFIED. This is not a confirmed 3D collision "
+                    "and is not proof of clearance. Apply the selected sequence and tooling?",
+                    widgets.QMessageBox.Yes | widgets.QMessageBox.No,
+                    widgets.QMessageBox.No,
                 )
-                if not accepted:
-                    finish("No changes were made. Solution selection was cancelled.", "CANCELLED")
+                if answer != widgets.QMessageBox.Yes:
+                    finish("No changes were made. The unverified solution was declined.", "BLOCKED")
                     return
-                chosen_index = labels.index(chosen_label)
-                selected = selectable[chosen_index]
-                log(
-                    "SOLUTION_SELECTED",
-                    rank=chosen_index + 1,
-                    plan_index=selected[0],
-                    status=selected[1].status,
-                    score=selected[1].score,
-                    sequence=list(getattr(
-                        selected[1].report.candidate, "operation_ids", (),
-                    )),
-                    assignments={
-                        item.operation_id: item.pair_key
-                        for item in selected[1].assignments
-                    },
-                )
-            index, plan = selected
-            sequence_candidate = plan.report.candidate
+            log(
+                "SOLUTION_SELECTED",
+                rank=chosen_index + 1,
+                plan_index=index,
+                status=selected_status,
+                tooling_score=plan.score,
+                fast_cost=float(getattr(sequence_candidate, "estimated_cost", 0.0)),
+                proximity_risk=float(getattr(sequence_candidate, "proximity_risk", 0.0)),
+                sequence=list(getattr(sequence_candidate, "operation_ids", ())),
+                assignments={item.operation_id: item.pair_key for item in plan.assignments},
+                score_breakdown=(dict(getattr(selected_check, "score_breakdown", ()) or ())
+                                 if selected_check is not None else {}),
+            )
+            # sequence_candidate is the exact FAST candidate represented by the selected row.
             live_book = workspace.session.tool_assignments
             if live_book.to_dict() != state["book_snapshot"]:
                 raise ValueError("Operation tooling assignments changed during FAST review.")
