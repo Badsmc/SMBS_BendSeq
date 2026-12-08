@@ -4413,6 +4413,10 @@ class _PreviewPanel:
                 try:
                     operation_cycle = self._ensure_press_cycle_controller()
                     assignment_book = getattr(self.session, "tool_assignments", None)
+                    original_operation_tooling_signature = (
+                        self._operation_tooling_cycle_signature(assignment_book, operations)
+                        if assignment_book is not None else None
+                    )
                     if (operation_cycle is None and assignment_book is not None
                             and len(assignment_book)):
                         raise FastSearchError(
@@ -4850,7 +4854,11 @@ class _PreviewPanel:
                     if (self.session is None or
                             self.session.controller is not controller or
                             tuple(controller.operation_steps) != operations
-                            or self._current_native_tooling_identity() != original_tooling):
+                            or self._current_native_tooling_identity() != original_tooling
+                            or (assignment_book is not None and
+                                self._operation_tooling_cycle_signature(
+                                    assignment_book, operations
+                                ) != original_operation_tooling_signature)):
                         hint.setText(
                             tr("2d_the_operation_list_changed_run_fast_again")
                         )
