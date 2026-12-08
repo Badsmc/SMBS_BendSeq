@@ -156,6 +156,11 @@ def show_operation_auto_tool_selection(
                     or workspace.timer.isActive() or workspace.playing
                     or not workspace.session.can_reorder()):
                 raise ValueError(tr("auto_tool_stale"))
+            log("BUDGETS", pair_fast_budget_s=PAIR_FAST_BUDGET_S,
+                pair_fast_budget_min_s=PAIR_FAST_BUDGET_MIN_S,
+                pair_screen_budget_s=PAIR_SCREEN_BUDGET_S,
+                total_review_budget_s=TOTAL_REVIEW_BUDGET_S,
+                inventory_budget_s_per_operation=3.0)
             # Ensure the authoritative assignment book exists and has one row
             # for every stable operation ID before inventory generation.
             workspace._ensure_press_cycle_controller()
