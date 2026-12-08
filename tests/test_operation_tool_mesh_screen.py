@@ -56,10 +56,18 @@ class OperationToolMeshScreenTests(unittest.TestCase):
             "findings": [], "unresolved": [], "conditional_findings": [],
             "forming_contact_slivers": [], "samples": 20, "reason": "",
         }
+        sections = {
+            "B01": {"bend_id": "B01", "neutral_curve": ((0.0, 0.0),)},
+            "B02": {"bend_id": "B02", "neutral_curve": ((1.0, 0.0),)},
+        }
+        zones = {"B01": None, "B02": None}
         with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.build_operation_cross_sections",
+            return_value=(sections, zones),
+        ) as cross_sections, patch(
             "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.build_operation_tool_cycle",
             return_value=(self.cycle, identities),
-        ), patch(
+        ) as build_cycle, patch(
             "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.native_tool_meshes",
             side_effect=fake_native,
         ), patch(
@@ -70,6 +78,12 @@ class OperationToolMeshScreenTests(unittest.TestCase):
                 self.session, object(), self.assignments, {}, {}, object(),
                 budget_seconds=10.0,
             )
+        cross_sections.assert_called_once_with(
+            self.session.fold_state, self.ops, self.session.panel_vertices_xy,
+            segments=16,
+        )
+        self.assertIs(build_cycle.call_args.kwargs["cross_sections_by_operation"], sections)
+        self.assertEqual(build_cycle.call_args.kwargs["bend_zones_by_operation"], zones)
         kwargs = screen.call_args.kwargs
         meshes = kwargs["operation_tool_meshes"]
         self.assertEqual(set(meshes), {"B01", "B02"})
