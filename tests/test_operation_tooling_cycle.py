@@ -126,6 +126,87 @@ class OperationToolingCycleTests(unittest.TestCase):
             ((-150.0, -25.0), (-25.0, 150.0)),
         )
 
+    def test_candidate_map_aligns_each_setup_to_its_own_bend_section(self):
+        operations = FakeSequence().operation_steps
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 300.0,
+            "punch_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "die_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "clamps": {
+                "centers_mm": [-100.0, 100.0],
+                "width_mm": 30.0,
+                "proposed_reposition": False,
+            },
+        }
+        book = BendToolAssignmentBook((
+            BendToolAssignment("B01", "B01"),
+            BendToolAssignment("B02", "B02"),
+        ))
+        candidates = {
+            operation.operation_id: OperationToolCandidate(
+                operation.operation_id, "P1", "D1",
+                payload=SimpleNamespace(plan=plan),
+            ) for operation in operations
+        }
+        sections = {
+            "B01": {"bend_id": "B01", "neutral_curve": [(0.0, 0.0)]},
+            "B02": {"bend_id": "B02", "neutral_curve": [(1.0, 0.0)]},
+        }
+        with patch.object(ToolingSetup2D, "align_to_cross_section") as align:
+            setups = build_candidate_tooling_map(
+                operations, candidates, book, self.base, self.profiles,
+                cross_sections_by_operation=sections, clearance_mm=2.5,
+            )
+        self.assertEqual(set(setups), {"B01", "B02"})
+        self.assertEqual(align.call_count, 2)
+        self.assertEqual(
+            [call.kwargs["bend_id"] for call in align.call_args_list],
+            ["B01", "B02"],
+        )
+        self.assertEqual(
+            [call.args[1] for call in align.call_args_list],
+            [sections["B01"], sections["B02"]],
+        )
+
+    def test_candidate_map_rejects_missing_or_mismatched_operation_section(self):
+        operations = FakeSequence().operation_steps
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 300.0,
+            "punch_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "die_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "clamps": {
+                "centers_mm": [-100.0, 100.0],
+                "width_mm": 30.0,
+                "proposed_reposition": False,
+            },
+        }
+        book = BendToolAssignmentBook((
+            BendToolAssignment("B01", "B01"),
+            BendToolAssignment("B02", "B02"),
+        ))
+        candidates = {
+            operation.operation_id: OperationToolCandidate(
+                operation.operation_id, "P1", "D1",
+                payload=SimpleNamespace(plan=plan),
+            ) for operation in operations
+        }
+        with self.assertRaisesRegex(ValueError, "cross-section is unavailable"):
+            build_candidate_tooling_map(
+                operations, candidates, book, self.base, self.profiles,
+                cross_sections_by_operation={"B01": {"bend_id": "B01"}},
+                clearance_mm=2.5,
+            )
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            build_candidate_tooling_map(
+                operations, candidates, book, self.base, self.profiles,
+                cross_sections_by_operation={
+                    "B01": {"bend_id": "B02"}, "B02": {"bend_id": "B02"},
+                },
+                clearance_mm=2.5,
+            )
+
     def test_candidate_map_cannot_override_manual_operation_pair(self):
         operations = FakeSequence().operation_steps
         manual = BendToolAssignment("B02", "B02").with_manual_pair("PM", "DM")
