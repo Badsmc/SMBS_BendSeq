@@ -3859,6 +3859,11 @@ class _PreviewPanel:
 
             def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
+                existing_panel = getattr(self, "_auto_tool_selection_panel", None)
+                if existing_panel is not None and self._qt_is_valid(existing_panel):
+                    if getattr(self, "_task_stack", None) is not None:
+                        self._task_stack.setCurrentWidget(self._page_simulation)
+                    return
                 if (self.session is None or self._task_progress_busy or self.timer.isActive()
                         or self.playing or not self.session.can_reorder()):
                     self.status.setText(tr("load_a_part_before_calculating_a_layout") if self.session is None
