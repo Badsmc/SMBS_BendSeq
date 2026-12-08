@@ -233,14 +233,7 @@ def show_operation_auto_tool_selection(
             state["book_snapshot"] = assignment_snapshot
             state["operations"] = operations
             state["pinned"] = pinned
-            state["requirements_by_bend"] = requirements_by_bend
-            state["continuous_lengths"] = continuous_lengths
-            state["continuous_mode"] = continuous_mode
-            state["inventory_builder"] = build_operation_candidate_inventory
             state["optimizer"] = optimize_and_review_operation_tooling
-            state["apply_plan"] = apply_operation_tool_plan
-            state["identity_builder"] = operation_tooling_identity
-            state["assignment_book_type"] = BendToolAssignmentBook
             catalog, clamps = snap[3], snap[4]
             technology = TechnologyInputs(None, None)
             progress.setText("Preparing a separate punch/die shortlist for each operation…")
