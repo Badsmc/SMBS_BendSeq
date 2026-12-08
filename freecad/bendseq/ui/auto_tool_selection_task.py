@@ -433,7 +433,11 @@ def show_operation_auto_tool_selection(
 
 
 def show_auto_tool_selection(workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
-    return show_operation_auto_tool_selection(\n        workspace, qt, embed, tool_kind, seed_candidates=seed_candidates,\n        fallback_reason=fallback_reason, ignore_segments=ignore_segments,\n    )\n    QtCore, _, widgets = qt()
+    return show_operation_auto_tool_selection(
+        workspace, qt, embed, tool_kind, seed_candidates=seed_candidates,
+        fallback_reason=fallback_reason, ignore_segments=ignore_segments,
+    )
+    QtCore, _, widgets = qt()
     dialog = widgets.QDialog(workspace)
     layout = widgets.QVBoxLayout(dialog)
     note = widgets.QLabel(tr("auto_tool_fallback_note" if fallback_reason else "auto_tool_simple_note"))
