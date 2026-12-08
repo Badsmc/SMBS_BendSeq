@@ -186,3 +186,127 @@ def review_operation_tooling_map(
         seed_candidates=seed_candidates,
         tooling_by_operation=tooling_by_operation,
     )
+
+
+@dataclass(frozen=True)
+class OperationToolingOptimizationReview:
+    search_result: object
+    cross_sections_by_operation: dict
+    bend_zones_by_operation: dict
+    tooling_identities_by_plan: tuple
+
+
+def optimize_and_review_operation_tooling(
+    fold_state,
+    operations,
+    outlines,
+    base_tooling,
+    assignment_book,
+    profiles,
+    candidates_by_operation,
+    *,
+    pinned,
+    weights,
+    backgauge_model,
+    clearance_mm,
+    fast_s=8.0,
+    screen_s=1.5,
+    max_results=10,
+    beam_width=24,
+    budget_s=90.0,
+    tool_change_weight=1.0,
+    flip_weight=0.25,
+    seed_candidates=(),
+    cancelled=lambda: False,
+    trace=lambda *args, **kwargs: None,
+):
+    """Optimize independent AUTO pairs and review every proposed map with FAST.
+
+    Cross-sections are derived once from the same FoldState snapshot. MANUAL
+    rows remain pinned by the optimizer. Only full-sequence sampled-clear
+    reviews are eligible for application; the returned identities fingerprint
+    the exact selected profiles and segment plans.
+    """
+    from dataclasses import replace
+    from .bend_tool_assignments import ToolAssignmentStatus
+    from .operation_tooling_cycle import (
+        build_operation_cross_sections, operation_tooling_identity,
+    )
+    from .operation_tooling_optimizer import optimize_operation_tooling
+
+    operations = tuple(operations)
+    sections, zones = build_operation_cross_sections(
+        fold_state, operations, outlines,
+    )
+    reviews = []
+
+    def review(candidate_map):
+        result = review_operation_tooling_map(
+            fold_state,
+            operations,
+            outlines,
+            base_tooling,
+            candidate_map,
+            assignment_book,
+            profiles,
+            pinned=pinned,
+            weights=weights,
+            backgauge_model=backgauge_model,
+            fast_s=fast_s,
+            screen_s=screen_s,
+            trace=trace,
+            seed_candidates=seed_candidates,
+            cross_sections_by_operation=sections,
+            clearance_mm=clearance_mm,
+            bend_zones_by_operation=zones,
+        )
+        reviews.append(result)
+        trace(
+            "OPERATION_MAP_REVIEW",
+            status=result.status,
+            candidate=(result.candidate.to_dict() if result.candidate is not None else None),
+            assignments={key: value.pair_key for key, value in candidate_map.items()},
+        )
+        return result.status, result
+
+    result = optimize_operation_tooling(
+        operations,
+        assignment_book,
+        candidates_by_operation,
+        review=review,
+        max_results=max_results,
+        beam_width=beam_width,
+        budget_s=budget_s,
+        tool_change_weight=tool_change_weight,
+        flip_weight=flip_weight,
+        cancelled=cancelled,
+        trace=trace,
+    )
+    identities_by_plan = []
+    for plan in result.plans:
+        identities = {}
+        for candidate in plan.assignments:
+            current = assignment_book.get(candidate.operation_id)
+            if current.is_manual:
+                resolved = current
+            else:
+                payload = getattr(candidate.payload, "plan", None)
+                if not isinstance(payload, dict):
+                    raise ValueError(
+                        f"{candidate.operation_id}: reviewed candidate has no segment plan"
+                    )
+                resolved = current.with_resolution(
+                    candidate.punch_tool_id,
+                    candidate.die_tool_id,
+                    status=ToolAssignmentStatus.PENDING,
+                    reason="Temporary FAST candidate setup; not yet applied.",
+                    punch_reversed=candidate.punch_reversed,
+                    segment_plan=payload,
+                )
+            identities[candidate.operation_id] = operation_tooling_identity(
+                resolved, profiles,
+            )
+        identities_by_plan.append(identities)
+    return OperationToolingOptimizationReview(
+        result, sections, zones, tuple(identities_by_plan),
+    )
