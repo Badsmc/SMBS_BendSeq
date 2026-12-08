@@ -86,6 +86,43 @@ class OperationToolingCycleTests(unittest.TestCase):
         self.assertTrue(layouts[1][0].punch.punch_reversed)
         self.assertNotEqual(identities["B01"], identities["B02"])
 
+    def test_press_cycle_aligns_each_assigned_setup_to_its_own_section(self):
+        sequence = FakeSequence()
+        book = BendToolAssignmentBook((
+            BendToolAssignment("B01", "B01", punch_tool_id="P1", die_tool_id="D1"),
+            BendToolAssignment("B02", "B02", punch_tool_id="P2", die_tool_id="D2"),
+        ))
+        sections = {
+            "B01": {"bend_id": "B01", "neutral_curve": ((0.0, 0.0),)},
+            "B02": {"bend_id": "B02", "neutral_curve": ((1.0, 0.0),)},
+        }
+        class CycleStub:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+        with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tooling_cycle.PressCycleController",
+            CycleStub,
+        ), patch.object(ToolingSetup2D, "align_to_cross_section", autospec=True) as align:
+            cycle, _identities = build_operation_tool_cycle(
+                sequence, self.base, book, self.profiles, {}, {}, None,
+                cross_sections_by_operation=sections,
+                clearance_mm=2.0,
+                bend_zones_by_operation={"B01": "Z1", "B02": "Z2"},
+            )
+        self.assertEqual(align.call_count, 2)
+        self.assertEqual(
+            [call.kwargs["bend_id"] for call in align.call_args_list],
+            ["B01", "B02"],
+        )
+        self.assertEqual(
+            [call.args[1] for call in align.call_args_list],
+            [sections["B01"], sections["B02"]],
+        )
+        self.assertEqual(
+            [call.kwargs["bend_zone"] for call in align.call_args_list],
+            ["Z1", "Z2"],
+        )
+
     def test_complete_candidate_map_builds_independent_tooling_setups(self):
         operations = FakeSequence().operation_steps
         plan = {
