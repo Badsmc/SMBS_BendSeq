@@ -282,10 +282,6 @@ def show_operation_auto_tool_selection(
         try:
             if not snapshot_is_current():
                 raise ValueError(tr("auto_tool_stale"))
-            if not inventory.candidates_by_operation and any(
-                not state["book_snapshot"] for _ in ()
-            ):
-                raise ValueError("No automatic tooling candidates were found.")
             if inventory.rejected_operations:
                 log("INVENTORY_REJECTED_OPERATIONS",
                     operations=inventory.rejected_operations,
@@ -375,7 +371,8 @@ def show_operation_auto_tool_selection(
             cycle = workspace._ensure_press_cycle_controller()
             if cycle is None or len(getattr(cycle, "operation_setup", ())) != len(state["operations"]):
                 raise RuntimeError("Per-operation press-cycle tooling could not be activated.")
-            for step, (setup, _offset) in zip(state["operations"], cycle.operation_setup):
+            active_operations = tuple(workspace.session.controller.operation_steps)
+            for step, (setup, _offset) in zip(active_operations, cycle.operation_setup):
                 assignment = proposed_book.get(step.operation_id)
                 if (
                     getattr(getattr(setup, "punch", None), "tool_id", None) != assignment.punch_tool_id
