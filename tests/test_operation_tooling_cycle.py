@@ -292,6 +292,37 @@ class OperationToolingCycleTests(unittest.TestCase):
                     clearance_mm=2.5,
                 )
 
+    def test_candidate_map_rejects_manual_assignment_marked_incompatible(self):
+        operations = FakeSequence().operation_steps
+        manual = BendToolAssignment(
+            "B01", "B01", mode="MANUAL", status="INCOMPATIBLE",
+            punch_tool_id="P1", die_tool_id="D1",
+        )
+        book = BendToolAssignmentBook((
+            manual, BendToolAssignment("B02", "B02"),
+        ))
+        candidates = {
+            "B01": OperationToolCandidate("B01", "P1", "D1"),
+            "B02": OperationToolCandidate(
+                "B02", "P2", "D2",
+                payload=SimpleNamespace(plan={
+                    "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+                    "required_mm": 300.0,
+                    "punch_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+                    "die_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+                    "clamps": {
+                        "centers_mm": [-100.0, 100.0],
+                        "width_mm": 30.0,
+                        "proposed_reposition": False,
+                    },
+                }),
+            ),
+        }
+        with self.assertRaisesRegex(ValueError, "marked incompatible"):
+            build_candidate_tooling_map(
+                operations, candidates, book, self.base, self.profiles,
+            )
+
     def test_candidate_map_cannot_override_manual_operation_pair(self):
         operations = FakeSequence().operation_steps
         manual = BendToolAssignment("B02", "B02").with_manual_pair("PM", "DM")
