@@ -340,6 +340,19 @@ def show_operation_auto_tool_selection(
         try:
             if not snapshot_is_current():
                 raise ValueError(tr("auto_tool_stale"))
+            if not inventory.complete:
+                log(
+                    "INVENTORY_INCOMPLETE",
+                    rejected=inventory.rejected_operations,
+                    reason="The bounded inventory did not examine every library punch/die pair.",
+                )
+                fail(
+                    "The tooling inventory is incomplete. Not all library punch/die "
+                    "combinations were examined, so a globally preferred die cannot be "
+                    "selected reliably. Increase the available search time or reduce the "
+                    "inventory size and run the search again. Nothing was changed."
+                )
+                return
             if inventory.rejected_operations:
                 log("INVENTORY_REJECTED_OPERATIONS",
                     operations=inventory.rejected_operations,
