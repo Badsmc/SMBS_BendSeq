@@ -472,14 +472,19 @@ def show_operation_auto_tool_selection(
                 fast_cost = float(getattr(sequence, "estimated_cost", 0.0))
                 proximity = float(getattr(sequence, "proximity_risk", 0.0))
                 breakdown = dict(getattr(check, "score_breakdown", ()) or ())
-                breakdown_text = ", ".join(
+                factors_text = ", ".join(
                     f"{name}={value:.2f}" for name, value in breakdown.items()
+                )
+                active_weights = dict(state["snapshot"][10])
+                weights_text = ", ".join(
+                    f"{name}={value:g}" for name, value in sorted(active_weights.items())
                 )
                 labels.append(
                     f"#{rank} [{check_status}] tooling={candidate_plan.score:.2f} · "
                     f"FAST={fast_cost:.2f} · proximity={proximity:.2f} · "
                     f"{sequence_text} · {assignment_text}"
-                    + (f" · weights: {breakdown_text}" if breakdown_text else "")
+                    + (f" · factors: {factors_text}" if factors_text else "")
+                    + (f" · weights: {weights_text}" if weights_text else "")
                 )
             chosen_label, accepted = widgets.QInputDialog.getItem(
                 dialog,
