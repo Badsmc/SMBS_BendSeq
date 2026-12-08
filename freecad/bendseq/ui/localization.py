@@ -74,7 +74,8 @@ def interface_language():
     return resolve_language(preference, system_language)
 
 
-def tr(source, *, language=None, **values):
+def tr(source, /, *, language=None, **values):
+    # The positional-only parameter permits a ``{source}`` format field.
     native = language is None
     language = interface_language() if native else language
     key = _translation_key(source)
