@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from math import isfinite
 from time import monotonic
 
+from .bend_tool_assignments import ToolAssignmentStatus
+
 
 SAMPLED_CLEAR = frozenset({
     "SAMPLED_NO_COLLISION",
@@ -212,3 +214,79 @@ def optimize_operation_tooling(
         tuple(reviewed[:max_results]), complete, examined,
         "" if complete else "BOUNDED_SEARCH_LIMIT",
     )
+
+
+
+def apply_operation_tool_plan(
+    assignment_book,
+    plan,
+    *,
+    tooling_identities,
+    accepted_statuses=SAMPLED_CLEAR,
+):
+    """Atomically apply a reviewed plan to AUTO rows only.
+
+    Segment layouts are copied from each selected inventory candidate. Manual
+    assignments remain untouched. Every AUTO row must have a stable tooling
+    identity so downstream collision caches can invalidate stale evidence.
+    """
+    status = str(getattr(plan, "status", "")).upper()
+    if status not in {str(value).upper() for value in accepted_statuses}:
+        raise ValueError("Only a sampled-clear full-sequence plan can be applied")
+    assignments = tuple(getattr(plan, "assignments", ()))
+    if not assignments:
+        raise ValueError("Reviewed tooling plan is empty")
+
+    pending = []
+    seen = set()
+    for candidate in assignments:
+        operation_id = str(candidate.operation_id)
+        if operation_id in seen:
+            raise ValueError("Reviewed tooling plan contains duplicate operations")
+        seen.add(operation_id)
+        current = assignment_book.get(operation_id)
+        if current is None:
+            raise ValueError(f"{operation_id}: tooling assignment no longer exists")
+        if current.is_manual:
+            if (
+                current.punch_tool_id != candidate.punch_tool_id
+                or current.die_tool_id != candidate.die_tool_id
+                or current.punch_reversed != candidate.punch_reversed
+            ):
+                raise ValueError(f"{operation_id}: reviewed plan changed a MANUAL assignment")
+            continue
+
+        identity = str(tooling_identities.get(operation_id, "")).strip()
+        if not identity:
+            raise ValueError(f"{operation_id}: missing tooling identity")
+        payload = candidate.payload
+        segment_plan = getattr(payload, "plan", None)
+        if not isinstance(segment_plan, dict):
+            raise ValueError(f"{operation_id}: candidate has no pair-specific segment plan")
+        if segment_plan.get("status") != "ASSEMBLY_CANDIDATE_UNVERIFIED":
+            raise ValueError(f"{operation_id}: segment plan is not a valid assembly candidate")
+        pending.append(current.with_resolution(
+            candidate.punch_tool_id,
+            candidate.die_tool_id,
+            status=ToolAssignmentStatus.RESOLVED,
+            reason=(
+                f"Full-sequence review returned {status}; sampled evidence only."
+            ),
+            tooling_identity=identity,
+            punch_reversed=candidate.punch_reversed,
+            segment_plan=segment_plan,
+        ))
+
+    # Verify that every AUTO assignment currently in the book was covered.
+    expected_auto = {
+        item.operation_id for item in assignment_book
+        if not item.is_manual
+    }
+    if seen != {item.operation_id for item in assignments}:
+        raise ValueError("Reviewed tooling plan is incomplete")
+    if not expected_auto.issubset(seen):
+        raise ValueError("Reviewed tooling plan omits one or more AUTO operations")
+
+    for assignment in pending:
+        assignment_book.set(assignment)
+    return tuple(assignment_book.get(item.operation_id) for item in assignments)
