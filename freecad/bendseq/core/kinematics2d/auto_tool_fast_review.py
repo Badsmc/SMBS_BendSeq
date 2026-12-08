@@ -149,11 +149,15 @@ def review_operation_tooling_map(
     screen_s=3.0,
     trace=lambda *args, **kwargs: None,
     seed_candidates=(),
+    cross_sections_by_operation=None,
+    clearance_mm=None,
+    bend_zones_by_operation=None,
 ):
     """Run the existing FAST + sampled 2D lifecycle with independent tool pairs.
 
-    Candidate-specific ToolingSetup2D instances are built before search. The
-    returned PairFastReview keeps the same evidence semantics as review_pair;
+    Candidate-specific ToolingSetup2D instances are built before search. When
+    sections are supplied, every setup is aligned to its own operation bend.
+    The returned PairFastReview keeps the same evidence semantics as review_pair;
     it is not a native 3D collision certification.
     """
     from .operation_tooling_cycle import build_candidate_tooling_map
@@ -164,6 +168,9 @@ def review_operation_tooling_map(
         assignment_book,
         base_tooling,
         profiles,
+        cross_sections_by_operation=cross_sections_by_operation,
+        clearance_mm=clearance_mm,
+        bend_zones_by_operation=bend_zones_by_operation,
     )
     return review_pair(
         fold_state,
