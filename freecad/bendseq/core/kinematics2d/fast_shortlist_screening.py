@@ -198,6 +198,7 @@ def _probe_existing_stage_b(
             + ";sampled_phases=" + repr(tuple(report.sampled_phases))
             + ";contact_statuses=" + repr(tuple(report.contact_statuses))
             + ";timing_ms=" + repr(dict(report.timing_ms))
+            + ";machine_pose=" + repr(tuple(report.pose_diagnostics))
         )
         if hit is not None:
             phase, tool, component, _status, reason = hit[:5]
