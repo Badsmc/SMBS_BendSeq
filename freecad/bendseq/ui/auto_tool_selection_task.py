@@ -364,11 +364,37 @@ def show_operation_auto_tool_selection(
                 clearance_mm=float(workspace.cycle_config.initial_clearance_mm),
                 bend_zones_by_operation=result.bend_zones_by_operation,
             )
+            old_orientation_map = workspace._effective_operation_orientation_map()
+            original_orientations = {
+                operation.operation_id: bool(old_orientation_map.get(
+                    operation.operation_id,
+                    old_orientation_map.get(operation.bend_id, False),
+                ))
+                for operation in state["operations"]
+            }
+            state["original_sequence"] = (
+                tuple(operation.operation_id for operation in state["operations"]),
+                original_orientations,
+            )
             if workspace._apply_fast_sequence_candidate(
                 sequence_candidate, state["snapshot"][0].controller,
                 state["operations"], state["pinned"], 0,
             ) is not True:
                 raise RuntimeError("FAST sequence application did not complete.")
+            state["sequence_applied"] = True
+            actual_order = tuple(
+                operation.operation_id
+                for operation in workspace.session.controller.operation_steps
+            )
+            actual_orientations = workspace._effective_operation_orientation_map()
+            if (
+                actual_order != tuple(sequence_candidate.operation_ids)
+                or any(
+                    actual_orientations.get(operation_id) != reverse
+                    for operation_id, reverse in sequence_candidate.orientations().items()
+                )
+            ):
+                raise RuntimeError("Applied FAST order or orientation differs from the reviewed candidate.")
             state["live_assignment_mutated"] = True
             workspace.session.tool_assignments = proposed_book
             workspace.press_cycle = None
@@ -382,10 +408,24 @@ def show_operation_auto_tool_selection(
                 if (
                     getattr(getattr(setup, "punch", None), "tool_id", None) != assignment.punch_tool_id
                     or getattr(getattr(setup, "die", None), "tool_id", None) != assignment.die_tool_id
+                    or bool(getattr(setup.punch, "punch_reversed", False)) != assignment.punch_reversed
                 ):
                     raise RuntimeError(
                         f"{step.operation_id}: active simulation tooling differs from the assignment table."
                     )
+                segment_plan = assignment.segment_plan
+                if segment_plan is not None:
+                    if segment_plan.get("continuous_length_mode") == "VIRTUAL_ACTIVE_BEND":
+                        if setup.tool_assembly is not None or not setup.match_active_bend_length:
+                            raise RuntimeError(
+                                f"{step.operation_id}: virtual tool-length mode differs from the saved plan."
+                            )
+                    else:
+                        expected_assembly = ToolAssembly.from_plan(segment_plan)
+                        if setup.tool_assembly != expected_assembly:
+                            raise RuntimeError(
+                                f"{step.operation_id}: active segment assembly differs from the saved plan."
+                            )
             workspace._update_operation_tooling_columns()
             workspace._update_tooling_status_label()
             workspace.draw()
@@ -402,6 +442,27 @@ def show_operation_auto_tool_selection(
         except Exception as exc:
             # If activation failed after the sequence was applied, restore the
             # original assignment book and rebuild the previous tooling cycle.
+            if workspace.session is not None and state.get("sequence_applied"):
+                try:
+                    from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import FastCandidate
+                    original_ids, original_orientations = state["original_sequence"]
+                    controller = workspace.session.controller
+                    current_operations = tuple(controller.operation_steps)
+                    restore_candidate = FastCandidate(
+                        operation_ids=original_ids,
+                        orientation_by_operation=tuple(sorted(original_orientations.items())),
+                        estimated_cost=0.0,
+                        proximity_risk=0.0,
+                    )
+                    if workspace._apply_fast_sequence_candidate(
+                        restore_candidate, controller, current_operations,
+                        state["pinned"], 0,
+                    ) is not True:
+                        raise RuntimeError("Could not restore the pre-FAST operation order.")
+                    log("SEQUENCE_ROLLBACK")
+                except Exception as rollback_error:
+                    log("SEQUENCE_ROLLBACK_ERROR", error=str(rollback_error),
+                        traceback=traceback.format_exc())
             if (workspace.session is not None and state.get("book_snapshot") is not None
                     and state.get("live_assignment_mutated")):
                 try:
