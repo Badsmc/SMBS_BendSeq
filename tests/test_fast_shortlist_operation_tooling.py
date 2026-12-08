@@ -90,6 +90,25 @@ class PerOperationShortlistScreeningTests(unittest.TestCase):
             ("B01", "P9"), ("B02", "P3"),
         ])
 
+    def test_2d_interference_is_retained_as_needing_3d_review(self):
+        state = FakeFoldState()
+
+        def probe(fold_state, operation, reverse, tooling, outlines, deadline):
+            if operation.operation_id == "B01":
+                return "SAMPLED_2D_TOOLS_GAUGE_CLEAR", "clear"
+            return "NEEDS_3D_REVIEW", "section_hit:panel:P05"
+
+        report = screen_fast_shortlist(
+            state, self.operations, (self.candidate,),
+            {"P0": ((0, 0), (1, 0), (0, 1))}, None,
+            tooling_by_operation=self.tools, probe=probe, budget_seconds=1.0,
+        )
+        check = report.checks[0]
+        self.assertEqual(check.status, "NEEDS_3D_REVIEW")
+        self.assertEqual(check.clear_prefix_steps, 1)
+        self.assertIn("B02:reverse_axis=True", check.first_issue)
+        self.assertEqual(check.failed_transition[1], "B02")
+
     def test_mapping_must_cover_every_operation(self):
         with self.assertRaisesRegex(ValueError, "cover every operation"):
             screen_fast_shortlist(
