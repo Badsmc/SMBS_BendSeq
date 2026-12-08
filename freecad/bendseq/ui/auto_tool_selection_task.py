@@ -237,6 +237,11 @@ def show_operation_auto_tool_selection(
                         ignore_segments=bool(ignore_segments),
                         continuous_lengths=continuous_lengths,
                         continuous_length_mode=continuous_mode,
+                        punch_orientation_defaults={
+                            tool_id: bool(profile.punch_reversed)
+                            for (kind, tool_id), profile in profiles.items()
+                            if kind == "punch"
+                        },
                         max_candidates_per_operation=6,
                         max_pairs_per_operation=250,
                         budget_s_per_operation=3.0,
