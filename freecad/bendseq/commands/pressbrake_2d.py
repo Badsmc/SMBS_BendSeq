@@ -6042,7 +6042,7 @@ class _PreviewPanel:
                 if has_operation_assignments:
                     try:
                         from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
-                            build_operation_tool_cycle,
+                            build_operation_tool_cycle, build_operation_cross_sections,
                         )
                         profiles = {}
                         for operation in operations:
@@ -6060,10 +6060,17 @@ class _PreviewPanel:
                                     profiles[key] = self.tool_library.load_tool(
                                         tool_id, kind.upper(), use_cache=False,
                                     )
+                        operation_sections, operation_zones = build_operation_cross_sections(
+                            self.session.fold_state, operations,
+                            self.session.panel_vertices_xy, segments=16,
+                        )
                         self.press_cycle, identities = build_operation_tool_cycle(
                             ctrl, self.tooling_setup, book, profiles,
                             self._effective_operation_orientation_map(),
                             self._rear_frame_for_preview(), self.cycle_config,
+                            cross_sections_by_operation=operation_sections,
+                            clearance_mm=float(self.cycle_config.initial_clearance_mm),
+                            bend_zones_by_operation=operation_zones,
                         )
                         self.press_cycle._cross_section_provider = lambda: (
                             self.session.cross_section(segments=16)
