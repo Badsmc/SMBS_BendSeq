@@ -82,9 +82,14 @@ instead of treating them as clear.
 The FAST engine and sampled 2D shortlist reviewer now accept a complete
 operation-keyed tooling map. Each FAST transition selects the proxy for that
 operation, and Stage A/Stage B screening uses that same operation's actual
-punch/die setup. The transition cache includes operation ID, target angle,
-tool IDs, punch orientation, segment-assembly identity, and virtual-length
-mode, so evidence from a different pair cannot be reused.
+punch/die setup. The map is also preserved through forced-outer-side searches,
+coarse collision-avoidance reruns, and feedback-recovery searches; those paths
+must not fall back to the workspace-wide common pair. FAST result review also
+captures the operation-assignment signature and stops if the assignment book
+changes while the result dialog is open. The transition cache includes
+operation ID, target angle, tool IDs, punch orientation, segment-assembly
+identity, and virtual-length mode, so evidence from a different pair cannot be
+reused.
 
 The new `operation_tool_candidate_inventory.py` builds independent candidate
 lists for AUTO rows by running the existing library/segment planner against
