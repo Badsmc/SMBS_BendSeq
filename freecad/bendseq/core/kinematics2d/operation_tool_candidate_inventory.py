@@ -108,10 +108,14 @@ def build_operation_candidate_inventory(
             if reversed_flag is None:
                 defaults = punch_orientation_defaults or {}
                 if candidate.punch_id not in defaults:
-                    raise ValueError(
-                        f"{operation.operation_id}: library-default punch orientation "
-                        f"is unavailable for {candidate.punch_id}"
+                    trace(
+                        "OPERATION_CANDIDATE_REJECTED",
+                        operation_id=operation.operation_id,
+                        punch_tool_id=candidate.punch_id,
+                        die_tool_id=candidate.die_id,
+                        reason="LIBRARY_DEFAULT_PUNCH_ORIENTATION_UNAVAILABLE",
                     )
+                    continue
                 reversed_flag = defaults[candidate.punch_id]
             if type(reversed_flag) is not bool:
                 raise ValueError(
