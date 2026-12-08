@@ -307,8 +307,8 @@ def screen_fast_shortlist(
                         bool(getattr(step_tooling, "match_active_bend_length", False)),
                     )
                     cache_key = (
-                        tuple(sorted(done_angles.items())), op.bend_id, reverse,
-                        tool_identity,
+                        tuple(sorted(done_angles.items())), oid, op.bend_id,
+                        float(op.target_angle_deg), reverse, tool_identity,
                     )
                     if cache_key in memo:
                         step_status, step_reason = memo[cache_key]
