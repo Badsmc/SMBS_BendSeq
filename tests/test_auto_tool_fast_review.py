@@ -108,6 +108,8 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertIs(result, expected)
         build.assert_called_once_with(
             operations, candidates, assignments, base_tooling, profiles,
+            cross_sections_by_operation=None, clearance_mm=None,
+            bend_zones_by_operation=None,
         )
         self.assertIs(review.call_args.kwargs["tooling_by_operation"], setups)
 
