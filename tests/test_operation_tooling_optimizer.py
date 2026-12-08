@@ -5,7 +5,8 @@ from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
     BendToolAssignment, BendToolAssignmentBook,
 )
 from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
-    OperationToolCandidate, optimize_operation_tooling,
+    OperationToolCandidate, OperationToolPlan, apply_operation_tool_plan,
+    optimize_operation_tooling,
 )
 
 
@@ -114,6 +115,109 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         )
         self.assertLessEqual(len(result.plans), 10)
         self.assertEqual(len(result.plans), 10)
+
+    def test_apply_plan_persists_pair_and_its_own_segment_plan(self):
+        plan_data = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 250.0,
+            "punch_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "die_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "clamps": {
+                "centers_mm": [-80.0, 80.0],
+                "width_mm": 25.0,
+                "proposed_reposition": False,
+            },
+        }
+        candidate = OperationToolCandidate(
+            "B01", "P1", "D1", payload=SimpleNamespace(plan=plan_data),
+        )
+        other = OperationToolCandidate(
+            "B02", "P2", "D2", payload=SimpleNamespace(plan=plan_data),
+        )
+        reviewed = OperationToolPlan(
+            (candidate, other), "SAMPLED_NO_COLLISION", 0.0,
+        )
+        identities = {"B01": "identity-1", "B02": "identity-2"}
+        applied = apply_operation_tool_plan(
+            self.book, reviewed, tooling_identities=identities,
+        )
+        self.assertEqual(len(applied), 2)
+        first = self.book.get("B01")
+        second = self.book.get("B02")
+        self.assertEqual(first.punch_tool_id, "P1")
+        self.assertEqual(first.die_tool_id, "D1")
+        self.assertEqual(first.segment_plan, plan_data)
+        self.assertEqual(first.tooling_identity, "identity-1")
+        self.assertEqual(second.segment_plan, plan_data)
+        self.assertEqual(second.tooling_identity, "identity-2")
+
+    def test_apply_plan_preserves_manual_rows(self):
+        manual = self.book.get("B02").with_manual_pair("PM", "DM")
+        self.book.set(manual)
+        plan_data = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 250.0,
+            "punch_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "die_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "clamps": {
+                "centers_mm": [-80.0, 80.0],
+                "width_mm": 25.0,
+                "proposed_reposition": False,
+            },
+        }
+        candidates = (
+            OperationToolCandidate(
+                "B01", "P1", "D1", payload=SimpleNamespace(plan=plan_data),
+            ),
+            OperationToolCandidate("B02", "PM", "DM", payload={"mode": "MANUAL"}),
+            OperationToolCandidate(
+                "B03", "P3", "D3", payload=SimpleNamespace(plan=plan_data),
+            ),
+        )
+        reviewed = OperationToolPlan(candidates, "SAMPLED_NO_COLLISION", 0.0)
+        apply_operation_tool_plan(
+            self.book, reviewed,
+            tooling_identities={"B01": "id-1", "B03": "id-3"},
+        )
+        self.assertIs(self.book.get("B02").mode.value, "MANUAL")
+        self.assertEqual(self.book.get("B02").punch_tool_id, "PM")
+        self.assertEqual(self.book.get("B02").die_tool_id, "DM")
+
+    def test_apply_rejects_non_clear_plan_without_mutation(self):
+        before = self.book.to_dict()
+        candidate = OperationToolCandidate(
+            "B01", "P1", "D1",
+            payload=SimpleNamespace(plan={"status": "ASSEMBLY_CANDIDATE_UNVERIFIED"}),
+        )
+        reviewed = OperationToolPlan((candidate,), "CONFIRMED_COLLISION", 0.0)
+        with self.assertRaisesRegex(ValueError, "sampled-clear"):
+            apply_operation_tool_plan(
+                self.book, reviewed, tooling_identities={"B01": "id"},
+            )
+        self.assertEqual(self.book.to_dict(), before)
+
+    def test_apply_rejects_incomplete_plan_atomically(self):
+        before = self.book.to_dict()
+        plan_data = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 250.0,
+            "punch_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "die_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "clamps": {
+                "centers_mm": [-80.0, 80.0],
+                "width_mm": 25.0,
+                "proposed_reposition": False,
+            },
+        }
+        candidate = OperationToolCandidate(
+            "B01", "P1", "D1", payload=SimpleNamespace(plan=plan_data),
+        )
+        reviewed = OperationToolPlan((candidate,), "SAMPLED_NO_COLLISION", 0.0)
+        with self.assertRaisesRegex(ValueError, "every operation"):
+            apply_operation_tool_plan(
+                self.book, reviewed, tooling_identities={"B01": "id"},
+            )
+        self.assertEqual(self.book.to_dict(), before)
 
     def test_incomplete_candidate_list_does_not_fall_back_to_global_pair(self):
         candidates = {"B01": (self.candidate("B01", "P1", "D1"),)}
