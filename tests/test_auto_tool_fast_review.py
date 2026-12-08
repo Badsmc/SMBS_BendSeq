@@ -3,7 +3,8 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
-    review_pair, review_operation_tooling_map, PairFastReview, ranked_seed_candidates,
+    review_pair, review_operation_tooling_map, optimize_and_review_operation_tooling,
+    PairFastReview, ranked_seed_candidates,
 )
 from freecad.bendseq.ui.auto_tool_selection_task import _clamp_fast_pair_budget_seconds
 
@@ -112,6 +113,38 @@ class AutoToolFastReviewTests(unittest.TestCase):
             bend_zones_by_operation=None,
         )
         self.assertIs(review.call_args.kwargs["tooling_by_operation"], setups)
+
+    def test_optimizer_review_uses_one_snapshot_sections_and_returns_tool_identities(self):
+        operations = (NS(operation_id="B01", bend_id="B01"),)
+        candidate = NS(operation_id="B01", punch_tool_id="P2", die_tool_id="D2",
+                       punch_reversed=False, payload=NS(plan={"status":"ASSEMBLY_CANDIDATE_UNVERIFIED"}))
+        manual_assignment = NS(is_manual=False, with_resolution=Mock(return_value="resolved"))
+        book = NS(get=lambda _key: manual_assignment)
+        plan = NS(assignments=(candidate,), status="SAMPLED_2D_TOOLS_ONLY")
+        search_result = NS(plans=(plan,))
+        sections, zones, identities = {"B01": {"bend_id":"B01"}}, {"B01": None}, {"B01":"hash"}
+        reviewed = PairFastReview("SAMPLED_2D_TOOLS_ONLY")
+        with (
+            patch(MODULE + ".review_operation_tooling_map", return_value=reviewed) as review,
+            patch("freecad.bendseq.core.kinematics2d.operation_tooling_cycle.build_operation_cross_sections",
+                  return_value=(sections, zones)) as build_sections,
+            patch("freecad.bendseq.core.kinematics2d.operation_tooling_cycle.operation_tooling_identity",
+                  return_value="hash"),
+            patch("freecad.bendseq.core.kinematics2d.operation_tooling_optimizer.optimize_operation_tooling",
+                  return_value=search_result) as optimize,
+        ):
+            result = optimize_and_review_operation_tooling(
+                "fold", operations, {}, "base", book, {}, {"B01": (candidate,)},
+                pinned={}, weights={}, backgauge_model=None, clearance_mm=2.0,
+            )
+        build_sections.assert_called_once_with("fold", operations, {})
+        self.assertIs(result.search_result, search_result)
+        self.assertEqual(result.cross_sections_by_operation, sections)
+        self.assertEqual(result.bend_zones_by_operation, zones)
+        self.assertEqual(result.tooling_identities_by_plan, (identities,))
+        self.assertIs(review.call_args.kwargs["cross_sections_by_operation"], sections)
+        self.assertEqual(review.call_args.kwargs["clearance_mm"], 2.0)
+        self.assertIs(optimize.call_args.kwargs["candidates_by_operation"], {"B01": (candidate,)})
 
     def test_fast_timeout_without_candidates_is_not_reported_as_no_candidate(self):
         live = NS(graph=object(), fixed_panel="P0")
