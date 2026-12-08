@@ -358,14 +358,14 @@ def show_operation_auto_tool_selection(
                     and getattr(plan.report, "candidate", None) is not None
                 ), None)
                 if unverified is not None:
-                    index, candidate_plan = unverified
+                    _index, candidate_plan = unverified
                     assignment_lines = [
                         "{}: {} / {}".format(
                             item.operation_id, item.punch_tool_id, item.die_tool_id,
                         )
                         for item in candidate_plan.assignments
                     ]
-                    details = "\\n".join(assignment_lines)
+                    details = "\n".join(assignment_lines)
                     answer = widgets.QMessageBox.question(
                         dialog,
                         "Apply unverified per-operation tooling?",
@@ -377,40 +377,38 @@ def show_operation_auto_tool_selection(
                         widgets.QMessageBox.Yes | widgets.QMessageBox.No,
                         widgets.QMessageBox.No,
                     )
-                    if answer != widgets.QMessageBox.Yes:
+                    if answer == widgets.QMessageBox.Yes:
+                        selected = unverified
+                        allow_unverified = True
+                        log("UNVERIFIED_PLAN_CONFIRMED", status=candidate_plan.status,
+                            assignments={item.operation_id: item.pair_key
+                                         for item in candidate_plan.assignments})
+                    else:
                         log("UNVERIFIED_PLAN_DECLINED", status=candidate_plan.status,
                             assignments={item.operation_id: item.pair_key
                                          for item in candidate_plan.assignments})
                         finish("No changes were made. The unverified tooling map was declined.",
                                "BLOCKED")
                         return
-                    selected = unverified
-                    allow_unverified = True
-                    log("UNVERIFIED_PLAN_CONFIRMED", status=candidate_plan.status,
-                        assignments={item.operation_id: item.pair_key
-                                     for item in candidate_plan.assignments})
-                statuses = [
-                    f"{plan.status}: {plan.score:.3f}"
-                    for plan in result.search_result.plans
-                ]
-                if selected is not None:
-                    pass
-                else:
+                if selected is None:
+                    statuses = [
+                        f"{plan.status}: {plan.score:.3f}"
+                        for plan in result.search_result.plans
+                    ]
                     budget_exhausted = (
-                    not result.search_result.complete
-                    and not state["cancel"].is_set()
-                ) or any(
-                    str(plan.status) == "TIME_BUDGET_UNVERIFIED"
-                    for plan in result.search_result.plans
-                )
-                detail = ("; ".join(statuses) if statuses else result.search_result.reason)
-                log("NO_APPLICABLE_PLAN", complete=result.search_result.complete,
-                    examined=result.search_result.examined,
-                    rejected=inventory.rejected_operations,
-                    time_budget_exhausted=budget_exhausted)
+                        not result.search_result.complete
+                        and not state["cancel"].is_set()
+                    ) or any(
+                        str(plan.status) == "TIME_BUDGET_UNVERIFIED"
+                        for plan in result.search_result.plans
+                    )
+                    detail = ("; ".join(statuses)
+                              if statuses else result.search_result.reason)
+                    log("NO_APPLICABLE_PLAN", complete=result.search_result.complete,
+                        examined=result.search_result.examined,
+                        rejected=inventory.rejected_operations,
+                        time_budget_exhausted=budget_exhausted)
                     if budget_exhausted:
-                        # Exhausting the search budget is not evidence that no
-                        # feasible tooling map exists. Nothing is applied.
                         finish(
                             tr("auto_tool_fast_pair_budget_exceeded")
                             + " Nothing was changed. " + detail,
