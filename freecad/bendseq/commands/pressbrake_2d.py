@@ -5072,6 +5072,7 @@ class _PreviewPanel:
                                     tuple(all_candidates),
                                     self.session.panel_vertices_xy,
                                     self.tooling_setup,
+                                    tooling_by_operation=per_operation_tooling,
                                     backgauge_model=self.backgauge_model,
                                     budget_seconds=3.0,
                                     transition_cache=screen_cache,
