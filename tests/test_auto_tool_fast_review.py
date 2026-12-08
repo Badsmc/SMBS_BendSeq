@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
-    review_pair, PairFastReview, ranked_seed_candidates,
+    review_pair, review_operation_tooling_map, PairFastReview, ranked_seed_candidates,
 )
 from freecad.bendseq.ui.auto_tool_selection_task import _clamp_fast_pair_budget_seconds
 
@@ -85,6 +85,31 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertIs(fast.call_args.kwargs["tooling_by_operation"], tooling_by_operation)
         self.assertIs(check.call_args.kwargs["tooling_by_operation"], tooling_by_operation)
         self.assertEqual(fast.call_args.kwargs["max_candidates"], 10)
+
+    def test_operation_map_wrapper_builds_setups_then_uses_standard_review(self):
+        operations = (NS(operation_id="B01", bend_id="B01"),)
+        candidates = {"B01": object()}
+        assignments = object()
+        base_tooling = object()
+        profiles = object()
+        setups = {"B01": object()}
+        expected = PairFastReview("SAMPLED_2D_TOOLS_ONLY")
+        with (
+            patch(
+                "freecad.bendseq.core.kinematics2d.operation_tooling_cycle.build_candidate_tooling_map",
+                return_value=setups,
+            ) as build,
+            patch(MODULE + ".review_pair", return_value=expected) as review,
+        ):
+            result = review_operation_tooling_map(
+                "fold", operations, {}, base_tooling, candidates, assignments, profiles,
+                pinned={}, weights={}, backgauge_model=None,
+            )
+        self.assertIs(result, expected)
+        build.assert_called_once_with(
+            operations, candidates, assignments, base_tooling, profiles,
+        )
+        self.assertIs(review.call_args.kwargs["tooling_by_operation"], setups)
 
     def test_fast_timeout_without_candidates_is_not_reported_as_no_candidate(self):
         live = NS(graph=object(), fixed_panel="P0")
