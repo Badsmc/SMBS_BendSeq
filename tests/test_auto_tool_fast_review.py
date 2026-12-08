@@ -204,6 +204,69 @@ class AutoToolFastReviewTests(unittest.TestCase):
             result.plans[0].assignments[0].punch_tool_id, "P_LONG",
         )
 
+    def test_optimizer_retries_tooling_on_the_exact_2d_blocked_operation(self):
+        from freecad.bendseq.core.kinematics2d.operation_tooling_optimizer import (
+            OperationToolCandidate, optimize_operation_tooling,
+        )
+        operations = tuple(
+            NS(operation_id=key, bend_id=key)
+            for key in ("B01", "B02", "B03")
+        )
+        assignments = {
+            op.operation_id: NS(is_manual=False, bend_id=op.bend_id)
+            for op in operations
+        }
+        book = NS(get=lambda key: assignments[key])
+
+        def candidate(operation_id, punch_id, die_id, score):
+            return OperationToolCandidate(
+                operation_id, punch_id, die_id, local_score=score,
+                payload=NS(plan={"status": "ASSEMBLY_CANDIDATE_UNVERIFIED"}),
+            )
+
+        candidates = {
+            "B01": (
+                candidate("B01", "P1A", "D1A", 0.0),
+                candidate("B01", "P1B", "D1B", 0.1),
+            ),
+            "B02": (
+                candidate("B02", "P2A", "D2A", 0.0),
+                candidate("B02", "P2B", "D2B", 0.1),
+            ),
+            "B03": (
+                candidate("B03", "P3_BAD", "D3_BAD", 0.0),
+                candidate("B03", "P3_GOOD", "D3_GOOD", 1.0),
+            ),
+        }
+        reviewed_maps = []
+
+        def review(mapping):
+            reviewed_maps.append({
+                key: value.punch_tool_id for key, value in mapping.items()
+            })
+            if mapping["B03"].punch_tool_id == "P3_BAD":
+                screen = NS(
+                    checks=(NS(
+                        clear_prefix_steps=2,
+                        failed_transition=(3, "B03", False),
+                    ),),
+                    ranked_indices=(0,),
+                )
+                return "NEEDS_3D_REVIEW", NS(screen_report=screen)
+            screen = NS(
+                checks=(NS(clear_prefix_steps=3, failed_transition=None),),
+                ranked_indices=(0,),
+            )
+            return "SAMPLED_2D_TOOLS_ONLY", NS(screen_report=screen)
+
+        result = optimize_operation_tooling(
+            operations, book, candidates, review=review,
+            beam_width=4, max_results=4, budget_s=2.0,
+        )
+        self.assertTrue(any(row["B03"] == "P3_GOOD" for row in reviewed_maps))
+        self.assertEqual(result.plans[0].status, "SAMPLED_2D_TOOLS_ONLY")
+        self.assertEqual(result.plans[0].as_mapping()["B03"].punch_tool_id, "P3_GOOD")
+
     def test_fallback_only_without_current_sampled_clear(self):
         from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import library_fallback_reason
         self.assertIsNone(library_fallback_reason(have_tools=True,candidate_count=2,
