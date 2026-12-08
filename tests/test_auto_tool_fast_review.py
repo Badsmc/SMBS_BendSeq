@@ -72,9 +72,11 @@ class AutoToolFastReviewTests(unittest.TestCase):
         tooling_by_operation = {"B01": object(), "B02": object()}
         report = Mock(candidates=(NS(estimated_cost=1),))
         screen = Mock(ranked_indices=(0,), checks=(NS(status="SAMPLED_2D_TOOLS_ONLY"),))
-        with patch(MODULE + ".FoldState"), \\
-             patch(MODULE + ".search_fast_candidates", return_value=report) as fast, \\
-             patch(MODULE + ".screen_fast_shortlist", return_value=screen) as check:
+        with (
+            patch(MODULE + ".FoldState"),
+            patch(MODULE + ".search_fast_candidates", return_value=report) as fast,
+            patch(MODULE + ".screen_fast_shortlist", return_value=screen) as check,
+        ):
             review_pair(
                 live, (NS(operation_id="B01"), NS(operation_id="B02")), {},
                 object(), pinned={}, weights={}, backgauge_model=None,
