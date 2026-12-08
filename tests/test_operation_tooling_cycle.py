@@ -6,7 +6,7 @@ from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
     BendToolAssignment, BendToolAssignmentBook,
 )
 from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
-    build_operation_tool_cycle, tooling_for_operation,
+    build_operation_tool_cycle, operation_tooling_identity, tooling_for_operation,
 )
 from freecad.bendseq.core.kinematics2d.tooling_25d import (
     ToolKind, ToolingSetup2D, ValidationStatus,
@@ -129,6 +129,63 @@ class OperationToolingCycleTests(unittest.TestCase):
         self.assertEqual(
             tooling.tool_assembly.clamp_spans_xm,
             ((-115.0, -85.0), (85.0, 115.0)),
+        )
+
+    def test_virtual_length_candidate_does_not_install_physical_segments(self):
+        base = ToolingSetup2D(
+            punch=self.profiles[("punch", "P1")],
+            die=self.profiles[("die", "D1")],
+        )
+        base.set_match_active_bend_length(True, 250.0)
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "layout_mode": "CONTINUOUS_TOOL_LENGTH",
+            "required_mm": 250.0,
+            "punch_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "die_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "clamps": {
+                "centers_mm": [-80.0, 80.0],
+                "width_mm": 25.0,
+                "proposed_reposition": False,
+            },
+        }
+        assignment = BendToolAssignment(
+            "B02", "B02", punch_tool_id="P2", die_tool_id="D2",
+            segment_plan=plan,
+        )
+        tooling = tooling_for_operation(base, assignment, self.profiles)
+        self.assertTrue(tooling.match_active_bend_length)
+        self.assertIsNone(tooling.tool_assembly)
+        self.assertEqual(tooling.punch_section_spans_xm, ())
+
+    def test_tooling_identity_changes_when_segment_layout_changes(self):
+        first_plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 250.0,
+            "punch_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "die_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "clamps": {
+                "centers_mm": [-80.0, 80.0],
+                "width_mm": 25.0,
+                "proposed_reposition": False,
+            },
+        }
+        second_plan = dict(first_plan)
+        second_plan["punch_segments"] = [
+            {"start_x_mm": -125.0, "end_x_mm": -10.0},
+            {"start_x_mm": -10.0, "end_x_mm": 125.0},
+        ]
+        first = BendToolAssignment(
+            "B01", "B01", punch_tool_id="P1", die_tool_id="D1",
+            segment_plan=first_plan,
+        )
+        second = BendToolAssignment(
+            "B01", "B01", punch_tool_id="P1", die_tool_id="D1",
+            segment_plan=second_plan,
+        )
+        self.assertNotEqual(
+            operation_tooling_identity(first, self.profiles),
+            operation_tooling_identity(second, self.profiles),
         )
 
     def test_unverified_movable_clamp_plan_fails_closed(self):
