@@ -222,6 +222,13 @@ def build_candidate_tooling_map(
                 f"{operation_id}: candidate operation identity mismatch"
             )
         if assignment.is_manual:
+            if assignment.tooling_identity:
+                current_identity = operation_tooling_identity(assignment, profiles)
+                if current_identity != assignment.tooling_identity:
+                    raise PressCycleError(
+                        f"{operation_id}: MANUAL tooling geometry changed; "
+                        "recheck its segment plan before FAST review"
+                    )
             if (
                 assignment.punch_tool_id != candidate.punch_tool_id
                 or assignment.die_tool_id != candidate.die_tool_id
