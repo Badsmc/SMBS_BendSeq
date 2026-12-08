@@ -133,9 +133,16 @@ def show_operation_auto_tool_selection(
     weights_label.setWordWrap(False)
     weights_label.setMaximumWidth(420)
     result_layout.addWidget(weights_label, 1)
-    apply_button = widgets.QPushButton("Apply")
+    apply_button = widgets.QPushButton("Apply selected")
     result_layout.addWidget(apply_button)
     layout.addWidget(result_row)
+    details = widgets.QPlainTextEdit(dialog)
+    details.setObjectName("SMBS_AutoToolingResultDetails")
+    details.setReadOnly(True)
+    details.setMaximumHeight(210)
+    details.setPlaceholderText("Select a result to inspect sequence, tooling changes and score.")
+    layout.addWidget(details)
+    details.hide()
     result_row.hide()
     playback_layout = getattr(workspace, "_simulation_playback_layout", None)
     if playback_layout is None:
@@ -532,24 +539,113 @@ def show_operation_auto_tool_selection(
                 )
 
             selectable.sort(key=solution_rank)
-            # Keep the shortlist readable while guaranteeing that the UI
-            # never claims ten results when fewer than ten were reviewed.
-            selectable = selectable[:30]
+            # Keep the operator shortlist compact. Each row is a complete
+            # sequence + per-operation tooling map, not an isolated tool pair.
+            selectable = selectable[:8]
             active_weights = dict(state["snapshot"][10])
             weights_text = ", ".join(
                 f"{name}={value:g}" for name, value in sorted(active_weights.items())
             )
+
+            def describe_solution(row, rank):
+                _plan_index, candidate_plan, sequence, check, check_status = row
+                original_rows = {
+                    item.get("operation_id"): item
+                    for item in state["book_snapshot"].get("assignments", ())
+                }
+                orientations = sequence.orientations()
+                original_order = tuple(op.operation_id for op in state["operations"])
+                new_order = tuple(sequence.operation_ids)
+                old_positions = {op_id: i + 1 for i, op_id in enumerate(original_order)}
+                lines = [
+                    f"Variant #{rank} — {check_status}",
+                    f"FAST cost: {float(getattr(sequence, 'estimated_cost', 0.0)):.3f}",
+                    f"Proximity risk: {float(getattr(sequence, 'proximity_risk', 0.0)):.3f}",
+                    f"Tooling-map score: {float(candidate_plan.score):.3f}",
+                    f"Order changed: {'yes' if new_order != original_order else 'no'}",
+                    "",
+                    "BEND ORDER / ORIENTATION",
+                ]
+                for position, operation_id in enumerate(new_order, 1):
+                    reverse = bool(orientations.get(operation_id, False))
+                    old_position = old_positions.get(operation_id)
+                    moved = old_position != position
+                    lines.append(
+                        f"{position:>2}. {operation_id}  |  {'180°' if reverse else '0°'}"
+                        + (f"  | was #{old_position}" if moved else "  | unchanged position")
+                    )
+                lines.extend(("", "PUNCH / DIE ASSIGNMENTS"))
+                for candidate in candidate_plan.assignments:
+                    old = original_rows.get(candidate.operation_id, {})
+                    punch = str(candidate.punch_tool_id)
+                    die = str(candidate.die_tool_id)
+                    old_punch = old.get("punch_tool_id")
+                    old_die = old.get("die_tool_id")
+                    old_reverse = bool(old.get("punch_reversed", False))
+                    changed = (
+                        punch != old_punch or die != old_die
+                        or bool(candidate.punch_reversed) != old_reverse
+                    )
+                    mode = str(old.get("mode", "AUTO"))
+                    marker = "CHANGED" if changed else "unchanged"
+                    lines.append(
+                        f"{candidate.operation_id}: P={punch} | V={die} | "
+                        f"punch flip={'180°' if candidate.punch_reversed else '0°'} "
+                        f"| {mode} | {marker}"
+                    )
+                lines.extend(("", "POSITION SCORE BREAKDOWN"))
+                breakdown = dict(getattr(check, "score_breakdown", ()) or ())
+                if breakdown:
+                    for name, value in breakdown.items():
+                        lines.append(f"{name}: {float(value):.3f}")
+                else:
+                    lines.append("No per-position score breakdown was returned by the 2D screen.")
+                lines.extend(("", "ACTIVE SEARCH WEIGHTS"))
+                for name, value in sorted(active_weights.items()):
+                    lines.append(f"{name}: {float(value):g}")
+                lines.extend((
+                    "",
+                    "Evidence: sampled 2D only; native Mesh review is still required.",
+                ))
+                return "\n".join(lines)
+
+            def refresh_solution_details(index):
+                if not selectable:
+                    details.setPlainText("No reviewed variants are available.")
+                    return
+                index = max(0, min(int(index), len(selectable) - 1))
+                row = selectable[index]
+                _plan_index, candidate_plan, sequence, check, check_status = row
+                score = float(getattr(sequence, "estimated_cost", 0.0))
+                risk = float(getattr(sequence, "proximity_risk", 0.0))
+                selector.setItemText(
+                    index, f"#{index + 1}  {check_status}  |  cost {score:.1f}  |  risk {risk:.1f}"
+                )
+                details.setPlainText(describe_solution(row, index + 1))
+
             if not state.get("selection_ready"):
                 state["prepared_result"] = (inventory, result)
                 selector.clear()
-                for rank, _row in enumerate(selectable, 1):
-                    selector.addItem(f"#{rank}")
-                selector.setCurrentIndex(0)
-                weights_label.setText("Weights: " + weights_text)
-                weights_label.setToolTip("Active FAST operation score weights: " + weights_text)
+                for rank, row in enumerate(selectable, 1):
+                    sequence = row[2]
+                    status = row[4]
+                    selector.addItem(
+                        f"#{rank}  {status}  |  cost {float(getattr(sequence, 'estimated_cost', 0.0)):.1f}"
+                    )
+                selector.currentIndexChanged.connect(refresh_solution_details)
+                if selectable:
+                    selector.setCurrentIndex(0)
+                    refresh_solution_details(0)
+                weights_label.setText("Active weights: " + weights_text)
+                weights_label.setToolTip(
+                    "The detailed view shows the score contribution for each selected sequence."
+                )
                 result_row.show()
-                apply_button.setEnabled(True)
-                progress.setText(f"{len(selectable)} reviewed solutions. Select a row and apply.")
+                details.show()
+                apply_button.setEnabled(bool(selectable))
+                progress.setText(
+                    f"{len(selectable)} distinct reviewed variants. Select one to inspect what changes."
+                )
                 log("INLINE_SHORTLIST_READY", result_count=len(selectable),
                     weights=active_weights)
                 return
