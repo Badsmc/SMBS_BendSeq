@@ -64,7 +64,7 @@ class AutoToolFastReviewTests(unittest.TestCase):
                         pinned={}, weights={}, backgauge_model=None)
         self.assertEqual(fast.call_args.kwargs["limit_seconds"], 30.0)
         self.assertEqual(fast.call_args.kwargs["beam_width"], 32)
-        self.assertEqual(fast.call_args.kwargs["max_candidates"], 5)
+        self.assertEqual(fast.call_args.kwargs["max_candidates"], 10)
 
     def test_fast_timeout_without_candidates_is_not_reported_as_no_candidate(self):
         live = NS(graph=object(), fixed_panel="P0")
