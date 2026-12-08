@@ -65,7 +65,8 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         self.book.set(BendToolAssignment("B02", "B02").with_manual_mode())
         with self.assertRaisesRegex(ValueError, "MANUAL mode"):
             optimize_operation_tooling(
-                self.operations, self.book, {},
+                self.operations, self.book,
+                {"B01": (self.candidate("B01", "P1", "D1"),)},
                 review=lambda mapping: "SAMPLED_NO_COLLISION",
             )
 
