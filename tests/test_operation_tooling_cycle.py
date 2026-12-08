@@ -129,7 +129,7 @@ class OperationToolingCycleTests(unittest.TestCase):
         operations = FakeSequence().operation_steps
         manual = BendToolAssignment("B02", "B02").with_manual_pair("PM", "DM")
         book = BendToolAssignmentBook((
-            BendToolAssignment("B01", "B01"),
+            BendToolAssignment("B01", "B01").with_manual_pair("P1", "D1"),
             manual,
         ))
         candidates = {
