@@ -121,10 +121,10 @@ class AutoToolFastReviewTests(unittest.TestCase):
                        payload=NS(plan={"status":"ASSEMBLY_CANDIDATE_UNVERIFIED"}))
         manual_assignment = NS(is_manual=False, with_resolution=Mock(return_value="resolved"))
         book = NS(get=lambda _key: manual_assignment)
-        plan = NS(assignments=(candidate,), status="SAMPLED_2D_TOOLS_ONLY")
+        plan = NS(assignments=(candidate,), status="NEEDS_3D_REVIEW")
         search_result = NS(plans=(plan,))
         sections, zones, identities = {"B01": {"bend_id":"B01"}}, {"B01": None}, {"B01":"hash"}
-        reviewed = PairFastReview("SAMPLED_2D_TOOLS_ONLY")
+        reviewed = PairFastReview("NEEDS_3D_REVIEW")
         with (
             patch(MODULE + ".review_operation_tooling_map", return_value=reviewed) as review,
             patch("freecad.bendseq.core.kinematics2d.operation_tooling_cycle.build_operation_cross_sections",
