@@ -4874,6 +4874,7 @@ class _PreviewPanel:
                             self.session.fold_state, operations,
                             tuple(all_candidates), self.session.panel_vertices_xy,
                             self.tooling_setup,
+                            tooling_by_operation=per_operation_tooling,
                             backgauge_model=self.backgauge_model,
                             budget_seconds=3.0,
                             transition_cache=screen_cache,
@@ -4908,6 +4909,7 @@ class _PreviewPanel:
                                 backgauge_model=self.backgauge_model,
                                 screen=screen,
                                 tooling_setup=self.tooling_setup,
+                                tooling_by_operation=per_operation_tooling,
                                 budget_seconds=2.5,
                             )
                             forced_sides_done[0] = True
@@ -4943,6 +4945,7 @@ class _PreviewPanel:
                                     tuple(all_candidates),
                                     self.session.panel_vertices_xy,
                                     self.tooling_setup,
+                                    tooling_by_operation=per_operation_tooling,
                                     backgauge_model=self.backgauge_model,
                                     budget_seconds=3.0,
                                     transition_cache=screen_cache,
@@ -4966,6 +4969,7 @@ class _PreviewPanel:
                             backgauge_model=self.backgauge_model,
                             fixed_orientations=pinned,
                             tooling_setup=self.tooling_setup,
+                            tooling_by_operation=per_operation_tooling,
                             limit_seconds=1.5,
                             max_candidates=8,
                         )
@@ -4985,6 +4989,7 @@ class _PreviewPanel:
                                 tuple(all_candidates),
                                 self.session.panel_vertices_xy,
                                 self.tooling_setup,
+                                tooling_by_operation=per_operation_tooling,
                                 backgauge_model=self.backgauge_model,
                                 budget_seconds=3.0,
                                 transition_cache=screen_cache,
@@ -5024,6 +5029,7 @@ class _PreviewPanel:
                                 fixed_orientations=pinned,
                                 weights=self._selected_operation_weights().to_dict(),
                                 tooling_setup=self.tooling_setup,
+                                tooling_by_operation=per_operation_tooling,
                                 backgauge_model=self.backgauge_model,
                                 budget_seconds=1.5,
                                 max_cases=8,
