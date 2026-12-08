@@ -23,7 +23,7 @@ class OperationCandidateInventory:
 def build_operation_candidate_inventory(
     catalog,
     operations,
-    bends_by_id,
+    requirements_by_bend,
     assignment_book,
     clamps,
     *,
@@ -67,16 +67,15 @@ def build_operation_candidate_inventory(
             # The optimizer uses the operator's pinned pair and ignores this map.
             continue
 
-        bend = bends_by_id.get(operation.bend_id)
+        bend = requirements_by_bend.get(operation.bend_id)
         if bend is None:
             raise ValueError(f"{operation.operation_id}: bend geometry is unavailable")
         requirement = BendRequirement(
             bend_id=operation.bend_id,
             length_mm=float(bend.length_mm),
-            flange_mm=getattr(bend, "flange_mm", None),
-            thickness_mm=getattr(bend, "thickness_mm", None),
-            angle_deg=(None if operation.kind != "SINGLE"
-                       else getattr(bend, "angle_deg", None)),
+            flange_mm=bend.flange_mm,
+            thickness_mm=bend.thickness_mm,
+            angle_deg=(None if operation.kind != "SINGLE" else bend.angle_deg),
         )
         result = shortlist(
             catalog,
