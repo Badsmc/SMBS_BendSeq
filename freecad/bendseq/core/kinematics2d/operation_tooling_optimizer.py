@@ -277,15 +277,10 @@ def apply_operation_tool_plan(
             segment_plan=segment_plan,
         ))
 
-    # Verify that every AUTO assignment currently in the book was covered.
-    expected_auto = {
-        item.operation_id for item in assignment_book
-        if not item.is_manual
-    }
-    if seen != {item.operation_id for item in assignments}:
-        raise ValueError("Reviewed tooling plan is incomplete")
-    if not expected_auto.issubset(seen):
-        raise ValueError("Reviewed tooling plan omits one or more AUTO operations")
+    # The reviewed mapping must cover every operation in the current book.
+    expected_ids = {item.operation_id for item in assignment_book}
+    if seen != expected_ids:
+        raise ValueError("Reviewed tooling plan does not cover every operation")
 
     for assignment in pending:
         assignment_book.set(assignment)
