@@ -6,7 +6,9 @@ import traceback
 from .mesh_sequence_screen import (
     MeshBudgetExpired, native_tool_meshes, screen_mesh_sequence,
 )
-from .operation_tooling_cycle import build_operation_tool_cycle
+from .operation_tooling_cycle import (
+    build_operation_cross_sections, build_operation_tool_cycle,
+)
 
 
 def screen_operation_tool_sequence(session, base_tooling, assignment_book, profiles,
@@ -24,9 +26,17 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
     try:
         if not order:
             raise ValueError("No operations to check")
+        operations = tuple(session.controller.operation_steps)
+        sections, zones = build_operation_cross_sections(
+            session.fold_state, operations, session.panel_vertices_xy,
+            segments=16,
+        )
         cycle, identities = build_operation_tool_cycle(
             session.controller, base_tooling, assignment_book, profiles,
             orientations, session.panel_vertices_xy, config,
+            cross_sections_by_operation=sections,
+            clearance_mm=float(config.initial_clearance_mm),
+            bend_zones_by_operation=zones,
         )
         if cycle.operation_setup is None or len(cycle.operation_setup) != len(order):
             raise ValueError("Per-operation cycle layout does not cover every operation")
