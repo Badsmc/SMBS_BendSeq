@@ -62,36 +62,40 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         for plan in result.plans:
             self.assertEqual(plan.as_mapping()["B02"].pair_key[:2], ("PM", "DM"))
 
-    def test_prefers_narrowest_single_die_for_all_operations(self):
+    def test_single_die_choice_uses_full_sequence_quality_not_v_width(self):
         candidates = {
             op.operation_id: (
-                self.candidate(op.operation_id, "P24", "V24", score=0.0),
                 OperationToolCandidate(
-                    op.operation_id, "P12", "V12", local_score=1.0,
+                    op.operation_id, "P24", "V24", local_score=2.0,
+                    payload=SimpleNamespace(opening_mm=24.0),
+                ),
+                OperationToolCandidate(
+                    op.operation_id, "P12", "V12", local_score=0.0,
                     payload=SimpleNamespace(opening_mm=12.0),
                 ),
             )
             for op in self.operations
         }
-        # The wider V24 has a better local score on every operation. A common
-        # die is the primary objective, and V12 wins the single-die tie-break.
-        for op_id in candidates:
-            candidates[op_id] = (
-                OperationToolCandidate(
-                    op_id, "P24", "V24", local_score=0.0,
-                    payload=SimpleNamespace(opening_mm=24.0),
-                ),
-                candidates[op_id][1],
-            )
+
+        def review(mapping):
+            die_ids = {item.die_tool_id for item in mapping.values()}
+            self.assertEqual(len(die_ids), 1)
+            # V24 has the better complete FAST result even though its local
+            # inventory score is worse and its V opening is wider.
+            cost = 1.0 if die_ids == {"V24"} else 5.0
+            report = SimpleNamespace(candidate=SimpleNamespace(
+                estimated_cost=cost, proximity_risk=0.1,
+            ))
+            return "SAMPLED_NO_COLLISION", report
+
         result = optimize_operation_tooling(
             self.operations, self.book, candidates,
-            review=lambda mapping: "SAMPLED_NO_COLLISION",
-            beam_width=32, max_results=10,
+            review=review, beam_width=32, max_results=10,
         )
         self.assertTrue(result.plans)
         self.assertEqual(
             {item.die_tool_id for item in result.plans[0].assignments},
-            {"V12"},
+            {"V24"},
         )
 
     def test_uses_minimum_number_of_dies_when_no_single_die_covers_all(self):
