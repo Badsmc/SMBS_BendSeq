@@ -134,10 +134,15 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         other = OperationToolCandidate(
             "B02", "P2", "D2", payload=SimpleNamespace(plan=plan_data),
         )
-        reviewed = OperationToolPlan(
-            (candidate, other), "SAMPLED_NO_COLLISION", 0.0,
+        third = OperationToolCandidate(
+            "B03", "P3", "D3", payload=SimpleNamespace(plan=plan_data),
         )
-        identities = {"B01": "identity-1", "B02": "identity-2"}
+        reviewed = OperationToolPlan(
+            (candidate, other, third), "SAMPLED_NO_COLLISION", 0.0,
+        )
+        identities = {
+            "B01": "identity-1", "B02": "identity-2", "B03": "identity-3",
+        }
         applied = apply_operation_tool_plan(
             self.book, reviewed, tooling_identities=identities,
         )
@@ -150,6 +155,7 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         self.assertEqual(first.tooling_identity, "identity-1")
         self.assertEqual(second.segment_plan, plan_data)
         self.assertEqual(second.tooling_identity, "identity-2")
+        self.assertEqual(self.book.get("B03").tooling_identity, "identity-3")
 
     def test_apply_plan_preserves_manual_rows(self):
         manual = self.book.get("B02").with_manual_pair("PM", "DM")
