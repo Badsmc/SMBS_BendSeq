@@ -1,0 +1,205 @@
+"""Bounded independent tooling assignment search for operation rows.
+
+The optimizer is deliberately independent of FreeCAD and the UI. Candidate
+construction remains the responsibility of the existing tooling inventory
+planner; the review callback must replay the complete operation sequence with
+the proposed per-operation tool map before a plan can be accepted.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import isfinite
+from time import monotonic
+
+
+SAMPLED_CLEAR = frozenset({"SAMPLED_NO_COLLISION", "CLEAR"})
+_CLEAR_RANK = {"SAMPLED_NO_COLLISION": 0, "CLEAR": 0,
+               "INCOMPLETE": 1, "NOT_CHECKED": 2, "ERROR": 3,
+               "CONFIRMED_COLLISION": 4}
+
+
+@dataclass(frozen=True)
+class OperationToolCandidate:
+    operation_id: str
+    punch_tool_id: str
+    die_tool_id: str
+    punch_reversed: bool = False
+    local_score: float = 0.0
+    payload: object = None
+
+    def __post_init__(self):
+        if not str(self.operation_id).strip():
+            raise ValueError("Candidate operation_id is required")
+        if not str(self.punch_tool_id).strip() or not str(self.die_tool_id).strip():
+            raise ValueError("A tooling candidate requires both punch and die IDs")
+        if type(self.punch_reversed) is not bool:
+            raise ValueError("punch_reversed must be boolean")
+        if isinstance(self.local_score, bool) or not isfinite(float(self.local_score)):
+            raise ValueError("Candidate score must be finite")
+        object.__setattr__(self, "operation_id", str(self.operation_id))
+        object.__setattr__(self, "punch_tool_id", str(self.punch_tool_id))
+        object.__setattr__(self, "die_tool_id", str(self.die_tool_id))
+        object.__setattr__(self, "local_score", float(self.local_score))
+
+    @property
+    def pair_key(self):
+        return self.punch_tool_id, self.die_tool_id, self.punch_reversed
+
+
+@dataclass(frozen=True)
+class OperationToolPlan:
+    assignments: tuple[OperationToolCandidate, ...]
+    status: str
+    score: float
+    report: object = None
+
+    def as_mapping(self):
+        return {item.operation_id: item for item in self.assignments}
+
+
+@dataclass(frozen=True)
+class OperationToolSearchResult:
+    plans: tuple[OperationToolPlan, ...]
+    complete: bool
+    examined: int
+    reason: str = ""
+
+
+def _manual_candidate(operation, assignment):
+    if not assignment.has_pair:
+        raise ValueError(
+            f"{operation.operation_id}: MANUAL mode requires a complete punch/die pair"
+        )
+    return OperationToolCandidate(
+        operation_id=operation.operation_id,
+        punch_tool_id=assignment.punch_tool_id,
+        die_tool_id=assignment.die_tool_id,
+        punch_reversed=bool(assignment.punch_reversed),
+        local_score=0.0,
+        payload={"mode": "MANUAL"},
+    )
+
+
+def optimize_operation_tooling(
+    operations,
+    assignment_book,
+    candidates_by_operation,
+    *,
+    review,
+    max_results=10,
+    beam_width=128,
+    budget_s=30.0,
+    tool_change_weight=1.0,
+    flip_weight=0.25,
+    cancelled=lambda: False,
+    trace=lambda *args, **kwargs: None,
+):
+    """Find independently assigned pairs, preserving every MANUAL row.
+
+    `candidates_by_operation` maps operation IDs to candidates produced by
+    the existing library compatibility/segment planner. MANUAL rows ignore
+    that mapping and remain pinned. AUTO rows with no candidates fail closed.
+
+    The review callback receives the full operation-keyed candidate mapping
+    and must return either a status string or (status, report). Only sampled
+    clear plans are ranked ahead of unresolved/colliding plans; no status is
+    promoted to a continuous-motion or manufacturing safety guarantee.
+    """
+    operations = tuple(operations)
+    if not operations:
+        raise ValueError("At least one operation is required")
+    if len({op.operation_id for op in operations}) != len(operations):
+        raise ValueError("Duplicate operation IDs")
+    if max_results < 1 or beam_width < 1 or budget_s <= 0:
+        raise ValueError("Invalid bounded-search limits")
+    for value, name in ((tool_change_weight, "tool_change_weight"),
+                        (flip_weight, "flip_weight")):
+        if isinstance(value, bool) or not isfinite(float(value)) or float(value) < 0:
+            raise ValueError(name + " must be finite and nonnegative")
+
+    options = []
+    for operation in operations:
+        assignment = assignment_book.get(operation.operation_id)
+        if assignment is None or assignment.bend_id != operation.bend_id:
+            raise ValueError(f"{operation.operation_id}: missing tooling assignment")
+        if assignment.is_manual:
+            rows = (_manual_candidate(operation, assignment),)
+        else:
+            rows = tuple(candidates_by_operation.get(operation.operation_id, ()))
+            rows = tuple(sorted(
+                (candidate for candidate in rows
+                 if isinstance(candidate, OperationToolCandidate)
+                 and candidate.operation_id == operation.operation_id),
+                key=lambda item: (item.local_score, item.pair_key),
+            ))
+            if not rows:
+                raise ValueError(
+                    f"{operation.operation_id}: no compatible AUTO tooling candidates"
+                )
+        options.append(rows)
+
+    start = monotonic()
+    beam = [(0.0, tuple())]
+    complete = True
+    for index, rows in enumerate(options):
+        next_beam = []
+        for score, chosen in beam:
+            if cancelled() or monotonic() - start >= budget_s:
+                complete = False
+                break
+            previous = chosen[-1] if chosen else None
+            for candidate in rows:
+                if cancelled() or monotonic() - start >= budget_s:
+                    complete = False
+                    break
+                extra = candidate.local_score
+                if previous is not None and previous.pair_key != candidate.pair_key:
+                    extra += float(tool_change_weight)
+                if candidate.punch_reversed:
+                    extra += float(flip_weight)
+                next_beam.append((score + extra, chosen + (candidate,)))
+            if not complete:
+                break
+        if not next_beam:
+            beam = []
+            break
+        next_beam.sort(key=lambda item: (
+            item[0], tuple(row.pair_key for row in item[1])
+        ))
+        beam = next_beam[:beam_width]
+        trace("OP_TOOL_BEAM", operation=operations[index].operation_id,
+              depth=index + 1, retained=len(beam), complete=complete)
+        if not complete:
+            break
+
+    if not beam or len(beam[0][1]) != len(operations):
+        return OperationToolSearchResult((), False, 0, "SEARCH_INCOMPLETE_OR_CANCELLED")
+
+    reviewed = []
+    examined = 0
+    for score, chosen in beam:
+        if cancelled() or monotonic() - start >= budget_s:
+            complete = False
+            break
+        mapping = {item.operation_id: item for item in chosen}
+        try:
+            verdict = review(mapping)
+            if isinstance(verdict, tuple):
+                status, report = verdict
+            else:
+                status, report = str(verdict), None
+            status = str(status).upper()
+        except Exception as exc:
+            status, report = "ERROR", {"reason": str(exc)}
+        reviewed.append(OperationToolPlan(chosen, status, score, report))
+        examined += 1
+        trace("OP_TOOL_REVIEW", status=status, score=score,
+              assignments={key: value.pair_key for key, value in mapping.items()})
+    reviewed.sort(key=lambda plan: (
+        _CLEAR_RANK.get(plan.status, 3), plan.score,
+        tuple(item.pair_key for item in plan.assignments),
+    ))
+    return OperationToolSearchResult(
+        tuple(reviewed[:max_results]), complete, examined,
+        "" if complete else "BOUNDED_SEARCH_LIMIT",
+    )
