@@ -208,9 +208,6 @@ def show_operation_auto_tool_selection(
                         )
                         span = span_from_native_shape(loaded, tool.kind.upper())
                         continuous_lengths[(tool.kind, tool.tool_id)] = span[1] - span[0]
-            from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
-                BendToolAssignmentBook,
-            )
             from freecad.bendseq.core.kinematics2d.operation_tool_candidate_inventory import (
                 build_operation_candidate_inventory,
             )
