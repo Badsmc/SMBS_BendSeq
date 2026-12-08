@@ -140,6 +140,7 @@ class OperationToolingCycleTests(unittest.TestCase):
         plan = {
             "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
             "layout_mode": "CONTINUOUS_TOOL_LENGTH",
+            "continuous_length_mode": "VIRTUAL_ACTIVE_BEND",
             "required_mm": 250.0,
             "punch_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
             "die_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
@@ -157,6 +158,27 @@ class OperationToolingCycleTests(unittest.TestCase):
         self.assertTrue(tooling.match_active_bend_length)
         self.assertIsNone(tooling.tool_assembly)
         self.assertEqual(tooling.punch_section_spans_xm, ())
+
+    def test_virtual_plan_is_rejected_when_setup_is_physical(self):
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "layout_mode": "CONTINUOUS_TOOL_LENGTH",
+            "continuous_length_mode": "VIRTUAL_ACTIVE_BEND",
+            "required_mm": 250.0,
+            "punch_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "die_segments": [{"start_x_mm": -125.0, "end_x_mm": 125.0}],
+            "clamps": {
+                "centers_mm": [-80.0, 80.0],
+                "width_mm": 25.0,
+                "proposed_reposition": False,
+            },
+        }
+        assignment = BendToolAssignment(
+            "B02", "B02", punch_tool_id="P2", die_tool_id="D2",
+            segment_plan=plan,
+        )
+        with self.assertRaisesRegex(ValueError, "virtual-length tooling plan"):
+            tooling_for_operation(self.base, assignment, self.profiles)
 
     def test_tooling_identity_changes_when_segment_layout_changes(self):
         first_plan = {
