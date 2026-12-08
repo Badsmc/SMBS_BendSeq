@@ -132,11 +132,13 @@ before the UI reports success. Invalid library profiles are isolated so they
 do not prevent other candidate pairs from being considered.
 
 This is now the live one-click per-operation FAST tooling workflow, but it is
-still preliminary sampled evidence. Native Mesh acceptance and an actual
-FreeCAD runtime test are outstanding. Staged PREBEND/FINISH operations remain
-unsupported by the current FAST shortlist screen, and Conditional Punch relief
-geometry is not implemented. Do not describe the result as a continuous-motion
-collision guarantee or manufacturing safety certification.
+still preliminary sampled evidence. The native Mesh path now builds punch/die
+meshes from the assigned operation setups and uses the same bend-specific
+alignment and segment assemblies as playback. Actual FreeCAD runtime validation
+is still outstanding. Staged PREBEND/FINISH operations remain unsupported by
+the current FAST shortlist screen, and Conditional Punch relief geometry is not
+implemented. Do not describe the result as a continuous-motion collision
+guarantee or manufacturing safety certification.
 
 ## Safety and evidence
 
@@ -147,7 +149,7 @@ A sampled Mesh CLEAR result remains sampled evidence, not proof of continuous co
 
 The branch now contains the assignment model and FCStd persistence, operation-table editing, per-operation press-cycle reconstruction, candidate inventory generation, bounded assignment optimization, and FAST/Stage A/Stage B 2D review primitives. The FAST Auto Tool Selection entry point now uses the independent per-operation optimizer. Mixed AUTO pairs are applied only after a complete sampled-clear FAST/2D review, and MANUAL rows remain pinned.
 
-The candidate-map builder now supports bend-specific alignment. Callers must supply a cross-section for every operation and the section's bend_id must match that operation. Missing or mismatched sections fail closed. Reusing the currently active bend's alignment for all operation-specific setups is not accepted.
+The candidate-map builder, press-cycle builder, and native Mesh preparation path all use bend-specific alignment. Each operation must receive a cross-section whose bend_id matches its physical bend. Missing or mismatched sections fail closed. Reusing the currently active bend's alignment for all operation-specific setups is not accepted.
 
 Per-operation physical segment plans are persisted and reconstructed as separate assemblies. Virtual active-bend-length plans remain distinct from physical segment layouts. A dedicated per-operation segment-layout editor is still outstanding.
 
