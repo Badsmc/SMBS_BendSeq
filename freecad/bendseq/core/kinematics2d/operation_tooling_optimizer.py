@@ -129,38 +129,25 @@ def _tool_map_key(chosen):
     )
 
 
-def _die_preference_key(chosen):
-    """Prefer fewer distinct dies, then the narrowest available die set.
+def _die_count_key(chosen):
+    """Return only the number of distinct dies; V opening is not a preference."""
+    return len({candidate.die_tool_id for candidate in chosen})
 
-    The die opening is carried by the existing shortlist candidate payload
-    (ToolCandidate.opening_mm). Unknown openings remain neutral within the
-    same die-count tier rather than being guessed from a tool ID.
-    """
-    openings_by_die = {}
-    for candidate in chosen:
-        die_id = candidate.die_tool_id
-        if die_id in openings_by_die:
-            continue
-        payload = candidate.payload
-        opening = getattr(payload, "opening_mm", None)
-        try:
-            opening = float(opening)
-        except (TypeError, ValueError, OverflowError):
-            opening = None
-        if opening is None or not isfinite(opening) or opening <= 0:
-            openings_by_die[die_id] = None
-        else:
-            openings_by_die[die_id] = opening
-    known = [value for value in openings_by_die.values() if value is not None]
-    # If any opening is unknown, do not claim that this set is narrower.
-    total_opening = (
-        sum(known) if len(known) == len(openings_by_die) else float("inf")
-    )
-    return (
-        len(openings_by_die),
-        total_opening,
-        tuple(sorted(openings_by_die)),
-    )
+
+def _review_sequence_key(report):
+    """Rank the actual complete FAST result without inferring quality from V size."""
+    candidate = getattr(report, "candidate", None)
+    if candidate is None:
+        return (float("inf"), float("inf"))
+    try:
+        estimated_cost = float(getattr(candidate, "estimated_cost", float("inf")))
+    except (TypeError, ValueError, OverflowError):
+        estimated_cost = float("inf")
+    try:
+        proximity_risk = float(getattr(candidate, "proximity_risk", float("inf")))
+    except (TypeError, ValueError, OverflowError):
+        proximity_risk = float("inf")
+    return (estimated_cost, proximity_risk)
 
 
 def optimize_operation_tooling(
@@ -247,7 +234,7 @@ def optimize_operation_tooling(
             beam = []
             break
         next_beam.sort(key=lambda item: (
-            _die_preference_key(item[1]),
+            _die_count_key(item[1]),
             item[0],
             tuple(row.pair_key for row in item[1])
         ))
@@ -394,7 +381,8 @@ def optimize_operation_tooling(
     reviewed.sort(key=lambda plan: (
         _CLEAR_RANK.get(plan.status, 3),
         -_review_clear_prefix(plan.report),
-        _die_preference_key(plan.assignments),
+        _die_count_key(plan.assignments),
+        _review_sequence_key(plan.report),
         plan.score,
         tuple(item.pair_key for item in plan.assignments),
     ))
