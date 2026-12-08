@@ -126,6 +126,53 @@ class OperationToolingCycleTests(unittest.TestCase):
             ((-150.0, -25.0), (-25.0, 150.0)),
         )
 
+    def test_operation_cross_sections_come_from_one_snapshot_and_are_keyed_by_operation(self):
+        class Fold:
+            def __init__(self):
+                self.bends = {
+                    "B01": SimpleNamespace(bend_zone="zone-1"),
+                    "B02": SimpleNamespace(bend_zone="zone-2"),
+                }
+                self.calls = []
+
+            def cross_section_2d(self, bend_id, vertices, *, segments):
+                self.calls.append((bend_id, vertices, segments))
+                return {"bend_id": bend_id, "neutral_curve": ((0.0, 0.0),)}
+
+        operations = (
+            SimpleNamespace(operation_id="OP01", bend_id="B01"),
+            SimpleNamespace(operation_id="OP02", bend_id="B02"),
+            SimpleNamespace(operation_id="PRE02", bend_id="B02"),
+        )
+        fold = Fold()
+        vertices = {"P1": ((0.0, 0.0),)}
+        sections, zones = build_operation_cross_sections(
+            fold, operations, vertices, segments=20,
+        )
+        self.assertEqual(set(sections), {"OP01", "OP02", "PRE02"})
+        self.assertIsNot(sections["OP02"], sections["PRE02"])
+        self.assertEqual(zones, {
+            "OP01": "zone-1", "OP02": "zone-2", "PRE02": "zone-2",
+        })
+        self.assertEqual(
+            [row[0] for row in fold.calls], ["B01", "B02", "B02"],
+        )
+        self.assertTrue(all(row[1] is vertices and row[2] == 20 for row in fold.calls))
+
+    def test_operation_cross_section_builder_fails_closed_for_missing_or_bad_bend(self):
+        class Fold:
+            bends = {"B01": SimpleNamespace(bend_zone="zone-1")}
+
+            def cross_section_2d(self, bend_id, vertices, *, segments):
+                return {"bend_id": "WRONG", "neutral_curve": ((0.0, 0.0),)}
+
+        operation = SimpleNamespace(operation_id="OP01", bend_id="B01")
+        with self.assertRaisesRegex(ValueError, "wrong bend"):
+            build_operation_cross_sections(Fold(), (operation,), {})
+        operation = SimpleNamespace(operation_id="OP02", bend_id="MISSING")
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            build_operation_cross_sections(Fold(), (operation,), {})
+
     def test_candidate_map_aligns_each_setup_to_its_own_bend_section(self):
         operations = FakeSequence().operation_steps
         plan = {
