@@ -97,9 +97,12 @@ punch reversal and tooling identity. The reviewed-plan application helper
 validates complete operation coverage, accepts only sampled-clear full-sequence
 results, requires a tooling identity for every AUTO row, and applies changes
 atomically without changing MANUAL rows. The press-cycle setup reconstructs
-each saved plan as its own `ToolAssembly`; it rejects layouts that depend on
-unconfirmed movable-clamp repositioning instead of silently reusing the
-global assembly.
+each saved physical segment plan as its own `ToolAssembly`; virtual
+active-bend-length plans remain virtual and are not incorrectly converted to
+physical sections. It rejects layouts that depend on unconfirmed
+movable-clamp repositioning instead of silently reusing the global assembly.
+The tooling identity hash includes the exact segment plan, so changing only a
+segment boundary invalidates prior collision evidence.
 
 The optimizer also recognizes the sampled-clear status names returned by
 the existing FAST/2D review lifecycle.
