@@ -361,38 +361,7 @@ def show_operation_auto_tool_selection(
                     and getattr(plan.report, "candidate", None) is not None
                 ), None)
                 if unverified is not None:
-                    _index, candidate_plan = unverified
-                    assignment_lines = [
-                        "{}: {} / {}".format(
-                            item.operation_id, item.punch_tool_id, item.die_tool_id,
-                        )
-                        for item in candidate_plan.assignments
-                    ]
-                    details = "\n".join(assignment_lines)
-                    answer = widgets.QMessageBox.question(
-                        dialog,
-                        "Apply unverified per-operation tooling?",
-                        "The 2D preview found possible section interference. "
-                        "This is NOT a confirmed 3D collision and is NOT proof of clearance. "
-                        "The selected map will be marked UNVERIFIED and must be checked with "
-                        "native Mesh before relying on it.\n\n"
-                        + details + "\n\nApply this tooling map and its FAST sequence?",
-                        widgets.QMessageBox.Yes | widgets.QMessageBox.No,
-                        widgets.QMessageBox.No,
-                    )
-                    if answer == widgets.QMessageBox.Yes:
-                        selected = unverified
-                        allow_unverified = True
-                        log("UNVERIFIED_PLAN_CONFIRMED", status=candidate_plan.status,
-                            assignments={item.operation_id: item.pair_key
-                                         for item in candidate_plan.assignments})
-                    else:
-                        log("UNVERIFIED_PLAN_DECLINED", status=candidate_plan.status,
-                            assignments={item.operation_id: item.pair_key
-                                         for item in candidate_plan.assignments})
-                        finish("No changes were made. The unverified tooling map was declined.",
-                               "BLOCKED")
-                        return
+                    selected = unverified
                 if selected is None:
                     statuses = [
                         f"{plan.status}: {plan.score:.3f}"
