@@ -85,11 +85,12 @@ class ShortlistScreenReport:
 _RANK = {
     "SAMPLED_2D_TOOLS_GAUGE_CLEAR": 0,
     "SAMPLED_2D_TOOLS_ONLY": 1,
-    "PARTIAL_UNVERIFIED": 2,
-    "STAGED_UNSUPPORTED": 3,
-    "NO_TOOLING": 3,
-    "BUDGET_EXCEEDED": 3,
-    "NOT_CHECKED": 3,
+    "NEEDS_3D_REVIEW": 2,
+    "PARTIAL_UNVERIFIED": 3,
+    "STAGED_UNSUPPORTED": 4,
+    "NO_TOOLING": 4,
+    "BUDGET_EXCEEDED": 4,
+    "NOT_CHECKED": 4,
     "POTENTIAL_2D_INTERFERENCE": 4,
     "STATIC_TOOLING_BLOCK": 5,
 }
@@ -201,9 +202,9 @@ def _probe_existing_stage_b(
             tool_note = "tool={};phase={};component={};contact={}".format(
                 tool, phase, component, reason,
             )
-            return ("POTENTIAL_2D_INTERFERENCE",
+            return ("NEEDS_3D_REVIEW",
                     tool_note + ";" + str(report.reason) + ";" + context)
-        return ("POTENTIAL_2D_INTERFERENCE", str(report.reason) + ";" + context)
+        return ("NEEDS_3D_REVIEW", str(report.reason) + ";" + context)
     if report.stage == "STAGE_B_BUDGET":
         return ("BUDGET_EXCEEDED", str(report.reason))
     if report.stage != "STAGE_B_PREVIEW":
@@ -363,6 +364,7 @@ def screen_fast_shortlist(
                                 "SAMPLED_2D_TOOLS_GAUGE_CLEAR",
                                 "SAMPLED_2D_TOOLS_ONLY",
                                 "POTENTIAL_2D_INTERFERENCE",
+                                "NEEDS_3D_REVIEW",
                                 "STATIC_TOOLING_BLOCK"):
                             memo[cache_key] = (step_status, step_reason)
                         sampled += 1
@@ -375,7 +377,9 @@ def screen_fast_shortlist(
                             oid + ":reverse_axis=" + str(bool(reverse)) + ":" + step_reason,
                         )
                         if step_status in (
-                                "POTENTIAL_2D_INTERFERENCE", "STATIC_TOOLING_BLOCK"):
+                                "POTENTIAL_2D_INTERFERENCE",
+                                "NEEDS_3D_REVIEW",
+                                "STATIC_TOOLING_BLOCK"):
                             completed_mask = sum(
                                 1 << positions_by_bend[prior]
                                 for prior in done_angles
