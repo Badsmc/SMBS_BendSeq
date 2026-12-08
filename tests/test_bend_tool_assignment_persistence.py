@@ -33,6 +33,37 @@ class BendToolAssignmentPersistenceTests(unittest.TestCase):
         self.assertEqual(restored.get("B02.PRE").punch_tool_id, "P2")
         self.assertEqual(restored.get("B02.FIN").punch_tool_id, "P3")
 
+    def test_round_trip_preserves_pair_specific_segment_plan(self):
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 420.0,
+            "punch_segments": [{"start_x_mm": -210.0, "end_x_mm": 210.0}],
+            "die_segments": [{"start_x_mm": -210.0, "end_x_mm": 210.0}],
+            "clamps": {
+                "centers_mm": [-150.0, 150.0],
+                "width_mm": 40.0,
+                "proposed_reposition": False,
+            },
+        }
+        book = BendToolAssignmentBook((
+            BendToolAssignment("B01", "B01").with_resolution(
+                "P1", "D1", tooling_identity="identity-1", segment_plan=plan,
+            ),
+            BendToolAssignment("B02.PRE", "B02"),
+            BendToolAssignment("B02.FIN", "B02"),
+        ))
+        restored = decode_tool_assignments(
+            encode_tool_assignments(book, self.operations), self.operations,
+        )
+        self.assertEqual(restored.get("B01").segment_plan, plan)
+        self.assertEqual(restored.get("B01").tooling_identity, "identity-1")
+
+    def test_segment_plan_rejects_non_finite_or_non_json_values(self):
+        with self.assertRaisesRegex(ValueError, "finite JSON"):
+            BendToolAssignment("B01", "B01", segment_plan={"length": float("nan")})
+        with self.assertRaisesRegex(ValueError, "finite JSON"):
+            BendToolAssignment("B01", "B01", segment_plan={"bad": object()})
+
     def test_legacy_global_pair_is_seeded_as_pending_auto_not_verified(self):
         restored = decode_tool_assignments(
             None, self.operations, legacy_punch_id="GLOBAL_P", legacy_die_id="GLOBAL_D",
