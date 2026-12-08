@@ -91,16 +91,42 @@ def _manual_candidate(operation, assignment):
     )
 
 
-def _review_clear_prefix(report):
-    """Return the sampled-clear prefix of the best FAST sequence in a review."""
+def _best_screen_check(report):
     screen = getattr(report, "screen_report", None)
     checks = tuple(getattr(screen, "checks", ()) or ())
     ranked = tuple(getattr(screen, "ranked_indices", ()) or ())
     if ranked:
         index = ranked[0]
         if type(index) is int and 0 <= index < len(checks):
-            return max(0, int(getattr(checks[index], "clear_prefix_steps", 0)))
-    return 0
+            return checks[index]
+    return None
+
+
+def _review_clear_prefix(report):
+    """Return the sampled-clear prefix of the best FAST sequence in a review."""
+    check = _best_screen_check(report)
+    return max(0, int(getattr(check, "clear_prefix_steps", 0))) if check else 0
+
+
+def _review_failed_operation(report):
+    """Return the exact operation that stopped the best sampled FAST path."""
+    check = _best_screen_check(report)
+    transition = getattr(check, "failed_transition", None)
+    if isinstance(transition, tuple) and len(transition) == 3:
+        operation_id = transition[1]
+        return operation_id if isinstance(operation_id, str) else None
+    return None
+
+
+def _tool_map_key(chosen):
+    """Include segment plans so physically different assemblies remain distinct."""
+    return tuple(
+        (item.operation_id, item.pair_key,
+         repr(getattr(getattr(item.payload, "plan", None), "items", None))
+         if not isinstance(getattr(item.payload, "plan", None), dict)
+         else repr(sorted(item.payload.plan.items())))
+        for item in chosen
+    )
 
 
 def optimize_operation_tooling(
@@ -200,10 +226,41 @@ def optimize_operation_tooling(
 
     reviewed = []
     examined = 0
-    for score, chosen in beam:
+    operation_index = {
+        operation.operation_id: index
+        for index, operation in enumerate(operations)
+    }
+
+    def _score_map(chosen):
+        total = 0.0
+        previous = None
+        for candidate in chosen:
+            total += candidate.local_score
+            if previous is not None and previous.pair_key != candidate.pair_key:
+                total += float(tool_change_weight)
+            if candidate.punch_reversed:
+                total += float(flip_weight)
+            previous = candidate
+        return total
+
+    # Start with the bounded beam, but reserve its tail for targeted retries.
+    # Otherwise low-cost choices on early bends can occupy every beam slot and
+    # prevent alternatives on a late blocker (often the last bend) from ever
+    # being reviewed.
+    review_limit = max(beam_width, max_results)
+    review_queue = list(beam[:review_limit])
+    pending_keys = {_tool_map_key(chosen) for _score, chosen in review_queue}
+    reviewed_keys = set()
+    while review_queue and examined < review_limit:
         if cancelled() or monotonic() - start >= budget_s:
             complete = False
             break
+        score, chosen = review_queue.pop(0)
+        map_key = _tool_map_key(chosen)
+        pending_keys.discard(map_key)
+        if map_key in reviewed_keys:
+            continue
+        reviewed_keys.add(map_key)
         mapping = {item.operation_id: item for item in chosen}
         try:
             verdict = review(mapping)
@@ -220,6 +277,52 @@ def optimize_operation_tooling(
         trace("OP_TOOL_REVIEW", status=status, score=score,
               clear_prefix_steps=clear_prefix,
               assignments={key: value.pair_key for key, value in mapping.items()})
+
+        # A sampled 2D hit is not a final collision verdict. Use its exact
+        # operation ID to try the other library candidates for that row while
+        # keeping every other operation's pair and segment plan unchanged.
+        if status in ("NEEDS_3D_REVIEW", "POTENTIAL_2D_INTERFERENCE"):
+            failed_operation = _review_failed_operation(report)
+            failed_index = operation_index.get(failed_operation)
+            if failed_index is not None:
+                targeted = []
+                for alternative in options[failed_index]:
+                    current = chosen[failed_index]
+                    if (
+                        alternative.pair_key == current.pair_key
+                        and repr(getattr(alternative.payload, "plan", None))
+                        == repr(getattr(current.payload, "plan", None))
+                    ):
+                        continue
+                    variant = list(chosen)
+                    variant[failed_index] = alternative
+                    variant = tuple(variant)
+                    key = _tool_map_key(variant)
+                    if key in pending_keys or key in reviewed_keys:
+                        continue
+                    targeted.append((_score_map(variant), variant, key))
+                targeted.sort(key=lambda item: (
+                    item[0], tuple(row.pair_key for row in item[1]),
+                ))
+                for retry_score, variant, key in reversed(targeted):
+                    # Keep the bounded review count fixed: replace the
+                    # lowest-priority unreviewed beam maps with targeted maps.
+                    if examined + len(review_queue) >= review_limit:
+                        dropped_score, dropped = review_queue.pop()
+                        pending_keys.discard(_tool_map_key(dropped))
+                    review_queue.insert(0, (retry_score, variant))
+                    pending_keys.add(key)
+                if targeted:
+                    trace(
+                        "OP_TOOL_TARGETED_RETRY",
+                        operation_id=failed_operation,
+                        alternatives=len(targeted),
+                        assignments=[
+                            {item.operation_id: item.pair_key for item in variant}
+                            for _retry_score, variant, _key in targeted
+                        ],
+                    )
+
     reviewed.sort(key=lambda plan: (
         _CLEAR_RANK.get(plan.status, 3),
         -_review_clear_prefix(plan.report),
