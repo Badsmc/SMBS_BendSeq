@@ -285,6 +285,9 @@ def optimize_and_review_operation_tooling(
     identities_by_plan = []
     for plan in result.plans:
         identities = {}
+        if str(plan.status).upper() not in SAMPLED_CLEAR:
+            identities_by_plan.append(identities)
+            continue
         for candidate in plan.assignments:
             current = assignment_book.get(candidate.operation_id)
             if current.is_manual:
