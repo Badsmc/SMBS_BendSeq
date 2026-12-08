@@ -142,6 +142,39 @@ class OperationToolingCycleTests(unittest.TestCase):
                 operations, candidates, book, self.base, self.profiles,
             )
 
+    def test_candidate_map_rejects_stale_manual_tool_geometry_identity(self):
+        operations = FakeSequence().operation_steps
+        plan = {
+            "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+            "required_mm": 300.0,
+            "punch_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "die_segments": [{"start_x_mm": -150.0, "end_x_mm": 150.0}],
+            "clamps": {
+                "centers_mm": [-100.0, 100.0],
+                "width_mm": 30.0,
+                "proposed_reposition": False,
+            },
+        }
+        manual = BendToolAssignment(
+            "B01", "B01", punch_tool_id="P1", die_tool_id="D1",
+            mode="MANUAL", tooling_identity="old-identity",
+            segment_plan=plan,
+        )
+        book = BendToolAssignmentBook((
+            manual,
+            BendToolAssignment("B02", "B02"),
+        ))
+        candidates = {
+            "B01": OperationToolCandidate("B01", "P1", "D1"),
+            "B02": OperationToolCandidate(
+                "B02", "P2", "D2", payload=SimpleNamespace(plan=plan),
+            ),
+        }
+        with self.assertRaisesRegex(ValueError, "geometry changed"):
+            build_candidate_tooling_map(
+                operations, candidates, book, self.base, self.profiles,
+            )
+
     def test_tool_change_does_not_carry_old_segment_assembly(self):
         self.base.tool_assembly = object()
         assignment = BendToolAssignment(
