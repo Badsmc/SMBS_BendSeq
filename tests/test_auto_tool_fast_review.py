@@ -66,6 +66,24 @@ class AutoToolFastReviewTests(unittest.TestCase):
         self.assertEqual(fast.call_args.kwargs["beam_width"], 32)
         self.assertEqual(fast.call_args.kwargs["max_candidates"], 10)
 
+
+    def test_per_operation_tooling_is_forwarded_to_fast_and_2d_review(self):
+        live = NS(graph=object(), fixed_panel="P0")
+        tooling_by_operation = {"B01": object(), "B02": object()}
+        report = Mock(candidates=(NS(estimated_cost=1),))
+        screen = Mock(ranked_indices=(0,), checks=(NS(status="SAMPLED_2D_TOOLS_ONLY"),))
+        with patch(MODULE + ".FoldState"), \\
+             patch(MODULE + ".search_fast_candidates", return_value=report) as fast, \\
+             patch(MODULE + ".screen_fast_shortlist", return_value=screen) as check:
+            review_pair(
+                live, (NS(operation_id="B01"), NS(operation_id="B02")), {},
+                object(), pinned={}, weights={}, backgauge_model=None,
+                tooling_by_operation=tooling_by_operation,
+            )
+        self.assertIs(fast.call_args.kwargs["tooling_by_operation"], tooling_by_operation)
+        self.assertIs(check.call_args.kwargs["tooling_by_operation"], tooling_by_operation)
+        self.assertEqual(fast.call_args.kwargs["max_candidates"], 10)
+
     def test_fast_timeout_without_candidates_is_not_reported_as_no_candidate(self):
         live = NS(graph=object(), fixed_panel="P0")
         report = Mock(candidates=(), status="TIME_BUDGET_UNVERIFIED",
