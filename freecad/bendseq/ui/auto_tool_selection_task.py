@@ -21,7 +21,7 @@ from freecad.bendseq.ui.localization import tr
 
 PAIR_FAST_BUDGET_S = 30.0
 PAIR_FAST_BUDGET_MIN_S = 5
-PAIR_SCREEN_BUDGET_S = 3.0
+PAIR_SCREEN_BUDGET_S = 5.0
 TOTAL_REVIEW_BUDGET_S = 180.0
 
 
