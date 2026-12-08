@@ -99,22 +99,55 @@ def show_operation_auto_tool_selection(
 ):
     """Run FAST's independent AUTO assignment workflow from the existing button."""
     QtCore, _, widgets = qt()
-    dialog = widgets.QDialog(workspace)
-    dialog.setWindowTitle(tr("auto_tool_title"))
-    layout = widgets.QVBoxLayout(dialog)
-    note = widgets.QLabel(tr("auto_tool_fallback_note" if fallback_reason else "auto_tool_simple_note"))
-    note.setWordWrap(True)
-    layout.addWidget(note)
+    # Search status and result selection live in the existing Simulation task
+    # page, immediately below the operation table. No modal, oversized chooser.
+    dialog = widgets.QWidget(workspace)
+    dialog.setObjectName("SMBS_AutoToolingInlineResults")
+    layout = widgets.QHBoxLayout(dialog)
+    layout.setContentsMargins(2, 2, 2, 2)
+    layout.setSpacing(6)
     progress = widgets.QLabel(tr("auto_tool_searching"))
     progress.setWordWrap(True)
-    layout.addWidget(progress)
+    progress.setMaximumWidth(260)
+    layout.addWidget(progress, 1)
     stop = widgets.QPushButton(tr("auto_tool_stop"))
     stop.setEnabled(False)
     layout.addWidget(stop)
-    close_button = widgets.QPushButton(tr("cancel"))
+    selector = widgets.QComboBox(dialog)
+    selector.setObjectName("SMBS_AutoToolingResultRow")
+    selector.setMinimumWidth(64)
+    selector.setMaximumWidth(78)
+    selector.hide()
+    layout.addWidget(selector, 0)
+    weights_label = widgets.QLabel()
+    weights_label.setWordWrap(False)
+    weights_label.setMaximumWidth(360)
+    weights_label.hide()
+    layout.addWidget(weights_label, 1)
+    apply_button = widgets.QPushButton(tr("apply"))
+    apply_button.hide()
+    layout.addWidget(apply_button)
+    close_button = widgets.QPushButton(tr("close"))
     layout.addWidget(close_button)
+    playback_layout = getattr(workspace, "_simulation_playback_layout", None)
+    if playback_layout is None:
+        raise RuntimeError("The Simulation task page does not expose its inline results slot.")
+    table_index = playback_layout.indexOf(workspace.operations)
+    if table_index < 0:
+        raise RuntimeError("The live operation table is not attached to the Simulation task page.")
+    previous_panel = getattr(workspace, "_auto_tool_selection_panel", None)
+    if previous_panel is not None:
+        playback_layout.removeWidget(previous_panel)
+        previous_panel.deleteLater()
+    playback_layout.insertWidget(table_index + 1, dialog, 0)
+    workspace._auto_tool_selection_panel = dialog
+    stack = getattr(workspace, "_task_stack", None)
+    page = getattr(workspace, "_page_simulation", None)
+    if stack is not None and page is not None and stack.indexOf(page) >= 0:
+        stack.setCurrentWidget(page)
     state = {"closed": False, "cancel": Event(), "queue": Queue(), "timer": None,
-             "snapshot": None, "run_id": uuid4().hex, "live_assignment_mutated": False}
+             "snapshot": None, "run_id": uuid4().hex, "live_assignment_mutated": False,
+             "selection_ready": False, "prepared_result": None}
 
     def log(event, **data):
         debug_event("AUTO_TOOL_PER_OPERATION_" + event, run_id=state["run_id"], **data)
@@ -126,12 +159,22 @@ def show_operation_auto_tool_selection(
         if timer is not None and timer.isActive():
             timer.stop()
 
+    def close_panel():
+        close()
+        panel_layout = getattr(workspace, "_simulation_playback_layout", None)
+        if panel_layout is not None:
+            panel_layout.removeWidget(dialog)
+        if getattr(workspace, "_auto_tool_selection_panel", None) is dialog:
+            workspace._auto_tool_selection_panel = None
+        dialog.deleteLater()
+
     def finish(message, outcome):
         timer = state.get("timer")
         if timer is not None and timer.isActive():
             timer.stop()
         progress.setText(str(message))
         stop.setEnabled(False)
+        apply_button.setEnabled(False)
         close_button.setText(tr("close"))
         log("FINISHED", outcome=outcome)
 
@@ -462,40 +505,28 @@ def show_operation_auto_tool_selection(
             # Keep the shortlist readable while guaranteeing that the UI
             # never claims ten results when fewer than ten were reviewed.
             selectable = selectable[:30]
-            labels = []
-            for rank, (plan_index, candidate_plan, sequence, check, check_status) in enumerate(selectable, 1):
-                assignment_text = " | ".join(
-                    f"{item.operation_id}:{item.punch_tool_id}/{item.die_tool_id}"
-                    for item in candidate_plan.assignments
-                )
-                sequence_text = " → ".join(tuple(getattr(sequence, "operation_ids", ())))
-                fast_cost = float(getattr(sequence, "estimated_cost", 0.0))
-                proximity = float(getattr(sequence, "proximity_risk", 0.0))
-                breakdown = dict(getattr(check, "score_breakdown", ()) or ())
-                factors_text = ", ".join(
-                    f"{name}={value:.2f}" for name, value in breakdown.items()
-                )
-                active_weights = dict(state["snapshot"][10])
-                weights_text = ", ".join(
-                    f"{name}={value:g}" for name, value in sorted(active_weights.items())
-                )
-                labels.append(
-                    f"#{rank} [{check_status}] tooling={candidate_plan.score:.2f} · "
-                    f"FAST={fast_cost:.2f} · proximity={proximity:.2f} · "
-                    f"{sequence_text} · {assignment_text}"
-                    + (f" · factors: {factors_text}" if factors_text else "")
-                    + (f" · weights: {weights_text}" if weights_text else "")
-                )
-            chosen_label, accepted = widgets.QInputDialog.getItem(
-                dialog,
-                "Ranked bend solutions",
-                "Select a complete sequence with its per-bend punch/die assignments:",
-                labels, 0, False,
+            active_weights = dict(state["snapshot"][10])
+            weights_text = ", ".join(
+                f"{name}={value:g}" for name, value in sorted(active_weights.items())
             )
-            if not accepted:
-                finish("No changes were made. Solution selection was cancelled.", "CANCELLED")
+            if not state.get("selection_ready"):
+                state["prepared_result"] = (inventory, result)
+                selector.clear()
+                for rank, _row in enumerate(selectable, 1):
+                    selector.addItem(f"#{rank}")
+                selector.setCurrentIndex(0)
+                weights_label.setText("Weights: " + weights_text)
+                weights_label.setToolTip("Active FAST operation score weights: " + weights_text)
+                selector.show()
+                weights_label.show()
+                apply_button.setEnabled(True)
+                apply_button.show()
+                progress.setText(f"{len(selectable)} reviewed solutions. Select a row and apply.")
+                log("INLINE_SHORTLIST_READY", result_count=len(selectable),
+                    weights=active_weights)
                 return
-            chosen_index = labels.index(chosen_label)
+            chosen_index = selector.currentIndex()
+            state["selection_ready"] = False
             plan_index, base_plan, sequence_candidate, selected_check, selected_status = selectable[chosen_index]
             # Keep the selected sequence candidate and its exact evidence
             # attached to the same immutable tooling plan.
@@ -714,11 +745,17 @@ def show_operation_auto_tool_selection(
     state["timer"] = QtCore.QTimer(dialog)
     state["timer"].setInterval(100)
     state["timer"].timeout.connect(poll)
+    def apply_selected_row():
+        if state.get("prepared_result") is None or selector.currentIndex() < 0:
+            return
+        state["selection_ready"] = True
+        apply_button.setEnabled(False)
+        apply_review_result(*state["prepared_result"])
+
     stop.clicked.connect(lambda: state["cancel"].set())
-    close_button.clicked.connect(dialog.reject)
-    dialog.finished.connect(close)
+    apply_button.clicked.connect(apply_selected_row)
+    close_button.clicked.connect(close_panel)
     dialog.destroyed.connect(close)
-    embed(workspace, dialog, tr("auto_tool_title"), "auto_tool_selection")
     QtCore.QTimer.singleShot(0, start)
 
 
