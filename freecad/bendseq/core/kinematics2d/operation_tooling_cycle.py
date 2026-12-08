@@ -10,6 +10,7 @@ from math import dist
 from .press_cycle import PressCycleController, PressCycleError
 from .bend_tool_assignments import ToolAssignmentStatus
 from .tooling_25d import ToolKind, ValidationStatus
+from .tooling_assembly import ToolAssembly
 
 
 def _profile(profiles, kind, tool_id):
@@ -52,7 +53,16 @@ def tooling_for_operation(base_tooling, assignment, profiles):
     tooling = copy(base_tooling)
     tooling.select_punch(punch)
     tooling.select_die(die)
-    if same_pair:
+    if assignment.segment_plan is not None:
+        try:
+            tooling.tool_assembly = ToolAssembly.from_plan(assignment.segment_plan)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise PressCycleError(
+                f"{assignment.operation_id}: invalid pair-specific segment plan: {exc}"
+            ) from exc
+        tooling.punch_section_offsets_xm = ()
+        tooling.die_section_offsets_xm = ()
+    elif same_pair:
         tooling.tool_assembly = getattr(base_tooling, "tool_assembly", None)
         tooling.punch_section_offsets_xm = tuple(
             getattr(base_tooling, "punch_section_offsets_xm", ())
