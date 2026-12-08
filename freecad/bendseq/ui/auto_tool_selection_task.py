@@ -120,6 +120,9 @@ def show_operation_auto_tool_selection(
     def close(*_):
         state["closed"] = True
         state["cancel"].set()
+        timer = state.get("timer")
+        if timer is not None and timer.isActive():
+            timer.stop()
 
     def fail(message, exc=None):
         timer = state.get("timer")
