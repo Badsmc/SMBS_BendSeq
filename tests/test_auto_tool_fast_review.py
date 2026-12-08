@@ -117,7 +117,8 @@ class AutoToolFastReviewTests(unittest.TestCase):
     def test_optimizer_review_uses_one_snapshot_sections_and_returns_tool_identities(self):
         operations = (NS(operation_id="B01", bend_id="B01"),)
         candidate = NS(operation_id="B01", punch_tool_id="P2", die_tool_id="D2",
-                       punch_reversed=False, payload=NS(plan={"status":"ASSEMBLY_CANDIDATE_UNVERIFIED"}))
+                       punch_reversed=False, pair_key=("P2", "D2", False),
+                       payload=NS(plan={"status":"ASSEMBLY_CANDIDATE_UNVERIFIED"}))
         manual_assignment = NS(is_manual=False, with_resolution=Mock(return_value="resolved"))
         book = NS(get=lambda _key: manual_assignment)
         plan = NS(assignments=(candidate,), status="SAMPLED_2D_TOOLS_ONLY")
