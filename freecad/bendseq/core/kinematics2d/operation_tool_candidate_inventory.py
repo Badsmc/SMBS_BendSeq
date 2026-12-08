@@ -31,6 +31,7 @@ def build_operation_candidate_inventory(
     ignore_segments=False,
     continuous_lengths=None,
     continuous_length_mode="PHYSICAL",
+    punch_orientation_defaults=None,
     max_candidates_per_operation=8,
     max_pairs_per_operation=250,
     budget_s_per_operation=3.0,
@@ -103,11 +104,24 @@ def build_operation_candidate_inventory(
             if ignore_segments:
                 plan["continuous_length_mode"] = continuous_length_mode
             payload = replace(candidate, plan=plan)
+            reversed_flag = candidate.punch_reversed
+            if reversed_flag is None:
+                defaults = punch_orientation_defaults or {}
+                if candidate.punch_id not in defaults:
+                    raise ValueError(
+                        f"{operation.operation_id}: library-default punch orientation "
+                        f"is unavailable for {candidate.punch_id}"
+                    )
+                reversed_flag = defaults[candidate.punch_id]
+            if type(reversed_flag) is not bool:
+                raise ValueError(
+                    f"{operation.operation_id}: invalid punch orientation for {candidate.punch_id}"
+                )
             rows.append(OperationToolCandidate(
                 operation_id=operation.operation_id,
                 punch_tool_id=candidate.punch_id,
                 die_tool_id=candidate.die_id,
-                punch_reversed=bool(candidate.punch_reversed or False),
+                punch_reversed=reversed_flag,
                 local_score=float(rank),
                 payload=payload,
             ))
