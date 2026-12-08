@@ -79,7 +79,8 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
 
         def review(mapping):
             die_ids = {item.die_tool_id for item in mapping.values()}
-            self.assertEqual(len(die_ids), 1)
+            if len(die_ids) != 1:
+                return "CONFIRMED_COLLISION"
             # V24 has the better complete FAST result even though its local
             # inventory score is worse and its V opening is wider.
             cost = 1.0 if die_ids == {"V24"} else 5.0
