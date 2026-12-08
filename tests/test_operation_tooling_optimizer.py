@@ -66,10 +66,10 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         candidates = {
             op.operation_id: (
                 OperationToolCandidate(
-                    op.operation_id, "P24", "DIE_ALPHA", local_score=2.0,
+                    op.operation_id, "PUNCH_ALPHA", "DIE_ALPHA", local_score=2.0,
                 ),
                 OperationToolCandidate(
-                    op.operation_id, "P12", "DIE_BETA", local_score=0.0,
+                    op.operation_id, "PUNCH_BETA", "DIE_BETA", local_score=0.0,
                 ),
             )
             for op in self.operations
@@ -129,20 +129,20 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         candidates = {
             "B01": (
                 OperationToolCandidate(
-                    "B01", "P12", "DIE_BETA", local_score=0.0,
+                    "B01", "PUNCH_BETA", "DIE_BETA", local_score=0.0,
                 ),
             ),
             "B02": (
                 OperationToolCandidate(
-                    "B02", "P24", "DIE_ALPHA", local_score=0.0,
+                    "B02", "PUNCH_ALPHA", "DIE_ALPHA", local_score=0.0,
                 ),
             ),
             "B03": (
                 OperationToolCandidate(
-                    "B03", "P12", "DIE_BETA", local_score=0.0,
+                    "B03", "PUNCH_BETA", "DIE_BETA", local_score=0.0,
                 ),
                 OperationToolCandidate(
-                    "B03", "P24", "DIE_ALPHA", local_score=0.0,
+                    "B03", "PUNCH_ALPHA", "DIE_ALPHA", local_score=0.0,
                 ),
             ),
         }
