@@ -153,7 +153,7 @@ class OperationToolingCycleTests(unittest.TestCase):
             "B01": {"bend_id": "B01", "neutral_curve": [(0.0, 0.0)]},
             "B02": {"bend_id": "B02", "neutral_curve": [(1.0, 0.0)]},
         }
-        with patch.object(ToolingSetup2D, "align_to_cross_section") as align:
+        with patch.object(ToolingSetup2D, "align_to_cross_section", autospec=True) as align:
             setups = build_candidate_tooling_map(
                 operations, candidates, book, self.base, self.profiles,
                 cross_sections_by_operation=sections, clearance_mm=2.5,
