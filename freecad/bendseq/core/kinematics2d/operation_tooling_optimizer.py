@@ -12,8 +12,17 @@ from math import isfinite
 from time import monotonic
 
 
-SAMPLED_CLEAR = frozenset({"SAMPLED_NO_COLLISION", "CLEAR"})
-_CLEAR_RANK = {"SAMPLED_NO_COLLISION": 0, "CLEAR": 0,
+SAMPLED_CLEAR = frozenset({
+    "SAMPLED_NO_COLLISION",
+    "CLEAR",
+    "SAMPLED_2D_TOOLS_GAUGE_CLEAR",
+    "SAMPLED_2D_TOOLS_ONLY",
+})
+_CLEAR_RANK = {
+    "SAMPLED_NO_COLLISION": 0,
+    "CLEAR": 0,
+    "SAMPLED_2D_TOOLS_GAUGE_CLEAR": 0,
+    "SAMPLED_2D_TOOLS_ONLY": 0,
                "INCOMPLETE": 1, "NOT_CHECKED": 2, "ERROR": 3,
                "CONFIRMED_COLLISION": 4}
 
