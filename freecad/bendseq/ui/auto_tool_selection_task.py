@@ -347,7 +347,10 @@ def show_operation_auto_tool_selection(
                     f"{plan.status}: {plan.score:.3f}"
                     for plan in result.search_result.plans
                 ]
-                budget_exhausted = any(
+                budget_exhausted = (
+                    not result.search_result.complete
+                    and not state["cancel"].is_set()
+                ) or any(
                     str(plan.status) == "TIME_BUDGET_UNVERIFIED"
                     for plan in result.search_result.plans
                 )
