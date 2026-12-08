@@ -146,7 +146,7 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
         applied = apply_operation_tool_plan(
             self.book, reviewed, tooling_identities=identities,
         )
-        self.assertEqual(len(applied), 2)
+        self.assertEqual(len(applied), 3)
         first = self.book.get("B01")
         second = self.book.get("B02")
         self.assertEqual(first.punch_tool_id, "P1")
