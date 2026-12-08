@@ -5969,6 +5969,7 @@ class _PreviewPanel:
                             book.get(op.operation_id).punch_tool_id,
                             book.get(op.operation_id).die_tool_id,
                             book.get(op.operation_id).punch_reversed,
+                            repr(book.get(op.operation_id).segment_plan),
                         ) if book.get(op.operation_id) is not None
                         else (op.operation_id, None)
                         for op in operations
