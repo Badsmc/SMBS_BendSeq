@@ -288,6 +288,10 @@ def build_candidate_tooling_map(
             raise PressCycleError(
                 f"{operation_id}: missing or mismatched operation assignment"
             )
+        if assignment.status is ToolAssignmentStatus.INCOMPATIBLE:
+            raise PressCycleError(
+                f"{operation_id}: MANUAL or existing tooling assignment is marked incompatible"
+            )
         if getattr(candidate, "operation_id", None) != operation_id:
             raise PressCycleError(
                 f"{operation_id}: candidate operation identity mismatch"
