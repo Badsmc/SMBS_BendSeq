@@ -33,6 +33,25 @@ class AutoToolSelectionTests(unittest.TestCase):
         self.assertTrue(mock.call_args.kwargs["full_coverage"])
         self.assertEqual(r.candidates[0].status, "CANDIDATE_UNVERIFIED")
 
+    def test_shortlist_preserves_each_die_before_repeating_a_die(self):
+        c = catalog(
+            [tool("punch", "punch_a"), tool("punch", "punch_b")],
+            [tool("die", "die_a"), tool("die", "die_b"), tool("die", "die_c")],
+        )
+        with patch(
+            "freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
+            side_effect=plan,
+        ):
+            result = shortlist(
+                c, [BendRequirement("B01", 100)], object(),
+                max_results=len(c.dies), max_pairs=len(c.punches) * len(c.dies),
+            )
+        self.assertEqual(
+            {candidate.die_id for candidate in result.candidates},
+            {"die_a", "die_b", "die_c"},
+        )
+        self.assertEqual(len(result.candidates), len(c.dies))
+
     def test_continuous_length_mode_ignores_segment_inventory(self):
         c = catalog([tool("punch", "p", 100, 0)], [tool("die", "d", 100, 0)])
         lengths = {("punch", "p"): 800.0, ("die", "d"): 800.0}
