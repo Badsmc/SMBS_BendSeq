@@ -63,7 +63,7 @@ class PairFastReview:
     def rank(self):
         order = {
             "SAMPLED_2D_TOOLS_GAUGE_CLEAR": 0, "SAMPLED_2D_TOOLS_ONLY": 1,
-            "NEEDS_3D_REVIEW": 2, "POTENTIAL_2D_INTERFERENCE": 2, "PARTIAL_UNVERIFIED": 3,
+            "NEEDS_3D_REVIEW": 2, "POTENTIAL_2D_INTERFERENCE": 3, "PARTIAL_UNVERIFIED": 3,
             "STAGED_UNSUPPORTED": 4, "BUDGET_EXCEEDED": 4,
             "NOT_CHECKED": 4,
             "STATIC_TOOLING_BLOCK": 5,
