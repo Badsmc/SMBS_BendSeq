@@ -130,7 +130,7 @@ def build_operation_candidate_inventory(
                 payload=payload,
             ))
         candidates_by_operation[operation.operation_id] = tuple(rows)
-        if not result.candidates:
+        if not rows:
             rejected_operations.append(operation.operation_id)
         complete = complete and result.complete
         trace(
