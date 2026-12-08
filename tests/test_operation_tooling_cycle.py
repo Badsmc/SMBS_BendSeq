@@ -192,20 +192,21 @@ class OperationToolingCycleTests(unittest.TestCase):
                 payload=SimpleNamespace(plan=plan),
             ) for operation in operations
         }
-        with self.assertRaisesRegex(ValueError, "cross-section is unavailable"):
-            build_candidate_tooling_map(
-                operations, candidates, book, self.base, self.profiles,
-                cross_sections_by_operation={"B01": {"bend_id": "B01"}},
-                clearance_mm=2.5,
-            )
-        with self.assertRaisesRegex(ValueError, "does not match"):
-            build_candidate_tooling_map(
-                operations, candidates, book, self.base, self.profiles,
-                cross_sections_by_operation={
-                    "B01": {"bend_id": "B02"}, "B02": {"bend_id": "B02"},
-                },
-                clearance_mm=2.5,
-            )
+        with patch.object(ToolingSetup2D, "align_to_cross_section", autospec=True):
+            with self.assertRaisesRegex(ValueError, "cross-section is unavailable"):
+                build_candidate_tooling_map(
+                    operations, candidates, book, self.base, self.profiles,
+                    cross_sections_by_operation={"B01": {"bend_id": "B01"}},
+                    clearance_mm=2.5,
+                )
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                build_candidate_tooling_map(
+                    operations, candidates, book, self.base, self.profiles,
+                    cross_sections_by_operation={
+                        "B01": {"bend_id": "B02"}, "B02": {"bend_id": "B02"},
+                    },
+                    clearance_mm=2.5,
+                )
 
     def test_candidate_map_cannot_override_manual_operation_pair(self):
         operations = FakeSequence().operation_steps
