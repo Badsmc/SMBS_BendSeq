@@ -6,7 +6,7 @@ The returned payload retains the exact segment plan for the selected pair.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .auto_tool_selection import BendRequirement, shortlist
 from .operation_tooling_optimizer import OperationToolCandidate
@@ -97,14 +97,19 @@ def build_operation_candidate_inventory(
         results_by_operation[operation.operation_id] = result
         rows = []
         for rank, candidate in enumerate(result.candidates):
-            # Preserve the exact pair-specific segment layout in payload.
+            # Preserve the exact pair-specific segment layout and the length
+            # mode under which its geometry was planned.
+            plan = dict(candidate.plan)
+            if ignore_segments:
+                plan["continuous_length_mode"] = continuous_length_mode
+            payload = replace(candidate, plan=plan)
             rows.append(OperationToolCandidate(
                 operation_id=operation.operation_id,
                 punch_tool_id=candidate.punch_id,
                 die_tool_id=candidate.die_id,
                 punch_reversed=bool(candidate.punch_reversed or False),
                 local_score=float(rank),
-                payload=candidate,
+                payload=payload,
             ))
         candidates_by_operation[operation.operation_id] = tuple(rows)
         if not result.candidates:
