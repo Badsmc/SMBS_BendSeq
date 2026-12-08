@@ -68,16 +68,25 @@ def tooling_for_operation(base_tooling, assignment, profiles):
             raise PressCycleError(
                 f"{assignment.operation_id}: segment plan requires unconfirmed clamp repositioning"
             )
+        length_mode = segment_plan.get("continuous_length_mode")
         if tooling.match_active_bend_length:
-            if segment_plan.get("layout_mode") != "CONTINUOUS_TOOL_LENGTH":
+            if (
+                segment_plan.get("layout_mode") != "CONTINUOUS_TOOL_LENGTH"
+                or length_mode != "VIRTUAL_ACTIVE_BEND"
+            ):
                 raise PressCycleError(
-                    f"{assignment.operation_id}: physical segment layout cannot be used "
-                    "with virtual active-bend tool length"
+                    f"{assignment.operation_id}: tooling plan was not built for "
+                    "virtual active-bend length"
                 )
             tooling.tool_assembly = None
             tooling.punch_section_offsets_xm = ()
             tooling.die_section_offsets_xm = ()
         else:
+            if length_mode == "VIRTUAL_ACTIVE_BEND":
+                raise PressCycleError(
+                    f"{assignment.operation_id}: virtual-length tooling plan cannot be "
+                    "used with physical tool length"
+                )
             try:
                 tooling.tool_assembly = ToolAssembly.from_plan(segment_plan)
             except (KeyError, TypeError, ValueError) as exc:
