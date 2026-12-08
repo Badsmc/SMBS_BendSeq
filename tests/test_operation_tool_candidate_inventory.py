@@ -52,6 +52,33 @@ class OperationToolCandidateInventoryTests(unittest.TestCase):
         )
         self.assertTrue(result.complete)
 
+    def test_virtual_continuous_mode_is_stamped_on_each_candidate_plan(self):
+        operation = SimpleNamespace(operation_id="OP1", bend_id="B1", kind="SINGLE")
+        book = BendToolAssignmentBook((BendToolAssignment("OP1", "B1"),))
+        requirement = BendRequirement("B1", 300.0, 12.0, 2.0, 90.0)
+        candidate = ToolCandidate(
+            "P1", "D1", 12.0,
+            {
+                "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+                "layout_mode": "CONTINUOUS_TOOL_LENGTH",
+                "punch_segments": [{"length_mm": 300.0}],
+                "die_segments": [{"length_mm": 300.0}],
+            },
+            (), (0,),
+        )
+        with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_candidate_inventory.shortlist",
+            return_value=SelectionResult((candidate,), (), True, 1),
+        ):
+            result = build_operation_candidate_inventory(
+                object(), (operation,), {"B1": requirement}, book, object(),
+                ignore_segments=True,
+                continuous_lengths={("punch", "P1"): 500.0, ("die", "D1"): 500.0},
+                continuous_length_mode="VIRTUAL_ACTIVE_BEND",
+            )
+        saved = result.candidates_by_operation["OP1"][0].payload.plan
+        self.assertEqual(saved["continuous_length_mode"], "VIRTUAL_ACTIVE_BEND")
+
     def test_manual_assignment_is_not_replaced_by_inventory(self):
         operation = SimpleNamespace(operation_id="OP1", bend_id="B1", kind="SINGLE")
         book = BendToolAssignmentBook((
