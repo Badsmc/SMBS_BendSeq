@@ -285,14 +285,20 @@ def screen_fast_shortlist(
                 status, issue = "PARTIAL_UNVERIFIED", "invalid_candidate_operation_set"
             elif any(by_id[oid].kind != "SINGLE" for oid in candidate.operation_ids):
                 status, issue = "STAGED_UNSUPPORTED", "prebend_finish_requires_partial_angle_screen"
-            elif (tooling is None or getattr(tooling, "punch", None) is None
-                  or getattr(tooling, "die", None) is None):
+            elif not operation_tooling and (
+                    tooling is None or getattr(tooling, "punch", None) is None
+                    or getattr(tooling, "die", None) is None):
                 status, issue = "NO_TOOLING", "select_punch_and_die_for_2d_screen"
             else:
                 for oid in candidate.operation_ids:
                     op = by_id[oid]
                     reverse = candidate.orientations()[oid]
                     step_tooling = operation_tooling.get(oid, tooling)
+                    if (step_tooling is None
+                            or getattr(step_tooling, "punch", None) is None
+                            or getattr(step_tooling, "die", None) is None):
+                        status, issue = "NO_TOOLING", oid + ":assigned_punch_die_missing"
+                        break
                     tool_identity = (
                         getattr(getattr(step_tooling, "punch", None), "tool_id", None),
                         getattr(getattr(step_tooling, "die", None), "tool_id", None),
