@@ -109,6 +109,26 @@ class PerOperationShortlistScreeningTests(unittest.TestCase):
         self.assertIn("B02:reverse_axis=True", check.first_issue)
         self.assertEqual(check.failed_transition[1], "B02")
 
+    def test_2d_review_feedback_remains_available_to_fast_recovery(self):
+        from freecad.bendseq.core.kinematics2d.fast_collision_gate import coarse_tool_gate
+        from freecad.bendseq.core.kinematics2d.fast_multiside_feedback import (
+            transition_feedback_penalties,
+        )
+        check = NS(
+            status="NEEDS_3D_REVIEW",
+            failed_transition=(1, "B02", True),
+            first_issue=(
+                "B02:reverse_axis=True:tool=PUNCH;phase=BENDING;"
+                "component=P05;contact=proper_material_boundary_crossing"
+            ),
+        )
+        screen = NS(checks=(check,))
+        gate = coarse_tool_gate(screen)
+        self.assertEqual(gate.forbidden_transitions, ((1, "B02", True),))
+        self.assertEqual(
+            transition_feedback_penalties(screen), {(1, "B02", True): 1500.0},
+        )
+
     def test_mapping_must_cover_every_operation(self):
         with self.assertRaisesRegex(ValueError, "cover every operation"):
             screen_fast_shortlist(
