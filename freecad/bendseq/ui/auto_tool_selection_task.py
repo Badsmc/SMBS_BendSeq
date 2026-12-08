@@ -173,11 +173,15 @@ def show_operation_auto_tool_selection(
             profiles = {}
             for tool in snap[3].all_tools():
                 kind = str(tool.kind).lower()
-                profiles[(kind, tool.tool_id)] = workspace.tool_library.load_tool(
-                    tool.tool_id,
-                    tool_kind.PUNCH if kind == "punch" else tool_kind.DIE,
-                    use_cache=False,
-                )
+                try:
+                    profiles[(kind, tool.tool_id)] = workspace.tool_library.load_tool(
+                        tool.tool_id,
+                        tool_kind.PUNCH if kind == "punch" else tool_kind.DIE,
+                        use_cache=False,
+                    )
+                except Exception as profile_error:
+                    log("PROFILE_UNAVAILABLE", tool_id=tool.tool_id,
+                        kind=kind, error=str(profile_error))
             continuous_lengths = {}
             continuous_mode = "VIRTUAL_ACTIVE_BEND" if snap[-1] else "PHYSICAL"
             if ignore_segments:
