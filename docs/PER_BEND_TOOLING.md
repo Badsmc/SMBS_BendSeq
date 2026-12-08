@@ -108,6 +108,9 @@ segment boundary invalidates prior collision evidence.
 into isolated per-operation `ToolingSetup2D` instances for FAST proxy search
 and sampled 2D screening. It checks full operation coverage and refuses any
 candidate that attempts to replace a MANUAL row.
+`review_operation_tooling_map` connects that setup map to the existing FAST
+search and Stage A/Stage B 2D review lifecycle, returning the same
+`PairFastReview` evidence states as the common-pair path.
 
 The optimizer also recognizes the sampled-clear status names returned by
 the existing FAST/2D review lifecycle.
