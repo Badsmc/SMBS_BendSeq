@@ -9,6 +9,7 @@ import traceback
 from freecad.bendseq.core.geometry_backend.io.tooling_library import ToolingLibrary
 from freecad.bendseq.core.kinematics2d.auto_tool_selection import BendRequirement
 from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations
+from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import SAMPLED_CLEAR
 from freecad.bendseq.core.kinematics2d.bending_technology import TechnologyInputs
 from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
@@ -215,7 +216,7 @@ def show_operation_auto_tool_selection(
                 build_operation_candidate_inventory,
             )
             from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
-                optimize_and_review_operation_tooling, SAMPLED_CLEAR,
+                optimize_and_review_operation_tooling,
             )
             pinned = pinned_orientations(
                 operations, dict(snap[7]), dict(snap[8]), set(snap[9])
