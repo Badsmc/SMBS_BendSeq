@@ -182,14 +182,28 @@ def _probe_existing_stage_b(
                 and row[2][1:].isdigit())
             or row[2].startswith("other_zone:")
         ), collisions[0] if collisions else None)
+        diagnostics = [
+            {
+                "phase": row[0], "tool": row[1], "component": row[2],
+                "status": row[3], "reason": row[4],
+            }
+            for row in getattr(report, "diagnostic_findings", ())[:12]
+            if len(row) >= 5
+        ]
+        context = (
+            "diagnostics=" + repr(diagnostics)
+            + ";sampled_phases=" + repr(tuple(report.sampled_phases))
+            + ";contact_statuses=" + repr(tuple(report.contact_statuses))
+            + ";timing_ms=" + repr(dict(report.timing_ms))
+        )
         if hit is not None:
             phase, tool, component, _status, reason = hit[:5]
             tool_note = "tool={};phase={};component={};contact={}".format(
                 tool, phase, component, reason,
             )
             return ("POTENTIAL_2D_INTERFERENCE",
-                    tool_note + ";" + str(report.reason))
-        return ("POTENTIAL_2D_INTERFERENCE", str(report.reason))
+                    tool_note + ";" + str(report.reason) + ";" + context)
+        return ("POTENTIAL_2D_INTERFERENCE", str(report.reason) + ";" + context)
     if report.stage == "STAGE_B_BUDGET":
         return ("BUDGET_EXCEEDED", str(report.reason))
     if report.stage != "STAGE_B_PREVIEW":
@@ -356,7 +370,10 @@ def screen_fast_shortlist(
                     if step_status == "SAMPLED_2D_TOOLS_ONLY":
                         any_tool_only = True
                     elif step_status != "SAMPLED_2D_TOOLS_GAUGE_CLEAR":
-                        status, issue = step_status, oid + ":" + step_reason
+                        status, issue = (
+                            step_status,
+                            oid + ":reverse_axis=" + str(bool(reverse)) + ":" + step_reason,
+                        )
                         if step_status in (
                                 "POTENTIAL_2D_INTERFERENCE", "STATIC_TOOLING_BLOCK"):
                             completed_mask = sum(
