@@ -425,7 +425,13 @@ def show_operation_auto_tool_selection(
                     solution_key = (
                         tuple(getattr(sequence, "operation_ids", ())),
                         tuple(sorted(sequence.orientations().items())),
-                        tuple((item.operation_id, item.pair_key) for item in base_plan.assignments),
+                        tuple(
+                            (item.operation_id, item.pair_key,
+                             repr(getattr(getattr(item.payload, "plan", None), "items", None))
+                             if not isinstance(getattr(item.payload, "plan", None), dict)
+                             else repr(sorted(item.payload.plan.items())))
+                            for item in base_plan.assignments
+                        ),
                     )
                     if solution_key in seen_solutions:
                         continue
@@ -440,6 +446,22 @@ def show_operation_auto_tool_selection(
                     selected[0], selected[1], selected[1].report.candidate,
                     None, str(selected[1].status).upper(),
                 )]
+
+            def solution_rank(row):
+                _plan_index, candidate_plan, sequence, check, check_status = row
+                clear_prefix = int(getattr(check, "clear_prefix_steps", 0)) if check else 0
+                return (
+                    0 if check_status in SAMPLED_CLEAR else 1,
+                    -clear_prefix,
+                    float(getattr(sequence, "estimated_cost", 0.0)),
+                    float(candidate_plan.score),
+                    float(getattr(sequence, "proximity_risk", 0.0)),
+                )
+
+            selectable.sort(key=solution_rank)
+            # Keep the shortlist readable while guaranteeing that the UI
+            # never claims ten results when fewer than ten were reviewed.
+            selectable = selectable[:30]
             labels = []
             for rank, (plan_index, candidate_plan, sequence, check, check_status) in enumerate(selectable, 1):
                 assignment_text = " | ".join(
