@@ -288,7 +288,8 @@ def optimize_and_review_operation_tooling(
     for plan in result.plans:
         identities = {}
         if (str(plan.status).upper() not in SAMPLED_CLEAR
-                and str(plan.status).upper() not in NEEDS_3D_REVIEW):
+                and str(plan.status).upper() not in NEEDS_3D_REVIEW
+                and str(plan.status).upper() != "POTENTIAL_2D_INTERFERENCE"):
             identities_by_plan.append(identities)
             continue
         for candidate in plan.assignments:
