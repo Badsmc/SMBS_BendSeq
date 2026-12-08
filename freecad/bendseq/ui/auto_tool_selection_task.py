@@ -121,6 +121,9 @@ def show_operation_auto_tool_selection(
         state["cancel"].set()
 
     def fail(message, exc=None):
+        timer = state.get("timer")
+        if timer is not None and timer.isActive():
+            timer.stop()
         if exc is not None:
             log("ERROR", error=str(exc), traceback=traceback.format_exc())
         progress.setText(str(message))
