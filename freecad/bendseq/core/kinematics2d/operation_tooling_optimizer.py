@@ -268,9 +268,9 @@ def apply_operation_tool_plan(
         pending.append(current.with_resolution(
             candidate.punch_tool_id,
             candidate.die_tool_id,
-            status=ToolAssignmentStatus.RESOLVED,
+            status=ToolAssignmentStatus.UNVERIFIED,
             reason=(
-                f"Full-sequence review returned {status}; sampled evidence only."
+                f"Full-sequence review returned {status}; native Mesh review remains required."
             ),
             tooling_identity=identity,
             punch_reversed=candidate.punch_reversed,
