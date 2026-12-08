@@ -310,9 +310,14 @@ def show_operation_auto_tool_selection(
                             for (kind, tool_id), profile in profiles.items()
                             if kind == "punch"
                         },
-                        max_candidates_per_operation=10,
-                        max_pairs_per_operation=250,
-                        budget_s_per_operation=3.0,
+                        # Preserve at least one candidate per library die.
+                        # Search the full punch/die inventory rather than a
+                        # fixed first-N pair window.
+                        max_candidates_per_operation=max(10, len(catalog.dies)),
+                        max_pairs_per_operation=max(
+                            250, len(catalog.punches) * len(catalog.dies)
+                        ),
+                        budget_s_per_operation=4.0,
                         cancelled=cancel.is_set,
                         trace=lambda event, **data: debug_event(
                             "AUTO_TOOL_PER_OPERATION_" + event,
@@ -366,7 +371,7 @@ def show_operation_auto_tool_selection(
                         fast_s=8.0,
                         screen_s=PAIR_SCREEN_BUDGET_S,
                         max_results=10,
-                        beam_width=30,
+                        beam_width=min(128, max(30, len(catalog.dies) * 2)),
                         budget_s=TOTAL_REVIEW_BUDGET_S,
                         seed_candidates=seed_candidates,
                         cancelled=state["cancel"].is_set,
