@@ -85,6 +85,7 @@ class OperationToolMeshScreenTests(unittest.TestCase):
         )
         self.assertIs(build_cycle.call_args.kwargs["cross_sections_by_operation"], sections)
         self.assertEqual(build_cycle.call_args.kwargs["bend_zones_by_operation"], zones)
+        self.assertEqual(build_cycle.call_args.kwargs["clearance_mm"], 2.0)
         kwargs = screen.call_args.kwargs
         meshes = kwargs["operation_tool_meshes"]
         self.assertEqual(set(meshes), {"B01", "B02"})
