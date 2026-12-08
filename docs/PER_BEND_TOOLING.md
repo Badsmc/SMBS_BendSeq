@@ -130,10 +130,15 @@ A sampled Mesh CLEAR result remains sampled evidence, not proof of continuous co
 
 ## Implementation boundary
 
-The current branch adds the operation-keyed assignment book, FCStd persistence/migration, editable punch/die/mode columns, shared press-cycle setup construction, FAST proxy inputs, and a per-operation native Mesh/OCC screening path.
+The branch now contains the assignment model and FCStd persistence, operation-table editing, per-operation press-cycle reconstruction, candidate inventory generation, bounded assignment optimization, and FAST/Stage A/Stage B 2D review primitives. The common-pair Auto Tool Selection dialog is still the active GUI workflow; it has not yet been replaced by the independent per-operation optimizer. Therefore mixed AUTO pairs are not yet available as a completed one-click GUI feature.
 
-AUTO rows inherit the current global pair as a pending starting assignment. The existing Auto Tool Selection flow applies its selected pair to AUTO rows while preserving MANUAL rows. Independent library optimization that can choose a different pair for each AUTO operation is a subsequent step; the current selector still ranks one common pair for the AUTO rows.
+The candidate-map builder now supports bend-specific alignment. Callers must supply a cross-section for every operation and the section's bend_id must match that operation. Missing or mismatched sections fail closed. Reusing the currently active bend's alignment for all operation-specific setups is not accepted.
 
-Per-operation segment assemblies are not yet stored independently. When an operation uses a different pair from the global pair, the global segment assembly/section layout is deliberately not copied to it; the operation uses its assigned native CAD geometry. A per-operation segment layout editor and persistence format remain outstanding.
+Per-operation physical segment plans are persisted and reconstructed as separate assemblies. Virtual active-bend-length plans remain distinct from physical segment layouts. A dedicated per-operation segment-layout editor is still outstanding.
 
-The per-operation Mesh report identifies the exact punch/die IDs and tooling identity used for each operation. It samples approach, forming and retract poses; it does not certify continuous motion, clamps, backgauge, machine body, or tool-to-tool clearance. Missing native tool geometry and incomplete checks remain unresolved rather than clear.
+The live GUI still needs to load the full profile set, derive each operation's cross-section from the same fold-state snapshot, build bounded per-operation inventories, run the optimizer's complete-sequence review, and atomically apply the selected sampled-clear plan to AUTO rows only. Staged PREBEND/FINISH operations remain unsupported by the current FAST shortlist screen. Conditional Punch relief geometry is also not implemented as a physical alternative.
+
+Do not treat the current per-operation Mesh/OCC path as natively accepted. FreeCAD runtime validation is still required to prove that actual native geometry switches with the active operation and that Mesh consumes the exact same per-operation setup. Sampled 2D or Mesh CLEAR evidence is not proof of continuous collision-free motion or manufacturing safety. Missing, stale, virtual-only, or incomplete geometry must remain explicitly unverified.
+
+
+Bend-specific setup alignment is exposed by build_candidate_tooling_map(..., cross_sections_by_operation=..., clearance_mm=...). The section map must cover every operation and each section must identify the matching physical bend. This prevents a mixed-tool candidate from being screened with a stale alignment inherited from the active bend.
