@@ -46,19 +46,21 @@ class FlangeDieTest(unittest.TestCase):
         from freecad.bendseq.ui.localization import tr
         source = Path(__file__).resolve().parents[1] / 'freecad/bendseq/commands/pressbrake_2d.py'
         tree = ast.parse(source.read_text())
-        method = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
-                      and n.name == '_refresh_flange_warning')
+        methods = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
+                   and n.name in ('_cached_flange_check', '_refresh_flange_warning')]
         popups, events, display = [], [], {}
         scope = dict(tr=lambda key, **kw: tr(key, language='en', **kw),
                      _desktop_debug_event=lambda *a, **kw: events.append(kw),
                      _qt=lambda: (None, None, NS(QMessageBox=NS(warning=lambda *args: popups.append(args)))))
-        exec(compile(ast.Module(body=[method], type_ignores=[]), '<test>', 'exec'), scope)
+        exec(compile(ast.Module(body=methods, type_ignores=[]), '<test>', 'exec'), scope)
         workspace = NS(session=NS(canonical_order=('B01', 'B02'), active_bend_id='B01',
                                  local_bend_dimensions_mm={'B01': 50, 'B02': 10}),
                        tooling_setup=NS(die=NS(tool_id='V32', v_opening_mm=32)),
+                       _flange_check_cache=None,
                        _flange_warning_signature=None, _flange_warning_notified=None,
                        _flange_warning_banner=NS(setText=lambda v: display.update(text=v),
                                                 setVisible=lambda v: display.update(visible=v)))
+        workspace._cached_flange_check = MethodType(scope['_cached_flange_check'], workspace)
         refresh = MethodType(scope['_refresh_flange_warning'], workspace)
         refresh(notify=True)
         self.assertTrue(display['visible'])

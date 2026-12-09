@@ -36,7 +36,9 @@ class AutoToolSelectionTests(unittest.TestCase):
     def test_shortlist_preserves_each_die_before_repeating_a_die(self):
         c = catalog(
             [tool("punch", "punch_a"), tool("punch", "punch_b")],
-            [tool("die", "die_a"), tool("die", "die_b"), tool("die", "die_c")],
+            [tool("die", "die_a", v_width_mm=12),
+             tool("die", "die_b", v_width_mm=16),
+             tool("die", "die_c", v_width_mm=20)],
         )
         with patch(
             "freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
@@ -60,7 +62,7 @@ class AutoToolSelectionTests(unittest.TestCase):
             punch_total_mm=800.0, die_total_mm=800.0)
         with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_continuous_tools",
                    return_value=continuous_plan) as planner:
-            r = shortlist(c, [BendRequirement("B01", 155)], object(),
+            r = shortlist(c, [BendRequirement("B01", 155, 20)], object(),
                           ignore_segments=True, continuous_lengths=lengths)
         self.assertEqual(len(r.candidates), 1)
         self.assertEqual(r.candidates[0].plan["punch_total_mm"], 800.0)
@@ -76,7 +78,7 @@ class AutoToolSelectionTests(unittest.TestCase):
         events = []
         with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_continuous_tools",
                    return_value=continuous_plan) as planner:
-            r = shortlist(c, [BendRequirement("B01", 155)], object(),
+            r = shortlist(c, [BendRequirement("B01", 155, 20)], object(),
                           required_span_mm=498.18, ignore_segments=True,
                           continuous_lengths=lengths, continuous_length_mode="VIRTUAL_ACTIVE_BEND",
                           trace=lambda event, **data: events.append((event, data)))
@@ -186,10 +188,10 @@ class AutoToolSelectionTests(unittest.TestCase):
         planner.assert_not_called()
 
     def test_no_plan_or_cancel_is_not_feasibility(self):
-        c = catalog([tool("punch", "p")], [tool("die", "d")])
+        c = catalog([tool("punch", "p")], [tool("die", "d", v_width_mm=12)])
         with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
                    return_value=dict(status="NO_CLAMP_COMPATIBLE_ASSEMBLY")):
-            r = shortlist(c, [BendRequirement("B01", 100)], object())
+            r = shortlist(c, [BendRequirement("B01", 100, 20)], object())
         self.assertFalse(r.candidates)
         self.assertEqual(r.rejected[0][2], "NO_CLAMP_COMPATIBLE_ASSEMBLY")
         stopped = shortlist(c, [BendRequirement("B01", 100)], object(), cancelled=lambda: True)
