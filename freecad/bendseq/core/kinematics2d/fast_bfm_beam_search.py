@@ -763,6 +763,7 @@ def search_fast_candidates(
             gauge_penalty = 0.0
             if setup is not None and setup.gauge_status in (
                 "NO_FIXED_PANEL_REAR_EDGE_IN_SECTION",
+                "NO_REAR_PANEL_EDGE_IN_SECTION",
                 "REAR_EDGE_OUTSIDE_GAUGE_Z_TRAVEL",
                 "OTHER_PANEL_EXTENDS_BEHIND_GAUGE_EDGE",
             ):
