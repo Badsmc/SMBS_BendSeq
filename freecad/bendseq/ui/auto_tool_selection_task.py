@@ -126,14 +126,15 @@ def show_operation_auto_tool_selection(
     result_layout.setSpacing(6)
     selector = widgets.QComboBox(result_row)
     selector.setObjectName("SMBS_AutoToolingResultRow")
-    selector.setMinimumWidth(64)
-    selector.setMaximumWidth(78)
+    selector.setMinimumWidth(240)
+    selector.setMaximumWidth(460)
     result_layout.addWidget(selector, 0)
     weights_label = widgets.QLabel()
     weights_label.setWordWrap(False)
     weights_label.setMaximumWidth(420)
     result_layout.addWidget(weights_label, 1)
     apply_button = widgets.QPushButton("Apply selected")
+    apply_button.hide()  # Variants activate directly from the selector.
     result_layout.addWidget(apply_button)
     layout.addWidget(result_row)
     details = widgets.QPlainTextEdit(dialog)
@@ -162,7 +163,8 @@ def show_operation_auto_tool_selection(
         stack.setCurrentWidget(page)
     state = {"closed": False, "cancel": Event(), "queue": Queue(), "timer": None,
              "snapshot": None, "run_id": uuid4().hex, "live_assignment_mutated": False,
-             "selection_ready": False, "prepared_result": None}
+             "selection_ready": False, "prepared_result": None,
+             "populating": False, "applying": False, "active_index": None}
 
     def log(event, **data):
         debug_event("AUTO_TOOL_PER_OPERATION_" + event, run_id=state["run_id"], **data)
@@ -209,6 +211,68 @@ def show_operation_auto_tool_selection(
             and not workspace._task_progress_busy
             and not workspace.timer.isActive() and not workspace.playing
         )
+
+    def restore_base_selection():
+        """Restore the exact pre-search order, orientation and tooling before switching variants."""
+        if not state.get("live_assignment_mutated"):
+            return
+        session = workspace.session
+        if session is None or session.controller is None:
+            raise RuntimeError("The simulation session disappeared while switching variants.")
+        from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import FastCandidate
+        snapshot = state["snapshot"]
+        operations = tuple(state["operations"])
+        original_ids = tuple(operation.operation_id for operation in operations)
+        original_order = tuple(snapshot[5])
+        controller = session.controller
+        # Return the controller to the original operation order first. The
+        # normal FAST apply path then restores its dependent UI and orientation.
+        if controller.has_stages:
+            controller.reorder_operations(original_ids)
+        else:
+            session.set_bend_order(original_order)
+        original_operation_orientations = dict(snapshot[7])
+        original_bend_orientations = dict(snapshot[8])
+        orientations = {
+            operation.operation_id: bool(
+                original_operation_orientations.get(
+                    operation.operation_id,
+                    original_bend_orientations.get(operation.bend_id, False),
+                )
+            )
+            for operation in operations
+        }
+        restore_candidate = FastCandidate(
+            operation_ids=original_ids,
+            orientation_by_operation=tuple(sorted(orientations.items())),
+            estimated_cost=0.0,
+            proximity_risk=0.0,
+        )
+        if workspace._apply_fast_sequence_candidate(
+            restore_candidate, controller, operations, state["pinned"], 0,
+        ) is not True:
+            raise RuntimeError("Could not restore the original sequence before switching variants.")
+        workspace._manual_operation_orientation_overrides = original_operation_orientations
+        workspace._manual_orientation_overrides = original_bend_orientations
+        workspace._fast_advisory_orientation_keys = set(snapshot[9])
+        from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+            BendToolAssignmentBook,
+        )
+        workspace.session.tool_assignments = BendToolAssignmentBook.from_dict(
+            state["book_snapshot"]
+        )
+        workspace.press_cycle = None
+        workspace._press_cycle_tool_assignment_signature = None
+        cycle = workspace._ensure_press_cycle_controller()
+        if cycle is None or len(getattr(cycle, "operation_setup", ())) != len(operations):
+            raise RuntimeError("Could not restore the original per-operation tooling cycle.")
+        workspace._update_operation_tooling_columns()
+        workspace._update_tooling_status_label()
+        workspace.draw()
+        state["live_assignment_mutated"] = False
+        state["sequence_applied"] = False
+        state["active_index"] = None
+        log("ORIGINAL_PLAN_RESTORED_FOR_VARIANT_SWITCH")
 
     def start():
         try:
@@ -416,6 +480,9 @@ def show_operation_auto_tool_selection(
             if state["cancel"].is_set():
                 fail(tr("auto_tool_stop"))
                 return
+            # A different row always starts from the immutable pre-search state;
+            # never stack a new candidate on top of the previously selected one.
+            restore_base_selection()
             if not snapshot_is_current():
                 raise ValueError(tr("auto_tool_stale"))
             from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
@@ -541,7 +608,7 @@ def show_operation_auto_tool_selection(
             selectable.sort(key=solution_rank)
             # Keep the operator shortlist compact. Each row is a complete
             # sequence + per-operation tooling map, not an isolated tool pair.
-            selectable = selectable[:8]
+            selectable = selectable[:10]
             active_weights = dict(state["snapshot"][10])
             weights_text = ", ".join(
                 f"{name}={value:g}" for name, value in sorted(active_weights.items())
@@ -625,6 +692,7 @@ def show_operation_auto_tool_selection(
 
             if not state.get("selection_ready"):
                 state["prepared_result"] = (inventory, result)
+                state["populating"] = True
                 selector.clear()
                 for rank, row in enumerate(selectable, 1):
                     sequence = row[2]
@@ -636,18 +704,24 @@ def show_operation_auto_tool_selection(
                 if selectable:
                     selector.setCurrentIndex(0)
                     refresh_solution_details(0)
+                state["populating"] = False
                 weights_label.setText("Active weights: " + weights_text)
                 weights_label.setToolTip(
                     "The detailed view shows the score contribution for each selected sequence."
                 )
                 result_row.show()
                 details.show()
-                apply_button.setEnabled(bool(selectable))
+                apply_button.setEnabled(False)
+                apply_button.hide()
+                selector.setEnabled(bool(selectable))
                 progress.setText(
-                    f"{len(selectable)} distinct reviewed variants. Select one to inspect what changes."
+                    f"{len(selectable)} distinct reviewed variants. Selecting a row activates "
+                    "its sequence and tooling in the unfold view and simulation."
                 )
                 log("INLINE_SHORTLIST_READY", result_count=len(selectable),
                     weights=active_weights)
+                if selectable:
+                    QtCore.QTimer.singleShot(0, apply_selected_row)
                 return
             chosen_index = selector.currentIndex()
             state["selection_ready"] = False
@@ -675,7 +749,15 @@ def show_operation_auto_tool_selection(
                     widgets.QMessageBox.No,
                 )
                 if answer != widgets.QMessageBox.Yes:
-                    finish("No changes were made. The unverified solution was declined.", "BLOCKED")
+                    previous_index = state.get("active_index")
+                    if previous_index is not None:
+                        selector.blockSignals(True)
+                        selector.setCurrentIndex(previous_index)
+                        selector.blockSignals(False)
+                    state["selection_ready"] = False
+                    progress.setText(
+                        "The unverified variant was not activated. The previous active variant remains in use."
+                    )
                     return
             log(
                 "SOLUTION_SELECTED",
@@ -728,6 +810,7 @@ def show_operation_auto_tool_selection(
                 tuple(operation.operation_id for operation in state["operations"]),
                 original_orientations,
             )
+            state["live_assignment_mutated"] = True
             if workspace._apply_fast_sequence_candidate(
                 sequence_candidate, state["snapshot"][0].controller,
                 state["operations"], state["pinned"], 0,
@@ -787,59 +870,27 @@ def show_operation_auto_tool_selection(
                 sequence=sequence_candidate.to_dict(),
                 evidence=("2D_INTERFERENCE_REQUIRES_NATIVE_MESH"
                           if allow_unverified else "SAMPLED_2D_ONLY_NATIVE_MESH_NOT_RUN"))
-            if allow_unverified:
-                finish(
-                    "The per-operation tooling map and FAST sequence were applied as "
-                    "UNVERIFIED. Run native Mesh now; do not treat this result as clear.",
-                    "APPLIED_UNVERIFIED_NEEDS_MESH",
-                )
-            else:
-                finish(
-                    "Per-operation punch/die assignments and segment plans were applied. "
-                    "FAST/2D evidence is sampled only; native Mesh review remains required.",
-                    "APPLIED_SAMPLED_CLEAR",
-                )
+            state["active_index"] = chosen_index
+            selector.setEnabled(True)
+            apply_button.setEnabled(False)
+            apply_button.hide()
+            stop.setEnabled(False)
+            progress.setText(
+                f"Active variant #{chosen_index + 1}: {selected_status}. "
+                "Choose another row to switch the unfold view and simulation. "
+                "Native Mesh review is still required."
+            )
+            log("VARIANT_ACTIVATED", rank=chosen_index + 1,
+                evidence=("UNVERIFIED_NEEDS_MESH" if allow_unverified
+                          else "SAMPLED_2D_ONLY_NEEDS_MESH"))
         except Exception as exc:
-            # If activation failed after the sequence was applied, restore the
-            # original assignment book and rebuild the previous tooling cycle.
-            if workspace.session is not None and state.get("sequence_applied"):
+            # Any failed switch returns to the immutable pre-search plan.
+            if workspace.session is not None and state.get("live_assignment_mutated"):
                 try:
-                    from freecad.bendseq.core.kinematics2d.fast_bfm_beam_search import FastCandidate
-                    original_ids, original_orientations = state["original_sequence"]
-                    controller = workspace.session.controller
-                    current_operations = tuple(controller.operation_steps)
-                    restore_candidate = FastCandidate(
-                        operation_ids=original_ids,
-                        orientation_by_operation=tuple(sorted(original_orientations.items())),
-                        estimated_cost=0.0,
-                        proximity_risk=0.0,
-                    )
-                    if workspace._apply_fast_sequence_candidate(
-                        restore_candidate, controller, current_operations,
-                        state["pinned"], 0,
-                    ) is not True:
-                        raise RuntimeError("Could not restore the pre-FAST operation order.")
-                    log("SEQUENCE_ROLLBACK")
+                    restore_base_selection()
+                    log("VARIANT_SWITCH_ROLLBACK")
                 except Exception as rollback_error:
-                    log("SEQUENCE_ROLLBACK_ERROR", error=str(rollback_error),
-                        traceback=traceback.format_exc())
-            if (workspace.session is not None and state.get("book_snapshot") is not None
-                    and state.get("live_assignment_mutated")):
-                try:
-                    from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
-                        BendToolAssignmentBook,
-                    )
-                    workspace.session.tool_assignments = BendToolAssignmentBook.from_dict(
-                        state["book_snapshot"]
-                    )
-                    workspace.press_cycle = None
-                    workspace._press_cycle_tool_assignment_signature = None
-                    workspace._ensure_press_cycle_controller()
-                    workspace._update_operation_tooling_columns()
-                    workspace.draw()
-                    log("ASSIGNMENT_ROLLBACK")
-                except Exception as rollback_error:
-                    log("ASSIGNMENT_ROLLBACK_ERROR", error=str(rollback_error),
+                    log("VARIANT_SWITCH_ROLLBACK_ERROR", error=str(rollback_error),
                         traceback=traceback.format_exc())
             fail(str(exc), exc)
 
@@ -870,14 +921,19 @@ def show_operation_auto_tool_selection(
     state["timer"].setInterval(100)
     state["timer"].timeout.connect(poll)
     def apply_selected_row():
-        if state.get("prepared_result") is None or selector.currentIndex() < 0:
+        if (state.get("prepared_result") is None or selector.currentIndex() < 0
+                or state.get("populating") or state.get("applying")):
             return
+        state["applying"] = True
         state["selection_ready"] = True
         apply_button.setEnabled(False)
-        apply_review_result(*state["prepared_result"])
+        try:
+            apply_review_result(*state["prepared_result"])
+        finally:
+            state["applying"] = False
 
     stop.clicked.connect(lambda: state["cancel"].set())
-    apply_button.clicked.connect(apply_selected_row)
+    selector.currentIndexChanged.connect(lambda _index: apply_selected_row())
     close_button.clicked.connect(close_panel)
     dialog.destroyed.connect(close)
     QtCore.QTimer.singleShot(0, start)

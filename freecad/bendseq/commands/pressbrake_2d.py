@@ -11149,9 +11149,28 @@ class _PreviewPanel:
                           .format(bend_id, reason))
                 return values
 
-            def _flange_die_warning(self, bend_id):
+            def _cached_flange_check(self):
+                """Reuse the nominal flange assessment until its real inputs change."""
                 from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
-                check = assess_flanges(self.session, self.tooling_setup.die)
+                session = self.session
+                die = self.tooling_setup.die
+                key = (
+                    id(session), id(die),
+                    repr(getattr(die, "metadata", None)),
+                    repr(getattr(die, "die_datums", None)),
+                    repr(getattr(die, "v_opening_mm", None)),
+                    repr(getattr(session, "local_bend_dimensions_mm", {})),
+                    tuple(getattr(session, "canonical_order", ())),
+                )
+                cached = getattr(self, "_flange_check_cache", None)
+                if cached is not None and cached[0] == key:
+                    return cached[1]
+                check = assess_flanges(session, die)
+                self._flange_check_cache = (key, check)
+                return check
+
+            def _flange_die_warning(self, bend_id):
+                check = self._cached_flange_check()
                 for bid, flange in check["short_bends"]:
                     if bid == bend_id:
                         return tr("flange_below_die_opening", bend=bid, flange=flange,
@@ -11162,9 +11181,8 @@ class _PreviewPanel:
                 banner = getattr(self, "_flange_warning_banner", None)
                 if banner is None:
                     return
-                from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
                 die = self.tooling_setup.die
-                check = assess_flanges(self.session, die)
+                check = self._cached_flange_check()
                 warnings = [tr("flange_below_die_opening", bend=bid, flange=flange,
                                opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
                             for bid, flange in check["short_bends"]]
@@ -11174,14 +11192,18 @@ class _PreviewPanel:
                     if check["unknown_bends"]:
                         warnings.append(tr("flange_dimensions_unknown", bends=", ".join(check["unknown_bends"])))
                 text = "\n".join(warnings)
-                banner.setText(text)
-                banner.setVisible(bool(text))
                 signature = (id(self.session), getattr(die, "tool_id", None),
                              check["opening_mm"], check["nominal_min_flange_mm"], tuple(check["dimensions_mm"].items()))
                 if signature != self._flange_warning_signature:
                     self._flange_warning_signature = signature
                     _desktop_debug_event("FLANGE_DIE_CHECK", die=getattr(die, "tool_id", None),
                                          **check)
+                # draw() runs at the playback rate. Avoid sending unchanged text
+                # and visibility updates through Qt on every animation frame.
+                if banner.text() != text:
+                    banner.setText(text)
+                if banner.isHidden() == bool(text):
+                    banner.setVisible(bool(text))
                 if not text:
                     self._flange_warning_notified = None
                 elif notify and signature != self._flange_warning_notified:
