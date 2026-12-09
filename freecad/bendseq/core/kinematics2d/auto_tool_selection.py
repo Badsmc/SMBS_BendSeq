@@ -4,7 +4,7 @@ from math import isfinite
 from time import monotonic
 from .segment_assembly_planner import (validate_inventory, plan_pair_for_bend,
     plan_pair_for_continuous_tools, AssemblyPlanningError)
-from .flange_die_check import positive_mm
+from .flange_die_check import positive_mm, die_opening_from_metadata
 from .gauge_motion_limits import flange_below_opening, nominal_flange_support_mm
 from .bending_technology import TechnologyInputs, assess_technology
 
@@ -116,9 +116,24 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
             count += 1
             pair_started = monotonic()
             trace('PAIR_STARTED', punch=punch.tool_id, die=die.tool_id, required_mm=required)
-            opening = positive_mm(die.metadata.get("v_width_mm"))
+            opening = die_opening_from_metadata(die.metadata)
             if opening is None:
-                opening = positive_mm(die.metadata.get("v_opening_mm"))
+                reason = "DIE_V_OPENING_UNKNOWN"
+                rejected.append((punch.tool_id, die.tool_id, reason))
+                trace("DIE_REJECTED_UNKNOWN_OPENING", punch=punch.tool_id,
+                      die=die.tool_id, metadata_keys=tuple(sorted(die.metadata)))
+                continue
+            unknown_flanges = tuple(
+                bend.bend_id for bend in bends
+                if positive_mm(bend.flange_mm) is None
+            )
+            if unknown_flanges:
+                reason = "FLANGE_LENGTH_UNKNOWN:" + ",".join(unknown_flanges)
+                rejected.append((punch.tool_id, die.tool_id, reason))
+                trace("DIE_REJECTED_UNKNOWN_FLANGE", punch=punch.tool_id,
+                      die=die.tool_id, operations=unknown_flanges,
+                      opening_mm=opening)
+                continue
             # A die with an opening wider than the available flat flange
             # cannot support that flange on both shoulders. This is a hard
             # geometric inventory constraint, not a ranking warning.

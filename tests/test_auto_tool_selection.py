@@ -147,6 +147,44 @@ class AutoToolSelectionTests(unittest.TestCase):
         self.assertFalse(r.candidates)
         self.assertIn("FLANGE_TOO_SHORT_FOR_DIE:B02", r.rejected[0][2])
 
+
+    def test_nested_sidecar_v_opening_is_read_and_wide_die_rejected(self):
+        c = catalog(
+            [tool("punch", "p")],
+            [tool("die", "wide", datums={"v_opening_mm": 30}),
+             tool("die", "fits", datums={"v_opening_mm": 12})],
+        )
+        with patch(
+            "freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
+            side_effect=plan,
+        ) as planner:
+            r = shortlist(c, [BendRequirement("B01", 100, 8)], object())
+        self.assertEqual([candidate.die_id for candidate in r.candidates], ["fits"])
+        self.assertEqual(planner.call_count, 1)
+        self.assertIn("FLANGE_TOO_SHORT_FOR_DIE:B01", r.rejected[0][2])
+
+    def test_unknown_die_opening_is_rejected_not_assumed_compatible(self):
+        c = catalog([tool("punch", "p")], [tool("die", "unknown")])
+        with patch(
+            "freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
+            side_effect=plan,
+        ) as planner:
+            r = shortlist(c, [BendRequirement("B01", 100, 8)], object())
+        self.assertFalse(r.candidates)
+        self.assertEqual(r.rejected[0][2], "DIE_V_OPENING_UNKNOWN")
+        planner.assert_not_called()
+
+    def test_unknown_flange_is_rejected_not_assumed_compatible(self):
+        c = catalog([tool("punch", "p")], [tool("die", "v12", v_width_mm=12)])
+        with patch(
+            "freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
+            side_effect=plan,
+        ) as planner:
+            r = shortlist(c, [BendRequirement("B01", 100)], object())
+        self.assertFalse(r.candidates)
+        self.assertEqual(r.rejected[0][2], "FLANGE_LENGTH_UNKNOWN:B01")
+        planner.assert_not_called()
+
     def test_no_plan_or_cancel_is_not_feasibility(self):
         c = catalog([tool("punch", "p")], [tool("die", "d")])
         with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",

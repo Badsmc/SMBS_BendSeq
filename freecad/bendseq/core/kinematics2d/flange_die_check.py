@@ -16,6 +16,10 @@ def positive_mm(value):
 def die_opening_mm(die):
     if die is None:
         return None
+    metadata = getattr(die, 'metadata', None)
+    from_metadata = die_opening_from_metadata(metadata)
+    if from_metadata is not None:
+        return from_metadata
     datums = getattr(die, 'die_datums', None)
     for value in (getattr(die, 'v_opening_mm', None), getattr(datums, 'v_opening_mm', None)):
         result = positive_mm(value)
