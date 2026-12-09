@@ -10920,9 +10920,12 @@ class _PreviewPanel:
                             pc.preview_punch_at_current_angle()
                     else:
                         self.session.advance_time(dt)
+                    # During a continuous playback tick, only the current angle
+                    # changes. Refreshing every operation row here also recomputes
+                    # derived machine/gauge previews and starves the 3D frame loop.
+                    # Refresh the full table only when the active operation changes.
                     angle_only = (
-                        getattr(self.session.unfold_data, "dxf_manual", False)
-                        and self.session.active_bend_index == previous_bend
+                        self.session.active_bend_index == previous_bend
                         and self.session.playback_status == PlaybackStatus.PLAYING
                     )
                     self._configure_for_active_bend(angle_only=angle_only)
