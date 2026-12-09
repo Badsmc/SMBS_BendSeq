@@ -45,7 +45,7 @@ class AutoToolSelectionTests(unittest.TestCase):
             side_effect=plan,
         ):
             result = shortlist(
-                c, [BendRequirement("B01", 100)], object(),
+                c, [BendRequirement("B01", 100, 20)], object(),
                 max_results=len(c.dies), max_pairs=len(c.punches) * len(c.dies),
             )
         self.assertEqual(
@@ -55,7 +55,8 @@ class AutoToolSelectionTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), len(c.dies))
 
     def test_continuous_length_mode_ignores_segment_inventory(self):
-        c = catalog([tool("punch", "p", 100, 0)], [tool("die", "d", 100, 0)])
+        c = catalog([tool("punch", "p", 100, 0)],
+                    [tool("die", "d", 100, 0, v_width_mm=12)])
         lengths = {("punch", "p"): 800.0, ("die", "d"): 800.0}
         continuous_plan = dict(status="ASSEMBLY_CANDIDATE_UNVERIFIED",
             punch_segments=[{"length_mm": 800.0}], die_segments=[{"length_mm": 800.0}],
@@ -70,7 +71,8 @@ class AutoToolSelectionTests(unittest.TestCase):
         planner.assert_called_once()
 
     def test_virtual_active_bend_mode_uses_virtual_span_not_source_stock(self):
-        c = catalog([tool("punch", "p", 100, 0)], [tool("die", "d", 100, 0)])
+        c = catalog([tool("punch", "p", 100, 0)],
+                    [tool("die", "d", 100, 0, v_width_mm=12)])
         lengths = {("punch", "p"): 498.18, ("die", "d"): 498.18}
         continuous_plan = dict(status="ASSEMBLY_CANDIDATE_UNVERIFIED",
             punch_segments=[{"length_mm": 498.18}], die_segments=[{"length_mm": 498.18}],
