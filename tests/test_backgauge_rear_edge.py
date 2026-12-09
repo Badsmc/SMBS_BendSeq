@@ -31,6 +31,7 @@ class BackgaugeRearEdgeTests(unittest.TestCase):
     def test_machine_pose_ranks_outermost_panel_first(self):
         class Bend:
             fixed_panel = "FIXED"
+            moving_panel = "MOVING"
 
         section = {
             "fixed_polygon": ((10, 0), (40, 0), (40, 2), (10, 2)),
