@@ -119,6 +119,32 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
             opening = positive_mm(die.metadata.get("v_width_mm"))
             if opening is None:
                 opening = positive_mm(die.metadata.get("v_opening_mm"))
+            # A die with an opening wider than the available flat flange
+            # cannot support that flange on both shoulders. This is a hard
+            # geometric inventory constraint, not a ranking warning.
+            short_flanges = tuple(
+                (bend.bend_id, positive_mm(bend.flange_mm))
+                for bend in bends
+                if positive_mm(bend.flange_mm) is not None
+                and flange_below_opening(positive_mm(bend.flange_mm), opening)
+            )
+            if short_flanges:
+                reason = "; ".join(
+                    f"FLANGE_TOO_SHORT_FOR_DIE:{bend_id}:"
+                    f"{flange:.3f}mm<V_HALF_{nominal_flange_support_mm(opening):.3f}mm"
+                    for bend_id, flange in short_flanges
+                )
+                rejected.append((punch.tool_id, die.tool_id, reason))
+                trace(
+                    "DIE_REJECTED_FLANGE_SUPPORT",
+                    punch=punch.tool_id,
+                    die=die.tool_id,
+                    opening_mm=opening,
+                    nominal_min_flange_mm=nominal_flange_support_mm(opening),
+                    short_bends=short_flanges,
+                    reason=reason,
+                )
+                continue
             warnings = ["TECHNOLOGY_AND_COLLISIONS_NOT_CHECKED" if technology_inputs is None else "COLLISIONS_NOT_CHECKED"]
             if ignore_segments:
                 warnings.append(

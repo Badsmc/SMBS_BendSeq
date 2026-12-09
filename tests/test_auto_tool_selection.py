@@ -108,15 +108,44 @@ class AutoToolSelectionTests(unittest.TestCase):
         self.assertFalse(r.candidates)
         self.assertTrue(all(row[2] == "TOOL_LENGTH_UNAVAILABLE" for row in r.rejected))
 
-    def test_nominal_flange_warning_ranks_lower(self):
-        c = catalog([tool("punch", "p")], [tool("die", "wide", v_width_mm=30),
-                                          tool("die", "narrow", v_width_mm=12)])
-        with patch("freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
-                   side_effect=plan):
-            r = shortlist(c, [BendRequirement("B01", 100, 8)], object())
-        self.assertEqual(r.candidates[0].die_id, "narrow")
-        self.assertNotIn("FLANGE_BELOW_HALF_V: B01", r.candidates[0].warnings)
-        self.assertIn("FLANGE_BELOW_HALF_V: B01", r.candidates[1].warnings)
+    def test_die_with_v_opening_larger_than_flange_is_rejected(self):
+        c = catalog(
+            [tool("punch", "p")],
+            [tool("die", "wide", v_width_mm=30),
+             tool("die", "fits", v_width_mm=12)],
+        )
+        events = []
+        with patch(
+            "freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
+            side_effect=plan,
+        ) as planner:
+            r = shortlist(
+                c, [BendRequirement("B01", 100, 8)], object(),
+                trace=lambda event, **data: events.append((event, data)),
+            )
+        self.assertEqual([candidate.die_id for candidate in r.candidates], ["fits"])
+        self.assertEqual(planner.call_count, 1)
+        self.assertEqual(
+            r.rejected,
+            (("p", "wide", "FLANGE_TOO_SHORT_FOR_DIE:B01:8.000mm<V_HALF_15.000mm"),),
+        )
+        rejected = next(data for event, data in events
+                        if event == "DIE_REJECTED_FLANGE_SUPPORT")
+        self.assertEqual(rejected["short_bends"], (("B01", 8.0),))
+
+    def test_die_support_is_checked_for_every_bend_in_shared_shortlist(self):
+        c = catalog(
+            [tool("punch", "p")],
+            [tool("die", "v12", v_width_mm=12)],
+        )
+        r = shortlist(
+            c,
+            [BendRequirement("B01", 100, 20),
+             BendRequirement("B02", 100, 5.9)],
+            object(),
+        )
+        self.assertFalse(r.candidates)
+        self.assertIn("FLANGE_TOO_SHORT_FOR_DIE:B02", r.rejected[0][2])
 
     def test_no_plan_or_cancel_is_not_feasibility(self):
         c = catalog([tool("punch", "p")], [tool("die", "d")])
