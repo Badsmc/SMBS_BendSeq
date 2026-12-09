@@ -11200,9 +11200,11 @@ class _PreviewPanel:
                                          **check)
                 # draw() runs at the playback rate. Avoid sending unchanged text
                 # and visibility updates through Qt on every animation frame.
-                if banner.text() != text:
+                current_text = banner.text() if hasattr(banner, "text") else None
+                if current_text != text:
                     banner.setText(text)
-                if banner.isHidden() == bool(text):
+                is_hidden = banner.isHidden() if hasattr(banner, "isHidden") else None
+                if is_hidden is None or is_hidden == bool(text):
                     banner.setVisible(bool(text))
                 if not text:
                     self._flange_warning_notified = None

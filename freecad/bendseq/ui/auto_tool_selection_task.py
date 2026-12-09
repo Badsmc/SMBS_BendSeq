@@ -480,6 +480,35 @@ def show_operation_auto_tool_selection(
             if state["cancel"].is_set():
                 fail(tr("auto_tool_stop"))
                 return
+            # Confirm a newly selected unverified row before restoring the
+            # previous active variant. Declining must leave the current setup intact.
+            if state.get("selection_ready") and state.get("live_assignment_mutated"):
+                requested_index = selector.currentIndex()
+                rows = state.get("selectable", ())
+                if (0 <= requested_index < len(rows)
+                        and rows[requested_index][4] not in SAMPLED_CLEAR
+                        and state.get("confirmed_unverified_index") != requested_index):
+                    answer = widgets.QMessageBox.question(
+                        dialog,
+                        "Apply unverified solution?",
+                        "This candidate is not sampled-clear in 2D and requires native Mesh review. "
+                        "It will be saved as UNVERIFIED. This is not a confirmed 3D collision "
+                        "and is not proof of clearance. Activate this sequence and tooling?",
+                        widgets.QMessageBox.Yes | widgets.QMessageBox.No,
+                        widgets.QMessageBox.No,
+                    )
+                    if answer != widgets.QMessageBox.Yes:
+                        previous_index = state.get("active_index")
+                        if previous_index is not None:
+                            selector.blockSignals(True)
+                            selector.setCurrentIndex(previous_index)
+                            selector.blockSignals(False)
+                        state["selection_ready"] = False
+                        progress.setText(
+                            "The unverified variant was not activated. The previous active variant remains in use."
+                        )
+                        return
+                    state["confirmed_unverified_index"] = requested_index
             # A different row always starts from the immutable pre-search state;
             # never stack a new candidate on top of the previously selected one.
             restore_base_selection()
@@ -609,6 +638,7 @@ def show_operation_auto_tool_selection(
             # Keep the operator shortlist compact. Each row is a complete
             # sequence + per-operation tooling map, not an isolated tool pair.
             selectable = selectable[:10]
+            state["selectable"] = tuple(selectable)
             active_weights = dict(state["snapshot"][10])
             weights_text = ", ".join(
                 f"{name}={value:g}" for name, value in sorted(active_weights.items())
@@ -738,7 +768,7 @@ def show_operation_auto_tool_selection(
                 plan = base_plan
             index = plan_index
             allow_unverified = selected_status not in SAMPLED_CLEAR
-            if allow_unverified:
+            if allow_unverified and state.get("confirmed_unverified_index") != chosen_index:
                 answer = widgets.QMessageBox.question(
                     dialog,
                     "Apply unverified solution?",
@@ -759,6 +789,7 @@ def show_operation_auto_tool_selection(
                         "The unverified variant was not activated. The previous active variant remains in use."
                     )
                     return
+                state["confirmed_unverified_index"] = chosen_index
             log(
                 "SOLUTION_SELECTED",
                 rank=chosen_index + 1,
