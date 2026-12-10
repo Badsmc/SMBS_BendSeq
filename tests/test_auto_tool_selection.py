@@ -178,16 +178,22 @@ class AutoToolSelectionTests(unittest.TestCase):
         self.assertEqual(r.rejected[0][2], "DIE_V_OPENING_UNKNOWN")
         planner.assert_not_called()
 
-    def test_unknown_flange_is_rejected_not_assumed_compatible(self):
+    def test_unknown_flange_is_kept_as_unverified_candidate(self):
         c = catalog([tool("punch", "p")], [tool("die", "v12", v_width_mm=12)])
+        events = []
         with patch(
             "freecad.bendseq.core.kinematics2d.auto_tool_selection.plan_pair_for_bend",
             side_effect=plan,
         ) as planner:
-            r = shortlist(c, [BendRequirement("B01", 100)], object())
-        self.assertFalse(r.candidates)
-        self.assertEqual(r.rejected[0][2], "FLANGE_LENGTH_UNKNOWN:B01")
-        planner.assert_not_called()
+            r = shortlist(
+                c, [BendRequirement("B01", 100)], object(),
+                trace=lambda event, **data: events.append((event, data)),
+            )
+        self.assertEqual(len(r.candidates), 1)
+        self.assertIn("FLANGE_SUPPORT_UNVERIFIED:B01", r.candidates[0].warnings)
+        self.assertEqual(r.candidates[0].status, "CANDIDATE_UNVERIFIED")
+        planner.assert_called_once()
+        self.assertTrue(any(event == "DIE_FLANGE_SUPPORT_UNVERIFIED" for event, _ in events))
 
     def test_no_plan_or_cancel_is_not_feasibility(self):
         c = catalog([tool("punch", "p")], [tool("die", "d", v_width_mm=12)])
