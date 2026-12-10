@@ -99,7 +99,13 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
     trace('INVENTORY_FILTER',
           mode=("VIRTUAL_ACTIVE_BEND_LENGTH" if continuous_length_mode == "VIRTUAL_ACTIVE_BEND"
                 else "PHYSICAL_CONTINUOUS_TOOL_LENGTH" if ignore_segments else "SEGMENT_INVENTORY"),
-          rejected=tuple(rejected), accepted=tuple(stock), required_mm=required)
+          rejected=tuple(rejected), accepted=tuple(stock),
+          accepted_lengths_mm=(
+              {f"{kind}:{tool_id}": float(length)
+               for (kind, tool_id), length in stock.items()}
+              if ignore_segments else {}
+          ),
+          required_mm=required)
     count = 0
     complete = True
     for punch in catalog.punches:
