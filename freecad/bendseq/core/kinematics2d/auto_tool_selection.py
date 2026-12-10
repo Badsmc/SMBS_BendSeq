@@ -123,17 +123,6 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
                 trace("DIE_REJECTED_UNKNOWN_OPENING", punch=punch.tool_id,
                       die=die.tool_id, metadata_keys=tuple(sorted(die.metadata)))
                 continue
-            unknown_flanges = tuple(
-                bend.bend_id for bend in bends
-                if positive_mm(bend.flange_mm) is None
-            )
-            if unknown_flanges:
-                reason = "FLANGE_LENGTH_UNKNOWN:" + ",".join(unknown_flanges)
-                rejected.append((punch.tool_id, die.tool_id, reason))
-                trace("DIE_REJECTED_UNKNOWN_FLANGE", punch=punch.tool_id,
-                      die=die.tool_id, operations=unknown_flanges,
-                      opening_mm=opening)
-                continue
             # A die with an opening wider than the available flat flange
             # cannot support that flange on both shoulders. This is a hard
             # geometric inventory constraint, not a ranking warning.
@@ -161,6 +150,19 @@ def shortlist(catalog, bends, clamps, *, required_span_mm=None, allowance_mm=15.
                 )
                 continue
             warnings = ["TECHNOLOGY_AND_COLLISIONS_NOT_CHECKED" if technology_inputs is None else "COLLISIONS_NOT_CHECKED"]
+            # Missing flange dimensions are not proof of incompatibility.
+            # Keep the pair as an explicitly unverified candidate so FAST/2D
+            # and the later native 3D review can continue; never silently
+            # assume shoulder support or mark this candidate as verified.
+            unknown_flanges = tuple(
+                bend.bend_id for bend in bends
+                if positive_mm(bend.flange_mm) is None
+            )
+            if unknown_flanges:
+                warnings.append("FLANGE_SUPPORT_UNVERIFIED:" + ",".join(unknown_flanges))
+                trace("DIE_FLANGE_SUPPORT_UNVERIFIED", punch=punch.tool_id,
+                      die=die.tool_id, operations=unknown_flanges,
+                      opening_mm=opening)
             if ignore_segments:
                 warnings.append(
                     "SEGMENT_INVENTORY_IGNORED_VIRTUAL_ACTIVE_BEND_LENGTH_USED"
