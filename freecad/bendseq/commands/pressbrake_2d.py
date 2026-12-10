@@ -10982,7 +10982,7 @@ class _PreviewPanel:
                         )
                         self._finish_motion_trace("NATIVE_COLLISION")
                         return
-                    if not self.draw() or not self._playback_alive():
+                    if not self.draw(playback=True) or not self._playback_alive():
                         return
                     if self.session.playback_status == PlaybackStatus.COMPLETED:
                         self._stop_timer()
@@ -11217,18 +11217,40 @@ class _PreviewPanel:
                     widgets.QMessageBox.warning(self, tr("die_flange_warning_title"), text)
 
             def _gauge_limit_geometry(self, index):
-                from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope
-                bounds, face_span = load_gauge_envelope(self.tool_library.library_root)
                 tooling = self.tooling_setup
-                polygons = tooling.die_polygons_machine()
-                outline = polygons[0] if polygons else ()
                 bid = self.session.bend_order[index]
                 length = math.dist(*self.session.fold_state.bends[bid].axis_xyz)
+                die = tooling.die
+                key = (
+                    str(self.tool_library.library_root),
+                    id(die),
+                    tooling.die_machine_transform.to_matrix_tuple(),
+                    bid,
+                    round(length, 6),
+                    tuple(tooling.die_section_spans_xm),
+                )
+                cache = getattr(self, "_gauge_limit_geometry_cache", None)
+                if cache is None:
+                    cache = {}
+                    self._gauge_limit_geometry_cache = cache
+                cached = cache.get(key)
+                if cached is not None:
+                    return cached
+                from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope
+                bounds, face_span = load_gauge_envelope(self.tool_library.library_root)
+                polygons = tooling.die_polygons_machine()
+                outline = polygons[0] if polygons else ()
                 effective = tooling.effective_die_length_mm(length)
                 spans = tooling.die_section_spans_xm
                 if not spans and effective is not None:
                     spans = ((-effective / 2.0, effective / 2.0),)
-                return bounds, face_span, outline, spans
+                result = (bounds, face_span, outline, spans)
+                cache[key] = result
+                # Bound memory when the user changes tools or loads many parts.
+                if len(cache) > 32:
+                    cache.clear()
+                    cache[key] = result
+                return result
 
             def _limit_gauge_height(self, index, position, preferred_z, *, stations=None):
                 from freecad.bendseq.core.kinematics2d.gauge_motion_limits import bounded_gauge_height
@@ -11263,15 +11285,18 @@ class _PreviewPanel:
                     id(session), order, id(model), index,
                     tuple(sorted(orientations.items())),
                     frozenset(self._fast_advisory_orientation_keys),
+                    id(self.tooling_setup.die),
+                    self.tooling_setup.die_machine_transform.to_matrix_tuple(),
                 )
+                # Check the result cache before loading gauge-envelope geometry.
+                # Previously _gauge_limit_geometry() ran before this lookup on
+                # every playback frame, even when the stop target was unchanged.
+                if key in self._backgauge_preview_cache:
+                    return self._backgauge_preview_cache[key]
                 try:
                     bounds = self._gauge_limit_geometry(index)
                 except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:
                     return None, tr("gauge_limit_geometry_unavailable", error=str(exc))
-                key += (id(self.tooling_setup.die), self.tooling_setup.die_machine_transform.to_matrix_tuple(),
-                        bounds)
-                if key in self._backgauge_preview_cache:
-                    return self._backgauge_preview_cache[key]
                 bend_id = order[index]
                 try:
                     from freecad.bendseq.core.kinematics2d.gauge_preview import (
@@ -11350,9 +11375,14 @@ class _PreviewPanel:
                 bend_id = self.session.bend_order[index]
                 return self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[0]
 
-            def draw(self):
+            def draw(self, *, playback=False):
                 if not self._playback_alive():
                     return False
+                if playback:
+                    # Animation ticks must not refresh task-panel diagnostics,
+                    # flange warnings or orientation text. Those values change
+                    # only when the operation/setup changes, not at every angle.
+                    return self._update_3d_preview()
                 self._refresh_flange_warning()
                 self._update_task_progress()
                 self._update_loading_orientation_label()

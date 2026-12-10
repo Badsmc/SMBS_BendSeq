@@ -4,6 +4,45 @@ import unittest
 
 
 class SimulationPlaybackPerformanceTest(unittest.TestCase):
+    def test_animation_draw_skips_nonvisual_task_panel_refreshes(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/commands/pressbrake_2d.py"
+        )
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        draw = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "draw"
+        )
+        playback_branch = next(
+            node for node in draw.body
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Name)
+            and node.test.id == "playback"
+        )
+        branch_source = ast.unparse(playback_branch)
+        self.assertIn("return self._update_3d_preview()", branch_source)
+        self.assertNotIn("_refresh_flange_warning", branch_source)
+        self.assertNotIn("_update_task_progress", branch_source)
+        self.assertNotIn("_update_loading_orientation_label", branch_source)
+
+    def test_backgauge_geometry_cache_is_checked_before_geometry_load(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/commands/pressbrake_2d.py"
+        )
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        method = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "_backgauge_preview_position"
+        )
+        source_text = ast.unparse(method)
+        self.assertLess(
+            source_text.index("if key in self._backgauge_preview_cache"),
+            source_text.index("self._gauge_limit_geometry(index)"),
+        )
+
     def test_same_operation_playback_tick_does_not_refresh_the_full_operation_table(self):
         source = (
             Path(__file__).resolve().parents[1]
