@@ -8599,6 +8599,7 @@ class _PreviewPanel:
                             trace=lambda event, **data: _desktop_debug_event(
                                 "OPERATION_TOOL_MESH_" + event, **data
                             ),
+                            operation_ids=tuple(step.operation_id for step in operations),
                         )
                     else:
                         report = screen_mesh_sequence(
