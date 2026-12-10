@@ -314,7 +314,9 @@ def show_operation_auto_tool_selection(
                     log("PROFILE_UNAVAILABLE", tool_id=tool.tool_id,
                         kind=kind, error=str(profile_error))
             continuous_lengths = {}
-            continuous_mode = "VIRTUAL_ACTIVE_BEND" if snap[-1] else "PHYSICAL"
+            continuous_mode = (
+                "VIRTUAL_ACTIVE_BEND" if ignore_segments and snap[-1] else "PHYSICAL"
+            )
             if ignore_segments:
                 from freecad.bendseq.core.kinematics2d.native_tool_loader import (
                     load_native_punch, load_native_die,
