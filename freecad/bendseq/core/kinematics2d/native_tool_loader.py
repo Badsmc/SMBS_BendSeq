@@ -205,7 +205,7 @@ def _measured_source_length_mm(raw_cad_shape: Any, declared_length_mm: Any, tool
     if declared is None or not math.isfinite(declared) or declared <= 1e-3:
         message = (
             f"{tool_id}: sidecar length {declared_length_mm!r} is missing/invalid; "
-            f"using native CAD length {measured:.3f} mm.\\n"
+            f"using native CAD length {measured:.3f} mm.\n"
         )
     elif abs(declared - measured) > max(0.1, measured * 0.001):
         message = (
