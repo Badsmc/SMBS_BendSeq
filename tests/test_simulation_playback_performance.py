@@ -19,6 +19,31 @@ class SimulationPlaybackPerformanceTest(unittest.TestCase):
         self.assertIn("if update_gauges", source_text)
         self.assertNotIn("update_clamps", source_text.split("if playback:", 1)[1].split("else:", 1)[0])
 
+    def test_playback_hides_static_frame_and_clamps_until_pause(self):
+        machine = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/ui/coin3d_machine.py"
+        )
+        viewer = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/ui/coin3d_viewer.py"
+        )
+        machine_tree = ast.parse(machine.read_text(encoding="utf-8"))
+        frame = next(
+            node for node in ast.walk(machine_tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "update_frame"
+        )
+        frame_source = ast.unparse(frame)
+        self.assertIn("not playback", frame_source)
+        viewer_tree = ast.parse(viewer.read_text(encoding="utf-8"))
+        update = next(
+            node for node in ast.walk(viewer_tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "update_machine"
+        )
+        update_source = ast.unparse(update)
+        self.assertIn("self._machine.clamps.whichChild.setValue", update_source)
+        self.assertIn("self._machine.coin.SO_SWITCH_NONE", update_source)
+
     def test_playback_machine_frame_avoids_rechecking_static_machine_files(self):
         source = (
             Path(__file__).resolve().parents[1]

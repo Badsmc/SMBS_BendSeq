@@ -370,8 +370,12 @@ class CoinMachineScene:
         # immutable. Avoid filesystem stat calls and mount-geometry checks on
         # every frame; only move the existing ram node.
         if playback and self.frame_key is not None:
+            # Hide the heavy static machine frame while the operator is
+            # actively orbiting the live animation. The sheet, punch, die and
+            # backgauge remain visible; normal draw() restores the frame on pause.
             self.frame.whichChild.setValue(
-                self.coin.SO_SWITCH_ALL if visible and not self.frame_error
+                self.coin.SO_SWITCH_ALL
+                if visible and not playback and not self.frame_error
                 else self.coin.SO_SWITCH_NONE
             )
             self.last_ram_z = float(ram_z)
