@@ -17,7 +17,11 @@ class SimulationPlaybackPerformanceTest(unittest.TestCase):
         source_text = ast.unparse(method)
         self.assertIn("if playback", source_text)
         self.assertIn("if update_gauges", source_text)
-        self.assertNotIn("update_clamps", source_text.split("if playback:", 1)[1].split("else:", 1)[0])
+        playback_source = source_text.split("if playback:", 1)[1].split("else:", 1)[0]
+        # Clamps may be initialized once if playback starts before any normal
+        # draw; an already initialized layout is never rebuilt per frame.
+        self.assertIn("self._machine.clamp_config_key is None", playback_source)
+        self.assertIn("self._machine.update_clamps", playback_source)
 
     def test_playback_keeps_static_frame_and_cached_clamps_visible(self):
         machine = (
@@ -34,7 +38,7 @@ class SimulationPlaybackPerformanceTest(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name == "update_frame"
         )
         frame_source = ast.unparse(frame)
-        self.assertIn("if visible and not self.frame_error", frame_source)
+        self.assertIn("visible and (not self.frame_error)", frame_source)
         viewer_tree = ast.parse(viewer.read_text(encoding="utf-8"))
         update = next(
             node for node in ast.walk(viewer_tree)
