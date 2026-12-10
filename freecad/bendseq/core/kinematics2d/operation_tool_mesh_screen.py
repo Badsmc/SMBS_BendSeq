@@ -14,10 +14,16 @@ from .operation_tooling_cycle import (
 def screen_operation_tool_sequence(session, base_tooling, assignment_book, profiles,
                                    orientations, config, *, budget_seconds=60.0,
                                    min_overlap_mm3=1e-4, progress=None,
-                                   on_collision=None, trace=lambda *a, **k: None):
-    """Prepare exact assigned native tool meshes and screen the full operation list."""
+                                   on_collision=None, trace=lambda *a, **k: None,
+                                   operation_ids=None):
+    """Prepare exact assigned native tool meshes and screen the requested operations."""
     started = perf_counter()
-    order = tuple(op.operation_id for op in session.controller.operation_steps)
+    all_operations = tuple(session.controller.operation_steps)
+    all_order = tuple(op.operation_id for op in all_operations)
+    order = all_order if operation_ids is None else tuple(str(value) for value in operation_ids)
+    if len(set(order)) != len(order) or any(value not in all_order for value in order):
+        raise ValueError("Requested Mesh operations must be unique members of the active sequence")
+    selected = set(order)
 
     def check_budget():
         if perf_counter() - started >= budget_seconds:
@@ -26,9 +32,11 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
     try:
         if not order:
             raise ValueError("No operations to check")
-        operations = tuple(session.controller.operation_steps)
+        # Build the shared cycle from the complete sequence so station/tool
+        # placement remains identical, but only prepare and screen the requested
+        # prefix. This is important for manual-order prefix checks.
         sections, zones = build_operation_cross_sections(
-            session.fold_state, operations, session.panel_vertices_xy,
+            session.fold_state, all_operations, session.panel_vertices_xy,
             segments=16,
         )
         cycle, identities = build_operation_tool_cycle(
@@ -42,7 +50,9 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
             raise ValueError("Per-operation cycle layout does not cover every operation")
         check_budget()
         meshes = {}
-        for operation_id, (tooling, _midpoint) in zip(order, cycle.operation_setup):
+        for operation_id, (tooling, _midpoint) in zip(all_order, cycle.operation_setup):
+            if operation_id not in selected:
+                continue
             check_budget()
             operation = next(
                 op for op in session.controller.operation_steps
