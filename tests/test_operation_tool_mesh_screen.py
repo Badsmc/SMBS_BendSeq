@@ -94,6 +94,52 @@ class OperationToolMeshScreenTests(unittest.TestCase):
         self.assertEqual(report["tooling_assignments"]["B02"]["identity"], "identity-2")
         self.assertEqual(report["scope"], "PER_OPERATION_TOOLING_SAMPLED")
 
+    def test_requested_prefix_does_not_mesh_or_report_unselected_suffix(self):
+        identities = {"B01": "identity-1", "B02": "identity-2"}
+
+        def fake_native(tooling, _virtual, _check):
+            yield "punch", tooling.punch, [("triangle",)]
+            yield "die", tooling.die, [("triangle",)]
+
+        expected_report = {
+            "completed": ["B01"], "pending": [],
+            "findings": [], "unresolved": [], "conditional_findings": [],
+            "forming_contact_slivers": [], "samples": 10, "reason": "",
+        }
+        with patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.build_operation_cross_sections",
+            return_value=({}, {}),
+        ), patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.build_operation_tool_cycle",
+            return_value=(self.cycle, identities),
+        ), patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.native_tool_meshes",
+            side_effect=fake_native,
+        ) as native_meshes, patch(
+            "freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen.screen_mesh_sequence",
+            return_value=expected_report,
+        ) as screen:
+            report = screen_operation_tool_sequence(
+                self.session, object(), self.assignments, {}, {},
+                SimpleNamespace(initial_clearance_mm=2.0),
+                budget_seconds=10.0, operation_ids=("B01",),
+            )
+
+        self.assertEqual(native_meshes.call_count, 2)
+        self.assertEqual(screen.call_args.args[2], ("B01",))
+        self.assertEqual(set(screen.call_args.kwargs["operation_tool_meshes"]), {"B01"})
+        self.assertEqual(set(report["tooling_assignments"]), {"B01"})
+
+    def test_invalid_requested_operation_ids_fail_closed(self):
+        report = screen_operation_tool_sequence(
+            self.session, object(), self.assignments, {}, {},
+            SimpleNamespace(initial_clearance_mm=2.0),
+            budget_seconds=10.0, operation_ids=("B99",),
+        )
+        self.assertEqual(report["completed"], [])
+        self.assertEqual(report["pending"], ["B99"])
+        self.assertIn("unique members", report["reason"])
+
     def test_preparation_fails_closed_when_assignment_missing(self):
         cycle = SimpleNamespace(operation_setup=((self.toolings[0], 0.0),))
         with patch(
