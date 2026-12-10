@@ -33,6 +33,7 @@ class ShortlistCandidateCheck:
     # Number of consecutive operations whose sampled tool-section verdict
     # was CLEAR/TOUCH; never a count of physically 3D-certified bends.
     clear_prefix_steps: int = 0
+    score_breakdown: tuple[tuple[str, float], ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -41,6 +42,7 @@ class ShortlistCandidateCheck:
             "sampled_steps": self.sampled_steps,
             "cached_steps": self.cached_steps,
             "clear_prefix_steps": self.clear_prefix_steps,
+            "score_breakdown": dict(self.score_breakdown),
             "first_issue": self.first_issue,
             "failed_transition": (
                 {"completed_mask": self.failed_transition[0],
@@ -85,11 +87,12 @@ class ShortlistScreenReport:
 _RANK = {
     "SAMPLED_2D_TOOLS_GAUGE_CLEAR": 0,
     "SAMPLED_2D_TOOLS_ONLY": 1,
-    "PARTIAL_UNVERIFIED": 2,
-    "STAGED_UNSUPPORTED": 3,
-    "NO_TOOLING": 3,
-    "BUDGET_EXCEEDED": 3,
-    "NOT_CHECKED": 3,
+    "NEEDS_3D_REVIEW": 2,
+    "PARTIAL_UNVERIFIED": 3,
+    "STAGED_UNSUPPORTED": 4,
+    "NO_TOOLING": 4,
+    "BUDGET_EXCEEDED": 4,
+    "NOT_CHECKED": 4,
     "POTENTIAL_2D_INTERFERENCE": 4,
     "STATIC_TOOLING_BLOCK": 5,
 }
@@ -182,14 +185,29 @@ def _probe_existing_stage_b(
                 and row[2][1:].isdigit())
             or row[2].startswith("other_zone:")
         ), collisions[0] if collisions else None)
+        diagnostics = [
+            {
+                "phase": row[0], "tool": row[1], "component": row[2],
+                "status": row[3], "reason": row[4],
+            }
+            for row in getattr(report, "diagnostic_findings", ())[:12]
+            if len(row) >= 5
+        ]
+        context = (
+            "diagnostics=" + repr(diagnostics)
+            + ";sampled_phases=" + repr(tuple(report.sampled_phases))
+            + ";contact_statuses=" + repr(tuple(report.contact_statuses))
+            + ";timing_ms=" + repr(dict(report.timing_ms))
+            + ";machine_pose=" + repr(tuple(report.pose_diagnostics))
+        )
         if hit is not None:
             phase, tool, component, _status, reason = hit[:5]
             tool_note = "tool={};phase={};component={};contact={}".format(
                 tool, phase, component, reason,
             )
-            return ("POTENTIAL_2D_INTERFERENCE",
-                    tool_note + ";" + str(report.reason))
-        return ("POTENTIAL_2D_INTERFERENCE", str(report.reason))
+            return ("NEEDS_3D_REVIEW",
+                    tool_note + ";" + str(report.reason) + ";" + context)
+        return ("NEEDS_3D_REVIEW", str(report.reason) + ";" + context)
     if report.stage == "STAGE_B_BUDGET":
         return ("BUDGET_EXCEEDED", str(report.reason))
     if report.stage != "STAGE_B_PREVIEW":
@@ -212,6 +230,7 @@ def screen_fast_shortlist(
     panel_vertices_xy: Mapping,
     tooling,
     *,
+    tooling_by_operation: Mapping[str, object] | None = None,
     backgauge_model=None,
     budget_seconds: float = 3.0,
     probe: Callable | None = None,
@@ -243,6 +262,11 @@ def screen_fast_shortlist(
         raise ValueError("operation IDs must be unique")
     if any(not isinstance(candidate, FastCandidate) for candidate in candidates):
         raise TypeError("Expected FAST candidates")
+    operation_tooling = dict(tooling_by_operation or {})
+    if operation_tooling and set(operation_tooling) != set(by_id):
+        raise ValueError("tooling_by_operation must cover every operation exactly")
+    if any(value is None for value in operation_tooling.values()):
+        raise ValueError("tooling_by_operation contains missing tooling")
     start = clock()
     deadline = start + budget_seconds
     # Search feedback should verify newly generated candidates first,
@@ -279,14 +303,31 @@ def screen_fast_shortlist(
                 status, issue = "PARTIAL_UNVERIFIED", "invalid_candidate_operation_set"
             elif any(by_id[oid].kind != "SINGLE" for oid in candidate.operation_ids):
                 status, issue = "STAGED_UNSUPPORTED", "prebend_finish_requires_partial_angle_screen"
-            elif (tooling is None or getattr(tooling, "punch", None) is None
-                  or getattr(tooling, "die", None) is None):
+            elif not operation_tooling and (
+                    tooling is None or getattr(tooling, "punch", None) is None
+                    or getattr(tooling, "die", None) is None):
                 status, issue = "NO_TOOLING", "select_punch_and_die_for_2d_screen"
             else:
                 for oid in candidate.operation_ids:
                     op = by_id[oid]
                     reverse = candidate.orientations()[oid]
-                    cache_key = (tuple(sorted(done_angles.items())), op.bend_id, reverse)
+                    step_tooling = operation_tooling.get(oid, tooling)
+                    if (step_tooling is None
+                            or getattr(step_tooling, "punch", None) is None
+                            or getattr(step_tooling, "die", None) is None):
+                        status, issue = "NO_TOOLING", oid + ":assigned_punch_die_missing"
+                        break
+                    tool_identity = (
+                        getattr(getattr(step_tooling, "punch", None), "tool_id", None),
+                        getattr(getattr(step_tooling, "die", None), "tool_id", None),
+                        bool(getattr(getattr(step_tooling, "punch", None), "punch_reversed", False)),
+                        repr(getattr(step_tooling, "tool_assembly", None)),
+                        bool(getattr(step_tooling, "match_active_bend_length", False)),
+                    )
+                    cache_key = (
+                        tuple(sorted(done_angles.items())), oid, op.bend_id,
+                        float(op.target_angle_deg), reverse, tool_identity,
+                    )
                     if cache_key in memo:
                         step_status, step_reason = memo[cache_key]
                         cached += 1
@@ -307,12 +348,12 @@ def screen_fast_shortlist(
                         try:
                             if probe is None:
                                 step_status, step_reason = _probe_existing_stage_b(
-                                    fold_state, op, reverse, tooling, panel_vertices_xy,
+                                    fold_state, op, reverse, step_tooling, panel_vertices_xy,
                                     deadline, backgauge_model=backgauge_model,
                                 )
                             else:
                                 step_status, step_reason = probe(
-                                    fold_state, op, reverse, tooling,
+                                    fold_state, op, reverse, step_tooling,
                                     panel_vertices_xy, deadline,
                                 )
                         except Exception as exc:
@@ -326,6 +367,7 @@ def screen_fast_shortlist(
                                 "SAMPLED_2D_TOOLS_GAUGE_CLEAR",
                                 "SAMPLED_2D_TOOLS_ONLY",
                                 "POTENTIAL_2D_INTERFERENCE",
+                                "NEEDS_3D_REVIEW",
                                 "STATIC_TOOLING_BLOCK"):
                             memo[cache_key] = (step_status, step_reason)
                         sampled += 1
@@ -333,9 +375,14 @@ def screen_fast_shortlist(
                     if step_status == "SAMPLED_2D_TOOLS_ONLY":
                         any_tool_only = True
                     elif step_status != "SAMPLED_2D_TOOLS_GAUGE_CLEAR":
-                        status, issue = step_status, oid + ":" + step_reason
+                        status, issue = (
+                            step_status,
+                            oid + ":reverse_axis=" + str(bool(reverse)) + ":" + step_reason,
+                        )
                         if step_status in (
-                                "POTENTIAL_2D_INTERFERENCE", "STATIC_TOOLING_BLOCK"):
+                                "POTENTIAL_2D_INTERFERENCE",
+                                "NEEDS_3D_REVIEW",
+                                "STATIC_TOOLING_BLOCK"):
                             completed_mask = sum(
                                 1 << positions_by_bend[prior]
                                 for prior in done_angles
@@ -346,10 +393,19 @@ def screen_fast_shortlist(
                 else:
                     if any_tool_only:
                         status = "SAMPLED_2D_TOOLS_ONLY"
+            score_fields = (
+                "estimated_cost", "proximity_risk", "ergonomic_penalty",
+                "nested_fold_penalty", "axis_penalty", "feedback_penalty",
+                "proxy_tool_penalty", "gauge_penalty",
+            )
+            score_breakdown = tuple(
+                (name, float(getattr(candidate, name, 0.0)))
+                for name in score_fields
+            )
             checks[candidate_index] = ShortlistCandidateCheck(
                 tuple(candidate.operation_ids), status, sampled, cached,
                 issue, clock() - c_start, first_blocker,
-                len(done_angles),
+                len(done_angles), score_breakdown,
             )
     finally:
         fold_state.angles.clear()

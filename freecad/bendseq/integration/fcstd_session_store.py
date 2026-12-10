@@ -13,9 +13,18 @@ from hashlib import sha256
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 
 from freecad.bendseq.integration.document_group import group_document_objects
+
+from freecad.bendseq.core.kinematics2d.station_persistence import encode_station_setup, decode_project_stations
+from freecad.bendseq.core.kinematics2d.bend_tool_assignment_persistence import (
+    encode_tool_assignments, decode_tool_assignments,
+)
+from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+    BendToolAssignment, BendToolAssignmentBook,
+)
 
 SCHEMA = "org.smbs.pressbrakesim.fcstd.session"
 SCHEMA_VERSION = 1
@@ -308,6 +317,11 @@ def build_snapshot(
         if getattr(getattr(session, "controller", None), "has_stages", False)
         else []
     )
+    operation_records = tuple(
+        session.controller.operation_steps
+        if getattr(getattr(session, "controller", None), "operation_steps", None) is not None
+        else ()
+    )
     stage_ids = {
         step["operation_id"] for step in stage_steps
         if step["operation_id"] not in canonical
@@ -394,6 +408,9 @@ def build_snapshot(
         "tooling": {
             "punch": tool_reference(getattr(tooling, "punch", None)),
             "die": tool_reference(getattr(tooling, "die", None)),
+            "punch_reversed": bool(
+                getattr(getattr(tooling, "punch", None), "punch_reversed", False)
+            ),
             "match_active_bend_length": bool(tooling.match_active_bend_length),
             "segment_assembly_active": getattr(tooling, "tool_assembly", None) is not None,
             "allow_end_zone_collision": bool(tooling.allow_end_zone_collision),
@@ -420,6 +437,38 @@ def build_snapshot(
             "reason": "Saved reports are historical evidence, never live clearance",
         },
     }
+    op_ids=[str(op.operation_id) for op in operation_records] or order
+    try:
+        effective_operations = operation_records or tuple(
+            SimpleNamespace(operation_id=bid, bend_id=bid) for bid in order
+        )
+        assignment_book = getattr(session, "tool_assignments", None)
+        if assignment_book is None or len(assignment_book) == 0:
+            legacy_punch_id = getattr(getattr(tooling, "punch", None), "tool_id", None)
+            legacy_die_id = getattr(getattr(tooling, "die", None), "tool_id", None)
+            assignment_book = BendToolAssignmentBook(
+                BendToolAssignment(
+                    operation_id=str(op.operation_id),
+                    bend_id=str(op.bend_id),
+                    punch_tool_id=legacy_punch_id,
+                    die_tool_id=legacy_die_id,
+                    punch_reversed=bool(
+                        getattr(getattr(tooling, "punch", None), "punch_reversed", False)
+                    ),
+                )
+                for op in effective_operations
+            )
+        snapshot["tooling"]["operation_assignments"] = encode_tool_assignments(
+            assignment_book, effective_operations,
+        )
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise EmbeddedSessionError("Invalid operation tooling assignments: " + str(exc)) from exc
+    draft=getattr(session,"station_draft",None)
+    if draft is not None:
+        if any(op not in op_ids for op,_ in draft.assignments):
+            raise EmbeddedSessionError("Station draft contains obsolete operation assignment")
+        snapshot["tooling"]["station_setup"]=encode_station_setup(draft,operation_ids=op_ids)
+    decode_project_stations(snapshot["tooling"],op_ids)
     encoded = _json_bytes(snapshot)
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise EmbeddedSessionError("Embedded SMBS JSON exceeds 4 MiB")
@@ -547,9 +596,27 @@ def decode_snapshot(raw):
         raise EmbeddedSessionError("Invalid execution mode")
     if type(tooling.get("segment_assembly_active", False)) is not bool:
         raise EmbeddedSessionError("Invalid segmented tooling setting")
+    if type(tooling.get("punch_reversed", False)) is not bool:
+        raise EmbeddedSessionError("Invalid punch orientation setting")
     # Prior version-1 FCStd documents omit these optional sections.
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
+    current_operations = (
+        [SimpleNamespace(operation_id=s["operation_id"], bend_id=s["bend_id"])
+         for s in operation_steps]
+        if operation_steps else
+        [SimpleNamespace(operation_id=bid, bend_id=bid) for bid in order]
+    )
+    try:
+        decode_project_stations(tooling, [op.operation_id for op in current_operations])
+        decode_tool_assignments(
+            tooling.get("operation_assignments"), current_operations,
+            legacy_punch_id=(tooling.get("punch") or {}).get("id"),
+            legacy_die_id=(tooling.get("die") or {}).get("id"),
+            legacy_punch_reversed=tooling.get("punch_reversed", False),
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        raise EmbeddedSessionError("Invalid saved station draft: " + str(exc)) from exc
     for key in ("punch", "die"):
         ref = tooling.get(key)
         if ref is not None and (

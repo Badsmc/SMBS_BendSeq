@@ -153,16 +153,17 @@ def evaluate_loading_setup(
                 orientation, frame, True, "GAUGE_SECTION_UNAVAILABLE", tuple(contacts), **depth,
             )
         edges = _rear_edges(section, bend, station)
-        fixed = next((edge for edge in edges if edge.panel_id == bend.fixed_panel), None)
-        if fixed is None:
-            status = "NO_FIXED_PANEL_REAR_EDGE_IN_SECTION"
-        elif not backgauge.z_min_mm <= fixed.height_mm <= backgauge.z_max_mm:
+        # Backgauge contact follows the outermost exposed rear panel edge.
+        # The kinematic fixed panel is not necessarily the sheet's first
+        # contact surface after the part has been folded.
+        rear = edges[0] if edges else None
+        if rear is None:
+            status = "NO_REAR_PANEL_EDGE_IN_SECTION"
+        elif not backgauge.z_min_mm <= rear.height_mm <= backgauge.z_max_mm:
             status = "REAR_EDGE_OUTSIDE_GAUGE_Z_TRAVEL"
         else:
-            contacts.append(fixed)
-            if edges[0].distance_mm <= fixed.distance_mm + 1e-3:
-                continue
-            status = "OTHER_PANEL_EXTENDS_BEHIND_GAUGE_EDGE"
+            contacts.append(rear)
+            status = "REAR_EDGE_CANDIDATE_2D"
         return MachineSetup(orientation, frame, True, status, tuple(contacts), **depth)
 
     return MachineSetup(orientation, frame, True, "REAR_EDGE_CANDIDATE_2D", tuple(contacts), **depth)

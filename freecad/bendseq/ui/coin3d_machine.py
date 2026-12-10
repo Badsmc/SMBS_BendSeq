@@ -62,9 +62,22 @@ def _cad_mesh(shapes, point_in_view):
     return points, indices
 
 
+def _enable_static_cache(node, coin):
+    """Allow Coin to retain display/bounds caches for immutable geometry."""
+    separator = coin.SoSeparator
+    enabled = getattr(separator, "ON", 1)
+    for field_name in ("renderCaching", "boundingBoxCaching"):
+        try:
+            getattr(node, field_name).setValue(enabled)
+        except (AttributeError, TypeError, ValueError):
+            # Some Coin/Pivy builds expose fewer cache controls.
+            pass
+    return node
+
+
 def _mesh_node(coin, mesh, color, transparency=0.0):
     points, indices = mesh
-    root = coin.SoSeparator()
+    root = _enable_static_cache(coin.SoSeparator(), coin)
     material = coin.SoMaterial()
     material.diffuseColor.setValue(*color)
     material.transparency.setValue(transparency)
@@ -129,7 +142,7 @@ def _moving_mount_face(shape, preferred):
     return candidates[0][1]
 
 
-def load_frame_meshes(library_root):
+def _load_frame_geometry(library_root):
     path = resolve_machine_frame_fcstd(library_root)
     if path is None:
         raise FileNotFoundError("machine_frame.FCStd")
@@ -138,12 +151,6 @@ def load_frame_meshes(library_root):
     sign = mount["operator_y_sign"]
     if sign not in (-1, 1):
         raise ValueError("operator_y_sign must be -1 or +1")
-
-    def at_origin(origin):
-        # Source Z is up. The same proper Z rotation applies to both X and Y
-        # so the open throat faces the operator (+Y_m, negative S in Coin).
-        return lambda p: (-sign * (p.y - origin.y),
-                          sign * (p.x - origin.x), p.z - origin.z)
 
     with _machine_document(path) as doc:
         assembly = doc.getObject(mount["assembly_object"])
@@ -158,17 +165,35 @@ def load_frame_meshes(library_root):
         face = _moving_mount_face(shapes[ram.Name], mount.get("moving_face", "Face1"))
         ram_origin = face.CenterOfMass
         rest_z = float(ram_origin.z-bed_origin.z)
-        common = at_origin(bed_origin)
-        # Both fixed and moving meshes use one XY origin. Only the moving
-        # mesh's Z is expressed relative to its lower attachment plane.
-        # Editing any fixed body, including up, cannot change that datum.
-        frame = _cad_mesh((shapes[body.Name] for body in bodies if body != ram), common)
-        def moving_point(point):
-            x,y,z = common(point)
-            return x,y,z-rest_z
-        beam = _cad_mesh((shapes[ram.Name],), moving_point)
+        fixed = tuple(shapes[body.Name] for body in bodies if body != ram)
+        moving = shapes[ram.Name]
         ram_width = face.BoundBox.XLength
-    return frame, beam, rest_z, float(ram_width)
+    return fixed, moving, bed_origin, rest_z, float(ram_width), sign
+
+
+def load_frame_meshes(library_root):
+    fixed,moving,origin,rest_z,width,sign = _load_frame_geometry(library_root)
+    def common(p):
+        return (-sign*(p.y-origin.y),sign*(p.x-origin.x),p.z-origin.z)
+    def moving_point(p):
+        x,y,z=common(p)
+        return x,y,z-rest_z
+    return _cad_mesh(fixed,common),_cad_mesh((moving,),moving_point),rest_z,width
+
+
+def load_frame_native_shapes(library_root):
+    """Same mount datums as Coin, expressed in machine XYZ, not viewer S/X/Z."""
+    import FreeCAD as App
+    from freecad.bendseq.core.kinematics2d.native_bend_solid_3d import _apply_rigid_transform
+    from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
+    fixed,moving,origin,rest_z,width,sign = _load_frame_geometry(library_root)
+    rotation=((sign,0,0),(0,sign,0),(0,0,1))
+    t=(-sign*origin.x,-sign*origin.y,-origin.z)
+    fixed_pose=PlacementTransform3D(rotation,t)
+    moving_pose=PlacementTransform3D(rotation,(t[0],t[1],t[2]-rest_z))
+    return (tuple(_apply_rigid_transform(shape,fixed_pose,App) for shape in fixed),
+            _apply_rigid_transform(moving,moving_pose,App))
+
 
 
 def load_gauge_mesh(library_root):
@@ -197,12 +222,26 @@ def _gauge_geometry(library_root):
     return _cached_gauge_geometry(*gauge_geometry_key(library_root))
 
 
-@lru_cache(maxsize=8)
-def _cached_gauge_geometry(filename, model_stamp, metadata_stamp):
+def _gauge_source_shape(filename):
     from freecad.bendseq.core.kinematics2d.backgauge_cad_3d import BackgaugeCAD3D
     adapter = BackgaugeCAD3D(library_dir=Path(filename).parent)
     shape, = adapter.preview_positioned_shapes(1.0, 0.0)
-    face = shape.Faces[adapter.stop_face_index - 1]
+    return shape, shape.Faces[adapter.stop_face_index - 1]
+
+
+def load_gauge_native_shape(library_root):
+    import FreeCAD as App
+    filename, _, _ = gauge_geometry_key(library_root)
+    shape,face = _gauge_source_shape(filename)
+    centre=face.CenterOfMass
+    shape=shape.copy()
+    shape.translate(App.Vector(-centre.x,-centre.y,-centre.z))
+    return shape
+
+
+@lru_cache(maxsize=8)
+def _cached_gauge_geometry(filename, model_stamp, metadata_stamp):
+    shape,face = _gauge_source_shape(filename)
     centre, box = face.CenterOfMass, shape.BoundBox
     mesh = _cad_mesh((shape,),
                      lambda p: (centre.y - p.y, p.x - centre.x, p.z - centre.z))
@@ -232,7 +271,7 @@ def _virtual_clamps(coin, spans, height, depth):
         block.addChild(position)
         block.addChild(cube)
         row.addChild(block)
-    return row
+    return _enable_static_cache(row, coin)
 
 
 class CoinMachineScene:
@@ -338,7 +377,22 @@ class CoinMachineScene:
                        if self.punch_top is not None else self.bed_z + self.rest_z)
         self.ram_motion.translation.setValue(0.0, 0.0, self.beam_z)
 
-    def update_frame(self, library_root, tooling, ram_z, visible):
+    def update_frame(self, library_root, tooling, ram_z, visible, *, mount_planes=None,
+                     playback=False):
+        # During playback the machine CAD, tool mounts and clamp layout are
+        # immutable. Avoid filesystem stat calls and mount-geometry checks on
+        # every frame; only move the existing ram node.
+        if playback and self.frame_key is not None:
+            # The fixed CAD mesh is immutable and render-cached. Keep it in
+            # the scene during playback; only the ram's parent translation moves.
+            self.frame.whichChild.setValue(
+                self.coin.SO_SWITCH_ALL
+                if visible and not self.frame_error
+                else self.coin.SO_SWITCH_NONE
+            )
+            self.last_ram_z = float(ram_z)
+            self._position_ram()
+            return self.frame_error if visible else ""
         source_key = _frame_file_key(library_root)
         if self.frame_key != source_key:
             self.frame.removeAllChildren()
@@ -361,16 +415,19 @@ class CoinMachineScene:
         self.frame.whichChild.setValue(self.coin.SO_SWITCH_ALL if visible and not self.frame_error
                                       else self.coin.SO_SWITCH_NONE)
         key = (id(tooling.punch), id(tooling.die), tooling.aligned,
-               tooling.die_machine_transform.to_matrix_tuple())
+               tooling.die_machine_transform.to_matrix_tuple(), mount_planes)
         if key != self.mount_key:
-            die_polygons = tooling.die_polygons_machine()
-            punch_polygons = tooling.punch_polygons_machine() if tooling.punch is not None else None
-            die_outline = die_polygons[0] if die_polygons else ()
-            punch_outline = punch_polygons[0] if punch_polygons else ()
-            self.bed_z = min((z for _, z in die_outline), default=0.0)
+            if mount_planes is None:
+                die_polygons = tooling.die_polygons_machine()
+                punch_polygons = tooling.punch_polygons_machine() if tooling.punch is not None else None
+                die_outline = die_polygons[0] if die_polygons else ()
+                punch_outline = punch_polygons[0] if punch_polygons else ()
+                self.bed_z = min((z for _, z in die_outline), default=0.0)
+                self.punch_top = (max(z for _, z in punch_outline) - tooling.ram_z_mm
+                                  if punch_outline else None)
+            else:
+                self.punch_top, self.bed_z = mount_planes
             self.frame_mount.translation.setValue(0.0, 0.0, self.bed_z)
-            self.punch_top = (max(z for _, z in punch_outline) - tooling.ram_z_mm
-                              if punch_outline else None)
             self.mount_key = key
         self.last_ram_z = float(ram_z)
         self._position_ram()
@@ -396,6 +453,7 @@ class CoinMachineScene:
             else:
                 self.gauge_error = ""
         if self.gauge_error:
+            self.gauges.whichChild.setValue(self.coin.SO_SWITCH_NONE)
             return self.gauge_error
         if len(self.stations) != len(stations):
             self.gauges.removeAllChildren()

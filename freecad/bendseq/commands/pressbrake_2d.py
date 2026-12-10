@@ -35,6 +35,11 @@ from freecad.bendseq.core.kinematics2d.fold_sequence import (
     parse_manual_bend_order,
 )
 from freecad.bendseq.core.kinematics2d.staged_bends import StagedBendSequenceController
+from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
+    BendToolAssignment, BendToolAssignmentBook, ToolAssignmentMode,
+    ToolAssignmentStatus,
+)
+from freecad.bendseq.core.kinematics2d.bend_tool_assignment_persistence import decode_tool_assignments
 from freecad.bendseq.core.kinematics2d.staged_orientation import (
     expanded_operation_orientations, reverse_axis_for_operation,
 )
@@ -363,6 +368,8 @@ class LoadedPartSession:
     active_bend_index: int = 0
     local_bend_dimensions_mm: dict = field(default_factory=dict)
     controller: BendSequenceController = field(init=False)
+    station_draft: object = None
+    tool_assignments: BendToolAssignmentBook = field(default_factory=BendToolAssignmentBook)
 
     def __post_init__(self) -> None:
         self.controller = StagedBendSequenceController(self.fold_state)
@@ -991,7 +998,7 @@ def activate_task_dialog(workspace, key):
 # These pages contain data or callbacks tied to a particular source part.
 _PART_TASK_KEYS = (
     "fast_results", "bend_information", "pdf_export", "mesh",
-    "tool_assembly", "backgauge", "cycle_config", "catalog", "prebend",
+    "tool_assembly", "backgauge", "cycle_config", "catalog", "prebend", "auto_tool_selection", "station_editor",
 )
 
 
@@ -2018,8 +2025,10 @@ class _PreviewPanel:
                 self.operations.stage_drop_owner = self
                 self.operations.setHeaderLabels([
                     tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
-                    tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"),
+                    tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"), tr("stations_station"),
+                    tr("punch"), tr("die"), tr("tool_assignment_mode"), tr("tool_assignment_status"),
                 ])
+                self.operations.setColumnHidden(10, True)
                 self.operations.setDragDropMode(QtWidgets.QAbstractItemView.InternalMove)
                 self.operations.setDefaultDropAction(QtCore.Qt.MoveAction)
                 self.operations.setDropIndicatorShown(True)
@@ -2526,6 +2535,9 @@ class _PreviewPanel:
                 sim_body.addWidget(order_card, 1)
                 # Keep the live sequence directly beneath the fixed controls.
                 playback_layout.addWidget(self.operations, 1)
+                # Inline AUTO tooling results belong directly below the live
+                # operation table, in the same Simulation task page.
+                self._simulation_playback_layout = playback_layout
                 self.fast_save_template_btn = style_action(
                     QtWidgets.QPushButton(tr("save_verified_bend_template")),
                     compact=True,
@@ -2686,6 +2698,9 @@ class _PreviewPanel:
                 import_row.addStretch(1)
                 import_row.addWidget(self.import_tooling_btn)
                 tooling_body.addLayout(import_row)
+                station_button = QtWidgets.QPushButton(tr("stations_title"))
+                station_button.clicked.connect(self._show_station_editor)
+                tooling_body.addWidget(station_button)
                 self.tool_library_btn.hide()
                 td_layout.addWidget(tooling_card)
                 td_layout.setAlignment(QtCore.Qt.AlignTop)
@@ -3223,6 +3238,11 @@ class _PreviewPanel:
                     return
                 trace = self.motion_trace
                 tracing = trace is not None and trace.is_open
+                # Full diagnostic cross-sections are useful when inspecting a
+                # paused pose, but are expensive and unnecessary for ordinary
+                # interactive playback. Explicit motion recording remains on.
+                if self.timer.isActive() and not tracing:
+                    return
                 now = time.monotonic()
                 pc = self.press_cycle
                 bend_id = self.session.active_bend_id
@@ -3284,6 +3304,9 @@ class _PreviewPanel:
                 """Send the shared FoldState, tooling and OCC pose to Coin3D."""
                 if not self._playback_alive():
                     return False
+                transfer_timer = getattr(self, "_station_transfer_timer", None)
+                if transfer_timer is not None:
+                    transfer_timer.stop()
                 viewer = self._preview_3d
                 if self.session is None:
                     viewer.clear_preview()
@@ -3417,6 +3440,18 @@ class _PreviewPanel:
                         fold_state = self.session.fold_state
                         placement = self._current_preview_machine_placement()
                         ram_z = float(self.tooling_setup.ram_z_mm)
+                        active_cycle = self._ensure_press_cycle_controller()
+                        operation_book = getattr(self.session, "tool_assignments", None)
+                        if (active_cycle is None and operation_book is not None
+                                and len(operation_book)):
+                            raise PreviewMeshError(
+                                "Per-operation tooling is incomplete; assign both punch and die."
+                            )
+                        if active_cycle is not None and active_cycle.operation_setup is not None:
+                            active_cycle._sync_bounds_and_orientation_for_active_bend(
+                                reposition_tools=False
+                            )
+                            ram_z = float(active_cycle.ram_z_mm)
                         from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
 
                         playback_group = self._playback_tool_stroke(self.session.controller.active_index)
@@ -3446,21 +3481,69 @@ class _PreviewPanel:
                     viewer.set_sheet_faces(faces, highlighted=highlighted,
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
                     tooling = self.tooling_setup
-                    stations, contact, gauge_note = self._coin_backgauge_positions(
-                        self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
+                    if mesh_hit:
+                        active_cycle = self._ensure_press_cycle_controller()
+                        if active_cycle is not None and active_cycle.operation_setup is not None:
+                            active_index = next(
+                                (i for i, step in enumerate(self.session.controller.operation_steps)
+                                 if step.operation_id == mesh_hit.get("operation")), None
+                            )
+                            if active_index is None:
+                                raise PreviewMeshError("Missing operation tooling for collision preview")
+                            tooling = active_cycle.operation_setup[active_index][0]
+                    elif not inspection and not show_proposal:
+                        active_cycle = self._ensure_press_cycle_controller()
+                        if active_cycle is not None and active_cycle.operation_setup is not None:
+                            active_cycle._sync_bounds_and_orientation_for_active_bend(
+                                reposition_tools=False
+                            )
+                            tooling = active_cycle.tooling
+                    playback = bool(
+                        self.timer.isActive() and not inspection and not mesh_hit
+                        and not show_proposal
                     )
+                    update_gauges = True
+                    if playback:
+                        controller = self.press_cycle
+                        phase = str(getattr(getattr(controller, "phase", None), "value", ""))
+                        transfer_progress = (
+                            round(float(getattr(controller, "transfer_progress", 0.0)) * 20.0) / 20.0
+                            if phase == "TRANSFER" else None
+                        )
+                        gauge_key = (
+                            bend_id, phase, transfer_progress,
+                            id(getattr(tooling, "die", None)),
+                            tooling.die_machine_transform.to_matrix_tuple(),
+                        )
+                        cached_gauge = getattr(self, "_playback_gauge_cache", None)
+                        if cached_gauge is not None and cached_gauge[0] == gauge_key:
+                            stations, contact, gauge_note = cached_gauge[1]
+                            update_gauges = False
+                        else:
+                            gauge_state = self._coin_backgauge_positions(
+                                self.session.bend_order.index(bend_id),
+                            )
+                            stations, contact, gauge_note = gauge_state
+                            self._playback_gauge_cache = (gauge_key, gauge_state)
+                    else:
+                        self._playback_gauge_cache = None
+                        stations, contact, gauge_note = self._coin_backgauge_positions(
+                            self.session.bend_order.index(bend_id),
+                            at_collision=bool(inspection or mesh_hit),
+                        )
                     messages = viewer.update_machine(
                         self.tool_library.library_root, tooling, ram_z,
                         frame_visible=self.machine_preview_checkbox.isChecked(),
                         gauge_stations=stations, gauge_contact=contact,
                         project_clamp_config=self._project_clamp_config,
+                        playback=playback, update_gauges=update_gauges,
                     )
                     section_preview = proposal[1] if show_proposal else None
                     if show_proposal:
                         message = tr("segment_layout_preview", bend=bend_id)
                         if not tooling.visible:
                             tooling = replace(tooling, visible=True)
-                    if section_preview is None and not inspection and not mesh_hit:
+                    if section_preview is None and not inspection and not mesh_hit and not playback:
                         from freecad.bendseq.ui.tool_segment_display import suggested_sections
                         section_preview = suggested_sections(
                             self, inspected_length if inspected_length is not None
@@ -3539,6 +3622,7 @@ class _PreviewPanel:
                     _warn(f"Failed to auto-select tooling: {exc}")
 
             def _refresh_tooling_combos(self):
+                self._operation_tool_choice_cache = None
                 try:
                     punches = self.tool_library.list_tools(ToolKind.PUNCH)
                     dies = self.tool_library.list_tools(ToolKind.DIE)
@@ -3553,7 +3637,9 @@ class _PreviewPanel:
                 self.select_punch_combo.clear()
                 self.select_punch_combo.addItem(tr("none_selected_cb3ce06b"), None)
                 for idx, p in enumerate(punches, 1):
-                    self.select_punch_combo.addItem(f"{p.name} ({p.validation_status.value})", p.tool_id)
+                    active = self.tooling_setup.punch if cur_p == p.tool_id else p
+                    orientation_label = " | " + tr("auto_tool_reversed") if active.punch_reversed else ""
+                    self.select_punch_combo.addItem(f"{p.name} ({p.validation_status.value})" + orientation_label, p.tool_id)
                     if cur_p == p.tool_id:
                         self.select_punch_combo.setCurrentIndex(idx)
                 self.select_punch_combo.blockSignals(False)
@@ -3582,7 +3668,8 @@ class _PreviewPanel:
                     return
                 if activate_task_dialog(self, "pdf_export"):
                     return
-                if not self._apply_typed_manual_order():
+                draft=getattr(self.session,"station_draft",None)
+                if not (draft and draft.stations) and not self._apply_typed_manual_order():
                     return
                 from freecad.bendseq.ui.pdf_export_task import show_pdf_export_task
                 show_pdf_export_task(self, embed_task_dialog)
@@ -3651,6 +3738,10 @@ class _PreviewPanel:
                     return single
                 length = math.dist(*stroke_axis(group, state.bends))
                 setup = self.tooling_setup
+                cycle = getattr(self, "press_cycle", None)
+                if (cycle is not None and cycle.operation_setup is not None
+                        and 0 <= index < len(cycle.operation_setup)):
+                    setup = cycle.operation_setup[index][0]
                 if setup.match_active_bend_length and setup.punch is not None and setup.die is not None:
                     return group
                 if setup.tool_assembly is not None:
@@ -3668,12 +3759,10 @@ class _PreviewPanel:
                 from freecad.bendseq.core.kinematics2d.tooling_assembly import ToolAssembly
 
                 p_inventory, d_inventory, cfg = self._tool_assembly_inputs()
-                # When the user has not configured clamp centres/count, use
-                # the clamp blocks already defined by the active machine model.
-                # This is the same physical source used by the simulation
-                # segment-layout preview; do not invent symmetric clamp
-                # positions because those would not be verified against the
-                # installed machine.
+                # Reuse the clamp blocks already defined by the active machine
+                # model when the user has not configured explicit clamp centres.
+                # Do not invent symmetric positions that are not verified against
+                # the installed machine geometry.
                 if not cfg.centres_mm:
                     machine = getattr(self._preview_3d, "_machine", None)
                     machine_clamp_spans = tuple(
@@ -3820,6 +3909,28 @@ class _PreviewPanel:
                 self._on_tool_inventory_changed()
                 if self.session is not None:
                     self._update_3d_preview(force=True)
+
+            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
+                from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
+                existing_panel = getattr(self, "_auto_tool_selection_panel", None)
+                if existing_panel is not None and self._qt_is_valid(existing_panel):
+                    if getattr(self, "_task_stack", None) is not None:
+                        self._task_stack.setCurrentWidget(self._page_simulation)
+                    return
+                if (self.session is None or self._task_progress_busy or self.timer.isActive()
+                        or self.playing or not self.session.can_reorder()):
+                    self.status.setText(tr("load_a_part_before_calculating_a_layout") if self.session is None
+                                        else tr("stop_the_simulation_or_wait_for_the_check_to"))
+                    return
+                if self._block_legacy_station_check("AUTO_TOOL"):
+                    return
+                if activate_task_dialog(self, "auto_tool_selection"):
+                    return
+                if fallback_reason is not None or self._apply_typed_manual_order():
+                    show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind,
+                        seed_candidates=seed_candidates, fallback_reason=fallback_reason,
+                        ignore_segments=ignore_segments)
+
 
             def _show_manual_tooling_assembly(self):
                 """Show per-bend proposals and an explicit common layout for native OCC."""
@@ -4242,7 +4353,59 @@ class _PreviewPanel:
                 )
 
             def _run_fast_sequence_search(self):
-                """Opt-in bounded shortlist; NEVER claim 3D clearance."""
+                """Open FAST options only; calculations start after Search."""
+                QtCore, _, QtWidgets = _qt()
+                if self.session is None:
+                    self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
+                    return
+                if (self._task_progress_busy or self.playing or self.timer.isActive()
+                        or not self.session.can_reorder()):
+                    self.status.setText(
+                        tr("fast_stop_and_reset_the_simulation_before_changing_or")
+                    )
+                    return
+                if self._block_legacy_station_check("FAST"):
+                    return
+                if activate_task_dialog(self, "fast_search_menu"):
+                    return
+                dialog = QtWidgets.QDialog(self)
+                layout = QtWidgets.QVBoxLayout(dialog)
+                note = QtWidgets.QLabel(tr("fast_choose_tooling_mode_before_search"))
+                note.setWordWrap(True)
+                layout.addWidget(note)
+                auto_tools = QtWidgets.QCheckBox(tr("auto_tool_title"))
+                auto_tools.setObjectName("SMBS_FastAutoTooling")
+                auto_tools.setToolTip(tr("auto_tool_simple_note"))
+                layout.addWidget(auto_tools)
+                ignore_segments = QtWidgets.QCheckBox(
+                    tr("ignore_segment_inventory_use_verified_continuous_cad_length")
+                )
+                ignore_segments.setObjectName("SMBS_FastIgnoreSegments")
+                ignore_segments.setToolTip(tr("ignore_segment_inventory_use_verified_continuous_cad_length"))
+                ignore_segments.setEnabled(False)
+                ignore_segments.setVisible(False)
+                layout.addWidget(ignore_segments)
+                auto_tools.toggled.connect(ignore_segments.setVisible)
+                auto_tools.toggled.connect(ignore_segments.setEnabled)
+                search = QtWidgets.QPushButton(tr("auto_tool_search"))
+                search.setObjectName("SMBS_FastSearch")
+                search.setDefault(True)
+                layout.addWidget(search)
+                def start_search():
+                    use_library = auto_tools.isChecked()
+                    use_continuous_length = ignore_segments.isChecked()
+                    dialog.accept()
+                    QtCore.QTimer.singleShot(
+                        0,
+                        (lambda: self._show_auto_tool_selection(ignore_segments=use_continuous_length))
+                        if use_library else self._execute_fast_sequence_search,
+                    )
+                search.clicked.connect(start_search)
+                embed_task_dialog(self, dialog, tr("fast_find_sequences_up_to_30_s"),
+                                  "fast_search_menu", add_close_button=True)
+
+            def _execute_fast_sequence_search(self):
+                """Search a sequence with the currently selected tooling only."""
                 import FreeCADGui as Gui
                 if self.session is None:
                     self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
@@ -4253,6 +4416,8 @@ class _PreviewPanel:
                         tr("fast_stop_and_reset_the_simulation_before_changing_or")
                     )
                     return
+                if self._block_legacy_station_check("FAST"):
+                    return
                 if activate_task_dialog(self, "fast_results"):
                     return
                 self._set_task_result("FAST", "running", tr("searching_for_a_sequence"))
@@ -4261,6 +4426,7 @@ class _PreviewPanel:
                 )
                 controller = self.session.controller
                 operations = tuple(controller.operation_steps)
+                original_tooling = self._current_native_tooling_identity()
                 pinned = {}
                 for step in operations:
                     if step.operation_id in self._fast_advisory_orientation_keys:
@@ -4306,6 +4472,28 @@ class _PreviewPanel:
                     evidence="GEOMETRY_MATCH_REQUIRES_NEW_2D_3D_CHECKS",
                 )
                 try:
+                    operation_cycle = self._ensure_press_cycle_controller()
+                    assignment_book = getattr(self.session, "tool_assignments", None)
+                    original_operation_tooling_signature = (
+                        self._operation_tooling_cycle_signature(assignment_book, operations)
+                        if assignment_book is not None else None
+                    )
+                    if (operation_cycle is None and assignment_book is not None
+                            and len(assignment_book)):
+                        raise FastSearchError(
+                            "Resolve every operation's punch and die assignment before FAST"
+                        )
+                    per_operation_tooling = None
+                    if (operation_cycle is not None
+                            and operation_cycle.operation_setup is not None):
+                        if len(operation_cycle.operation_setup) != len(operations):
+                            raise FastSearchError(
+                                "Per-operation tooling does not match the current bend plan"
+                            )
+                        per_operation_tooling = {
+                            step.operation_id: operation_cycle.operation_setup[index][0]
+                            for index, step in enumerate(operations)
+                        }
                     report = search_fast_candidates(
                         self.session.fold_state, operations,
                         fixed_orientations=pinned,
@@ -4313,7 +4501,8 @@ class _PreviewPanel:
                         weights=self._selected_operation_weights().to_dict(),
                         screen_tool_center_axis=True,
                         axis_clearance_mm=1.0,
-                        tooling_setup=self.tooling_setup,
+                        tooling_setup=None if per_operation_tooling is not None else self.tooling_setup,
+                        tooling_by_operation=per_operation_tooling,
                         backgauge_model=self.backgauge_model,
                         limit_seconds=30.0,
                         beam_width=32,
@@ -4716,6 +4905,7 @@ class _PreviewPanel:
                         )
 
                 def check_fast_shortlist_2d():
+                    fallback_reason = None
                     # Start after the native Tasks page is shown; Stage B
                     # ranking remains separate from the initial FAST search.
                     if (not self._qt_is_valid(dialog)
@@ -4724,7 +4914,12 @@ class _PreviewPanel:
                         return
                     if (self.session is None or
                             self.session.controller is not controller or
-                            tuple(controller.operation_steps) != operations):
+                            tuple(controller.operation_steps) != operations
+                            or self._current_native_tooling_identity() != original_tooling
+                            or (assignment_book is not None and
+                                self._operation_tooling_cycle_signature(
+                                    assignment_book, operations
+                                ) != original_operation_tooling_signature)):
                         hint.setText(
                             tr("2d_the_operation_list_changed_run_fast_again")
                         )
@@ -4748,6 +4943,7 @@ class _PreviewPanel:
                             self.session.fold_state, operations,
                             tuple(all_candidates), self.session.panel_vertices_xy,
                             self.tooling_setup,
+                            tooling_by_operation=per_operation_tooling,
                             backgauge_model=self.backgauge_model,
                             budget_seconds=3.0,
                             transition_cache=screen_cache,
@@ -4782,6 +4978,7 @@ class _PreviewPanel:
                                 backgauge_model=self.backgauge_model,
                                 screen=screen,
                                 tooling_setup=self.tooling_setup,
+                                tooling_by_operation=per_operation_tooling,
                                 budget_seconds=2.5,
                             )
                             forced_sides_done[0] = True
@@ -4817,6 +5014,7 @@ class _PreviewPanel:
                                     tuple(all_candidates),
                                     self.session.panel_vertices_xy,
                                     self.tooling_setup,
+                                    tooling_by_operation=per_operation_tooling,
                                     backgauge_model=self.backgauge_model,
                                     budget_seconds=3.0,
                                     transition_cache=screen_cache,
@@ -4840,6 +5038,7 @@ class _PreviewPanel:
                             backgauge_model=self.backgauge_model,
                             fixed_orientations=pinned,
                             tooling_setup=self.tooling_setup,
+                            tooling_by_operation=per_operation_tooling,
                             limit_seconds=1.5,
                             max_candidates=8,
                         )
@@ -4859,6 +5058,7 @@ class _PreviewPanel:
                                 tuple(all_candidates),
                                 self.session.panel_vertices_xy,
                                 self.tooling_setup,
+                                tooling_by_operation=per_operation_tooling,
                                 backgauge_model=self.backgauge_model,
                                 budget_seconds=3.0,
                                 transition_cache=screen_cache,
@@ -4898,6 +5098,7 @@ class _PreviewPanel:
                                 fixed_orientations=pinned,
                                 weights=self._selected_operation_weights().to_dict(),
                                 tooling_setup=self.tooling_setup,
+                                tooling_by_operation=per_operation_tooling,
                                 backgauge_model=self.backgauge_model,
                                 budget_seconds=1.5,
                                 max_cases=8,
@@ -4932,6 +5133,7 @@ class _PreviewPanel:
                                     tuple(all_candidates),
                                     self.session.panel_vertices_xy,
                                     self.tooling_setup,
+                                    tooling_by_operation=per_operation_tooling,
                                     backgauge_model=self.backgauge_model,
                                     budget_seconds=3.0,
                                     transition_cache=screen_cache,
@@ -5019,6 +5221,9 @@ class _PreviewPanel:
                         if not self._qt_is_valid(choices):
                             return
                         populate_fast_choices(screen)
+                        # Library auto-selection is explicit in the FAST options.
+                        # Do not silently fall back here: when the checkbox is
+                        # off, FAST must use only the operator-selected tools.
                         clear = sum(
                             entry.status.startswith("SAMPLED_2D_TOOLS")
                             for entry in screen.checks
@@ -5120,13 +5325,19 @@ class _PreviewPanel:
                             or not 0 <= index < len(all_candidates)):
                         return
                     selected = all_candidates[index]
+                    if (self.session is None or self._current_native_tooling_identity() != original_tooling):
+                        _desktop_debug_event("FAST_APPLY_SKIPPED", reason="TOOLING_CHANGED")
+                        self.status.setText(tr("auto_tool_stale"))
+                        return
                     # Apply AFTER the native dialog closes and FreeCAD
                     # finishes its overlay/task bookkeeping.
                     QtCore.QTimer.singleShot(
                         0, lambda: self._apply_fast_sequence_candidate(
                             selected, controller, operations, pinned, index,
                             visible_number,
-                        )
+                        ) if self.session is not None and
+                        self._current_native_tooling_identity() == original_tooling else
+                        _desktop_debug_event("FAST_APPLY_SKIPPED", reason="TOOLING_CHANGED")
                     )
 
                 dialog.finished.connect(on_finished)
@@ -5141,13 +5352,18 @@ class _PreviewPanel:
 
             def _apply_fast_sequence_candidate(
                     self, selected, controller, operations, pinned, index,
-                    visible_number=None):
+                    visible_number=None, station_setup=None):
                 """Commit a shortlist candidate outside the Qt dialog loop."""
                 if not self._playback_alive():
                     _desktop_debug_event(
                         "FAST_APPLY_SKIPPED", reason="workspace_destroyed"
                     )
                     return
+                if station_setup is None:
+                    if self._block_legacy_station_check("FAST_APPLY"):
+                        return False
+                elif self.session is None or self.session.station_draft != station_setup:
+                    return False
                 required_widgets = (
                     self.operations, self.status, self.tooling_status,
                     self._flat_view, self._task_stack,
@@ -5226,11 +5442,15 @@ class _PreviewPanel:
                         "FAST", "done", tr("bend_sequence_applied"),
                         tr("sequence_d3eaa949", order=" → ".join(selected.operation_ids)) + "\n" + details,
                     )
+                    if station_setup is not None:
+                        self._invalidate_station_draft_evidence()
+                        self._update_station_assignment_column()
                     _desktop_debug_event(
                         "FAST_CANDIDATE_APPLIED",
                         selected=selected.to_dict(),
                         evidence="UNVERIFIED_3D_NOT_CHECKED",
                     )
+                    return True
                 except Exception as exc:
                     if not self._playback_alive():
                         # FreeCAD/Qt has destroyed the host: NEVER touch
@@ -5260,6 +5480,7 @@ class _PreviewPanel:
                         )
                     self._set_task_result("FAST", "error", tr("sequence_could_not_be_applied"), str(exc))
                     _error("FAST apply failed: " + traceback.format_exc())
+                    return False
 
             def open_sequence_catalog_dialog(self):
                 from freecad.bendseq.commands.sequence_catalog_dialog import show_sequence_catalog
@@ -5768,35 +5989,200 @@ class _PreviewPanel:
                     )
                 )
 
+            def _operation_tool_profile_stamps(self, book=None, operations=None):
+                if self.session is None:
+                    return ()
+                book = book or getattr(self.session, "tool_assignments", None)
+                operations = tuple(
+                    operations if operations is not None
+                    else self.session.controller.operation_steps
+                )
+                stamps = []
+                if book is None:
+                    return ()
+                for operation in operations:
+                    assignment = book.get(operation.operation_id)
+                    if assignment is None:
+                        continue
+                    for kind, tool_id in (
+                        ("PUNCH", assignment.punch_tool_id),
+                        ("DIE", assignment.die_tool_id),
+                    ):
+                        if not tool_id:
+                            continue
+                        try:
+                            path = self.tool_library.profile_path(tool_id, kind)
+                            if path.is_file():
+                                stat = path.stat()
+                                stamp = (str(path), stat.st_size, stat.st_mtime_ns)
+                            else:
+                                stamp = (str(path), None, None)
+                        except Exception as exc:
+                            stamp = (str(tool_id), "ERROR", str(exc))
+                        stamps.append((operation.operation_id, kind, stamp))
+                return tuple(stamps)
+
+            def _operation_tooling_cycle_signature(self, book, operations):
+                return (
+                    tuple(
+                        (
+                            op.operation_id,
+                            book.get(op.operation_id).mode.value,
+                            book.get(op.operation_id).punch_tool_id,
+                            book.get(op.operation_id).die_tool_id,
+                            book.get(op.operation_id).punch_reversed,
+                            repr(book.get(op.operation_id).segment_plan),
+                        ) if book.get(op.operation_id) is not None
+                        else (op.operation_id, None)
+                        for op in operations
+                    ),
+                    self._operation_tool_profile_stamps(book, operations),
+                    repr(self.cycle_config),
+                )
+
             def _ensure_press_cycle_controller(self) -> PressCycleController | None:
                 if self.session is None:
                     self.press_cycle = None
+                    self._press_cycle_tool_assignment_signature = None
                     return None
-                if self.press_cycle is not None:
-                    ctrl = getattr(self.session, "controller", None)
-                    if ctrl is None or getattr(self.press_cycle, "sequence", None) is ctrl:
-                        self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
-                        self.press_cycle.loading_orientation_by_bend = (
-                            self._effective_operation_orientation_map()
-                        )
-                        self.press_cycle.initial_feed_preview_mm = (
-                            self.backgauge_model.initial_feed_preview_mm
-                            if self.backgauge_model is not None else 0.0
-                        )
-                        return self.press_cycle
                 ctrl = getattr(self.session, "controller", None)
                 if ctrl is None:
                     return self.press_cycle
-                self.press_cycle = PressCycleController(
-                    sequence_controller=ctrl,
-                    tooling_setup=self.tooling_setup,
-                    config=self.cycle_config,
-                    cross_section_provider=lambda: (
-                        self.session.cross_section(segments=16) if self.session is not None and hasattr(self.session, "cross_section") else None
-                    ),
-                    follow_sheet_contact_preview=True,
-                    animate_workpiece_transfer=True,
+
+                operations = tuple(getattr(ctrl, "operation_steps", ()))
+                book = getattr(self.session, "tool_assignments", None)
+                if book is None:
+                    book = BendToolAssignmentBook()
+                    self.session.tool_assignments = book
+
+                global_punch = getattr(getattr(self.tooling_setup, "punch", None), "tool_id", None)
+                global_die = getattr(getattr(self.tooling_setup, "die", None), "tool_id", None)
+                had_assignments = len(book) > 0
+                if had_assignments:
+                    book.reconcile(operations)
+                if global_punch and global_die:
+                    for operation in operations:
+                        assignment = book.get(operation.operation_id)
+                        if assignment is None:
+                            assignment = BendToolAssignment(
+                                operation.operation_id, operation.bend_id,
+                                punch_tool_id=global_punch, die_tool_id=global_die,
+                                punch_reversed=bool(getattr(self.tooling_setup.punch, "punch_reversed", False)),
+                                reason="Inherited from the current global tooling selection; recheck required.",
+                            )
+                            book.set(assignment)
+                        elif (not assignment.has_pair
+                                and assignment.mode is ToolAssignmentMode.AUTO):
+                            from dataclasses import replace as replace_assignment
+                            book.set(replace_assignment(
+                                assignment,
+                                punch_tool_id=global_punch,
+                                die_tool_id=global_die,
+                                status=ToolAssignmentStatus.PENDING,
+                                reason="Inherited from the current global tooling selection; recheck required.",
+                                punch_reversed=bool(getattr(self.tooling_setup.punch, "punch_reversed", False)),
+                            ))
+
+                has_operation_assignments = bool(operations) and all(
+                    book.get(op.operation_id) is not None
+                    and book.get(op.operation_id).has_pair
+                    for op in operations
                 )
+                signature = self._operation_tooling_cycle_signature(book, operations)
+                if (self.press_cycle is not None
+                        and getattr(self.press_cycle, "sequence", None) is ctrl
+                        and getattr(self, "_press_cycle_tool_assignment_signature", None) == signature):
+                    self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
+                    self.press_cycle.loading_orientation_by_bend = (
+                        self._effective_operation_orientation_map()
+                    )
+                    self.press_cycle.initial_feed_preview_mm = (
+                        self.backgauge_model.initial_feed_preview_mm
+                        if self.backgauge_model is not None else 0.0
+                    )
+                    return self.press_cycle
+
+                self.press_cycle = None
+                if has_operation_assignments:
+                    try:
+                        from freecad.bendseq.core.kinematics2d.operation_tooling_cycle import (
+                            build_operation_tool_cycle, build_operation_cross_sections,
+                        )
+                        profiles = {}
+                        for operation in operations:
+                            assignment = book.get(operation.operation_id)
+                            for kind, tool_id, current in (
+                                ("punch", assignment.punch_tool_id, self.tooling_setup.punch),
+                                ("die", assignment.die_tool_id, self.tooling_setup.die),
+                            ):
+                                key = kind, tool_id
+                                if key in profiles:
+                                    continue
+                                if current is not None and current.tool_id == tool_id:
+                                    profiles[key] = current
+                                else:
+                                    profiles[key] = self.tool_library.load_tool(
+                                        tool_id, kind.upper(), use_cache=False,
+                                    )
+                        operation_sections, operation_zones = build_operation_cross_sections(
+                            self.session.fold_state, operations,
+                            self.session.panel_vertices_xy, segments=16,
+                        )
+                        self.press_cycle, identities = build_operation_tool_cycle(
+                            ctrl, self.tooling_setup, book, profiles,
+                            self._effective_operation_orientation_map(),
+                            self._rear_frame_for_preview(), self.cycle_config,
+                            cross_sections_by_operation=operation_sections,
+                            clearance_mm=float(self.cycle_config.initial_clearance_mm),
+                            bend_zones_by_operation=operation_zones,
+                        )
+                        self.press_cycle._cross_section_provider = lambda: (
+                            self.session.cross_section(segments=16)
+                            if self.session is not None and hasattr(self.session, "cross_section")
+                            else None
+                        )
+                        _desktop_debug_event(
+                            "OPERATION_TOOLING_CYCLE_READY",
+                            assignments=signature, identities=identities,
+                            evidence="ASSIGNED_TOOLING_USED_UNVERIFIED_UNTIL_COLLISION_REVIEW",
+                        )
+                    except Exception as exc:
+                        _desktop_debug_event(
+                            "OPERATION_TOOLING_CYCLE_BLOCKED",
+                            error=str(exc), assignments=signature,
+                        )
+                        self.status.setText(
+                            tr("the_check_is_incomplete") + ": " + str(exc)
+                        )
+                        self._press_cycle_tool_assignment_signature = signature
+                        return None
+                else:
+                    if had_assignments and operations:
+                        missing = [
+                            op.operation_id for op in operations
+                            if book.get(op.operation_id) is None
+                            or not book.get(op.operation_id).has_pair
+                        ]
+                        if missing:
+                            message = "Unresolved punch/die assignment: " + ", ".join(missing)
+                            _desktop_debug_event(
+                                "OPERATION_TOOLING_CYCLE_BLOCKED",
+                                error=message, assignments=signature,
+                            )
+                            self.status.setText(message)
+                            self._press_cycle_tool_assignment_signature = signature
+                            return None
+                    self.press_cycle = PressCycleController(
+                        sequence_controller=ctrl,
+                        tooling_setup=self.tooling_setup,
+                        config=self.cycle_config,
+                        cross_section_provider=lambda: (
+                            self.session.cross_section(segments=16)
+                            if self.session is not None and hasattr(self.session, "cross_section") else None
+                        ),
+                        follow_sheet_contact_preview=True,
+                        animate_workpiece_transfer=True,
+                    )
                 self.press_cycle.shared_stroke_for_step = self._playback_tool_stroke
                 self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
                 self.press_cycle.loading_orientation_by_bend = (
@@ -5807,6 +6193,8 @@ class _PreviewPanel:
                     if self.backgauge_model is not None else 0.0
                 )
                 self.press_cycle.set_execution_mode(self.execution_mode)
+                signature = self._operation_tooling_cycle_signature(book, operations)
+                self._press_cycle_tool_assignment_signature = signature
                 return self.press_cycle
 
             def set_cycle_mode(self, mode: CycleExecutionMode | str) -> None:
@@ -5956,6 +6344,51 @@ class _PreviewPanel:
                         _warn(f"Tooling alignment warning for bend {self.session.active_bend_id}: {exc}")
                 self._update_tooling_status_label()
 
+            def _sync_auto_operation_tooling_defaults(self):
+                if self.session is None:
+                    return
+                punch = getattr(self.tooling_setup, "punch", None)
+                die = getattr(self.tooling_setup, "die", None)
+                if punch is None or die is None:
+                    return
+                book = self.session.tool_assignments
+                operations = tuple(self.session.controller.operation_steps)
+                book.reconcile(operations)
+                changed = False
+                for operation in operations:
+                    assignment = book.get(operation.operation_id)
+                    if assignment is None or assignment.mode is not ToolAssignmentMode.AUTO:
+                        continue
+                    if (assignment.punch_tool_id != punch.tool_id
+                            or assignment.die_tool_id != die.tool_id
+                            or assignment.punch_reversed != bool(punch.punch_reversed)):
+                        from dataclasses import replace as replace_assignment
+                        book.set(replace_assignment(
+                            assignment,
+                            punch_tool_id=punch.tool_id,
+                            die_tool_id=die.tool_id,
+                            punch_reversed=bool(punch.punch_reversed),
+                            status=ToolAssignmentStatus.PENDING,
+                            reason="Inherited from the current global tooling selection; recheck required.",
+                            tooling_identity="",
+                        ))
+                        changed = True
+                if changed:
+                    self._press_cycle_tool_assignment_signature = None
+                    self._mesh_collision_hits = ()
+                    self._mesh_collision_index = None
+                    self._mesh_collision_identity = None
+                    self._mesh_task_result_identity = None
+                    self._latest_mesh_collision = None
+                    if self._qt_is_valid(self.mesh_show_collision_btn):
+                        self.mesh_show_collision_btn.hide()
+                    _desktop_debug_event(
+                        "AUTO_OPERATION_TOOLING_DEFAULTS_UPDATED",
+                        punch_tool_id=punch.tool_id, die_tool_id=die.tool_id,
+                        punch_reversed=bool(punch.punch_reversed),
+                    )
+                    self._update_operation_tooling_columns()
+
             def select_punch(self, punch: ToolProfile | None):
                 self._manual_3d_verdicts.clear()
                 self._manual_retract_verdicts.clear()
@@ -5979,6 +6412,7 @@ class _PreviewPanel:
                         self.status.setText(str(exc))
                 if self.press_cycle is not None:
                     self.press_cycle.on_tooling_changed()
+                self._sync_auto_operation_tooling_defaults()
                 self._refresh_tooling_combos()
                 self._update_tooling_status_label()
                 self.draw()
@@ -6151,6 +6585,481 @@ class _PreviewPanel:
                     msg = tr("tool_import_failed", error=exc)
                     _warn(msg)
                     self.status.setText(msg)
+
+            def _station_backgauge_target(self, setup, operation, faces, meshes):
+                from freecad.bendseq.core.kinematics2d.station_backgauge import (
+                    die_envelopes_for_gauge, resolve_station_backgauge,
+                )
+                from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope
+
+                model = self.backgauge_model
+                station = setup.assigned_station(operation.operation_id)
+                if model is None or not model.cad_geometry_enabled:
+                    return (), None, ""
+                if not model.automatic and model.part_label and model.part_label != self.session.part_label:
+                    note = tr("stations_gauge_manual_no_contact")
+                    _desktop_debug_event("STATION_GAUGE_REJECTED", operation_id=operation.operation_id,
+                                         station_id=station.station_id, reason="manual_target_part_mismatch")
+                    return (), None, note
+                try:
+                    bounds, face_span = load_gauge_envelope(self.tool_library.library_root)
+                    result = resolve_station_backgauge(
+                        model, operation.bend_id, faces, setup.machine_x_mm,
+                        gauge_bounds=bounds, face_z_span=face_span,
+                        die_obstacles=die_envelopes_for_gauge(meshes),
+                    )
+                except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:
+                    _desktop_debug_event("STATION_GAUGE_REJECTED", operation_id=operation.operation_id,
+                                         station_id=station.station_id, error=str(exc))
+                    return (), None, tr("gauge_limit_geometry_unavailable", error=str(exc))
+                _desktop_debug_event(
+                    "STATION_GAUGE_RESOLVED" if result.contact else "STATION_GAUGE_REJECTED",
+                    operation_id=operation.operation_id, station_id=station.station_id,
+                    stations_xm=result.stations, contact_sz=result.contact,
+                    requested_z_mm=result.requested_z_mm, reason=result.reason,
+                    evidence="STATIC_CAD_ENVELOPE_ONLY",
+                )
+                return result.stations, result.contact, tr(result.reason) if result.reason else ""
+
+            def _show_installed_station_preview(self, operation_id, *, transfer_timer=None, cycle_timer=None):
+                from freecad.bendseq.core.kinematics2d.machine_pose_solver import loading_fold_state
+                from freecad.bendseq.core.kinematics2d.mounted_station_preview import mounted_station_meshes
+                from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
+                from freecad.bendseq.core.kinematics2d.station_pose import build_station_transfer, resolve_station_poses
+                from freecad.bendseq.core.kinematics2d.station_layout import validate_station_layout
+                from freecad.bendseq.core.kinematics2d.segment_assembly_planner import read_inventory
+
+                session = self.session
+                if session is None or self.playing or self._task_progress_busy:
+                    raise ValueError(tr("stop_the_simulation_or_wait_for_the_check_to"))
+                setup = session.station_draft
+                if setup is None or not setup.stations:
+                    raise ValueError(tr("stations_preview_requires_layout"))
+                viewer = self._preview_3d
+                if not viewer._available:
+                    raise ValueError(tr("coin3d_unavailable_check_pivy_coin_in_freecad_python"))
+                station = setup.assigned_station(operation_id)
+                existing_timer = getattr(self, "_station_transfer_timer", None)
+                if existing_timer is not None:
+                    existing_timer.stop()
+                animation = None
+                station_cycle = None
+                _desktop_debug_event("STATION_PREVIEW_START", operation_id=operation_id,
+                                     station_id=station.station_id if station else None,
+                                     stations=[s.station_id for s in setup.stations])
+                try:
+                    profiles = {}
+                    stamps = {}
+                    stock = {}
+                    for item in setup.stations:
+                        for kind, tool_id in (("punch", item.punch_id), ("die", item.die_id)):
+                            key = kind, tool_id
+                            if key in profiles:
+                                continue
+                            profile = self.tool_library.load_tool(tool_id, kind.upper())
+                            path = _source_path(profile)
+                            if path is None:
+                                raise ValueError(tr("stations_preview_requires_cad", tool=tool_id))
+                            sidecar = path.with_suffix(".tooling.json")
+                            stamps[key] = (str(path), path.stat().st_mtime_ns,
+                                           sidecar.stat().st_mtime_ns if sidecar.exists() else None)
+                            profiles[key] = profile
+                            stock[key] = read_inventory(path)
+                    validate_station_layout(setup, stock, self._current_clamp_config())
+                    cache_key = setup.stations, tuple(sorted(stamps.items()))
+                    cached = getattr(self, "_installed_station_mesh_cache", None)
+                    if cached is None or cached[0] != cache_key:
+                        cached = cache_key, mounted_station_meshes(setup.stations, profiles)
+                        self._installed_station_mesh_cache = cached
+                    meshes = cached[1]
+                    planes = {kind: (tool.machine_shape.BoundBox.ZMax if kind == "punch"
+                                     else tool.machine_shape.BoundBox.ZMin)
+                              for _, kind, tool, _ in meshes}
+                    faces = ()
+                    ram_z = self.cycle_config.initial_clearance_mm
+                    steps = tuple(session.controller.operation_steps)
+                    if transfer_timer is not None and station is None:
+                        raise ValueError(tr("stations_transfer_assign_both"))
+                    if cycle_timer is not None:
+                        from freecad.bendseq.core.kinematics2d.station_cycle import build_station_cycle
+
+                        station_cycle, cycle_station_ids = build_station_cycle(
+                            setup, session.controller, profiles, self._effective_operation_orientation_map(),
+                            session.panel_vertices_xy, self.cycle_config,
+                        )
+                        station_cycle.play_all()
+                        step = steps[0]
+                        station = setup.assigned_station(step.operation_id)
+                        ram_z = station_cycle.ram_z_mm
+                        state = station_cycle.sequence.fold_state
+                        faces = build_sheet_preview_faces(
+                            state, session.panel_vertices_xy, step.bend_id, WorkpiecePose2D(),
+                            machine_placement=station_cycle.current_workpiece_placement_3d(),
+                            panel_meshes=getattr(session.unfold_data, "panel_meshes", None),
+                        )
+                    elif station is not None:
+                        index = next(i for i, step in enumerate(steps) if step.operation_id == operation_id)
+                        step = steps[index]
+                        orientations = self._effective_operation_orientation_map()
+                        orientations = {
+                            op.operation_id: orientations.get(op.operation_id, orientations.get(op.bend_id))
+                            for op in steps
+                        }
+                        if transfer_timer is not None:
+                            if index + 1 == len(steps) or setup.assigned_station(steps[index + 1].operation_id) is None:
+                                raise ValueError(tr("stations_transfer_assign_both"))
+                            state, first, destination, path = build_station_transfer(
+                                setup, steps, index, orientations, session.fold_state,
+                                session.panel_vertices_xy,
+                            )
+                            animation = destination, path
+                            placement = first.frame.placement
+                        else:
+                            state = loading_fold_state(session.fold_state, steps, (1 << index) - 1)
+                            bend = state.bends[step.bend_id]
+                            if bend.bend_zone is None:
+                                raise ValueError(tr("stations_preview_missing_geometry"))
+                            poses = resolve_station_poses(
+                                setup, (step,), orientations, state, phase="APPROACH",
+                                support_plane_zm=bend.bend_zone.outer_radius_mm,
+                                rear_panel_vertices_xy=session.panel_vertices_xy,
+                            )
+                            if not poses:
+                                raise ValueError(tr("stations_preview_insufficient_span"))
+                            placement = poses[0].frame.placement
+                        local_faces = build_sheet_preview_faces(
+                            state, session.panel_vertices_xy, step.bend_id,
+                            WorkpiecePose2D(), machine_placement=IDENTITY_PLACEMENT,
+                            panel_meshes=getattr(session.unfold_data, "panel_meshes", None),
+                        )
+                        faces = transform_preview_faces(local_faces, placement)
+                        ram_z += state.bends[step.bend_id].bend_zone.thickness_mm
+                    gauge_stations, gauge_contact, gauge_note = (), None, ""
+                    if station is not None and animation is None:
+                        gauge_stations, gauge_contact, gauge_note = self._station_backgauge_target(
+                            setup, step, faces, meshes,
+                        )
+                    if not viewer._native:
+                        self._viewer_tabs.setCurrentWidget(viewer)
+                    viewer.attach_document(self._smbs_document_name)
+                    # Do not reuse the legacy backgauge or collision overlays
+                    # under a different tooling/placement contract.
+                    viewer.set_collision_boxes(())
+                    messages = viewer.update_machine(
+                        self.tool_library.library_root, self.tooling_setup, ram_z,
+                        frame_visible=self.machine_preview_checkbox.isChecked(),
+                        gauge_stations=gauge_stations, gauge_contact=gauge_contact,
+                        project_clamp_config=self._project_clamp_config,
+                        mount_planes=(planes["punch"], planes["die"]),
+                    )
+                    viewer.update_tools(
+                        self.tooling_setup, ram_z, installed_meshes=meshes,
+                        installed_key=cache_key,
+                        active_station=station.station_id if station else None,
+                    )
+                    viewer.set_sheet_faces(faces)
+                    viewer.show_view()
+                    note = tr("stations_preview_unverified")
+                    if station_cycle is not None:
+                        note = tr("stations_cycle_unverified")
+                        self._start_station_cycle_preview(
+                            cycle_timer, station_cycle, cycle_station_ids, session, setup,
+                            meshes, cache_key, planes, note,
+                        )
+                    elif animation is not None:
+                        note = tr("stations_transfer_unverified")
+                        destination, path = animation
+                        started = time.monotonic()
+                        self._station_transfer_timer = transfer_timer
+                        _desktop_debug_event("STATION_TRANSFER_START", operation_id=operation_id,
+                                             station_from=station.station_id, station_to=destination.station_id,
+                                             duration_s=path.duration_s, distance_mm=path.translation_distance_mm,
+                                             collision_validated=False)
+
+                        def frame():
+                            if (not self._playback_alive() or self.session is not session
+                                    or session.station_draft is not setup or self.playing):
+                                transfer_timer.stop()
+                                return
+                            elapsed = time.monotonic() - started
+                            try:
+                                frame_faces = transform_preview_faces(local_faces, path.pose_at(elapsed))
+                                viewer.set_sheet_faces(frame_faces)
+                                if elapsed >= path.duration_s:
+                                    transfer_timer.stop()
+                                    viewer.update_tools(
+                                        self.tooling_setup, ram_z, installed_meshes=meshes,
+                                        installed_key=cache_key, active_station=destination.station_id,
+                                    )
+                                    next_stations, next_contact, next_note = self._station_backgauge_target(
+                                        setup, steps[index + 1], frame_faces, meshes,
+                                    )
+                                    gauge_error = viewer.update_backgauge(
+                                        self.tool_library.library_root, next_stations, next_contact,
+                                    )
+                                    if gauge_error:
+                                        _desktop_debug_event("STATION_GAUGE_RENDER_FAILED",
+                                                             station_id=destination.station_id, error=gauge_error)
+                                    self._coin_frame_status.setText(" · ".join(
+                                        filter(None, (note, next_note, gauge_error, *messages))
+                                    ))
+                                    _desktop_debug_event("STATION_TRANSFER_END", station_id=destination.station_id,
+                                                         collision_validated=False)
+                            except Exception as exc:
+                                transfer_timer.stop()
+                                self._coin_frame_status.setText(str(exc))
+                                _desktop_debug_event("STATION_TRANSFER_ERROR", operation_id=operation_id,
+                                                     error=str(exc), traceback=traceback.format_exc())
+
+                        old_frame = getattr(transfer_timer, "_smbs_frame", None)
+                        if old_frame is not None:
+                            transfer_timer.timeout.disconnect(old_frame)
+                        transfer_timer._smbs_frame = frame
+                        transfer_timer.timeout.connect(frame)
+                        transfer_timer.start(33)
+
+                    self._coin_frame_status.setText(" · ".join(filter(None, (note, gauge_note, *messages))))
+                    note = " · ".join(filter(None, (note, gauge_note)))
+                    _desktop_debug_event("STATION_PREVIEW_READY", operation_id=operation_id,
+                                         station_id=station.station_id if station else None,
+                                         tool_count=len(meshes), machine_messages=messages)
+                except Exception as exc:
+                    if cycle_timer is not None:
+                        _desktop_debug_event("STATION_CYCLE_REJECTED", error=str(exc))
+                    _desktop_debug_event("STATION_PREVIEW_FAILED", operation_id=operation_id,
+                                         station_id=station.station_id if station else None,
+                                         error=str(exc), traceback=traceback.format_exc())
+                    raise
+                return note
+
+            def _start_station_cycle_preview(self, timer, cycle, station_ids, session, setup,
+                                             meshes, cache_key, planes, notice):
+                viewer = self._preview_3d
+                steps = cycle.sequence.operation_steps
+                initial_order = session.controller.operation_steps
+                tick_at = time.monotonic()
+                last_phase = None
+                last_index = None
+                gauge_stations, gauge_contact, gauge_note = (), None, ""
+                self._station_transfer_timer = timer
+                _desktop_debug_event("STATION_CYCLE_START", operations=[
+                    (step.operation_id, station_id) for step, station_id in zip(steps, station_ids)
+                ], collision_validated=False)
+
+                def frame():
+                    nonlocal tick_at, last_phase, last_index, gauge_stations, gauge_contact, gauge_note
+                    if (not self._playback_alive() or self.session is not session
+                            or session.station_draft is not setup
+                            or session.controller.operation_steps != initial_order or self.playing):
+                        timer.stop()
+                        _desktop_debug_event("STATION_CYCLE_INTERRUPTED", reason="preview_context_changed")
+                        return
+                    now = time.monotonic()
+                    try:
+                        cycle.advance_time(now - tick_at)
+                        tick_at = now
+                        index = cycle.active_index
+                        op = steps[index]
+                        phase = cycle.phase
+                        faces = build_sheet_preview_faces(
+                            cycle.sequence.fold_state, session.panel_vertices_xy, op.bend_id,
+                            WorkpiecePose2D(), machine_placement=cycle.current_workpiece_placement_3d(),
+                            panel_meshes=getattr(session.unfold_data, "panel_meshes", None),
+                        )
+                        if (index, phase) != (last_index, last_phase):
+                            gauge_stations, gauge_contact, gauge_note = (), None, ""
+                            if phase in (CyclePhase.APPROACH, CyclePhase.CONTACT):
+                                gauge_stations, gauge_contact, gauge_note = self._station_backgauge_target(
+                                    setup, op, faces, meshes,
+                                )
+                            _desktop_debug_event(
+                                "STATION_CYCLE_PHASE", operation_id=op.operation_id,
+                                station_id=station_ids[index], phase=phase.value,
+                                angle_deg=cycle.current_angle_deg, ram_z_mm=cycle.ram_z_mm,
+                            )
+                            last_index, last_phase = index, phase
+                        messages = viewer.update_machine(
+                            self.tool_library.library_root, cycle.tooling, cycle.ram_z_mm,
+                            frame_visible=self.machine_preview_checkbox.isChecked(),
+                            gauge_stations=gauge_stations, gauge_contact=gauge_contact,
+                            project_clamp_config=self._project_clamp_config,
+                            mount_planes=(planes["punch"], planes["die"]),
+                        )
+                        viewer.update_tools(
+                            cycle.tooling, cycle.ram_z_mm, installed_meshes=meshes,
+                            installed_key=cache_key, active_station=station_ids[index],
+                        )
+                        viewer.set_sheet_faces(faces)
+                        station = setup.assigned_station(op.operation_id)
+                        self._coin_frame_status.setText(" · ".join(filter(None, (
+                            notice, op.operation_id, station.name, phase.value, gauge_note, *messages,
+                        ))))
+                        if phase == CyclePhase.COMPLETED:
+                            timer.stop()
+                            _desktop_debug_event("STATION_CYCLE_END", collision_validated=False)
+                    except Exception as exc:
+                        timer.stop()
+                        self._coin_frame_status.setText(str(exc))
+                        _desktop_debug_event("STATION_CYCLE_ERROR", operation_id=steps[cycle.active_index].operation_id,
+                                             error=str(exc), traceback=traceback.format_exc())
+
+                old_frame = getattr(timer, "_smbs_frame", None)
+                if old_frame is not None:
+                    timer.timeout.disconnect(old_frame)
+                timer._smbs_frame = frame
+                timer.timeout.connect(frame)
+                timer.start(33)
+
+            def _run_station_fast_search(self):
+                from uuid import uuid4
+                from freecad.bendseq.core.kinematics2d.station_fast_search import search_station_candidates
+                from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientations
+                from freecad.bendseq.core.kinematics2d.station_layout import validate_station_layout
+                from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
+                from freecad.bendseq.core.kinematics2d.segment_assembly_planner import read_inventory
+
+                session = self.session
+                setup = getattr(session, "station_draft", None)
+                if setup is None or not setup.stations:
+                    raise ValueError(tr("stations_preview_requires_layout"))
+                if self._task_progress_busy or self.playing or self.timer.isActive() or not session.can_reorder():
+                    raise ValueError(tr("auto_tool_stale"))
+                run = uuid4().hex
+                def trace(event, **data):
+                    _desktop_debug_event("STATION_FAST_" + event, run_id=run, **data)
+                self._set_task_busy(True)
+                try:
+                    profiles,stock={},{}
+                    for station in setup.stations:
+                        for kind,tool_id in (("punch",station.punch_id),("die",station.die_id)):
+                            key=kind,tool_id
+                            if key not in profiles:
+                                profile=self.tool_library.load_tool(tool_id,kind.upper(),use_cache=False)
+                                path=_source_path(profile)
+                                if path is None:
+                                    raise ValueError(tr("stations_preview_requires_cad",tool=tool_id))
+                                profiles[key]=profile
+                                stock[key]=read_inventory(path)
+                    validate_station_layout(setup,stock,self._current_clamp_config())
+                    operations=tuple(session.controller.operation_steps)
+                    pinned=pinned_orientations(operations,self._manual_operation_orientation_overrides,
+                        self._manual_orientation_overrides,self._fast_advisory_orientation_keys)
+                    result=search_station_candidates(session,setup,profiles,pinned,
+                        self._selected_operation_weights().to_dict(),self.cycle_config,trace=trace)
+                    return result, operations, pinned, run
+                except Exception as exc:
+                    trace("ERROR",error=str(exc),traceback=traceback.format_exc())
+                    raise
+                finally:
+                    self._set_task_busy(False)
+
+            def _run_station_mesh_check(self):
+                from uuid import uuid4
+                from freecad.bendseq.core.kinematics2d.station_mesh_screen import screen_station_sequence
+                from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
+                from freecad.bendseq.core.kinematics2d.segment_assembly_planner import read_inventory
+                from freecad.bendseq.ui.mesh_preferences import mesh_defaults
+
+                session = self.session
+                setup = getattr(session, "station_draft", None)
+                if setup is None or not setup.stations:
+                    raise ValueError(tr("stations_preview_requires_layout"))
+                if self._task_progress_busy or self.playing or self.timer.isActive() or not session.can_reorder():
+                    raise ValueError(tr("stop_the_simulation_or_wait_for_the_check_to"))
+                transfer = getattr(self, "_station_transfer_timer", None)
+                if transfer is not None:
+                    transfer.stop()
+                run = uuid4().hex
+                def trace(event, **data):
+                    _desktop_debug_event("STATION_MESH_" + event, run_id=run, **data)
+                self._invalidate_station_draft_evidence()
+                self._set_task_busy(True)
+                try:
+                    profiles, stock = {}, {}
+                    for station in setup.stations:
+                        for kind, tool_id in (("punch", station.punch_id), ("die", station.die_id)):
+                            key = kind, tool_id
+                            if key in profiles:
+                                continue
+                            trace("PROFILE_LOAD_STARTED", kind=kind, tool_id=tool_id)
+                            profile = self.tool_library.load_tool(tool_id, kind.upper(), use_cache=False)
+                            path = _source_path(profile)
+                            if path is None:
+                                raise ValueError(tr("stations_preview_requires_cad", tool=tool_id))
+                            profiles[key] = profile
+                            stock[key] = read_inventory(path)
+                            trace("PROFILE_LOADED", kind=kind, tool_id=tool_id, path=str(path))
+                    budget, overlap = mesh_defaults()
+                    def progress(index, count, operation):
+                        self.status.setText(f"Station Mesh: {index+1}/{count} · {operation}")
+                        QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
+                    report = screen_station_sequence(session, setup, profiles, stock,
+                        self._current_clamp_config(), self._effective_operation_orientation_map(),
+                        self.cycle_config, budget_seconds=budget, min_overlap_mm3=overlap,
+                        progress=progress, trace=trace,
+                        library_root=self.tool_library.library_root, backgauge_model=self.backgauge_model)
+                    if self.session is not session or session.station_draft != setup:
+                        trace("STALE")
+                        raise ValueError(tr("auto_tool_stale"))
+                    if report["findings"]:
+                        summary = tr("confirmed_collisions", count=len(report["findings"]))
+                    elif report["pending"] or report["unresolved"] or report["reason"] or not report["samples"]:
+                        summary = tr("the_check_is_incomplete")
+                    else:
+                        summary = tr("no_collisions_found_at_the_checked_positions")
+                    lines = [summary, tr("station_mesh_scope"),
+                             tr("bends_checked_time_s", checked=len(report["completed"]),
+                                total=len(session.controller.operation_steps),
+                                seconds=report["elapsed_seconds"])]
+                    for hit in report["findings"] + report["unresolved"]:
+                        lines.append(f"{hit.get('operation','?')} · {hit.get('active_station','?')} → "
+                                     f"{hit.get('station','?')} / {hit.get('tool','?')} · "
+                                     f"{hit.get('component','?')} · {hit.get('phase','?')} · "
+                                     f"{hit.get('occ_overlap_volume_mm3',hit.get('reason','?'))}")
+                    if report["reason"]:
+                        lines.append(report["reason"])
+                    if report.get("unchecked"):
+                        lines.append(tr("could_not_verify") + ": " + ", ".join(report["unchecked"]))
+                    self.status.setText("Station Mesh: " + summary)
+                    return "\n".join(lines)
+                except Exception as exc:
+                    trace("UI_ERROR", error=str(exc), traceback=traceback.format_exc())
+                    raise
+                finally:
+                    self._set_task_busy(False)
+
+            def _block_legacy_station_check(self, action):
+                draft = getattr(self.session, "station_draft", None)
+                if draft is None or not draft.stations:
+                    return False
+                _desktop_debug_event("AUTO_TOOL_STATION_LEGACY_BLOCKED", action=action,
+                    station_ids=[s.station_id for s in draft.stations],
+                    reason="SINGLE_PAIR_CHECK_NOT_STATION_AWARE")
+                self.status.setText(tr("auto_station_single_blocked"))
+                return True
+
+            def _invalidate_station_draft_evidence(self):
+                self._last_manual_sequence_report = None
+                self._manual_3d_verdicts.clear()
+                self._manual_retract_verdicts.clear()
+                self._conditional_bends_status.clear()
+                self._latest_mesh_collision = None
+                self._mesh_collision_hits = ()
+                self._mesh_collision_index = None
+                self._mesh_collision_identity = None
+                self.mesh_show_collision_btn.hide()
+                self._clear_manual_check_feedback()
+                for key in ("FAST", "Mesh"):
+                    self._set_task_result(key, "idle", tr("the_current_sequence_has_not_been_checked"))
+                _desktop_debug_event("AUTO_TOOL_STATION_EVIDENCE_INVALIDATED")
+
+            def _show_station_editor(self):
+                from freecad.bendseq.ui.station_editor import show_station_editor
+
+                existing = getattr(self, "_task_dialogs", {}).get("station_editor")
+                if existing is not None:
+                    existing.reject()
+                show_station_editor(self, embed_task_dialog)
 
             def open_full_tooling_library(self):
                 """Open the single canonical library with segment inventory."""
@@ -6702,6 +7611,22 @@ class _PreviewPanel:
                         self._manual_orientation_selection(self.session.bend_order).items()
                     )),
                     "bend_order": self.session.bend_order,
+                    "station_setup": repr(getattr(self.session, "station_draft", None)),
+                    "operation_tool_profile_stamps": self._operation_tool_profile_stamps(),
+                    "operation_tool_assignments": tuple(
+                        (
+                            step.operation_id,
+                            self.session.tool_assignments.get(step.operation_id).mode.value,
+                            self.session.tool_assignments.get(step.operation_id).punch_tool_id,
+                            self.session.tool_assignments.get(step.operation_id).die_tool_id,
+                            self.session.tool_assignments.get(step.operation_id).punch_reversed,
+                            self.session.tool_assignments.get(step.operation_id).tooling_identity,
+                        )
+                        if getattr(self.session, "tool_assignments", None) is not None
+                        and self.session.tool_assignments.get(step.operation_id) is not None
+                        else (step.operation_id, None)
+                        for step in self.session.controller.operation_steps
+                    ),
                     "session_identity": id(self.session),
                 }
 
@@ -7126,6 +8051,8 @@ class _PreviewPanel:
                     saved_sequences=self._saved_full_sequences,
                 )
                 write_included_json(document, snapshot)
+                if snapshot["tooling"].get("station_setup") is not None:
+                    _desktop_debug_event("STATION_DRAFT_SAVED", setup=snapshot["tooling"]["station_setup"])
                 return snapshot
 
             def _restore_embedded_smbs_json(self, document):
@@ -7241,7 +8168,14 @@ class _PreviewPanel:
                             profile = self.tool_library.load_tool(
                                 ref["id"], kind, use_cache=False
                             )
-                            if not matches_tool_reference(profile, ref):
+                            if key == "punch":
+                                from freecad.bendseq.core.kinematics2d.auto_tool_orientation import restore_matching_punch
+                                default_orientation = profile.punch_reversed
+                                profile = restore_matching_punch(profile, ref, matches_tool_reference)
+                                _desktop_debug_event("AUTO_TOOL_RESTORE_PUNCH_ORIENTATION",
+                                    punch=profile.tool_id, library_default=default_orientation,
+                                    restored=profile.punch_reversed)
+                            elif not matches_tool_reference(profile, ref):
                                 raise EmbeddedSessionError(
                                     "Tool library profile changed: " + ref["id"]
                                 )
@@ -7397,14 +8331,60 @@ class _PreviewPanel:
                     if self.session.controller.has_stages else
                     tr("sequence_and_settings_restored_from_fcstd_checks_are_historical")
                 )
+                from freecad.bendseq.core.kinematics2d.station_persistence import decode_project_stations
+                current_operations = tuple(self.session.controller.operation_steps)
+                operation_ids = [step.operation_id for step in current_operations]
+                self.session.station_draft = decode_project_stations(opts, operation_ids)
+                try:
+                    self.session.tool_assignments = decode_tool_assignments(
+                        opts.get("operation_assignments"), current_operations,
+                        legacy_punch_id=(opts.get("punch") or {}).get("id"),
+                        legacy_die_id=(opts.get("die") or {}).get("id"),
+                        legacy_punch_reversed=opts.get("punch_reversed", False),
+                    )
+                except (ValueError, TypeError, KeyError) as exc:
+                    raise EmbeddedSessionError(
+                        "Invalid saved per-operation tooling assignments: " + str(exc)
+                    ) from exc
+                _desktop_debug_event(
+                    "OPERATION_TOOL_ASSIGNMENTS_RESTORED",
+                    assignments=[item.to_dict() for item in self.session.tool_assignments],
+                    evidence="UNVERIFIED_RECHECK_REQUIRED",
+                )
+                if self.session.station_draft is not None:
+                    self._invalidate_station_draft_evidence()
+                    self._update_station_assignment_column()
+                    _desktop_debug_event("STATION_DRAFT_RESTORED",
+                        setup=opts.get("station_setup",opts.get("station_draft")), evidence="UNVERIFIED_RECHECK_REQUIRED")
+                    note += "\n" + tr("stations_draft_notice")
                 if warnings:
                     note += tr("limitations") + "; ".join(warnings)
                 return note
 
             def _mesh_preview_identity(self):
+                operation_assignments = getattr(self.session, "tool_assignments", None)
+                assignment_identity = (
+                    tuple(
+                        (
+                            step.operation_id,
+                            operation_assignments.get(step.operation_id).mode.value,
+                            operation_assignments.get(step.operation_id).punch_tool_id,
+                            operation_assignments.get(step.operation_id).die_tool_id,
+                            operation_assignments.get(step.operation_id).punch_reversed,
+                            operation_assignments.get(step.operation_id).tooling_identity,
+                        )
+                        if operation_assignments is not None
+                        and operation_assignments.get(step.operation_id) is not None
+                        else (step.operation_id, None)
+                        for step in self.session.controller.operation_steps
+                    )
+                    if operation_assignments is not None else ()
+                )
                 return (
                     self._current_native_tooling_identity(),
                     tuple(self.session.controller.operation_steps),
+                    assignment_identity,
+                    repr(getattr(self.session, "station_draft", None)),
                     self._effective_operation_orientation_map(),
                     frozenset(self._fast_advisory_orientation_keys), interface_language(),
                 )
@@ -7546,10 +8526,12 @@ class _PreviewPanel:
                     App.closeDocument(doc.Name)
                     QtWidgets.QMessageBox.warning(self, tr("error"), tr_message(exc))
 
-            def _run_mesh_sequence_check(self):
-                if self.session is None or self.timer.isActive():
+            def _run_mesh_sequence_check(self, *, auto_tool_run_id=None, auto_tool_attempt=None, budget_cap_seconds=None):
+                if self.session is None or self.timer.isActive() or self.playing:
                     self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                     return
+                if self._block_legacy_station_check("Mesh"):
+                    return None
                 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
 
                 if self._task_progress_busy:
@@ -7564,26 +8546,113 @@ class _PreviewPanel:
                         operations = operations[:len(prefix)]
 
                     def progress(index, count, operation):
+                        if auto_tool_run_id:
+                            _desktop_debug_event("AUTO_TOOL_MESH_OPERATION", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                                                 index=index, count=count, operation=operation)
                         self.status.setText(f"Mesh: {index + 1}/{count} · {operation}")
                         QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
 
                     from freecad.bendseq.ui.mesh_preferences import mesh_defaults
                     default_budget, default_overlap = mesh_defaults()
+                    if budget_cap_seconds is not None:
+                        if not math.isfinite(budget_cap_seconds) or budget_cap_seconds <= 0:
+                            raise ValueError("Invalid auto-tool Mesh budget")
+                        default_budget = min(default_budget, budget_cap_seconds)
                     latest_collision = None
+                    if auto_tool_run_id:
+                        _desktop_debug_event("AUTO_TOOL_MESH_STARTED", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                            identity=self._mesh_preview_identity(),
+                            operations=[step.operation_id for step in operations],
+                            budget_s=default_budget, min_overlap_mm3=default_overlap)
 
                     def capture_collision(hit, component, tool, common):
                         nonlocal latest_collision
                         latest_collision = (hit, component, tool, common)
 
-                    report = screen_mesh_sequence(
-                        self.session, cycle,
-                        tuple(step.operation_id for step in operations),
-                        budget_seconds=default_budget,
-                        min_overlap_mm3=default_overlap,
-                        progress=progress, on_collision=capture_collision,
-                    )
+                    assignment_book = getattr(self.session, "tool_assignments", None)
+                    if assignment_book is not None and len(assignment_book):
+                        from freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen import (
+                            screen_operation_tool_sequence,
+                        )
+                        assigned_profiles = {}
+                        for step in self.session.controller.operation_steps:
+                            assignment = assignment_book.get(step.operation_id)
+                            if assignment is None or not assignment.has_pair:
+                                raise ValueError(
+                                    f"{step.operation_id}: assign both punch and die before Mesh"
+                                )
+                            for kind, tool_id in (
+                                ("punch", assignment.punch_tool_id),
+                                ("die", assignment.die_tool_id),
+                            ):
+                                key = kind, tool_id
+                                if key not in assigned_profiles:
+                                    assigned_profiles[key] = self.tool_library.load_tool(
+                                        tool_id, kind.upper(), use_cache=False,
+                                    )
+                        report = screen_operation_tool_sequence(
+                            self.session, self.tooling_setup, assignment_book,
+                            assigned_profiles, self._effective_operation_orientation_map(),
+                            self.cycle_config, budget_seconds=default_budget,
+                            min_overlap_mm3=default_overlap,
+                            progress=progress, on_collision=capture_collision,
+                            trace=lambda event, **data: _desktop_debug_event(
+                                "OPERATION_TOOL_MESH_" + event, **data
+                            ),
+                        )
+                    else:
+                        report = screen_mesh_sequence(
+                            self.session, cycle,
+                            tuple(step.operation_id for step in operations),
+                            budget_seconds=default_budget,
+                            min_overlap_mm3=default_overlap,
+                            progress=progress, on_collision=capture_collision,
+                        )
                     self._latest_mesh_collision = latest_collision
+                    assignment_book = getattr(self.session, "tool_assignments", None)
+                    assignment_evidence = report.get("tooling_assignments", {})
+                    if assignment_book is not None and assignment_evidence:
+                        finding_operations = {
+                            item.get("operation") for item in report.get("findings", ())
+                        }
+                        unresolved_operations = {
+                            item.get("operation") for item in report.get("unresolved", ())
+                        }
+                        conditional_operations = {
+                            item.get("operation") for item in report.get("conditional_findings", ())
+                        }
+                        for operation_id in report.get("completed", ()):
+                            assignment = assignment_book.get(operation_id)
+                            evidence = assignment_evidence.get(operation_id)
+                            if assignment is None or evidence is None:
+                                continue
+                            if operation_id in finding_operations:
+                                reason = (
+                                    "Sampled collision detected; the assigned pair remains unverified."
+                                )
+                            elif operation_id in unresolved_operations:
+                                reason = (
+                                    "Native collision evidence is unresolved; full verification is pending."
+                                )
+                            elif operation_id in conditional_operations:
+                                reason = (
+                                    "Conditional sampled overlap; full verification is pending."
+                                )
+                            else:
+                                reason = (
+                                    "No collision at sampled positions; continuous motion and machine clearance remain unverified."
+                                )
+                            assignment_book.set(replace(
+                                assignment,
+                                status=ToolAssignmentStatus.UNVERIFIED,
+                                reason=reason,
+                                tooling_identity=evidence.get("identity", ""),
+                            ))
+                        self._update_operation_tooling_columns()
                     _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
+                    if auto_tool_run_id:
+                        _desktop_debug_event("AUTO_TOOL_MESH_RESULT", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                                             report=report)
                     if self._mesh_collision_index is not None:
                         self._collision_display_active = False
                     self._mesh_collision_index = None
@@ -7603,7 +8672,7 @@ class _PreviewPanel:
                     unresolved = len(report["unresolved"])
                     if hits:
                         state, summary = "error", tr("confirmed_collisions", count=hits)
-                    elif report["pending"] or unresolved:
+                    elif report["pending"] or unresolved or report.get("reason"):
                         state, summary = "warning", tr("the_check_is_incomplete")
                     elif conditional:
                         state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
@@ -7621,6 +8690,11 @@ class _PreviewPanel:
                                 f"{tr(label)} — {item['operation']}, {tr(tool_names[item['tool']])}, "
                                 f"{item['component']}, {item['phase']}"
                             )
+                            if item.get("punch_tool_id") or item.get("die_tool_id"):
+                                finding += (
+                                    f" · P: {item.get('punch_tool_id') or '—'}"
+                                    f" · D: {item.get('die_tool_id') or '—'}"
+                                )
                             if item.get("reason"):
                                 finding += f" — {item['reason']}"
                             findings.append(finding)
@@ -7631,16 +8705,24 @@ class _PreviewPanel:
                     )
                     if report["pending"]:
                         details += "\n" + tr("remaining", order=", ".join(report["pending"]))
-                        reason = report["reason"]
-                        details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
+                    reason = report.get("reason", "")
+                    if reason:
+                        details += "\n" + (
+                            tr("time_limit_reached") if reason == "TIME_BUDGET" else reason
+                        )
                     self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
                     self._mesh_task_result_identity = self._mesh_collision_identity
                     message = f"Mesh · {summary} {details}"
                     self.status.setText(message)
                     self.manual_check_summary.setText(message)
+                    return report
                 except (ValueError, RuntimeError, AttributeError) as exc:
+                    if auto_tool_run_id:
+                        _desktop_debug_event("AUTO_TOOL_MESH_ERROR", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                                             error=str(exc), traceback=traceback.format_exc())
                     self._set_task_result("Mesh", "error", tr("check_failed"), str(exc))
                     self.status.setText("Mesh: " + tr_message(exc))
+                    return None
                 finally:
                     self._set_task_busy(False)
 
@@ -7652,6 +8734,8 @@ class _PreviewPanel:
                 """
                 if self.session is None:
                     self.status.setText(tr("load_a_part_first"))
+                    return
+                if self._block_legacy_station_check("OCC"):
                     return
                 if self.session.controller.has_stages:
                     self.status.setText(
@@ -9003,6 +10087,15 @@ class _PreviewPanel:
                     if op_id in valid_ops and op_id not in self.session.canonical_order
                 }
                 self._fast_advisory_orientation_keys.intersection_update(valid_ops)
+                draft = self.session.station_draft
+                if draft is not None:
+                    from dataclasses import replace as replace_station_draft
+                    remaining = tuple(a for a in draft.assignments if a[0] in valid_ops)
+                    if remaining != draft.assignments:
+                        self.session.station_draft = replace_station_draft(draft, assignments=remaining)
+                        _desktop_debug_event("STATION_ASSIGNMENTS_PRUNED",
+                            obsolete=[a for a in draft.assignments if a[0] not in valid_ops])
+                    self._invalidate_station_draft_evidence()
                 self._manual_3d_verdicts.clear()
                 self._manual_retract_verdicts.clear()
                 self._last_manual_sequence_report = None
@@ -9150,6 +10243,7 @@ class _PreviewPanel:
                         for _bend in self.session.ordered_bends:
                             self.operations.addTopLevelItem(QtWidgets.QTreeWidgetItem())
                         self._update_operations_visual_state()
+                        self._update_station_assignment_column()
                         if self._playback_alive() and self._qt_is_valid(self.operations):
                             self.operations.setDragEnabled(
                                 self.session.controller.has_stages
@@ -9157,6 +10251,21 @@ class _PreviewPanel:
                 finally:
                     if self._qt_is_valid(self.operations):
                         self.operations.blockSignals(signals_were_blocked)
+
+            def _update_station_assignment_column(self):
+                if not self._playback_alive() or not self._qt_is_valid(self.operations):
+                    return
+                draft = self.session.station_draft if self.session is not None else None
+                self.operations.setColumnHidden(10, draft is None)
+                if draft is None:
+                    return
+                for index, step in enumerate(self.session.controller.operation_steps):
+                    item = self.operations.topLevelItem(index)
+                    if item is None:
+                        break
+                    station = draft.assigned_station(step.operation_id)
+                    item.setText(10, station.name if station else "—")
+                    item.setToolTip(10, tr("stations_draft_notice"))
 
             def _update_operations_visual_state(self):
                 if (self.session is None or self._closing
@@ -9291,6 +10400,199 @@ class _PreviewPanel:
                 finally:
                     if self._qt_is_valid(self.operations):
                         self.operations.blockSignals(signals_were_blocked)
+                self._update_operation_tooling_columns()
+
+            def _operation_tool_choices(self, kind):
+                cache = getattr(self, "_operation_tool_choice_cache", None)
+                if cache is None:
+                    cache = {}
+                    self._operation_tool_choice_cache = cache
+                if kind not in cache:
+                    try:
+                        cache[kind] = tuple(self.tool_library.list_tools(kind.upper()))
+                    except Exception as exc:
+                        cache[kind] = ()
+                        _desktop_debug_event(
+                            "OPERATION_TOOL_CHOICES_FAILED", kind=kind, error=str(exc),
+                        )
+                return cache[kind]
+
+            def _on_operation_tool_assignment_changed(self, operation_id, field_name, value):
+                if self.session is None:
+                    return
+                if self.session.station_draft is not None:
+                    self.status.setText(tr("stations_draft_notice"))
+                    return
+                book = self.session.tool_assignments
+                assignment = book.get(operation_id)
+                if assignment is None:
+                    operation = next(
+                        (op for op in self.session.controller.operation_steps
+                         if op.operation_id == operation_id), None
+                    )
+                    if operation is None:
+                        return
+                    assignment = BendToolAssignment(operation_id, operation.bend_id)
+                if field_name == "mode":
+                    assignment = (
+                        assignment.use_automatic()
+                        if value == ToolAssignmentMode.AUTO.value
+                        else assignment.with_manual_mode()
+                    )
+                else:
+                    assignment = assignment.with_manual_tool(field_name, value)
+                book.set(assignment)
+                self._press_cycle_tool_assignment_signature = None
+                self._mesh_collision_hits = ()
+                self._mesh_collision_index = None
+                self._mesh_collision_identity = None
+                self._mesh_task_result_identity = None
+                self._latest_mesh_collision = None
+                if self._qt_is_valid(self.mesh_show_collision_btn):
+                    self.mesh_show_collision_btn.hide()
+                self._set_task_result(
+                    "Mesh", "warning", tr("tooling_changed_check_the_current_setup"),
+                )
+                _desktop_debug_event(
+                    "OPERATION_TOOL_ASSIGNMENT_CHANGED",
+                    assignment=assignment.to_dict(),
+                    invalidated="MESH_AND_SEQUENCE_EVIDENCE",
+                )
+                self._ensure_press_cycle_controller()
+                self._update_operation_tooling_columns()
+                self.draw()
+
+            def _update_operation_tooling_columns(self):
+                if (self.session is None or not self._playback_alive()
+                        or not self._qt_is_valid(self.operations)):
+                    return
+                operations = tuple(self.session.controller.operation_steps)
+                station_draft = self.session.station_draft
+                book = self.session.tool_assignments
+                previous_ids = {item.operation_id for item in book}
+                book.reconcile(operations)
+                global_punch = getattr(getattr(self.tooling_setup, "punch", None), "tool_id", None)
+                global_die = getattr(getattr(self.tooling_setup, "die", None), "tool_id", None)
+                if global_punch and global_die:
+                    for operation in operations:
+                        assignment = book.get(operation.operation_id)
+                        if (operation.operation_id not in previous_ids
+                                and assignment is not None and not assignment.has_pair
+                                and assignment.mode is ToolAssignmentMode.AUTO):
+                            from dataclasses import replace as replace_assignment
+                            book.set(replace_assignment(
+                                assignment, punch_tool_id=global_punch,
+                                die_tool_id=global_die,
+                                punch_reversed=bool(getattr(self.tooling_setup.punch, "punch_reversed", False)),
+                                reason="Inherited from the current global tooling selection; recheck required.",
+                            ))
+                for index, operation in enumerate(operations):
+                    item = self.operations.topLevelItem(index)
+                    if item is None:
+                        continue
+                    assignment = book.get(operation.operation_id)
+                    if assignment is None:
+                        continue
+                    station = (
+                        station_draft.assigned_station(operation.operation_id)
+                        if station_draft is not None else None
+                    )
+                    punch_id = station.punch_id if station is not None else assignment.punch_tool_id
+                    die_id = station.die_id if station is not None else assignment.die_tool_id
+                    display_mode = (
+                        ToolAssignmentMode.MANUAL.value if station is not None
+                        else assignment.mode.value
+                    )
+                    for kind, column, tool_id in (
+                        ("punch", 11, punch_id),
+                        ("die", 12, die_id),
+                    ):
+                        combo = self.operations.itemWidget(item, column)
+                        if not isinstance(combo, QtWidgets.QComboBox):
+                            combo = QtWidgets.QComboBox(self.operations)
+                            combo.setObjectName(
+                                "SMBS_OperationPunch" if kind == "punch"
+                                else "SMBS_OperationDie"
+                            )
+                            combo.setMinimumContentsLength(8)
+                            combo.setSizeAdjustPolicy(
+                                QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon
+                            )
+                            combo.currentIndexChanged.connect(
+                                lambda _index, op_id=operation.operation_id,
+                                       field=kind, widget=combo:
+                                self._on_operation_tool_assignment_changed(
+                                    op_id, field, widget.currentData()
+                                )
+                            )
+                            self.operations.setItemWidget(item, column, combo)
+                        blocked = combo.blockSignals(True)
+                        combo.clear()
+                        combo.addItem(tr("tool_assignment_choose"), "")
+                        found = False
+                        for profile in self._operation_tool_choices(kind):
+                            combo.addItem(
+                                f"{profile.name} [{profile.tool_id}]",
+                                profile.tool_id,
+                            )
+                            if profile.tool_id == tool_id:
+                                found = True
+                        if tool_id and not found:
+                            combo.addItem(f"Missing: {tool_id}", tool_id)
+                        selected = combo.findData(tool_id or "")
+                        combo.setCurrentIndex(max(0, selected))
+                        combo.setToolTip(
+                            (tr("stations_draft_notice") + ": " + station.name)
+                            if station is not None else
+                            tr("tool_assignment_manual_mode")
+                            if assignment.mode is ToolAssignmentMode.MANUAL
+                            else tr("tool_assignment_auto_mode")
+                        )
+                        combo.setEnabled(station_draft is None)
+                        combo.blockSignals(blocked)
+
+                    mode_combo = self.operations.itemWidget(item, 13)
+                    if not isinstance(mode_combo, QtWidgets.QComboBox):
+                        mode_combo = QtWidgets.QComboBox(self.operations)
+                        mode_combo.setObjectName("SMBS_OperationToolMode")
+                        mode_combo.addItem(
+                            tr("automatic"), ToolAssignmentMode.AUTO.value
+                        )
+                        mode_combo.addItem(
+                            tr("manual"), ToolAssignmentMode.MANUAL.value
+                        )
+                        mode_combo.currentIndexChanged.connect(
+                            lambda _index, op_id=operation.operation_id,
+                                   widget=mode_combo:
+                            self._on_operation_tool_assignment_changed(
+                                op_id, "mode", widget.currentData()
+                            )
+                        )
+                        self.operations.setItemWidget(item, 13, mode_combo)
+                    blocked = mode_combo.blockSignals(True)
+                    mode_index = mode_combo.findData(display_mode)
+                    mode_combo.setCurrentIndex(max(0, mode_index))
+                    mode_combo.setEnabled(station_draft is None)
+                    mode_combo.blockSignals(blocked)
+
+                    status_key = {
+                        ToolAssignmentStatus.PENDING: "tool_assignment_pending",
+                        ToolAssignmentStatus.RESOLVED: "tool_assignment_resolved",
+                        ToolAssignmentStatus.INCOMPATIBLE: "tool_assignment_incompatible",
+                        ToolAssignmentStatus.UNVERIFIED: "tool_assignment_unverified",
+                    }[assignment.status]
+                    if station is not None:
+                        status_key = "tool_assignment_unverified"
+                    elif not assignment.has_pair:
+                        status_key = "tool_assignment_missing_pair"
+                    item.setText(14, tr(status_key))
+                    item.setToolTip(
+                        14, assignment.reason or tr(status_key)
+                    )
+                for column in (11, 12, 13, 14):
+                    self.operations.header().setSectionResizeMode(
+                        column, QtWidgets.QHeaderView.ResizeToContents
+                    )
 
             def _configure_for_active_bend(self, *, angle_only=False):
                 if self.session is None:
@@ -9671,9 +10973,12 @@ class _PreviewPanel:
                             pc.preview_punch_at_current_angle()
                     else:
                         self.session.advance_time(dt)
+                    # During a continuous playback tick, only the current angle
+                    # changes. Refreshing every operation row here also recomputes
+                    # derived machine/gauge previews and starves the 3D frame loop.
+                    # Refresh the full table only when the active operation changes.
                     angle_only = (
-                        getattr(self.session.unfold_data, "dxf_manual", False)
-                        and self.session.active_bend_index == previous_bend
+                        self.session.active_bend_index == previous_bend
                         and self.session.playback_status == PlaybackStatus.PLAYING
                     )
                     self._configure_for_active_bend(angle_only=angle_only)
@@ -9730,7 +11035,7 @@ class _PreviewPanel:
                         )
                         self._finish_motion_trace("NATIVE_COLLISION")
                         return
-                    if not self.draw() or not self._playback_alive():
+                    if not self.draw(playback=True) or not self._playback_alive():
                         return
                     if self.session.playback_status == PlaybackStatus.COMPLETED:
                         self._stop_timer()
@@ -9900,9 +11205,28 @@ class _PreviewPanel:
                           .format(bend_id, reason))
                 return values
 
-            def _flange_die_warning(self, bend_id):
+            def _cached_flange_check(self):
+                """Reuse the nominal flange assessment until its real inputs change."""
                 from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
-                check = assess_flanges(self.session, self.tooling_setup.die)
+                session = self.session
+                die = self.tooling_setup.die
+                key = (
+                    id(session), id(die),
+                    repr(getattr(die, "metadata", None)),
+                    repr(getattr(die, "die_datums", None)),
+                    repr(getattr(die, "v_opening_mm", None)),
+                    repr(getattr(session, "local_bend_dimensions_mm", {})),
+                    tuple(getattr(session, "canonical_order", ())),
+                )
+                cached = getattr(self, "_flange_check_cache", None)
+                if cached is not None and cached[0] == key:
+                    return cached[1]
+                check = assess_flanges(session, die)
+                self._flange_check_cache = (key, check)
+                return check
+
+            def _flange_die_warning(self, bend_id):
+                check = self._cached_flange_check()
                 for bid, flange in check["short_bends"]:
                     if bid == bend_id:
                         return tr("flange_below_die_opening", bend=bid, flange=flange,
@@ -9913,9 +11237,8 @@ class _PreviewPanel:
                 banner = getattr(self, "_flange_warning_banner", None)
                 if banner is None:
                     return
-                from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
                 die = self.tooling_setup.die
-                check = assess_flanges(self.session, die)
+                check = self._cached_flange_check()
                 warnings = [tr("flange_below_die_opening", bend=bid, flange=flange,
                                opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
                             for bid, flange in check["short_bends"]]
@@ -9925,14 +11248,20 @@ class _PreviewPanel:
                     if check["unknown_bends"]:
                         warnings.append(tr("flange_dimensions_unknown", bends=", ".join(check["unknown_bends"])))
                 text = "\n".join(warnings)
-                banner.setText(text)
-                banner.setVisible(bool(text))
                 signature = (id(self.session), getattr(die, "tool_id", None),
                              check["opening_mm"], check["nominal_min_flange_mm"], tuple(check["dimensions_mm"].items()))
                 if signature != self._flange_warning_signature:
                     self._flange_warning_signature = signature
                     _desktop_debug_event("FLANGE_DIE_CHECK", die=getattr(die, "tool_id", None),
                                          **check)
+                # draw() runs at the playback rate. Avoid sending unchanged text
+                # and visibility updates through Qt on every animation frame.
+                current_text = banner.text() if hasattr(banner, "text") else None
+                if current_text != text:
+                    banner.setText(text)
+                is_hidden = banner.isHidden() if hasattr(banner, "isHidden") else None
+                if is_hidden is None or is_hidden == bool(text):
+                    banner.setVisible(bool(text))
                 if not text:
                     self._flange_warning_notified = None
                 elif notify and signature != self._flange_warning_notified:
@@ -9941,18 +11270,40 @@ class _PreviewPanel:
                     widgets.QMessageBox.warning(self, tr("die_flange_warning_title"), text)
 
             def _gauge_limit_geometry(self, index):
-                from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope
-                bounds, face_span = load_gauge_envelope(self.tool_library.library_root)
                 tooling = self.tooling_setup
-                polygons = tooling.die_polygons_machine()
-                outline = polygons[0] if polygons else ()
                 bid = self.session.bend_order[index]
                 length = math.dist(*self.session.fold_state.bends[bid].axis_xyz)
+                die = tooling.die
+                key = (
+                    str(self.tool_library.library_root),
+                    id(die),
+                    tooling.die_machine_transform.to_matrix_tuple(),
+                    bid,
+                    round(length, 6),
+                    tuple(tooling.die_section_spans_xm),
+                )
+                cache = getattr(self, "_gauge_limit_geometry_cache", None)
+                if cache is None:
+                    cache = {}
+                    self._gauge_limit_geometry_cache = cache
+                cached = cache.get(key)
+                if cached is not None:
+                    return cached
+                from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope
+                bounds, face_span = load_gauge_envelope(self.tool_library.library_root)
+                polygons = tooling.die_polygons_machine()
+                outline = polygons[0] if polygons else ()
                 effective = tooling.effective_die_length_mm(length)
                 spans = tooling.die_section_spans_xm
                 if not spans and effective is not None:
                     spans = ((-effective / 2.0, effective / 2.0),)
-                return bounds, face_span, outline, spans
+                result = (bounds, face_span, outline, spans)
+                cache[key] = result
+                # Bound memory when the user changes tools or loads many parts.
+                if len(cache) > 32:
+                    cache.clear()
+                    cache[key] = result
+                return result
 
             def _limit_gauge_height(self, index, position, preferred_z, *, stations=None):
                 from freecad.bendseq.core.kinematics2d.gauge_motion_limits import bounded_gauge_height
@@ -9987,15 +11338,18 @@ class _PreviewPanel:
                     id(session), order, id(model), index,
                     tuple(sorted(orientations.items())),
                     frozenset(self._fast_advisory_orientation_keys),
+                    id(self.tooling_setup.die),
+                    self.tooling_setup.die_machine_transform.to_matrix_tuple(),
                 )
+                # Check the result cache before loading gauge-envelope geometry.
+                # Previously _gauge_limit_geometry() ran before this lookup on
+                # every playback frame, even when the stop target was unchanged.
+                if key in self._backgauge_preview_cache:
+                    return self._backgauge_preview_cache[key]
                 try:
                     bounds = self._gauge_limit_geometry(index)
                 except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:
                     return None, tr("gauge_limit_geometry_unavailable", error=str(exc))
-                key += (id(self.tooling_setup.die), self.tooling_setup.die_machine_transform.to_matrix_tuple(),
-                        bounds)
-                if key in self._backgauge_preview_cache:
-                    return self._backgauge_preview_cache[key]
                 bend_id = order[index]
                 try:
                     from freecad.bendseq.core.kinematics2d.gauge_preview import (
@@ -10074,9 +11428,14 @@ class _PreviewPanel:
                 bend_id = self.session.bend_order[index]
                 return self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[0]
 
-            def draw(self):
+            def draw(self, *, playback=False):
                 if not self._playback_alive():
                     return False
+                if playback:
+                    # Animation ticks must not refresh task-panel diagnostics,
+                    # flange warnings or orientation text. Those values change
+                    # only when the operation/setup changes, not at every angle.
+                    return self._update_3d_preview()
                 self._refresh_flange_warning()
                 self._update_task_progress()
                 self._update_loading_orientation_label()

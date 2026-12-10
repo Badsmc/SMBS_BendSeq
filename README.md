@@ -153,3 +153,23 @@ By installing or using this Add-on, you acknowledge that it is an auxiliary tool
 
 This notice is not individual legal advice.
 
+
+## Automatic tooling and multi-station planning (experimental)
+
+Use **Tooling → Auto Tool Selection** to shortlist one common punch/die pair,
+compare orientations, estimate air-bend force, run FAST and sample Mesh.
+
+For multiple installed stations, open **Tooling → Stations**, configure the
+machine X limits and gap, then run **Automatic station selection**. Enable
+**FAST + Mesh** to review complete layout and sequence alternatives before
+applying one. Station-cycle playback, layout templates, FCStd persistence and
+the existing PDF Tasks panel use the assigned setup. The station Mesh checks
+sampled operations/transfers against installed tooling and available native
+machine geometry; its report explicitly lists unsupported checks.
+
+These features are experimental: native FreeCAD 1.1.3 acceptance, real job
+benchmarks, simultaneous grouped forming and dynamic gauge/tool-tool/continuous
+motion verification are not established. Do not use a sampled result as a
+manufacturing clearance certificate. Enable Debug Log to capture the entire
+calculation and report a reproducible failure. See
+[Auto Tool Selection](docs/AUTO_TOOL_SELECTION.md) for details.

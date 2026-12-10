@@ -18,6 +18,42 @@ class BackgaugeZTravelError(ValueError):
     """Requested backgauge Z position is outside the configured machine travel."""
 
 
+def outermost_rear_panel_edge(section: Mapping[str, Any]):
+    """Return the outermost positive-S sheet edge in a machine section.
+
+    The backgauge contacts the first exposed rear edge, which is not
+    necessarily the kinematic fixed panel of the active bend. This is only
+    a 2D candidate; CAD-backed contact and interference checks remain
+    mandatory before treating the setup as physically valid.
+    """
+    panels = [
+        ("fixed", section.get("fixed_polygon") or ()),
+        ("moving", section.get("moving_polygon") or ()),
+        *tuple(section.get("other_panel_polygons") or ()),
+    ]
+    candidates = []
+    for order, (panel_id, polygon) in enumerate(panels):
+        if len(polygon) < 3:
+            continue
+        edge_s = max(float(point[0]) for point in polygon)
+        if not isfinite(edge_s) or edge_s <= 0.5:
+            continue
+        edge_z = [
+            float(z) for s, z in polygon
+            if abs(float(s) - edge_s) <= 1e-3
+        ]
+        if not edge_z or not all(isfinite(z) for z in edge_z):
+            continue
+        candidates.append((
+            edge_s, -order, str(panel_id),
+            (min(edge_z) + max(edge_z)) / 2.0,
+        ))
+    if not candidates:
+        return None
+    edge_s, _order, panel_id, edge_z = max(candidates)
+    return panel_id, edge_s, edge_z
+
+
 @dataclass(frozen=True)
 class BackgaugePosition2D:
     s_mm: float
@@ -164,30 +200,27 @@ class BackgaugeModel2D:
                 else float(desired_midpoint_xm)
             ),
         )
-        poly = section.get("fixed_polygon") or ()
-        if len(poly) < 4:
-            raise ValueError("no usable fixed-panel edge in gauge cutting plane: " + bend_id)
-        # Machine contract: +s/right = inside press with rear stop;
-        # -s/left = operator side. NEVER choose the farthest ABSOLUTE
-        # extent and silently move the gauge to the operator side.
-        all_s = [float(p[0]) for p in poly]
-        edge_s = max(all_s)
-        if not isfinite(edge_s) or edge_s <= 0.5:
-            raise ValueError("no positive rear edge for bend: " + bend_id)
-        # At flat setup, the cut panel is thickness-bearing; select
-        # the edge's midpoint in Z rather than a global model elevation.
-        edge_points_z = [float(z) for x, z in poly
-                         if abs(float(x) - edge_s) <= 1e-3]
-        if not edge_points_z:
-            raise ValueError("fixed panel edge is not resolved in section: " + bend_id)
-        edge_z = (min(edge_points_z) + max(edge_points_z)) / 2.0
+        # The stop must meet the first exposed rear edge, not necessarily
+        # the active bend's kinematic fixed panel. Resolve all sheet panels
+        # in this exact machine-X section and choose the outermost +S edge.
+        # This is still only 2D evidence; CAD BRep contact is a separate gate.
+        edge = outermost_rear_panel_edge(section)
+        if edge is None:
+            raise ValueError(
+                "no positive exposed rear panel edge in gauge cutting plane: "
+                + bend_id
+            )
+        support_panel_id, edge_s, edge_z = edge
         position = BackgaugePosition2D(
             edge_s + self.width_s_mm / 2 + self.edge_clearance_mm,
             edge_z,
         )
         if position.s_mm <= 0.0:
             raise ValueError("backgauge_target_on_operator_side")
-        return position, edge_s, "AUTO_REAR_EDGE_RIGHT_2D_UNVERIFIED"
+        return position, edge_s, (
+            "AUTO_EXTERNAL_REAR_EDGE_RIGHT_2D_UNVERIFIED:"
+            + str(support_panel_id)
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {

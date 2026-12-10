@@ -318,6 +318,211 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>AUTO PLAY остановлен: {status}</translation>
     </message>
     <message>
+      <source>Draft: {count} stations. Collisions and full machine compatibility unverified.</source>
+      <comment>auto_station_draft_result</comment>
+      <translation>Проект: станций — {count}. Коллизии и полная совместимость станка не проверены.</translation>
+    </message>
+    <message>
+      <source>Maximum stations</source>
+      <comment>auto_station_max</comment>
+      <translation>Максимум станций</translation>
+    </message>
+    <message>
+      <source>Replace the current station draft if a new layout is found?</source>
+      <comment>auto_station_replace</comment>
+      <translation>Заменить текущий проект станций, если найдена новая раскладка?</translation>
+    </message>
+    <message>
+      <source>Automatic station selection (draft)</source>
+      <comment>auto_station_search</comment>
+      <translation>Автоматический подбор станций (проект)</translation>
+    </message>
+    <message>
+      <source>A station draft is present. Use Tooling → Stations for automatic station selection, or remove the draft before single-pair search.</source>
+      <comment>auto_station_single_blocked</comment>
+      <translation>Есть проект станций. Используйте Оснастка → Станции для автоматического подбора станций либо удалите проект перед поиском одного комплекта.</translation>
+    </message>
+    <message>
+      <source>Pair and layout applied. Sequence not applied; run FAST and Mesh to verify.</source>
+      <comment>auto_tool_applied</comment>
+      <translation>Комплект и раскладка применены. Последовательность не применена; запустите FAST и Mesh для проверки.</translation>
+    </message>
+    <message>
+      <source>Apply tool pair and layout</source>
+      <comment>auto_tool_apply</comment>
+      <translation>Применить комплект и раскладку</translation>
+    </message>
+    <message>
+      <source>Tool selection failed; inspect active tooling.</source>
+      <comment>auto_tool_apply_error</comment>
+      <translation>Не удалось выбрать комплект. Проверьте активную оснастку.</translation>
+    </message>
+    <message>
+      <source>Allow both punch orientations (check mounting compatibility)</source>
+      <comment>auto_tool_both_orientations</comment>
+      <translation>Разрешить обе ориентации пуансона (проверьте совместимость крепления)</translation>
+    </message>
+    <message>
+      <source>Inventory search complete</source>
+      <comment>auto_tool_complete</comment>
+      <translation>Поиск по складу завершён</translation>
+    </message>
+    <message>
+      <source>Material data source</source>
+      <comment>auto_tool_data_source</comment>
+      <translation>Источник данных материала</translation>
+    </message>
+    <message>
+      <source>Candidate pairs examined</source>
+      <comment>auto_tool_examined</comment>
+      <translation>Проверено комплектов</translation>
+    </message>
+    <message>
+      <source>No sampled-clear result with the current tooling. Trying library tooling with the existing sequences first. Current tools are unchanged until Apply.</source>
+      <comment>auto_tool_fallback_note</comment>
+      <translation>С текущей оснасткой не найден результат без пересечений в проверенных 2D-положениях. Сначала проверяются уже найденные последовательности с другой оснасткой. Текущий комплект не меняется до применения.</translation>
+    </message>
+    <message>
+      <source>Tooling candidates found; FAST completed without finding a sequence for the reviewed pairs. This does not mean that no compatible tooling exists.</source>
+      <comment>auto_tool_fast_no_sequence</comment>
+      <translation>Оснастка найдена, но FAST не смог построить последовательность для проверенных пар. Это не означает, что совместимой оснастки не существует.</translation>
+    </message>
+    <message>
+      <source>FAST time budget per tooling pair</source>
+      <comment>auto_tool_fast_pair_budget</comment>
+      <translation>Лимит времени FAST на одну пару оснастки</translation>
+    </message>
+    <message>
+      <source>Tooling candidates found; FAST sequence search exceeded its time budget. No sequence was verified. Increase the search budget or review candidates manually.</source>
+      <comment>auto_tool_fast_pair_budget_exceeded</comment>
+      <translation>Оснастка найдена, но поиск FAST превысил лимит времени. Последовательность не подтверждена. Увеличьте лимит или проверьте варианты вручную.</translation>
+    </message>
+    <message>
+      <source>90° air-bending reference estimate</source>
+      <comment>auto_tool_force_reference</comment>
+      <translation>Оценка усилия воздушной гибки 90°</translation>
+    </message>
+    <message>
+      <source>Library orientation</source>
+      <comment>auto_tool_library_orientation</comment>
+      <translation>Ориентация из библиотеки</translation>
+    </message>
+    <message>
+      <source>Inventory search limited or cancelled</source>
+      <comment>auto_tool_limited</comment>
+      <translation>Поиск по складу ограничен или отменён</translation>
+    </message>
+    <message>
+      <source>Machine rated force (optional)</source>
+      <comment>auto_tool_machine_limit</comment>
+      <translation>Номинальное усилие станка (необязательно)</translation>
+    </message>
+    <message>
+      <source>Material name / grade</source>
+      <comment>auto_tool_material_name</comment>
+      <translation>Название / марка материала</translation>
+    </message>
+    <message>
+      <source>Not specified</source>
+      <comment>auto_tool_material_unknown</comment>
+      <translation>Не задано</translation>
+    </message>
+    <message>
+      <source>Material</source>
+      <comment>auto_tool_materials</comment>
+      <translation>Материал</translation>
+    </message>
+    <message>
+      <source>Normal</source>
+      <comment>auto_tool_normal</comment>
+      <translation>Обычная</translation>
+    </message>
+    <message>
+      <source>Preliminary inventory and FAST / sampled 2D review. Run Mesh after applying a pair.</source>
+      <comment>auto_tool_note</comment>
+      <translation>Предварительный подбор и проверка FAST / дискретная 2D-проверка. После применения комплекта запустите Mesh.</translation>
+    </message>
+    <message>
+      <source>Rejected tools / pairs</source>
+      <comment>auto_tool_rejected</comment>
+      <translation>Отклонённые инструменты / комплекты</translation>
+    </message>
+    <message>
+      <source>Try alternative tool pairs after a confirmed Mesh collision (max. 3 attempts)</source>
+      <comment>auto_tool_retry_collision</comment>
+      <translation>Проверять альтернативные комплекты после подтверждённой коллизии Mesh (макс. 3 попытки)</translation>
+    </message>
+    <message>
+      <source>Auto Tool Selection: {outcome}; attempts: {count}. See Mesh and Debug Log.</source>
+      <comment>auto_tool_retry_summary</comment>
+      <translation>Автоматический подбор оснастки: {outcome}; попыток: {count}. См. Mesh и Debug Log.</translation>
+    </message>
+    <message>
+      <source>Reversed 180°</source>
+      <comment>auto_tool_reversed</comment>
+      <translation>Развёрнут на 180°</translation>
+    </message>
+    <message>
+      <source>FAST / 2D pairs reviewed</source>
+      <comment>auto_tool_reviewing</comment>
+      <translation>Проверено комплектов FAST / 2D</translation>
+    </message>
+    <message>
+      <source>Save material to library</source>
+      <comment>auto_tool_save_material</comment>
+      <translation>Сохранить материал в библиотеку</translation>
+    </message>
+    <message>
+      <source>Search</source>
+      <comment>auto_tool_search</comment>
+      <translation>Поиск</translation>
+    </message>
+    <message>
+      <source>Automatic search settings</source>
+      <comment>auto_tool_search_settings</comment>
+      <translation>Параметры автоматического поиска</translation>
+    </message>
+    <message>
+      <source>Searching tooling inventory</source>
+      <comment>auto_tool_searching</comment>
+      <translation>Поиск по складу оснастки</translation>
+    </message>
+    <message>
+      <source>No sampled-clear alternative found within the search budget. Inspect Advanced or the original FAST results; no infeasibility proof.</source>
+      <comment>auto_tool_simple_no_clear</comment>
+      <translation>В пределах лимита поиска не найден вариант без пересечений в проверенных 2D-положениях. Посмотрите расширенные или исходные результаты FAST; невозможность гибки не доказана.</translation>
+    </message>
+    <message>
+      <source>Searching available library tooling automatically. Select a candidate and apply; Mesh remains a separate check.</source>
+      <comment>auto_tool_simple_note</comment>
+      <translation>Автоматический поиск оснастки из библиотеки. Выберите результат и примените; Mesh остаётся отдельной проверкой.</translation>
+    </message>
+    <message>
+      <source>Part, sequence, library or machine settings changed, or simulation is active. Search again.</source>
+      <comment>auto_tool_stale</comment>
+      <translation>Деталь, последовательность, библиотека или настройки станка изменились либо симуляция активна. Повторите поиск.</translation>
+    </message>
+    <message>
+      <source>Stop</source>
+      <comment>auto_tool_stop</comment>
+      <translation>Стоп</translation>
+    </message>
+    <message>
+      <source>Tensile strength Rm</source>
+      <comment>auto_tool_tensile</comment>
+      <translation>Предел прочности Rm</translation>
+    </message>
+    <message>
+      <source>Auto Tool Selection</source>
+      <comment>auto_tool_title</comment>
+      <translation>Автоматический подбор оснастки</translation>
+    </message>
+    <message>
+      <source>Automatic</source>
+      <comment>automatic</comment>
+      <translation>Автоматически</translation>
+    </message>
+    <message>
       <source>Automatic: account for formed geometry and thickness</source>
       <comment>automatic_account_for_formed_geometry_and_thickness</comment>
       <translation>Авто: учитывать уже согнутую геометрию и толщину</translation>
@@ -1517,6 +1722,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>FAST — варианты последовательности (UNVERIFIED)</translation>
     </message>
     <message>
+      <source>Choose whether FAST should use only the currently selected punch and die or search the tooling library. Press Search to begin.</source>
+      <comment>fast_choose_tooling_mode_before_search</comment>
+      <translation>Выберите режим: использовать только выбранные пуансон и матрицу или искать оснастку в библиотеке. Нажмите «Поиск», чтобы начать.</translation>
+    </message>
+    <message>
       <source>FAST · Find sequences (up to 30 s)</source>
       <comment>fast_find_sequences_up_to_30_s</comment>
       <translation>FAST · найти последовательности (до 30 с)</translation>
@@ -1790,6 +2000,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <source>Historical {} from FCStd: only alternative lifting can be checked. OCC will recheck the original collision volume before calculation; the sequence remains UNVERIFIED.</source>
       <comment>historical_from_fcstd_only_alternative_lifting_can_be_checked</comment>
       <translation>Исторический {} из FCStd: можно проверить только альтернативный подъём. Перед расчётом OCC повторно сверит точный объём исходной коллизии; вся последовательность остаётся UNVERIFIED.</translation>
+    </message>
+    <message>
+      <source>Ignore segment inventory; use each tool's verified continuous CAD length</source>
+      <comment>ignore_segment_inventory_use_verified_continuous_cad_length</comment>
+      <translation>Не учитывать сегменты; использовать проверенную непрерывную длину инструмента</translation>
     </message>
     <message>
       <source>Import </source>
@@ -3364,6 +3579,31 @@ Punch end zone: {:.1f} mm</source>
       <translation>Элементы 3D-сцены</translation>
     </message>
     <message>
+      <source>Clear gap to previous station: {gap} mm</source>
+      <comment>pdf_station_gap</comment>
+      <translation>Просвет до предыдущей станции: {gap} мм</translation>
+    </message>
+    <message>
+      <source>Station layout and assignment report</source>
+      <comment>pdf_station_plan</comment>
+      <translation>PDF раскладки и назначений станций</translation>
+    </message>
+    <message>
+      <source>Setup views illustrate nominal positions. Verify clearance separately.</source>
+      <comment>pdf_station_plan_unverified</comment>
+      <translation>Изображения показывают расчётные положения. Коллизии проверяются отдельно.</translation>
+    </message>
+    <message>
+      <source>Station views or gauge settings unavailable: {error}</source>
+      <comment>pdf_station_pose_unavailable</comment>
+      <translation>Изображения станций или параметры упора недоступны: {error}</translation>
+    </message>
+    <message>
+      <source>Unassigned</source>
+      <comment>pdf_station_unassigned</comment>
+      <translation>Станция не назначена</translation>
+    </message>
+    <message>
       <source>Transparency</source>
       <comment>pdf_transparency</comment>
       <translation>Прозрачность</translation>
@@ -4671,6 +4911,29 @@ Simulation and Verification are ready.</source>
       <translation>SMBS JSON не вложен в FCStd: {error}</translation>
     </message>
     <message>
+      <source>SMBS BendSeq: preliminary-use only; independently verify all outputs with a qualified specialist before manufacturing.</source>
+      <comment>smbs_manufacturing_warning_console</comment>
+      <translation>SMBS BendSeq: программа предназначена только для предварительной оценки. Перед изготовлением независимо проверьте все результаты с квалифицированным специалистом.</translation>
+    </message>
+    <message>
+      <source>SMBS BendSeq is an auxiliary tool for preliminary engineering assessment, not a certified production-planning system.
+
+Before manufacturing, a qualified engineer and/or experienced press-brake operator must independently verify the geometry, bend sequence, tooling, clearances and machine settings.
+
+Results may be inaccurate. No detected collision does not guarantee safety or manufacturability. The software is provided AS IS, without warranty.</source>
+      <comment>smbs_manufacturing_warning_message</comment>
+      <translation>SMBS BendSeq — вспомогательный инструмент для предварительной инженерной оценки, а не сертифицированная система подготовки производства.
+
+До начала изготовления квалифицированный инженер и/или опытный оператор листогибочного пресса обязан независимо проверить геометрию, последовательность гибки, оснастку, зазоры и настройки станка.
+
+Результаты могут быть неточными. Отсутствие обнаруженных коллизий не гарантирует безопасность или возможность изготовления. Программа предоставляется «КАК ЕСТЬ» (AS IS), без каких-либо гарантий.</translation>
+    </message>
+    <message>
+      <source>SMBS BendSeq — Manufacturing Warning</source>
+      <comment>smbs_manufacturing_warning_title</comment>
+      <translation>SMBS BendSeq — предупреждение о производстве</translation>
+    </message>
+    <message>
       <source>SMBS: no part loaded.\n</source>
       <comment>smbs_no_part_loaded_n</comment>
       <translation>SMBS: деталь не загружена.\n</translation>
@@ -4771,6 +5034,296 @@ Solids: {solids} | Faces: {faces}
       <source> | State frozen; use Reset or change mode to restart.</source>
       <comment>state_frozen_use_reset_or_change_mode_to_restart</comment>
       <translation> | Состояние зафиксировано; Reset или смена режима для повторного запуска.</translation>
+    </message>
+    <message>
+      <source>Assigned-tool proxy and station poses only. Run station Mesh to check mounted neighbors.</source>
+      <comment>station_fast_scope</comment>
+      <translation>Проверены упрощённые профили назначенной оснастки и позиции станций. Запустите Mesh станций для проверки соседней оснастки.</translation>
+    </message>
+    <message>
+      <source>Find station sequence (FAST)</source>
+      <comment>station_fast_search</comment>
+      <translation>Найти последовательность станций (FAST)</translation>
+    </message>
+    <message>
+      <source>Check all mounted station tools (Mesh)</source>
+      <comment>station_mesh_check</comment>
+      <translation>Проверить оснастку всех станций (Mesh)</translation>
+    </message>
+    <message>
+      <source>Sampled operations and transfers. Configured clamps, available registered frame CAD and static gauge positions are checked where supported. Grouped forming, tool-tool contact, dynamic gauge and continuous motion remain unverified.</source>
+      <comment>station_mesh_scope</comment>
+      <translation>Выборочные положения операций и переходов. Проверяются настроенные зажимы, доступная зарегистрированная CAD-модель пресса и статические положения упора. Групповые гибы, контакт инструментов, движение упора и непрерывная траектория не проверены.</translation>
+    </message>
+    <message>
+      <source>Die X intervals (mm; length)</source>
+      <comment>station_pdf_die_intervals</comment>
+      <translation>Интервалы X матрицы (мм; длина)</translation>
+    </message>
+    <message>
+      <source>Punch X intervals (mm; length)</source>
+      <comment>station_pdf_punch_intervals</comment>
+      <translation>Интервалы X пуансона (мм; длина)</translation>
+    </message>
+    <message>
+      <source>Station setup and bend schedule (PDF)</source>
+      <comment>station_pdf_title</comment>
+      <translation>Раскладка станций и карта гибки (PDF)</translation>
+    </message>
+    <message>
+      <source>DRAFT — verification required before production</source>
+      <comment>station_pdf_unverified</comment>
+      <translation>ПРОЕКТ — перед производством необходима проверка</translation>
+    </message>
+    <message>
+      <source>Add station</source>
+      <comment>stations_add</comment>
+      <translation>Добавить станцию</translation>
+    </message>
+    <message>
+      <source>Assign operation</source>
+      <comment>stations_assign</comment>
+      <translation>Назначить операцию</translation>
+    </message>
+    <message>
+      <source>Assignments proposed. Run the station cycle for sampled collision checks.</source>
+      <comment>stations_assignment_unchecked</comment>
+      <translation>Станции предложены. Запустите цикл по станциям для проверки коллизий в отдельных положениях.</translation>
+    </message>
+    <message>
+      <source>Suggest stations for current order</source>
+      <comment>stations_auto_assign</comment>
+      <translation>Подобрать станции для текущего порядка</translation>
+    </message>
+    <message>
+      <source>Auto layout</source>
+      <comment>stations_auto_layout</comment>
+      <translation>Автоматическая раскладка</translation>
+    </message>
+    <message>
+      <source>Calculate segments and apply settings</source>
+      <comment>stations_calculate</comment>
+      <translation>Рассчитать сегменты и применить настройки</translation>
+    </message>
+    <message>
+      <source>Select a punch and a die from the tool library.</source>
+      <comment>stations_choose_tools</comment>
+      <translation>Выберите пуансон и матрицу из библиотеки оснастки.</translation>
+    </message>
+    <message>
+      <source>{operation} / {phase}: collision at {station}, tool {tool}, sheet component {component}.</source>
+      <comment>stations_cycle_collision</comment>
+      <translation>{operation} / {phase}: коллизия на станции {station}, инструмент {tool}, участок детали {component}.</translation>
+    </message>
+    <message>
+      <source>{operation} / {phase}: collision with {obstacle} {name}, sheet component {component}.</source>
+      <comment>stations_cycle_machine_collision</comment>
+      <translation>{operation} / {phase}: коллизия с элементом «{obstacle} {name}», участок детали {component}.</translation>
+    </message>
+    <message>
+      <source>No check for {obstacles}. Geometry is unavailable.</source>
+      <comment>stations_cycle_missing_obstacles</comment>
+      <translation>Геометрия для проверки недоступна ({obstacles}).</translation>
+    </message>
+    <message>
+      <source>Play / stop station cycle</source>
+      <comment>stations_cycle_preview</comment>
+      <translation>Пуск / стоп цикла по станциям</translation>
+    </message>
+    <message>
+      <source>Station cycle stopped. Collision sample could not be checked: {error}</source>
+      <comment>stations_cycle_sample_failed</comment>
+      <translation>Цикл по станциям остановлен. Не удалось проверить коллизию в текущем положении: {error}</translation>
+    </message>
+    <message>
+      <source>No collisions with loaded tools and machine components in {count} sampled positions. Motion between samples is unchecked.</source>
+      <comment>stations_cycle_sampled_clear</comment>
+      <translation>В {count} проверенных положениях коллизий с загруженными инструментами и элементами станка не найдено. Движение между точками не проверено.</translation>
+    </message>
+    <message>
+      <source>Station cycle preview. Collision checks cover sampled positions.</source>
+      <comment>stations_cycle_unverified</comment>
+      <translation>Предпросмотр цикла по станциям. Коллизии проверяются в отдельных положениях.</translation>
+    </message>
+    <message>
+      <source>Station layout for the current part. Use Play / stop station cycle for sampled checks against the installed tools. Standard FAST and the standalone Mesh command still use one tool pair.</source>
+      <comment>stations_draft_notice</comment>
+      <translation>Раскладка станций для текущей детали. Запустите цикл по станциям для проверки установленной оснастки в отдельных положениях. Обычные FAST и Mesh пока используют одну пару инструментов.</translation>
+    </message>
+    <message>
+      <source>Duplicate station at X</source>
+      <comment>stations_duplicate</comment>
+      <translation>Дублировать станцию в позиции X</translation>
+    </message>
+    <message>
+      <source>Rear edges need different depths. The fingers share one depth axis.</source>
+      <comment>stations_gauge_different_depths</comment>
+      <translation>Задние кромки требуют разной глубины. Пальцы используют общую ось глубины.</translation>
+    </message>
+    <message>
+      <source>The backgauge fingers overlap along X.</source>
+      <comment>stations_gauge_fingers_overlap</comment>
+      <translation>Пальцы заднего упора пересекаются по X.</translation>
+    </message>
+    <message>
+      <source>The configured manual backgauge target does not match this part pose.</source>
+      <comment>stations_gauge_manual_no_contact</comment>
+      <translation>Ручная настройка заднего упора не соответствует этому положению детали.</translation>
+    </message>
+    <message>
+      <source>A backgauge finger has no rear sheet edge at its X position.</source>
+      <comment>stations_gauge_no_edge</comment>
+      <translation>У одного из пальцев заднего упора нет задней кромки детали в его позиции X.</translation>
+    </message>
+    <message>
+      <source>Backgauge fingers extend outside the configured machine X bounds.</source>
+      <comment>stations_gauge_outside_layout</comment>
+      <translation>Пальцы заднего упора выходят за заданные границы станка по X.</translation>
+    </message>
+    <message>
+      <source>Layout draft updated for the current session.</source>
+      <comment>stations_layout_saved</comment>
+      <translation>Черновик раскладки обновлён для текущей сессии.</translation>
+    </message>
+    <message>
+      <source>Machine left limit X (mm)</source>
+      <comment>stations_machine_left</comment>
+      <translation>Левая граница станка X (мм)</translation>
+    </message>
+    <message>
+      <source>Machine right limit X (mm)</source>
+      <comment>stations_machine_right</comment>
+      <translation>Правая граница станка X (мм)</translation>
+    </message>
+    <message>
+      <source>Minimum station gap (mm)</source>
+      <comment>stations_min_gap</comment>
+      <translation>Минимальный зазор между станциями (мм)</translation>
+    </message>
+    <message>
+      <source>Move station to X</source>
+      <comment>stations_move</comment>
+      <translation>Переместить станцию в позицию X</translation>
+    </message>
+    <message>
+      <source>moving beam</source>
+      <comment>stations_obstacle_beam</comment>
+      <translation>подвижная балка</translation>
+    </message>
+    <message>
+      <source>clamp</source>
+      <comment>stations_obstacle_clamp</comment>
+      <translation>зажим</translation>
+    </message>
+    <message>
+      <source>machine frame</source>
+      <comment>stations_obstacle_frame</comment>
+      <translation>корпус станка</translation>
+    </message>
+    <message>
+      <source>backgauge finger</source>
+      <comment>stations_obstacle_gauge</comment>
+      <translation>палец заднего упора</translation>
+    </message>
+    <message>
+      <source>Preview stations in 3D</source>
+      <comment>stations_preview</comment>
+      <translation>Показать станции в 3D</translation>
+    </message>
+    <message>
+      <source>The assigned station does not cover the bend span.</source>
+      <comment>stations_preview_insufficient_span</comment>
+      <translation>Назначенная станция не покрывает пролёт гиба.</translation>
+    </message>
+    <message>
+      <source>The operation has no bend-zone geometry.</source>
+      <comment>stations_preview_missing_geometry</comment>
+      <translation>У операции нет геометрии зоны гиба.</translation>
+    </message>
+    <message>
+      <source>Verified FCStd geometry is required for {tool}.</source>
+      <comment>stations_preview_requires_cad</comment>
+      <translation>Для {tool} нужна проверенная геометрия FCStd.</translation>
+    </message>
+    <message>
+      <source>Prepare a station layout first.</source>
+      <comment>stations_preview_requires_layout</comment>
+      <translation>Сначала подготовьте раскладку станций.</translation>
+    </message>
+    <message>
+      <source>Station layout preview. The forming cycle and collisions are unchecked.</source>
+      <comment>stations_preview_unverified</comment>
+      <translation>Предпросмотр станций. Цикл гибки и коллизии не проверены.</translation>
+    </message>
+    <message>
+      <source>Reverse punch</source>
+      <comment>stations_reverse_punch</comment>
+      <translation>Развернуть пуансон</translation>
+    </message>
+    <message>
+      <source>Required tool span (mm)</source>
+      <comment>stations_span</comment>
+      <translation>Требуемый пролёт инструмента (мм)</translation>
+    </message>
+    <message>
+      <source>The operation list changed. Reopen Stations.</source>
+      <comment>stations_stale_operation</comment>
+      <translation>Список операций изменился. Откройте раздел «Станции» заново.</translation>
+    </message>
+    <message>
+      <source>Station</source>
+      <comment>stations_station</comment>
+      <translation>Станция</translation>
+    </message>
+    <message>
+      <source>Station layout template</source>
+      <comment>stations_template</comment>
+      <translation>Шаблон раскладки станций</translation>
+    </message>
+    <message>
+      <source>Load layout template</source>
+      <comment>stations_template_load</comment>
+      <translation>Загрузить шаблон раскладки</translation>
+    </message>
+    <message>
+      <source>Layout template loaded. Assign its stations to this part.</source>
+      <comment>stations_template_loaded</comment>
+      <translation>Шаблон раскладки загружен. Назначьте станции операциям этой детали.</translation>
+    </message>
+    <message>
+      <source>Save layout template</source>
+      <comment>stations_template_save</comment>
+      <translation>Сохранить шаблон раскладки</translation>
+    </message>
+    <message>
+      <source>Layout template saved without project assignments.</source>
+      <comment>stations_template_saved</comment>
+      <translation>Шаблон раскладки сохранён без назначений операций.</translation>
+    </message>
+    <message>
+      <source>Stations</source>
+      <comment>stations_title</comment>
+      <translation>Станции</translation>
+    </message>
+    <message>
+      <source>Assign a station to this operation and to the next operation.</source>
+      <comment>stations_transfer_assign_both</comment>
+      <translation>Назначьте станцию для текущей и следующей операции.</translation>
+    </message>
+    <message>
+      <source>Preview transfer to next operation</source>
+      <comment>stations_transfer_preview</comment>
+      <translation>Показать переход к следующей операции</translation>
+    </message>
+    <message>
+      <source>Transfer preview. Motion clearance is unchecked. The backgauge is shown at the destination only.</source>
+      <comment>stations_transfer_unverified</comment>
+      <translation>Предпросмотр перехода. Зазоры на траектории не проверены. Задний упор показывается только в позиции назначения.</translation>
+    </message>
+    <message>
+      <source>Station X (mm)</source>
+      <comment>stations_x</comment>
+      <translation>Координата станции X (мм)</translation>
     </message>
     <message>
       <source>Status</source>
@@ -5205,6 +5758,56 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <source>Tool added</source>
       <comment>tool_added</comment>
       <translation>Инструмент добавлен</translation>
+    </message>
+    <message>
+      <source>Automatic assignment</source>
+      <comment>tool_assignment_auto_mode</comment>
+      <translation>Автоматический подбор</translation>
+    </message>
+    <message>
+      <source>— Select —</source>
+      <comment>tool_assignment_choose</comment>
+      <translation>— Выбрать —</translation>
+    </message>
+    <message>
+      <source>Incompatible</source>
+      <comment>tool_assignment_incompatible</comment>
+      <translation>Несовместимо</translation>
+    </message>
+    <message>
+      <source>Manual assignment</source>
+      <comment>tool_assignment_manual_mode</comment>
+      <translation>Ручной выбор</translation>
+    </message>
+    <message>
+      <source>Assign both punch and die</source>
+      <comment>tool_assignment_missing_pair</comment>
+      <translation>Назначьте пуансон и матрицу</translation>
+    </message>
+    <message>
+      <source>Mode</source>
+      <comment>tool_assignment_mode</comment>
+      <translation>Режим</translation>
+    </message>
+    <message>
+      <source>Pending</source>
+      <comment>tool_assignment_pending</comment>
+      <translation>Ожидает проверки</translation>
+    </message>
+    <message>
+      <source>Resolved</source>
+      <comment>tool_assignment_resolved</comment>
+      <translation>Назначено</translation>
+    </message>
+    <message>
+      <source>Tool status</source>
+      <comment>tool_assignment_status</comment>
+      <translation>Статус оснастки</translation>
+    </message>
+    <message>
+      <source>Unverified</source>
+      <comment>tool_assignment_unverified</comment>
+      <translation>Не проверено</translation>
     </message>
     <message>
       <source>Tool details</source>

@@ -16,6 +16,8 @@ _GROUPS = {
     "operation_weights": "OperationWeights",
     "sequence_catalog": "SequenceCatalog",
     "pdf": "PDF",
+    "materials": "Materials",
+    "auto_tool": "AutoTool",
 }
 _KEYS = {
     "enabled": "Enabled",

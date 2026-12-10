@@ -80,7 +80,8 @@ def transition_feedback_penalties(screen, *, interference_weight=1500.0):
         transition = getattr(entry, "failed_transition", None)
         if transition is None:
             continue
-        if entry.status not in ("POTENTIAL_2D_INTERFERENCE",
+        if entry.status not in ("NEEDS_3D_REVIEW",
+                                "POTENTIAL_2D_INTERFERENCE",
                                 "STATIC_TOOLING_BLOCK"):
             continue
         penalties[transition] = max(
@@ -100,6 +101,7 @@ def search_all_outer_sides(
     weights=None,
     screen=None,
     tooling_setup=None,
+    tooling_by_operation=None,
     backgauge_model=None,
     budget_seconds=2.5,
     outer_edge_polylines_xy=None,
@@ -186,6 +188,7 @@ def search_all_outer_sides(
                 forced_first_reverse=dict(side.first_reverse),
                 transition_penalties=penalties,
                 tooling_setup=tooling_setup,
+                tooling_by_operation=tooling_by_operation,
                 backgauge_model=backgauge_model,
                 limit_seconds=time_slice,
                 beam_width=beam_width,
@@ -271,6 +274,7 @@ def search_feedback_recovery(
     fixed_orientations=None,
     weights=None,
     tooling_setup=None,
+    tooling_by_operation=None,
     backgauge_model=None,
     budget_seconds=1.5,
     max_cases=12,
@@ -319,7 +323,8 @@ def search_feedback_recovery(
         if transition is None:
             continue
         if check.status not in (
-                "POTENTIAL_2D_INTERFERENCE", "STATIC_TOOLING_BLOCK"):
+                "NEEDS_3D_REVIEW", "POTENTIAL_2D_INTERFERENCE",
+                "STATIC_TOOLING_BLOCK"):
             continue
         _mask, failed_op, previous_reverse = transition
         if failed_op in pins:
@@ -425,6 +430,7 @@ def search_feedback_recovery(
                 transition_penalties=penalties,
                 forbidden_transitions=forbidden,
                 tooling_setup=tooling_setup,
+                tooling_by_operation=tooling_by_operation,
                 backgauge_model=backgauge_model,
                 forced_first_operation_ids=(first,),
                 limit_seconds=per_case,

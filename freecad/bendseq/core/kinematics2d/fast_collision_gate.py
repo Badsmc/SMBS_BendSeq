@@ -64,13 +64,14 @@ class CoarseToolGate:
 def _parse_tool_contact(issue: str):
     """Inspect structured Stage B diagnostic fields; never guess a tool."""
     fields = {}
-    # The first segment includes the operation prefix (e.g. B01:tool=PUNCH).
-    for chunk in str(issue).split(";"):
-        if "=" in chunk:
-            key, value = chunk.split("=", 1)
-            name = key.rsplit(":", 1)[-1]
-            if name in ("tool", "phase", "component", "contact"):
-                fields[name] = value
+    # Operation/orientation prefixes may themselves contain '=' before the
+    # actual tool field (e.g. B02:reverse_axis=True:tool=PUNCH). Match each
+    # named field independently so the prefix cannot swallow tool=PUNCH.
+    source = str(issue)
+    for name in ("tool", "phase", "component", "contact"):
+        match = re.search(r"(?:^|[;:])" + name + r"=([^;]+)", source)
+        if match:
+            fields[name] = match.group(1).strip()
     return fields
 
 
@@ -83,7 +84,8 @@ def coarse_tool_gate(screen: Any) -> CoarseToolGate:
     """
     found: dict[tuple[int, str, bool], dict] = {}
     for check in getattr(screen, "checks", ()):
-        if getattr(check, "status", None) != "POTENTIAL_2D_INTERFERENCE":
+        if getattr(check, "status", None) not in (
+                "NEEDS_3D_REVIEW", "POTENTIAL_2D_INTERFERENCE"):
             continue
         transition = getattr(check, "failed_transition", None)
         if (not isinstance(transition, tuple) or len(transition) != 3
@@ -164,6 +166,7 @@ def rerun_fast_avoiding_tool_collisions(
     weights=None,
     fixed_orientations=None,
     tooling_setup=None,
+    tooling_by_operation=None,
     backgauge_model=None,
     limit_seconds=1.5,
     max_candidates=8,
@@ -199,6 +202,7 @@ def rerun_fast_avoiding_tool_collisions(
         transition_penalties=transition_feedback_penalties(screen),
         forbidden_transitions=gate.forbidden_transitions,
         tooling_setup=tooling_setup,
+        tooling_by_operation=tooling_by_operation,
         backgauge_model=backgauge_model,
         limit_seconds=limit_seconds,
         beam_width=32,

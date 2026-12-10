@@ -384,6 +384,66 @@ def plan_punch_for_bend(punch_inventory, bend_length_mm,
     }
 
 
+
+def plan_pair_for_continuous_tools(punch_length_mm, die_length_mm, bend_length_mm,
+                                   clamps: ClampConfig):
+    """Plan one continuous physical punch and die; segment stock is irrelevant."""
+    try:
+        punch_length = float(punch_length_mm)
+        die_length = float(die_length_mm)
+        required = float(bend_length_mm)
+    except (TypeError, ValueError) as exc:
+        raise AssemblyPlanningError("invalid continuous tool length") from exc
+    if any(not math.isfinite(value) or value <= 0
+           for value in (punch_length, die_length, required)):
+        raise AssemblyPlanningError("invalid continuous tool length")
+    if not isinstance(clamps, ClampConfig):
+        raise AssemblyPlanningError("clamp configuration required")
+    if punch_length + CONTACT_EPS_MM < required:
+        return {"status": "INSUFFICIENT_PUNCH_LENGTH", "required_mm": required,
+                "punch_length_mm": punch_length, "die_length_mm": die_length}
+    if die_length + CONTACT_EPS_MM < required:
+        return {"status": "INSUFFICIENT_DIE_LENGTH", "required_mm": required,
+                "punch_length_mm": punch_length, "die_length_mm": die_length}
+    zones = clamp_spans_for_centres(clamps.centres_mm, clamps.width_mm)
+    gaps = tuple(right[0] - left[1] for left, right in pairwise(zones))
+    if (len(zones) < clamps.min_clamps_under_punch
+            or any(gap < clamps.gap_between_mm - CONTACT_EPS_MM for gap in gaps)):
+        return {"status": "NO_CLAMP_COMPATIBLE_ASSEMBLY", "required_mm": required}
+    placed = _place_punch((punch_length,), required, clamps, zones,
+                          max(gaps, default=0.0), full_coverage=True)
+    if placed is None:
+        return {"status": "NO_CLAMP_COMPATIBLE_ASSEMBLY", "required_mm": required}
+    punch_segment = placed.chain[0]
+    die_start, die_end = -die_length / 2.0, die_length / 2.0
+    return {
+        "status": "ASSEMBLY_CANDIDATE_UNVERIFIED",
+        "required_mm": required,
+        "punch_total_mm": punch_length,
+        "die_total_mm": die_length,
+        "punch_center_x_mm": placed.shift_mm,
+        "punch_shortfall_mm": 0.0,
+        "punch_segments": [{
+            "length_mm": punch_length,
+            "start_x_mm": punch_segment.start_mm,
+            "end_x_mm": punch_segment.end_mm,
+            "clamp_support": [
+                {"clamp_number": number, "overlap_mm": overlap}
+                for number, overlap in placed.supports[0]
+            ],
+        }],
+        "die_segments": [{
+            "length_mm": die_length,
+            "start_x_mm": die_start,
+            "end_x_mm": die_end,
+        }],
+        "clamps": placed.clamp_plan,
+        "layout_mode": "CONTINUOUS_TOOL_LENGTH",
+        "limitations": ("Actual source CAD tool length used; segment inventory ignored. "
+                        "No native OCC collision certification."),
+    }
+
+
 def plan_pair_for_bend(punch_inventory, die_inventory, bend_length_mm,
                        clamps: ClampConfig, allowance_mm=15.0, *, full_coverage=False):
     """Find a supported punch chain and a die covering the centred line."""

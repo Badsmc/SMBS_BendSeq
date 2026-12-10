@@ -13,9 +13,39 @@ def positive_mm(value):
     return result if isfinite(result) and result > 0 else None
 
 
+def die_opening_from_metadata(metadata):
+    """Return the die V opening from sidecar metadata, or None if unknown.
+
+    Accept the documented flat keys and common nested dimension containers.
+    Do not infer the opening from the die's name or overall body dimensions.
+    """
+    if not isinstance(metadata, dict):
+        return None
+
+    keys = ("v_width_mm", "v_opening_mm", "v_groove_width_mm")
+    for key in keys:
+        value = positive_mm(metadata.get(key))
+        if value is not None:
+            return value
+
+    for container_key in ("datums", "die_datums", "dimensions", "geometry"):
+        nested = metadata.get(container_key)
+        if not isinstance(nested, dict):
+            continue
+        for key in keys:
+            value = positive_mm(nested.get(key))
+            if value is not None:
+                return value
+    return None
+
+
 def die_opening_mm(die):
     if die is None:
         return None
+    metadata = getattr(die, 'metadata', None)
+    from_metadata = die_opening_from_metadata(metadata)
+    if from_metadata is not None:
+        return from_metadata
     datums = getattr(die, 'die_datums', None)
     for value in (getattr(die, 'v_opening_mm', None), getattr(datums, 'v_opening_mm', None)):
         result = positive_mm(value)
