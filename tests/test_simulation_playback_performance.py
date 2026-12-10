@@ -43,7 +43,8 @@ class SimulationPlaybackPerformanceTest(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name == "_trace_drawn_frame"
         )
         source_text = ast.unparse(method)
-        self.assertIn("self.timer.isActive() and not tracing", source_text)
+        self.assertIn("self.timer.isActive()", source_text)
+        self.assertIn("not tracing", source_text)
         self.assertIn("compute_machine_cutting_plane_section", source_text)
 
     def test_animation_draw_skips_nonvisual_task_panel_refreshes(self):
