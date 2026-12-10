@@ -364,7 +364,19 @@ class CoinMachineScene:
                        if self.punch_top is not None else self.bed_z + self.rest_z)
         self.ram_motion.translation.setValue(0.0, 0.0, self.beam_z)
 
-    def update_frame(self, library_root, tooling, ram_z, visible, *, mount_planes=None):
+    def update_frame(self, library_root, tooling, ram_z, visible, *, mount_planes=None,
+                     playback=False):
+        # During playback the machine CAD, tool mounts and clamp layout are
+        # immutable. Avoid filesystem stat calls and mount-geometry checks on
+        # every frame; only move the existing ram node.
+        if playback and self.frame_key is not None:
+            self.frame.whichChild.setValue(
+                self.coin.SO_SWITCH_ALL if visible and not self.frame_error
+                else self.coin.SO_SWITCH_NONE
+            )
+            self.last_ram_z = float(ram_z)
+            self._position_ram()
+            return self.frame_error if visible else ""
         source_key = _frame_file_key(library_root)
         if self.frame_key != source_key:
             self.frame.removeAllChildren()

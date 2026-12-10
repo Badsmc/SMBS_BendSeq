@@ -544,12 +544,27 @@ def create_coin_viewer(parent=None):
             return self._machine.update_gauges(library_root, stations, contact)
 
         def update_machine(self, library_root, tooling, ram_z, *, frame_visible,
-                           gauge_stations, gauge_contact, project_clamp_config=None, mount_planes=None):
+                           gauge_stations, gauge_contact, project_clamp_config=None,
+                           mount_planes=None, playback=False, update_gauges=True):
             frame_error = self._machine.update_frame(
-                library_root, tooling, ram_z, frame_visible, mount_planes=mount_planes,
+                library_root, tooling, ram_z, frame_visible,
+                mount_planes=mount_planes, playback=playback,
             )
-            clamp_error = self._machine.update_clamps(library_root, project_config=project_clamp_config)
-            gauge_error = self.update_backgauge(library_root, gauge_stations, gauge_contact)
+            if playback:
+                # Clamps are already attached to the moving ram transform.
+                # Their CAD layout does not change while a sequence is playing.
+                clamp_error = ""
+                gauge_error = (
+                    self.update_backgauge(library_root, gauge_stations, gauge_contact)
+                    if update_gauges else ""
+                )
+            else:
+                clamp_error = self._machine.update_clamps(
+                    library_root, project_config=project_clamp_config,
+                )
+                gauge_error = self.update_backgauge(
+                    library_root, gauge_stations, gauge_contact,
+                )
             return tuple(error for error in (frame_error, clamp_error, gauge_error) if error)
 
         def set_collision_boxes(self, boxes):

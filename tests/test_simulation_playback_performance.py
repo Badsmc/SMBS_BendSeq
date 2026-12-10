@@ -4,6 +4,48 @@ import unittest
 
 
 class SimulationPlaybackPerformanceTest(unittest.TestCase):
+    def test_playback_machine_update_skips_clamps_and_can_skip_gauge_rebuild(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/ui/coin3d_viewer.py"
+        )
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        method = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "update_machine"
+        )
+        source_text = ast.unparse(method)
+        self.assertIn("if playback", source_text)
+        self.assertIn("if update_gauges", source_text)
+        self.assertNotIn("update_clamps", source_text.split("if playback:", 1)[1].split("else:", 1)[0])
+
+    def test_playback_machine_frame_avoids_rechecking_static_machine_files(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/ui/coin3d_machine.py"
+        )
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        method = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "update_frame"
+        )
+        source_text = ast.unparse(method)
+        self.assertLess(source_text.index("if playback"), source_text.index("_frame_file_key"))
+
+    def test_playback_skips_expensive_diagnostic_sampling_without_recording(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/commands/pressbrake_2d.py"
+        )
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        method = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_trace_drawn_frame"
+        )
+        source_text = ast.unparse(method)
+        self.assertIn("self.timer.isActive() and not tracing", source_text)
+        self.assertIn("compute_machine_cutting_plane_section", source_text)
+
     def test_animation_draw_skips_nonvisual_task_panel_refreshes(self):
         source = (
             Path(__file__).resolve().parents[1]

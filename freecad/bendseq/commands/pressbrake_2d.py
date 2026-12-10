@@ -3238,6 +3238,11 @@ class _PreviewPanel:
                     return
                 trace = self.motion_trace
                 tracing = trace is not None and trace.is_open
+                # Full diagnostic cross-sections are useful when inspecting a
+                # paused pose, but are expensive and unnecessary for ordinary
+                # interactive playback. Explicit motion recording remains on.
+                if self.timer.isActive() and not tracing:
+                    return
                 now = time.monotonic()
                 pc = self.press_cycle
                 bend_id = self.session.active_bend_id
@@ -3493,21 +3498,52 @@ class _PreviewPanel:
                                 reposition_tools=False
                             )
                             tooling = active_cycle.tooling
-                    stations, contact, gauge_note = self._coin_backgauge_positions(
-                        self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
+                    playback = bool(
+                        self.timer.isActive() and not inspection and not mesh_hit
+                        and not show_proposal
                     )
+                    update_gauges = True
+                    if playback:
+                        controller = self.press_cycle
+                        phase = str(getattr(getattr(controller, "phase", None), "value", ""))
+                        transfer_progress = (
+                            round(float(getattr(controller, "transfer_progress", 0.0)) * 20.0) / 20.0
+                            if phase == "TRANSFER" else None
+                        )
+                        gauge_key = (
+                            bend_id, phase, transfer_progress,
+                            id(getattr(tooling, "die", None)),
+                            tooling.die_machine_transform.to_matrix_tuple(),
+                        )
+                        cached_gauge = getattr(self, "_playback_gauge_cache", None)
+                        if cached_gauge is not None and cached_gauge[0] == gauge_key:
+                            stations, contact, gauge_note = cached_gauge[1]
+                            update_gauges = False
+                        else:
+                            gauge_state = self._coin_backgauge_positions(
+                                self.session.bend_order.index(bend_id),
+                            )
+                            stations, contact, gauge_note = gauge_state
+                            self._playback_gauge_cache = (gauge_key, gauge_state)
+                    else:
+                        self._playback_gauge_cache = None
+                        stations, contact, gauge_note = self._coin_backgauge_positions(
+                            self.session.bend_order.index(bend_id),
+                            at_collision=bool(inspection or mesh_hit),
+                        )
                     messages = viewer.update_machine(
                         self.tool_library.library_root, tooling, ram_z,
                         frame_visible=self.machine_preview_checkbox.isChecked(),
                         gauge_stations=stations, gauge_contact=contact,
                         project_clamp_config=self._project_clamp_config,
+                        playback=playback, update_gauges=update_gauges,
                     )
                     section_preview = proposal[1] if show_proposal else None
                     if show_proposal:
                         message = tr("segment_layout_preview", bend=bend_id)
                         if not tooling.visible:
                             tooling = replace(tooling, visible=True)
-                    if section_preview is None and not inspection and not mesh_hit:
+                    if section_preview is None and not inspection and not mesh_hit and not playback:
                         from freecad.bendseq.ui.tool_segment_display import suggested_sections
                         section_preview = suggested_sections(
                             self, inspected_length if inspected_length is not None

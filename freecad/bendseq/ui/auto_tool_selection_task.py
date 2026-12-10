@@ -635,9 +635,39 @@ def show_operation_auto_tool_selection(
                 )
 
             selectable.sort(key=solution_rank)
-            # Keep the operator shortlist compact. Each row is a complete
-            # sequence + per-operation tooling map, not an isolated tool pair.
-            selectable = selectable[:10]
+            # Do not let the first tooling map monopolize the 10-row shortlist.
+            # Prefer different loading sides (first operation), then different
+            # complete bend orders, then distinct per-operation tool maps.
+            ranked_selectable = list(selectable)
+            diverse_selectable = []
+            diversity_keys = (
+                lambda row: tuple(getattr(row[2], "operation_ids", ()))[:1],
+                lambda row: tuple(getattr(row[2], "operation_ids", ())),
+                lambda row: tuple(
+                    (item.operation_id, item.pair_key,
+                     bool(item.punch_reversed),
+                     repr(getattr(getattr(item.payload, "plan", None), "items", None))
+                     if not isinstance(getattr(item.payload, "plan", None), dict)
+                     else repr(sorted(item.payload.plan.items())))
+                    for item in row[1].assignments
+                ),
+            )
+            for key_function in diversity_keys:
+                seen_diversity = set()
+                for row in tuple(ranked_selectable):
+                    key = key_function(row)
+                    if key in seen_diversity:
+                        continue
+                    seen_diversity.add(key)
+                    diverse_selectable.append(row)
+                    ranked_selectable.remove(row)
+                    if len(diverse_selectable) >= 10:
+                        break
+                if len(diverse_selectable) >= 10:
+                    break
+            diverse_selectable.extend(ranked_selectable)
+            # Each row remains a complete sequence + per-operation tooling map.
+            selectable = diverse_selectable[:10]
             state["selectable"] = tuple(selectable)
             active_weights = dict(state["snapshot"][10])
             weights_text = ", ".join(
@@ -690,6 +720,35 @@ def show_operation_auto_tool_selection(
                         f"punch flip={'180°' if candidate.punch_reversed else '0°'} "
                         f"| {mode} | {marker}"
                     )
+                lines.extend(("", "FAST COST COMPONENTS"))
+                fast_components = (
+                    ("Ergonomic", "ergonomic_penalty"),
+                    ("Nested folds", "nested_fold_penalty"),
+                    ("Axis screening", "axis_penalty"),
+                    ("2D feedback", "feedback_penalty"),
+                    ("Proxy tooling", "proxy_tool_penalty"),
+                    ("Backgauge", "gauge_penalty"),
+                )
+                known_penalties = 0.0
+                for label, attribute in fast_components:
+                    value = float(getattr(sequence, attribute, 0.0))
+                    known_penalties += value
+                    lines.append(f"{label}: {value:.3f}")
+                base_cost = float(getattr(sequence, "estimated_cost", 0.0)) - known_penalties
+                lines.append(f"Turn / length / transition base: {base_cost:.3f}")
+                local_tool_score = sum(float(getattr(item, "local_score", 0.0))
+                                       for item in candidate_plan.assignments)
+                tool_changes = sum(
+                    left.pair_key != right.pair_key
+                    for left, right in zip(candidate_plan.assignments,
+                                           candidate_plan.assignments[1:])
+                )
+                punch_flips = sum(bool(item.punch_reversed)
+                                  for item in candidate_plan.assignments)
+                lines.extend(("", "TOOLING-MAP SCORE COMPONENTS"))
+                lines.append(f"Per-operation candidate scores: {local_tool_score:.3f}")
+                lines.append(f"Tool changes: {tool_changes}")
+                lines.append(f"Punch flips: {punch_flips}")
                 lines.extend(("", "POSITION SCORE BREAKDOWN"))
                 breakdown = dict(getattr(check, "score_breakdown", ()) or ())
                 if breakdown:
@@ -727,8 +786,15 @@ def show_operation_auto_tool_selection(
                 for rank, row in enumerate(selectable, 1):
                     sequence = row[2]
                     status = row[4]
+                    first_bend = (
+                        str(sequence.operation_ids[0])
+                        if getattr(sequence, "operation_ids", ()) else "—"
+                    )
+                    risk = float(getattr(sequence, "proximity_risk", 0.0))
                     selector.addItem(
-                        f"#{rank}  {status}  |  cost {float(getattr(sequence, 'estimated_cost', 0.0)):.1f}"
+                        f"#{rank}  {status}  |  start {first_bend}  |  "
+                        f"cost {float(getattr(sequence, 'estimated_cost', 0.0)):.1f}  "
+                        f"| risk {risk:.3f}"
                     )
                 selector.currentIndexChanged.connect(refresh_solution_details)
                 if selectable:
