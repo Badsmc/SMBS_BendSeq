@@ -1,25 +1,28 @@
 # Auto Tool Selection
 
-Experimental first increment: a single common punch/die candidate for the loaded
-part. Base: multi-station feature branch; no changes to main or develop.
+Experimental tooling-selection and multi-station workflows for the loaded
+part. This document covers the integrated implementation in `Dev-0.2.1`;
+the historical "Next increments" list from the initial prototype is superseded
+by the implementation sections below.
 
 - Read the existing ToolingCatalog and segment inventory without modifying files.
-- Use the existing segment assembly planner with full punch coverage.
+- Use the segment assembly planner with full punch coverage and operation-specific
+  requirements; preserve manual assignments and report incomplete inventories.
 - Include the current shared-stroke span where available.
-- Rank fewer nominal flange warnings, fewer segments and smaller excess length.
-- Missing or insufficient stock, failed clamp layout and search limit are explicit.
-- A flat flange shorter than V/2 (axis to shoulder) receives a nominal advisory,
-  not a universal manufacturing constraint. Unknown opening and flange dimensions
-  remain unknown. V12 / 8 mm does not receive this warning. The full V remains
-  unchanged for force and forming calculations.
-- The result is always CANDIDATE_UNVERIFIED. It is not a clearance or process proof.
-- Cooperative search budget is checked between pairs; individual planner calls
-  can overrun it.
+- Rank tooling alternatives using feasibility, flange advisories, segment count,
+  excess length and sequence/tool-change costs as described below.
+- Missing or insufficient stock, failed clamp layout and search limits are explicit.
+- A known short flange may receive a nominal V/2 advisory or be rejected where
+  the declared die opening makes support impossible. Unknown flange dimensions
+  remain unknown and keep the candidate unverified; they are not proof of fit.
+  The full V opening remains unchanged for force and forming calculations.
+- Results remain candidates, not a clearance or process certificate.
+- Cooperative search budgets are checked between operations/pairs; individual
+  native planner and CAD calls can overrun them.
 
-Next increments: material and machine limits with sourced parameters, robust
-profile/datum screening, shared-station layout and inventory allocation,
-FAST and Mesh integration, orientation alternatives, persistent results and PDF.
-Test in native FreeCAD before release. No version bump.
+The integrated workflows remain experimental. Validate them in native FreeCAD
+with the actual machine, tooling library and representative parts before release.
+No version bump is implied by this development documentation.
 
 ## FAST integration and diagnostics
 
