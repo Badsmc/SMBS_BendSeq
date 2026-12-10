@@ -19,7 +19,7 @@ class SimulationPlaybackPerformanceTest(unittest.TestCase):
         self.assertIn("if update_gauges", source_text)
         self.assertNotIn("update_clamps", source_text.split("if playback:", 1)[1].split("else:", 1)[0])
 
-    def test_playback_hides_static_frame_and_clamps_until_pause(self):
+    def test_playback_keeps_static_frame_and_cached_clamps_visible(self):
         machine = (
             Path(__file__).resolve().parents[1]
             / "freecad/bendseq/ui/coin3d_machine.py"
@@ -34,15 +34,41 @@ class SimulationPlaybackPerformanceTest(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name == "update_frame"
         )
         frame_source = ast.unparse(frame)
-        self.assertIn("not playback", frame_source)
+        self.assertIn("if visible and not self.frame_error", frame_source)
         viewer_tree = ast.parse(viewer.read_text(encoding="utf-8"))
         update = next(
             node for node in ast.walk(viewer_tree)
             if isinstance(node, ast.FunctionDef) and node.name == "update_machine"
         )
         update_source = ast.unparse(update)
-        self.assertIn("self._machine.clamps.whichChild.setValue", update_source)
-        self.assertIn("self._machine.coin.SO_SWITCH_NONE", update_source)
+        self.assertIn("self._machine.clamp_config_key is None", update_source)
+        self.assertIn("self._machine.update_clamps", update_source)
+        self.assertNotIn("self._machine.clamps.whichChild.setValue", update_source)
+
+    def test_static_machine_and_clamp_meshes_enable_coin_render_caching(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/ui/coin3d_machine.py"
+        )
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        helper = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "_enable_static_cache"
+        )
+        helper_source = ast.unparse(helper)
+        self.assertIn("renderCaching", helper_source)
+        self.assertIn("boundingBoxCaching", helper_source)
+        mesh = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_mesh_node"
+        )
+        self.assertIn("_enable_static_cache", ast.unparse(mesh))
+        clamps = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_virtual_clamps"
+        )
+        self.assertIn("_enable_static_cache", ast.unparse(clamps))
 
     def test_playback_machine_frame_avoids_rechecking_static_machine_files(self):
         source = (

@@ -551,12 +551,14 @@ def create_coin_viewer(parent=None):
                 mount_planes=mount_planes, playback=playback,
             )
             if playback:
-                # Reduce GPU load while keeping the forming geometry interactive.
-                # Static frame/clamp meshes are restored by the next paused draw.
-                self._machine.clamps.whichChild.setValue(
-                    self._machine.coin.SO_SWITCH_NONE
+                # Clamp geometry/configuration is static during playback.
+                # Initialize it once if playback starts before the first paused draw.
+                clamp_error = (
+                    self._machine.update_clamps(
+                        library_root, project_config=project_clamp_config,
+                    )
+                    if self._machine.clamp_config_key is None else ""
                 )
-                clamp_error = ""
                 gauge_error = (
                     self.update_backgauge(library_root, gauge_stations, gauge_contact)
                     if update_gauges else ""

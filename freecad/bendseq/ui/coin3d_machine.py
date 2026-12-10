@@ -62,9 +62,22 @@ def _cad_mesh(shapes, point_in_view):
     return points, indices
 
 
+def _enable_static_cache(node, coin):
+    """Allow Coin to retain display/bounds caches for immutable geometry."""
+    separator = coin.SoSeparator
+    enabled = getattr(separator, "ON", 1)
+    for field_name in ("renderCaching", "boundingBoxCaching"):
+        try:
+            getattr(node, field_name).setValue(enabled)
+        except (AttributeError, TypeError, ValueError):
+            # Some Coin/Pivy builds expose fewer cache controls.
+            pass
+    return node
+
+
 def _mesh_node(coin, mesh, color, transparency=0.0):
     points, indices = mesh
-    root = coin.SoSeparator()
+    root = _enable_static_cache(coin.SoSeparator(), coin)
     material = coin.SoMaterial()
     material.diffuseColor.setValue(*color)
     material.transparency.setValue(transparency)
@@ -258,7 +271,7 @@ def _virtual_clamps(coin, spans, height, depth):
         block.addChild(position)
         block.addChild(cube)
         row.addChild(block)
-    return row
+    return _enable_static_cache(row, coin)
 
 
 class CoinMachineScene:
@@ -370,12 +383,11 @@ class CoinMachineScene:
         # immutable. Avoid filesystem stat calls and mount-geometry checks on
         # every frame; only move the existing ram node.
         if playback and self.frame_key is not None:
-            # Hide the heavy static machine frame while the operator is
-            # actively orbiting the live animation. The sheet, punch, die and
-            # backgauge remain visible; normal draw() restores the frame on pause.
+            # The fixed CAD mesh is immutable and render-cached. Keep it in
+            # the scene during playback; only the ram's parent translation moves.
             self.frame.whichChild.setValue(
                 self.coin.SO_SWITCH_ALL
-                if visible and not playback and not self.frame_error
+                if visible and not self.frame_error
                 else self.coin.SO_SWITCH_NONE
             )
             self.last_ram_z = float(ram_z)
