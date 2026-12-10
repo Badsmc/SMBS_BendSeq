@@ -131,14 +131,12 @@ class OperationToolMeshScreenTests(unittest.TestCase):
         self.assertEqual(set(report["tooling_assignments"]), {"B01"})
 
     def test_invalid_requested_operation_ids_fail_closed(self):
-        report = screen_operation_tool_sequence(
-            self.session, object(), self.assignments, {}, {},
-            SimpleNamespace(initial_clearance_mm=2.0),
-            budget_seconds=10.0, operation_ids=("B99",),
-        )
-        self.assertEqual(report["completed"], [])
-        self.assertEqual(report["pending"], ["B99"])
-        self.assertIn("unique members", report["reason"])
+        with self.assertRaisesRegex(ValueError, "unique members"):
+            screen_operation_tool_sequence(
+                self.session, object(), self.assignments, {}, {},
+                SimpleNamespace(initial_clearance_mm=2.0),
+                budget_seconds=10.0, operation_ids=("B99",),
+            )
 
     def test_preparation_fails_closed_when_assignment_missing(self):
         cycle = SimpleNamespace(operation_setup=((self.toolings[0], 0.0),))
