@@ -3923,7 +3923,7 @@ class _PreviewPanel:
                 if self.session is not None:
                     self._update_3d_preview(force=True)
 
-            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False):
+            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False, force_open=False):
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
                 existing_panel = getattr(self, "_auto_tool_selection_panel", None)
                 if existing_panel is not None and self._qt_is_valid(existing_panel):
@@ -3939,7 +3939,7 @@ class _PreviewPanel:
                     return
                 if activate_task_dialog(self, "auto_tool_selection"):
                     return
-                if fallback_reason is not None or self._apply_typed_manual_order():
+                if force_open or fallback_reason is not None or self._apply_typed_manual_order():
                     show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind,
                         seed_candidates=seed_candidates, fallback_reason=fallback_reason,
                         ignore_segments=ignore_segments)
@@ -4385,7 +4385,9 @@ class _PreviewPanel:
                 # The per-operation workflow owns inventory, FAST sequence
                 # search, 2D screening, weighted ranking and application.
                 # No intermediate mode chooser or second FAST results dialog.
-                self._show_auto_tool_selection(ignore_segments=bool(ignore_segments))
+                self._show_auto_tool_selection(
+                    ignore_segments=bool(ignore_segments), force_open=True
+                )
 
             def _execute_fast_sequence_search(self):
                 """Compatibility alias; FAST has a single unified workflow."""
