@@ -363,7 +363,12 @@ def optimize_operation_tooling(
                     # Keep the bounded review count fixed: replace the
                     # lowest-priority unreviewed beam maps with targeted maps.
                     if examined + len(review_queue) >= review_limit:
-                        dropped_score, dropped = review_queue.pop()
+                        # The current review may have consumed the final slot.
+                        # With no queued beam map left to evict, stop adding
+                        # targeted retries instead of popping an empty list.
+                        if not review_queue:
+                            break
+                        _dropped_score, dropped = review_queue.pop()
                         pending_keys.discard(_tool_map_key(dropped))
                     review_queue.insert(0, (retry_score, variant))
                     pending_keys.add(key)
