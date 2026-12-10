@@ -184,6 +184,44 @@ def _build_virtual_length_cad_prism(
     return virt_shape
 
 
+def _measured_source_length_mm(raw_cad_shape: Any, declared_length_mm: Any, tool_id: str) -> float:
+    """Use the native CAD extrusion length as physical evidence, not sidecar metadata.
+
+    The native loaders map CAD Z onto machine X. Therefore the source solid's
+    Z extent is the physical tool length. Sidecar length is diagnostic only:
+    stale or missing metadata must not shrink a real 800 mm tool to 100 mm,
+    and must never enlarge a physically short CAD solid.
+    """
+    try:
+        measured = float(raw_cad_shape.BoundBox.ZLength)
+    except (AttributeError, TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{tool_id}: native CAD Z length is unavailable") from exc
+    if not math.isfinite(measured) or measured <= 1e-3:
+        raise ValueError(f"{tool_id}: invalid native CAD Z length {measured!r}")
+    try:
+        declared = float(declared_length_mm) if declared_length_mm not in (None, "") else None
+    except (TypeError, ValueError, OverflowError):
+        declared = None
+    if declared is None or not math.isfinite(declared) or declared <= 1e-3:
+        message = (
+            f"{tool_id}: sidecar length {declared_length_mm!r} is missing/invalid; "
+            f"using native CAD length {measured:.3f} mm.\\n"
+        )
+    elif abs(declared - measured) > max(0.1, measured * 0.001):
+        message = (
+            f"{tool_id}: sidecar length {declared:.3f} mm differs from native CAD "
+            f"length {measured:.3f} mm; using native CAD geometry.\\n"
+        )
+    else:
+        message = ""
+    if message and HAS_FREECAD and App is not None:
+        try:
+            App.Console.PrintWarning(message)
+        except Exception:
+            pass
+    return measured
+
+
 @dataclass(frozen=True)
 class ToolCoverageResult:
     is_covered: bool
@@ -454,8 +492,6 @@ def load_native_die(
 
     datums = profile.die_datums
     origin_cad = (datums.v_groove_center[0], datums.top_datum_plane_y)
-    source_sec_len = float(profile.length_mm) if profile.length_mm else 100.0
-
     # Preserve any pre-existing user-opened CAD tool documents.
     existing_documents = set(App.listDocuments())
     previous_document = getattr(getattr(App, "ActiveDocument", None), "Name", None)
@@ -471,6 +507,9 @@ def load_native_die(
             raise ValueError(f"No valid Part.Shape solid found in {p}")
 
         raw_cad_shape = pad.Shape.copy()
+        source_sec_len = _measured_source_length_mm(
+            raw_cad_shape, profile.length_mm, p.stem
+        )
         if is_virtual:
             cad_shape = _build_virtual_length_cad_prism(
                 raw_cad_shape, float(virtual_length_mm), tool_label=p.stem
