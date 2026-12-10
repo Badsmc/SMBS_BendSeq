@@ -46,7 +46,7 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
             clearance_mm=float(config.initial_clearance_mm),
             bend_zones_by_operation=zones,
         )
-        if cycle.operation_setup is None or len(cycle.operation_setup) != len(order):
+        if cycle.operation_setup is None or len(cycle.operation_setup) != len(all_order):
             raise ValueError("Per-operation cycle layout does not cover every operation")
         check_budget()
         meshes = {}
