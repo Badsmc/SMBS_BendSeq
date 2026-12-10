@@ -20,7 +20,6 @@ jobs:
         run: |
           set -euo pipefail
           for branch in "feature/per-bend-tooling" "feature/auto-tool-selection"; do
-            encoded_branch="${branch//\//%2F}"
             status="$(curl -sS -o /tmp/delete-response.json -w '%{http_code}' \
               -X DELETE \
               -H "Authorization: Bearer ${GH_TOKEN}" \
@@ -34,13 +33,13 @@ jobs:
             echo "${branch}: HTTP ${status}"
           done
           echo "Both requested branches are absent or deleted."
-          # Remove this temporary workflow so the scheduled cleanup is one-shot.
           api="https://api.github.com/repos/${GH_REPOSITORY}/contents/.github/workflows/delete-feature-branches.yml"
           file_json="$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$api")"
           file_sha="$(python -c 'import json,sys; print(json.load(sys.stdin)["sha"])' <<< "$file_json")"
+          payload="$(FILE_SHA="$file_sha" python -c 'import json,os; print(json.dumps({"message":"Remove one-time branch cleanup workflow","sha":os.environ["FILE_SHA"],"branch":"main"}))')"
           curl -fsS -X DELETE \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
-            -d "$(python -c 'import json,os; print(json.dumps({"message":"Remove one-time branch cleanup workflow","sha":os.environ["FILE_SHA"],"branch":"main"}))' FILE_SHA="$file_sha")" \
+            -d "$payload" \
             "$api"
