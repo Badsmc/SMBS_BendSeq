@@ -326,6 +326,36 @@ class PerOperationToolingOptimizerTests(unittest.TestCase):
             )
         self.assertEqual(self.book.to_dict(), before)
 
+    def test_targeted_retry_at_review_limit_does_not_pop_empty_queue(self):
+        operations = self.operations[:]
+        candidates = {
+            "B01": (
+                self.candidate("B01", "P1", "D1", score=0.0),
+                self.candidate("B01", "P2", "D2", score=1.0),
+            ),
+            "B02": (self.candidate("B02", "P1", "D1"),),
+            "B03": (self.candidate("B03", "P1", "D1"),),
+        }
+        report = SimpleNamespace(
+            screen_report=SimpleNamespace(
+                checks=(SimpleNamespace(
+                    clear_prefix_steps=1,
+                    failed_transition=(1, "B01", False),
+                ),),
+                ranked_indices=(0,),
+            ),
+        )
+
+        result = optimize_operation_tooling(
+            operations, self.book, candidates,
+            review=lambda mapping: ("NEEDS_3D_REVIEW", report),
+            beam_width=1, max_results=1,
+        )
+
+        self.assertEqual(result.examined, 1)
+        self.assertEqual(len(result.plans), 1)
+        self.assertEqual(result.plans[0].status, "NEEDS_3D_REVIEW")
+
     def test_incomplete_candidate_list_does_not_fall_back_to_global_pair(self):
         candidates = {"B01": (self.candidate("B01", "P1", "D1"),)}
         with self.assertRaisesRegex(ValueError, "B02.*no compatible"):
