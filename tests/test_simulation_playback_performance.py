@@ -120,6 +120,30 @@ class SimulationPlaybackPerformanceTest(unittest.TestCase):
         self.assertNotIn("_update_task_progress", branch_source)
         self.assertNotIn("_update_loading_orientation_label", branch_source)
 
+    def test_selected_auto_variant_defers_forced_3d_preview_refresh(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "freecad/bendseq/ui/auto_tool_selection_task.py"
+        )
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        refresh = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "refresh_active_variant_preview"
+        )
+        refresh_source = ast.unparse(refresh)
+        self.assertIn("_ensure_press_cycle_controller", refresh_source)
+        self.assertIn("_configure_for_active_bend", refresh_source)
+        self.assertIn("_update_3d_preview(force=True)", refresh_source)
+        apply_result = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "apply_review_result"
+        )
+        apply_source = ast.unparse(apply_result)
+        self.assertIn("QTimer.singleShot(0, refresh_active_variant_preview)", apply_source)
+        self.assertNotIn("workspace.draw()", apply_source)
+
     def test_backgauge_geometry_cache_is_checked_before_geometry_load(self):
         source = (
             Path(__file__).resolve().parents[1]

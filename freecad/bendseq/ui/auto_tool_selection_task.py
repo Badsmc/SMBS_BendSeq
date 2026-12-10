@@ -475,6 +475,37 @@ def show_operation_auto_tool_selection(
         except Exception as exc:
             fail(str(exc), exc)
 
+    def refresh_active_variant_preview():
+        """Refresh Coin3D after the selection callback has returned to Qt."""
+        if not workspace._playback_alive() or workspace.session is None:
+            return
+        if workspace.timer.isActive() or workspace.playing:
+            log("VARIANT_PREVIEW_REFRESH_SKIPPED", reason="playback_active")
+            return
+        try:
+            controller = workspace.session.controller
+            cycle = workspace._ensure_press_cycle_controller()
+            if cycle is None:
+                raise RuntimeError("The selected operation tooling cycle is unavailable.")
+            cycle.select_operation(controller.active_index)
+            workspace.session.active_bend_index = controller.active_index
+            workspace._configure_for_active_bend()
+            workspace._update_tooling_status_label()
+            rendered = workspace._update_3d_preview(force=True)
+            active = controller.operation_at(controller.active_index)
+            log("VARIANT_PREVIEW_REFRESHED",
+                active_index=controller.active_index,
+                active_operation=active.operation_id,
+                rendered=bool(rendered))
+        except Exception as exc:
+            log("VARIANT_PREVIEW_REFRESH_ERROR", error=str(exc),
+                traceback=traceback.format_exc())
+            if workspace._playback_alive():
+                workspace.status.setText(
+                    "The selected sequence is active, but the 3D preview could not refresh: "
+                    + str(exc)
+                )
+
     def apply_review_result(inventory, result):
         try:
             if state["cancel"].is_set():
@@ -960,7 +991,9 @@ def show_operation_auto_tool_selection(
                             )
             workspace._update_operation_tooling_columns()
             workspace._update_tooling_status_label()
-            workspace.draw()
+            # Refresh the flat/manual-order view now; defer native Coin3D/OCC
+            # work until this Qt selection callback has returned.
+            workspace._configure_for_active_bend()
             log("PER_OPERATION_PLAN_APPLIED",
                 status=plan.status, score=plan.score,
                 assignments={item.operation_id: item.pair_key for item in plan.assignments},
@@ -968,6 +1001,9 @@ def show_operation_auto_tool_selection(
                 evidence=("2D_INTERFERENCE_REQUIRES_NATIVE_MESH"
                           if allow_unverified else "SAMPLED_2D_ONLY_NATIVE_MESH_NOT_RUN"))
             state["active_index"] = chosen_index
+            # draw() skips a hidden 3D tab. Force one deferred refresh so the
+            # chosen order and tooling are ready in both simulation viewers.
+            QtCore.QTimer.singleShot(0, refresh_active_variant_preview)
             selector.setEnabled(True)
             apply_button.setEnabled(False)
             apply_button.hide()
