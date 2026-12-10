@@ -338,7 +338,9 @@ def show_operation_auto_tool_selection(
                         continuous_lengths[(tool.kind, tool.tool_id)] = float(snap[2])
                         log("VIRTUAL_TOOL_LENGTH_VALIDATED", tool_id=tool.tool_id,
                             kind=tool.kind, source_length_mm=loaded.source_length_mm,
-                            planning_length_mm=float(snap[2]))
+                            source_span_xm=list(loaded.span_xm),
+                            planning_length_mm=float(snap[2]),
+                            source_fcstd=str(tool.fcstd_path))
                 else:
                     from freecad.bendseq.core.kinematics2d.verified_tool_spans import span_from_native_shape
                     for tool in snap[3].all_tools():
@@ -348,7 +350,15 @@ def show_operation_auto_tool_selection(
                             load_native_die(tool.fcstd_path, library_root=snap[3].library_root)
                         )
                         span = span_from_native_shape(loaded, tool.kind.upper())
-                        continuous_lengths[(tool.kind, tool.tool_id)] = span[1] - span[0]
+                        measured_length = float(span[1] - span[0])
+                        continuous_lengths[(tool.kind, tool.tool_id)] = measured_length
+                        log("PHYSICAL_TOOL_LENGTH_MEASURED",
+                            tool_id=tool.tool_id, kind=tool.kind,
+                            source_fcstd=str(tool.fcstd_path),
+                            source_cad_length_mm=float(loaded.source_length_mm),
+                            loader_length_mm=float(loaded.length_mm),
+                            measured_length_mm=measured_length,
+                            span_xm=list(span))
             from freecad.bendseq.core.kinematics2d.operation_tool_candidate_inventory import (
                 build_operation_candidate_inventory,
             )
