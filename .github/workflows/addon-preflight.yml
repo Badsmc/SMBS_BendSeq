@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, develop, 'Dev-0.2.1', 'feature/**', 'refactor/**', 'fix/**']
   pull_request:
-    branches: [main, develop, 'feature/**', 'refactor/**', 'fix/**']
+    branches: [main, develop, 'Dev-0.2.1', 'feature/**', 'refactor/**', 'fix/**']
   workflow_dispatch:
 
 permissions:
