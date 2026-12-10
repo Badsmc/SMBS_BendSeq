@@ -3926,7 +3926,8 @@ class _PreviewPanel:
             def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False, force_open=False):
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
                 existing_panel = getattr(self, "_auto_tool_selection_panel", None)
-                if existing_panel is not None and self._qt_is_valid(existing_panel):
+                if (existing_panel is not None and self._qt_is_valid(existing_panel)
+                        and not force_open):
                     if getattr(self, "_task_stack", None) is not None:
                         self._task_stack.setCurrentWidget(self._page_simulation)
                     return
@@ -3937,7 +3938,7 @@ class _PreviewPanel:
                     return
                 if self._block_legacy_station_check("AUTO_TOOL"):
                     return
-                if activate_task_dialog(self, "auto_tool_selection"):
+                if not force_open and activate_task_dialog(self, "auto_tool_selection"):
                     return
                 if force_open or fallback_reason is not None or self._apply_typed_manual_order():
                     show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind,
