@@ -125,7 +125,7 @@ class OperationToolMeshScreenTests(unittest.TestCase):
                 budget_seconds=10.0, operation_ids=("B01",),
             )
 
-        self.assertEqual(native_meshes.call_count, 2)
+        self.assertEqual(native_meshes.call_count, 1)
         self.assertEqual(screen.call_args.args[2], ("B01",))
         self.assertEqual(set(screen.call_args.kwargs["operation_tool_meshes"]), {"B01"})
         self.assertEqual(set(report["tooling_assignments"]), {"B01"})
