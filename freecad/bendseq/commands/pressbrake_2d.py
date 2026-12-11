@@ -1740,6 +1740,8 @@ class _PreviewPanel:
                         except (ValueError, TypeError, KeyError) as exc:
                             _error("Backgauge configuration rejected: " + str(exc))
                 self._manual_selection_enabled = False
+                self._manual_sequence_edit_pending = False
+                self._manual_order_requires_tooling_review = False
                 self._manual_preview_unverified = False
                 self._smbs_document_name = None
                 self._smbs_fcstd_observer = None
@@ -3954,6 +3956,11 @@ class _PreviewPanel:
                     self.status.setText(tr("load_a_part_first"))
                     return
                 if self._manual_selection_enabled:
+                    self.status.setText(
+                        tr("apply_bend_sequence") + " before automatic tooling selection."
+                    )
+                    return
+                if self._manual_sequence_edit_pending:
                     self.status.setText(
                         tr("apply_bend_sequence") + " before automatic tooling selection."
                     )
@@ -7650,6 +7657,11 @@ class _PreviewPanel:
                         tr("apply_bend_sequence") + " before running Mesh."
                     )
                     return
+                if self._manual_order_requires_tooling_review:
+                    self.status.setText(
+                        "Apply automatic tooling selection for the committed bend order before Mesh."
+                    )
+                    return
                 if self._block_legacy_station_check("Mesh"):
                     return None
                 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
@@ -8542,6 +8554,7 @@ class _PreviewPanel:
                     self.status.setText(tr("load_a_sheetmetal_unfold_first"))
                     return
                 self._manual_selection_enabled = bool(enabled)
+                self._manual_sequence_edit_pending = bool(enabled)
                 if enabled:
                     self._manual_preview_unverified = False
                     self._manual_preview_notice.hide()
@@ -8680,6 +8693,8 @@ class _PreviewPanel:
 
                 self._stop_timer()
                 self._manual_sequence_prefix = list(prefix)
+                self._manual_sequence_edit_pending = False
+                self._manual_order_requires_tooling_review = True
                 self._manual_3d_verdicts.clear()
                 self._manual_retract_verdicts.clear()
                 self._last_manual_sequence_report = None
