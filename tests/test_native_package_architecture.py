@@ -36,6 +36,34 @@ class NativeArchitectureTest(unittest.TestCase):
         self.assertIn("use_cache=True", controller_source)
         self.assertIn("_operation_cross_sections_cache", controller_source)
 
+    def test_mesh_uses_one_orientation_snapshot_for_both_tooling_paths(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        method = methods["_run_mesh_sequence_check"]
+        body = ast.get_source_segment(source, method)
+        self.assertIn("orientation_map = dict(self._effective_operation_orientation_map())", body)
+        self.assertIn("cycle.loading_orientation_by_bend = orientation_map", body)
+        self.assertIn("assigned_profiles, orientation_map", body)
+        self.assertIn('"MESH_ORIENTATION_SNAPSHOT"', body)
+        self.assertIn("reverse_axis_for_operation(", body)
+
+    def test_disabled_fast_actions_are_removed_from_existing_freecad_menu(self):
+        source = (ROOT / "freecad/bendseq/workbench.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        cleanup = ast.get_source_segment(source, methods["_remove_disabled_fast_actions"])
+        self.assertIn("menu.removeAction(action)", cleanup)
+        self.assertIn("toolbar.removeAction(action)", cleanup)
+        self.assertIn('title.casefold() == "pressbrakesim"', cleanup)
+        self.assertIn("if FAST_SEARCH_ENABLED", cleanup)
+
     def test_no_old_packages_or_runtime_path_mutations(self):
         self.assertFalse((ROOT / "freecad_smbs").exists())
         self.assertFalse((ROOT / "smbs_core").exists())
