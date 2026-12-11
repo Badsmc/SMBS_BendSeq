@@ -545,8 +545,13 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             "native_scene_checked": native_scene is not None}
            if station_ids is not None else
            ({"scope": "PER_OPERATION_TOOLING_SAMPLED",
-             "unchecked": ["CONTINUOUS_MOTION", "CLAMPS", "BACKGAUGE",
-                           "MACHINE_BODY", "TOOL_TOOL_CONTACT",
-                           "CONTAINMENT_WITHOUT_SURFACE_CROSSING"]}
+             "native_machine_scene_checked": native_scene is not None,
+             "unchecked": list(dict.fromkeys(
+                 ["CONTINUOUS_MOTION", "INTER_OPERATION_TRANSFER",
+                  "BACKGAUGE_MOTION", "TOOL_TOOL_CONTACT",
+                  "CONTAINMENT_WITHOUT_SURFACE_CROSSING"]
+                 + (list(native_scene.unchecked) if native_scene is not None else
+                    ["CLAMPS", "MACHINE_BODY"])
+             ))}
             if operation_tool_meshes is not None else {})),
     }
