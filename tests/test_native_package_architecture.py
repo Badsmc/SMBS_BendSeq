@@ -72,14 +72,16 @@ manual = wb.SMBSWorkbench()
 menus, toolbars = [], []
 manual.appendMenu = lambda title, items: menus.append((title, list(items)))
 manual.appendToolbar = lambda title, items: toolbars.append((title, list(items)))
-manual.Initialize()
+with patch.object(wb, "register_commands"):
+    manual.Initialize()
 assert "SMBS_FastSearch" not in menus[-1][1]
 assert "SMBS_FastSearch" not in toolbars[-1][1]
 # Enabling the feature registers the command and exposes it in both surfaces.
 wb.FAST_SEARCH_ENABLED = True
 with patch.object(wb, "NativePreferences") as prefs, patch("freecad.bendseq.commands.pressbrake_2d._qt", return_value=(None, None, None)), patch("freecad.bendseq.core.kinematics2d.developer_debug_log.set_debug_log_enabled"):
     wb.register_commands()
-manual.Initialize()
+with patch.object(wb, "register_commands"):
+    manual.Initialize()
 assert "SMBS_FastSearch" in commands
 assert "SMBS_FastSearch" in menus[-1][1]
 assert "SMBS_FastSearch" in toolbars[-1][1]
