@@ -10,6 +10,32 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NativeArchitectureTest(unittest.TestCase):
+    def test_tool_assignment_edit_path_avoids_full_cycle_rebuild(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        handler = methods["_on_operation_tool_assignment_changed"]
+        calls = {
+            node.func.attr for node in ast.walk(handler)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+        self.assertNotIn("_ensure_press_cycle_controller", calls)
+        self.assertNotIn("draw", calls)
+        self.assertIn("_update_operation_tooling_columns", calls)
+
+        columns = methods["_update_operation_tooling_columns"]
+        column_source = ast.get_source_segment(source, columns)
+        self.assertIn("book.reconcile(all_operations)", column_source)
+        self.assertIn("for index, operation in indexed_operations", column_source)
+
+        controller = methods["_ensure_press_cycle_controller"]
+        controller_source = ast.get_source_segment(source, controller)
+        self.assertIn("use_cache=True", controller_source)
+        self.assertIn("_operation_cross_sections_cache", controller_source)
+
     def test_no_old_packages_or_runtime_path_mutations(self):
         self.assertFalse((ROOT / "freecad_smbs").exists())
         self.assertFalse((ROOT / "smbs_core").exists())
