@@ -9586,7 +9586,27 @@ class _PreviewPanel:
                 # controller is rebuilt lazily by the next simulation/selection action.
                 self.press_cycle = None
                 self._press_cycle_tool_assignment_signature = None
-                self._update_operation_tooling_columns(operation_ids=(operation_id,))
+                # The edited combo already displays the chosen value. Updating
+                # every widget in the row would clear/repopulate both tool lists
+                # and is unnecessary; repaint only the assignment status cell.
+                operations = tuple(self.session.controller.operation_steps)
+                row_index = next(
+                    (index for index, step in enumerate(operations)
+                     if step.operation_id == operation_id), None
+                )
+                if row_index is not None and self._qt_is_valid(self.operations):
+                    item = self.operations.topLevelItem(row_index)
+                    if item is not None:
+                        status_key = {
+                            ToolAssignmentStatus.PENDING: "tool_assignment_pending",
+                            ToolAssignmentStatus.RESOLVED: "tool_assignment_resolved",
+                            ToolAssignmentStatus.INCOMPATIBLE: "tool_assignment_incompatible",
+                            ToolAssignmentStatus.UNVERIFIED: "tool_assignment_unverified",
+                        }[assignment.status]
+                        if not assignment.has_pair:
+                            status_key = "tool_assignment_missing_pair"
+                        item.setText(14, tr(status_key))
+                        item.setToolTip(14, assignment.reason or tr(status_key))
                 self._update_tooling_status_label()
                 # Do not call draw() here: its preview path eagerly rebuilds the
                 # operation tooling cycle. The table updates immediately; the
@@ -9776,17 +9796,23 @@ class _PreviewPanel:
                 # The exact cycle is rebuilt on Play, angle editing, or Mesh.
                 pc = self.press_cycle
                 cycle_signature = getattr(self, "_press_cycle_tool_assignment_signature", None)
-                book = getattr(self.session, "tool_assignments", None)
-                current_signature = (
-                    self._operation_tooling_cycle_signature(
-                        book, tuple(self.session.controller.operation_steps)
-                    ) if book is not None else None
-                )
                 cycle_is_current = (
                     pc is not None
+                    and cycle_signature is not None
                     and getattr(pc, "sequence", None) is self.session.controller
-                    and cycle_signature == current_signature
                 )
+                # Only perform the filesystem-backed profile stamp comparison
+                # when a cycle actually exists. A tooling edit clears both the
+                # cycle and signature, so the common post-edit selection path is
+                # constant-time and never stats/reloads every assigned tool.
+                if cycle_is_current:
+                    book = getattr(self.session, "tool_assignments", None)
+                    current_signature = (
+                        self._operation_tooling_cycle_signature(
+                            book, tuple(self.session.controller.operation_steps)
+                        ) if book is not None else None
+                    )
+                    cycle_is_current = cycle_signature == current_signature
                 if cycle_is_current:
                     pc.select_operation(idx)
                     self.session.active_bend_index = self.session.controller.active_index
