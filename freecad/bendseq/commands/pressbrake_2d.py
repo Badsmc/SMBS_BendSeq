@@ -6378,6 +6378,8 @@ class _PreviewPanel:
                 self._project_clamp_config = None
                 self._manual_preview_unverified = False
                 self._manual_selection_enabled = False
+                self._manual_sequence_edit_pending = False
+                self._manual_order_requires_tooling_review = False
                 self._manual_preview_notice.hide()
                 self._ensure_press_cycle_controller()
                 self._sync_tooling_to_active_bend()
@@ -8627,6 +8629,11 @@ class _PreviewPanel:
                     return
                 if bend_id not in self.session.fold_state.bends:
                     self.status.setText(tr("unknown_line") + str(bend_id))
+                    return
+                if self.session.controller.has_stages:
+                    self.status.setText(
+                        tr("for_a_staged_bend_reorder_operations_by_dragging_table")
+                    )
                     return
                 if not self.session.can_reorder():
                     self.status.setText(
