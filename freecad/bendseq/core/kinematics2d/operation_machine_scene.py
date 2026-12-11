@@ -4,7 +4,7 @@ Checks the formed workpiece against the registered fixed frame, moving beam,
 configured clamps, and the active operation's real punch/die solids. This is
 sampled evidence only; it does not certify continuous transfer motion.
 """
-from .station_scene_collision import volume_candidates
+from .station_scene_collision import volume_candidates, transform_components_for_scene
 
 
 class OperationMachineSceneSampler:
@@ -92,11 +92,7 @@ class OperationMachineSceneSampler:
                 for name, shape in built.named_shapes()
             )
             self.folded_key = key
-        components = []
-        for name, shape in self.folded:
-            check_budget()
-            components.append((name, _apply_rigid_transform(shape, placement, self.App)))
-
+        raw_components = self.folded
         ram = cycle.ram_z_mm
         objects = list(self.fixed)
         if self.beam is not None:
@@ -120,6 +116,13 @@ class OperationMachineSceneSampler:
                 if kind == "punch" else tool.machine_shape
             )
             objects.append((operation, kind, shape))
+
+        components, proxy_stats = transform_components_for_scene(
+            raw_components, placement, objects,
+            lambda shape: _apply_rigid_transform(shape, placement, self.App),
+            check_budget,
+        )
+        self.trace("COMPONENT_ENVELOPE_SCREEN", operation=operation, **proxy_stats)
 
         base = dict(
             operation=operation, bend=cycle.active_bend_id, active_station=operation,
