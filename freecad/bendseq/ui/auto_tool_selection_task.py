@@ -392,8 +392,6 @@ def show_operation_auto_tool_selection(
             from freecad.bendseq.core.kinematics2d.operation_tool_candidate_inventory import (
                 build_operation_candidate_inventory,
             )
-            from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
-            )
             pinned = pinned_orientations(
                 operations, dict(snap[7]), dict(snap[8]), set(snap[9])
             )
