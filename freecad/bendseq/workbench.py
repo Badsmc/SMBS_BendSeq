@@ -64,6 +64,45 @@ _TOOLING_ACTIONS = [
 _REGISTERED_COMMANDS: set[str] = set()
 
 
+def _remove_disabled_fast_actions() -> None:
+    """Remove stale FAST actions left by an earlier workbench initialization.
+
+    FreeCAD keeps menu and toolbar QAction objects for the lifetime of the GUI
+    session. Updating the workbench source/config does not necessarily remove
+    actions that were appended by a previous version.
+    """
+    if FAST_SEARCH_ENABLED or FreeCADGui is None:
+        return
+    try:
+        from freecad.bendseq.commands.pressbrake_2d import _qt
+        _core, _gui, QtWidgets = _qt()
+        main_window = FreeCADGui.getMainWindow()
+        if main_window is None:
+            return
+
+        def is_fast_action(action):
+            command_id = str(action.objectName() or "")
+            label = str(action.text() or "").replace("&", "").strip().casefold()
+            return command_id == CMD_FAST or label in {"fast", "fast search"}
+
+        for menu in main_window.findChildren(QtWidgets.QMenu):
+            title = str(menu.title() or "").replace("&", "").strip()
+            if title.casefold() == "pressbrakesim":
+                for action in tuple(menu.actions()):
+                    if is_fast_action(action):
+                        menu.removeAction(action)
+
+        for toolbar in main_window.findChildren(QtWidgets.QToolBar):
+            title = str(toolbar.windowTitle() or toolbar.objectName() or "").replace("&", "").strip()
+            if title.casefold() == "pressbrakesim":
+                for action in tuple(toolbar.actions()):
+                    if is_fast_action(action):
+                        toolbar.removeAction(action)
+    except Exception:
+        # A missing Qt main window must not prevent the workbench from loading.
+        return
+
+
 def register_commands() -> None:
     if FreeCADGui is None:
         return
@@ -133,6 +172,7 @@ class SMBSWorkbench(Workbench):
 
     def Initialize(self) -> None:
         register_commands()
+        _remove_disabled_fast_actions()
         # Manual-only workbench surface. FAST remains available in source code,
         # but is registered and exposed only when the separate config enables it.
         toolbar = [
@@ -147,6 +187,7 @@ class SMBSWorkbench(Workbench):
             menu.append(CMD_FAST)
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)
+        _remove_disabled_fast_actions()
 
     def Activated(self) -> None:
         _show_manufacturing_disclaimer()
