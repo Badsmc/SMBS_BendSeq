@@ -9591,21 +9591,24 @@ class _PreviewPanel:
                 if (self.session is None or not self._playback_alive()
                         or not self._qt_is_valid(self.operations)):
                     return
-                operations = tuple(self.session.controller.operation_steps)
-                if operation_ids is not None:
-                    requested = set(operation_ids)
-                    operations = tuple(
-                        operation for operation in operations
-                        if operation.operation_id in requested
-                    )
+                all_operations = tuple(self.session.controller.operation_steps)
+                requested = None if operation_ids is None else set(operation_ids)
+                indexed_operations = tuple(
+                    (index, operation)
+                    for index, operation in enumerate(all_operations)
+                    if requested is None or operation.operation_id in requested
+                )
                 station_draft = self.session.station_draft
                 book = self.session.tool_assignments
                 previous_ids = {item.operation_id for item in book}
-                book.reconcile(operations)
+                # Reconcile against the complete sequence even when only one row
+                # is being repainted; otherwise a targeted refresh could discard
+                # every other operation's assignment.
+                book.reconcile(all_operations)
                 global_punch = getattr(getattr(self.tooling_setup, "punch", None), "tool_id", None)
                 global_die = getattr(getattr(self.tooling_setup, "die", None), "tool_id", None)
                 if global_punch and global_die:
-                    for operation in operations:
+                    for operation in all_operations:
                         assignment = book.get(operation.operation_id)
                         if (operation.operation_id not in previous_ids
                                 and assignment is not None and not assignment.has_pair
@@ -9617,7 +9620,7 @@ class _PreviewPanel:
                                 punch_reversed=bool(getattr(self.tooling_setup.punch, "punch_reversed", False)),
                                 reason="Inherited from the current global tooling selection; recheck required.",
                             ))
-                for index, operation in enumerate(operations):
+                for index, operation in indexed_operations:
                     item = self.operations.topLevelItem(index)
                     if item is None:
                         continue
