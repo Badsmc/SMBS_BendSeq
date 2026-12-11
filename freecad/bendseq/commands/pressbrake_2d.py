@@ -2647,8 +2647,15 @@ class _PreviewPanel:
                         finish_sequence(cancel=False)
                     else:
                         self._sequence_before_edit = list(self.session.bend_order)
+                        # Every new edit starts with an empty draft. Keep the
+                        # previous committed prefix only for Cancel; otherwise
+                        # old bend numbers silently become the start of the
+                        # next manually selected sequence.
                         self._prefix_before_edit = list(self._manual_sequence_prefix)
+                        self._manual_sequence_prefix = []
                         self.activate_manual_mode()
+                        self.manual_order_input.clear()
+                        self.manual_order_input.setModified(False)
                         edit_controls.show()
                         select_lines.setText("✓")
                         set_action_icon(select_lines, "btn_apply.svg")
