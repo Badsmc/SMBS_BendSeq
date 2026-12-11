@@ -2161,6 +2161,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Недопустимая конфигурация</translation>
     </message>
     <message>
+      <source>Invalid manual bend order.</source>
+      <comment>invalid_manual_bend_order</comment>
+      <translation>Неверная последовательность гибов.</translation>
+    </message>
+    <message>
       <source>Invalid operation.</source>
       <comment>invalid_operation</comment>
       <translation>Некорректная операция.</translation>
