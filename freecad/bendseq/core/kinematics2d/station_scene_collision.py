@@ -5,7 +5,7 @@ already tested by Mesh, compare exact sampled component bounds then common
 volume. Clamps are nominal configured boxes; machine frame and gauge use
 the registered native CAD when available. No continuous safety proof.
 """
-from .native_collision_3d import compute_aabb_gap, _evaluate_common_volume
+from math import isfinite\n\nfrom .native_collision_3d import compute_aabb_gap, _evaluate_common_volume
 from .mesh_sequence_screen import _is_forming_contact_sliver, MeshBudgetExpired
 from .press_cycle import CyclePhase
 
@@ -76,6 +76,8 @@ def transform_components_for_scene(named_components, placement, objects, transfo
                     "XMin", "XMax", "YMin", "YMax", "ZMin", "ZMax")):
                 raise ValueError("missing_machine_object_bounds")
             target_boxes.append(box)
+        except MeshBudgetExpired:
+            raise
         except Exception:
             proxy_fallbacks += 1
             target_boxes = []
@@ -94,11 +96,14 @@ def transform_components_for_scene(named_components, placement, objects, transfo
                 for target_box in target_boxes:
                     check_budget()
                     distance = gap(machine_box, target_box)
-                    if distance is None:
+                    if (distance is None or not isfinite(float(distance))
+                            or float(distance) < 0):
                         raise ValueError("unreadable_machine_gap")
-                    if distance <= tolerance:
+                    if float(distance) <= tolerance:
                         keep = True
                         break
+            except MeshBudgetExpired:
+                raise
             except Exception:
                 # A proxy failure is not clearance evidence.
                 keep = True
