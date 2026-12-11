@@ -2453,6 +2453,16 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>вручную</translation>
     </message>
     <message>
+      <source>Automatic tooling + segmentation</source>
+      <comment>manual_auto_tooling</comment>
+      <translation>Автоподбор оснастки и сегментации</translation>
+    </message>
+    <message>
+      <source>Select punch, die and segment layouts for the currently assigned bend order. The order itself is not changed.</source>
+      <comment>manual_auto_tooling_tooltip</comment>
+      <translation>Подобрать пуансон, матрицу и сегментацию для назначенной последовательности гибов. Порядок гибов не изменяется.</translation>
+    </message>
+    <message>
       <source>Manual bend order and checks</source>
       <comment>manual_bend_order_and_checks</comment>
       <translation>Ручной порядок гибов и проверка</translation>
