@@ -7570,7 +7570,7 @@ class _PreviewPanel:
                     App.closeDocument(doc.Name)
                     QtWidgets.QMessageBox.warning(self, tr("error"), tr_message(exc))
 
-            def _run_mesh_sequence_check(self, *, auto_tool_run_id=None, auto_tool_attempt=None, budget_cap_seconds=None):
+            def _run_mesh_sequence_check(self, *, auto_tool_run_id=None, auto_tool_attempt=None, budget_cap_seconds=None, clamp_config=None):
                 if self.session is None or self.timer.isActive() or self.playing:
                     self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                     return
@@ -7644,7 +7644,8 @@ class _PreviewPanel:
                                 "OPERATION_TOOL_MESH_" + event, **data
                             ),
                             operation_ids=tuple(step.operation_id for step in operations),
-                            clamps=self._current_clamp_config(),
+                            clamps=(clamp_config if clamp_config is not None
+                                    else self._current_clamp_config()),
                             library_root=self.tool_library.library_root,
                         )
                     else:
