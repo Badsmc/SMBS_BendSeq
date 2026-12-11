@@ -190,6 +190,7 @@ class SMBSWorkbench(Workbench):
         _remove_disabled_fast_actions()
 
     def Activated(self) -> None:
+        _remove_disabled_fast_actions()
         _show_manufacturing_disclaimer()
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
