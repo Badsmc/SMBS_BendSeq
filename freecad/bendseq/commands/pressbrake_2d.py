@@ -9568,24 +9568,11 @@ class _PreviewPanel:
                 self.press_cycle = None
                 self._press_cycle_tool_assignment_signature = None
                 self._update_operation_tooling_columns(operation_ids=(operation_id,))
-                self._schedule_tool_assignment_preview()
-
-            def _schedule_tool_assignment_preview(self):
-                """Coalesce rapid tooling edits into one deferred viewport refresh."""
-                timer = getattr(self, "_tool_assignment_preview_timer", None)
-                if timer is None:
-                    timer = QtCore.QTimer(self)
-                    timer.setSingleShot(True)
-                    timer.timeout.connect(self._refresh_tool_assignment_preview)
-                    self._tool_assignment_preview_timer = timer
-                timer.start(80)
-
-            def _refresh_tool_assignment_preview(self):
-                if self.session is None or not self._playback_alive():
-                    return
-                # The scene reads the assignment book directly. Do not construct
-                # a complete PressCycleController just to update the visible tool.
-                self.draw()
+                self._update_tooling_status_label()
+                # Do not call draw() here: its preview path eagerly rebuilds the
+                # operation tooling cycle. The table updates immediately; the
+                # viewport/cycle is refreshed on the next explicit simulation,
+                # operation-selection, or collision-check action.
 
             def _update_operation_tooling_columns(self, operation_ids=None):
                 if (self.session is None or not self._playback_alive()
