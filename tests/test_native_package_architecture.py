@@ -64,6 +64,10 @@ class NativeArchitectureTest(unittest.TestCase):
         self.assertIn('title.casefold() == "pressbrakesim"', cleanup)
         self.assertIn("if FAST_SEARCH_ENABLED", cleanup)
 
+        activated = methods["Activated"]
+        activated_source = ast.get_source_segment(source, activated)
+        self.assertIn("_remove_disabled_fast_actions()", activated_source)
+
     def test_no_old_packages_or_runtime_path_mutations(self):
         self.assertFalse((ROOT / "freecad_smbs").exists())
         self.assertFalse((ROOT / "smbs_core").exists())
