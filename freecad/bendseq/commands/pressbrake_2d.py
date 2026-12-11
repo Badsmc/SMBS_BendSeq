@@ -3483,11 +3483,15 @@ class _PreviewPanel:
                         ram_z = float(self.tooling_setup.ram_z_mm)
                         active_cycle = self._ensure_press_cycle_controller()
                         operation_book = getattr(self.session, "tool_assignments", None)
-                        if (active_cycle is None and operation_book is not None
-                                and len(operation_book)):
-                            raise PreviewMeshError(
-                                "Per-operation tooling is incomplete; assign both punch and die."
-                            )
+                        # Incomplete per-operation assignments must not suppress
+                        # the workpiece mesh. Render the sheet on its own and hide
+                        # the global tool pair so it cannot be mistaken for the
+                        # tooling assigned to the active operation.
+                        incomplete_operation_tooling = (
+                            active_cycle is None
+                            and operation_book is not None
+                            and len(operation_book) > 0
+                        )
                         if active_cycle is not None and active_cycle.operation_setup is not None:
                             active_cycle._sync_bounds_and_orientation_for_active_bend(
                                 reposition_tools=False
@@ -3506,6 +3510,13 @@ class _PreviewPanel:
                             "OCC: {} (SAMPLED)".format(current_verdict) if current_verdict
                             else tr("simulation_without_a_verified_occ_result")
                         )
+                        if incomplete_operation_tooling:
+                            message += " · " + tr("the_check_is_incomplete")
+                            _desktop_debug_event(
+                                "COIN3D_SHEET_ONLY_PREVIEW",
+                                reason="INCOMPLETE_PER_OPERATION_TOOLING",
+                                assignments=len(operation_book),
+                            )
 
                     if not (mesh_hit or inspection) and len(active_group) > 1:
                         message += " · " + " + ".join(active_group)
@@ -3521,7 +3532,11 @@ class _PreviewPanel:
                     faces = transform_preview_faces(self._coin_fold_mesh_faces, placement)
                     viewer.set_sheet_faces(faces, highlighted=highlighted,
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
-                    tooling = self.tooling_setup
+                    tooling = (
+                        replace(self.tooling_setup, visible=False)
+                        if not (mesh_hit or inspection) and incomplete_operation_tooling
+                        else self.tooling_setup
+                    )
                     if mesh_hit:
                         active_cycle = self._ensure_press_cycle_controller()
                         if active_cycle is not None and active_cycle.operation_setup is not None:
