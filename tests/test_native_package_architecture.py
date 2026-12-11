@@ -187,6 +187,23 @@ class NativeArchitectureTest(unittest.TestCase):
                 if isinstance(node, ast.Call):
                     self.assertFalse(ast.unparse(node.func).startswith("sys.path."), str(file))
 
+    def test_incomplete_operation_tooling_keeps_workpiece_preview_visible(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        preview = ast.get_source_segment(source, methods["_update_3d_preview"])
+        self.assertIn("incomplete_operation_tooling", preview)
+        self.assertIn('"COIN3D_SHEET_ONLY_PREVIEW"', preview)
+        self.assertIn("replace(self.tooling_setup, visible=False)", preview)
+        self.assertNotIn(
+            'raise PreviewMeshError(\n                                "Per-operation tooling is incomplete',
+            preview,
+        )
+        self.assertLess(preview.index("viewer.set_sheet_faces"), preview.index("viewer.update_tools"))
+
     def test_all_core_modules_import_without_gui_or_qt(self):
         code = '''
 import importlib, pathlib, sys
