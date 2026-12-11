@@ -18,12 +18,9 @@ from freecad.bendseq.commands.pressbrake_2d import (
     PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
     SequenceCatalogCommand,
     BackgaugeCommand, ManualCommand, SettingsCommand,
-    BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
+    FastSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
 )
 from freecad.bendseq.manual_mode_config import FAST_SEARCH_ENABLED
-
-if FAST_SEARCH_ENABLED:
-    from freecad.bendseq.commands.pressbrake_2d import FastSearchCommand
 from freecad.bendseq.commands.tooling import (
     ToolingCommand, SegmentStockCommand, VirtualClampsCommand, ToolLayoutCommand,
 )
@@ -60,8 +57,6 @@ COMMANDS_MAP = {
     "SMBS_VirtualClamps": VirtualClampsCommand,
     "SMBS_ToolLayout": ToolLayoutCommand,
 }
-if FAST_SEARCH_ENABLED:
-    COMMANDS_MAP[CMD_FAST] = FastSearchCommand
 TOOLING_TOOLBAR = "pressbrakesim_tooling"
 _TOOLING_ACTIONS = [
     "SMBS_ToolLayout",
@@ -78,7 +73,10 @@ def register_commands() -> None:
     preferences = NativePreferences(core)
     set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
     registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
-    for name, cls in COMMANDS_MAP.items():
+    commands = dict(COMMANDS_MAP)
+    if FAST_SEARCH_ENABLED:
+        commands[CMD_FAST] = FastSearchCommand
+    for name, cls in commands.items():
         if name in registered or name in _REGISTERED_COMMANDS:
             _REGISTERED_COMMANDS.add(name)
             continue
@@ -141,9 +139,12 @@ class SMBSWorkbench(Workbench):
             CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
             CMD_MANUAL, CMD_MESH, CMD_SETTINGS,
         ]
-        if FAST_SEARCH_ENABLED:
-            toolbar.append(CMD_FAST)
         menu = list(toolbar)
+        if FAST_SEARCH_ENABLED:
+            # Register FAST as a native workbench command and expose it in
+            # both the workbench menu and toolbar only when enabled.
+            toolbar.append(CMD_FAST)
+            menu.append(CMD_FAST)
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)
 
