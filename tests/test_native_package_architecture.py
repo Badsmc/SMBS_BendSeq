@@ -198,6 +198,7 @@ class NativeArchitectureTest(unittest.TestCase):
         self.assertIn("incomplete_operation_tooling = (", preview)
         self.assertIn("len(operation_book) > 0", preview)
         self.assertIn('"COIN3D_SHEET_ONLY_PREVIEW"', preview)
+        self.assertIn("except Exception as exc:", preview)
         self.assertIn("replace(self.tooling_setup, visible=False)", preview)
         self.assertNotIn(
             'raise PreviewMeshError(\n                                "Per-operation tooling is incomplete',
