@@ -12,6 +12,9 @@ from freecad.bendseq.core.kinematics2d.auto_tool_apply import pinned_orientation
 from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
     NEEDS_3D_REVIEW, SAMPLED_CLEAR,
 )
+from freecad.bendseq.core.kinematics2d.manual_sequence_tooling_review import (
+    optimize_manual_sequence_tooling,
+)
 from freecad.bendseq.core.kinematics2d.bending_technology import TechnologyInputs
 from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 from freecad.bendseq.core.kinematics2d.shared_strokes import stroke_axis
@@ -323,7 +326,7 @@ def show_operation_auto_tool_selection(
                 raise ValueError("The operation tooling assignment table is unavailable.")
             book.reconcile(operations)
             if len(book) != len(operations):
-                raise ValueError("The tooling assignment table does not cover every FAST operation.")
+                raise ValueError("The tooling assignment table does not cover every assigned operation.")
             if not snap[4].centres_mm:
                 raise ValueError(
                     "Automatic per-bend tooling selection requires known clamp positions."
@@ -402,7 +405,7 @@ def show_operation_auto_tool_selection(
             state["book_snapshot"] = assignment_snapshot
             state["operations"] = operations
             state["pinned"] = pinned
-            state["optimizer"] = optimize_and_review_operation_tooling
+            state["optimizer"] = optimize_manual_sequence_tooling
             catalog, clamps = snap[3], snap[4]
             technology = TechnologyInputs(None, None)
             progress.setText("Preparing a separate punch/die shortlist for each operation…")
@@ -467,7 +470,7 @@ def show_operation_auto_tool_selection(
                 log("INVENTORY_REJECTED_OPERATIONS",
                     operations=inventory.rejected_operations,
                     complete=inventory.complete)
-            progress.setText("Reviewing complete FAST sequences with operation-specific tooling…")
+            progress.setText("Checking the assigned bend sequence with operation-specific tooling…")
             from freecad.bendseq.core.kinematics2d.bend_tool_assignments import (
                 BendToolAssignmentBook,
             )
@@ -604,15 +607,13 @@ def show_operation_auto_tool_selection(
                         time_budget_exhausted=budget_exhausted)
                     if budget_exhausted:
                         finish(
-                            tr("auto_tool_fast_pair_budget_exceeded")
-                            + " Nothing was changed. " + detail,
+                            "The tooling review time limit was reached. Nothing was changed. " + detail,
                             "TIME_BUDGET_UNVERIFIED",
                         )
                     else:
                         fail(
-                            "No complete per-operation tooling map received sampled-clear "
-                            "FAST/2D evidence or an explicitly approved 3D-review candidate. "
-                            "Nothing was changed. " + detail
+                            "No complete per-operation tooling map passed the available 2D review "
+                            "or qualified for the native Mesh review. Nothing was changed. " + detail
                         )
                     return
             # Expand each reviewed tooling map into its individually screened
@@ -732,7 +733,7 @@ def show_operation_auto_tool_selection(
                 old_positions = {op_id: i + 1 for i, op_id in enumerate(original_order)}
                 lines = [
                     f"Variant #{rank} — {check_status}",
-                    f"FAST cost: {float(getattr(sequence, 'estimated_cost', 0.0)):.3f}",
+                    "Sequence search: disabled (operator-assigned order retained)",
                     f"Proximity risk: {float(getattr(sequence, 'proximity_risk', 0.0)):.3f}",
                     f"Tooling-map score: {float(candidate_plan.score):.3f}",
                     f"Order changed: {'yes' if new_order != original_order else 'no'}",
@@ -766,7 +767,7 @@ def show_operation_auto_tool_selection(
                         f"punch flip={'180°' if candidate.punch_reversed else '0°'} "
                         f"| {mode} | {marker}"
                     )
-                lines.extend(("", "FAST COST COMPONENTS"))
+                lines.extend(("", "SEQUENCE SEARCH COMPONENTS (DISABLED)"))
                 fast_components = (
                     ("Ergonomic", "ergonomic_penalty"),
                     ("Nested folds", "nested_fold_penalty"),
