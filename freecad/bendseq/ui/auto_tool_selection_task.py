@@ -393,7 +393,6 @@ def show_operation_auto_tool_selection(
                 build_operation_candidate_inventory,
             )
             from freecad.bendseq.core.kinematics2d.auto_tool_fast_review import (
-                optimize_and_review_operation_tooling,
             )
             pinned = pinned_orientations(
                 operations, dict(snap[7]), dict(snap[8]), set(snap[9])
@@ -562,7 +561,7 @@ def show_operation_auto_tool_selection(
             if state["cancel"].is_set():
                 fail(tr("auto_tool_stop"))
                 return
-            # FAST candidates are provisional until the native Mesh gate below.
+            # Tooling variants remain provisional until the native Mesh gate below.
             # Do not open a modal confirmation for each candidate: the automatic
             # shortlist retry loop must be able to test variants without operator
             # interaction. Unverified status remains visible in the result row
@@ -626,7 +625,7 @@ def show_operation_auto_tool_selection(
                         )
                     return
             # Expand each reviewed tooling map into its individually screened
-            # FAST sequence candidates. A single tooling map can therefore
+            # Fixed-sequence tooling variants. A single tooling map can therefore
             # contribute several distinct complete bend-order solutions.
             selected_status = str(selected[1].status).upper()
             target_statuses = (
@@ -890,7 +889,7 @@ def show_operation_auto_tool_selection(
                 plan = base_plan
             index = plan_index
             allow_unverified = selected_status not in SAMPLED_CLEAR
-            # Unverified FAST candidates are activated only provisionally so the
+            # Unverified tooling variants are activated only provisionally so the
             # native machine-scene Mesh gate can accept or reject them. The
             # result status remains UNVERIFIED until that independent check passes.
             log(
@@ -906,10 +905,10 @@ def show_operation_auto_tool_selection(
                 score_breakdown=(dict(getattr(selected_check, "score_breakdown", ()) or ())
                                  if selected_check is not None else {}),
             )
-            # sequence_candidate is the exact FAST candidate represented by the selected row.
+            # sequence_candidate is the fixed-order candidate represented by the selected row.
             live_book = workspace.session.tool_assignments
             if live_book.to_dict() != state["book_snapshot"]:
-                raise ValueError("Operation tooling assignments changed during FAST review.")
+                raise ValueError("Operation tooling assignments changed during review.")
             proposed_book = BendToolAssignmentBook.from_dict(state["book_snapshot"])
             apply_operation_tool_plan(
                 proposed_book,
@@ -949,7 +948,7 @@ def show_operation_auto_tool_selection(
                 sequence_candidate, state["snapshot"][0].controller,
                 state["operations"], state["pinned"], 0,
             ) is not True:
-                raise RuntimeError("FAST sequence application did not complete.")
+                raise RuntimeError("The assigned sequence could not be restored.")
             state["sequence_applied"] = True
             actual_order = tuple(
                 operation.operation_id
@@ -963,7 +962,7 @@ def show_operation_auto_tool_selection(
                     for operation_id, reverse in sequence_candidate.orientations().items()
                 )
             ):
-                raise RuntimeError("Applied FAST order or orientation differs from the reviewed candidate.")
+                raise RuntimeError("The applied operation order or orientation differs from the reviewed candidate.")
             state["live_assignment_mutated"] = True
             workspace.session.tool_assignments = proposed_book
             workspace.press_cycle = None
@@ -1021,7 +1020,7 @@ def show_operation_auto_tool_selection(
             )
             log("VARIANT_ACTIVATED", rank=chosen_index + 1,
                 evidence="PENDING_NATIVE_MACHINE_SCENE_MESH")
-            # FAST/2D is candidate generation only. Before accepting a row,
+            # The 2D screen is preliminary only. Before accepting a row,
             # run native per-operation Mesh against the actual frame, moving
             # beam, configured clamps, punch and die. Any collision, unresolved
             # pair, incomplete run, or missing machine CAD rejects this row.
@@ -1048,7 +1047,7 @@ def show_operation_auto_tool_selection(
                     QtCore.QTimer.singleShot(0, apply_selected_row)
                 else:
                     finish(
-                        "No FAST candidate passed the native sampled machine-frame "
+                        "No tooling variant passed the native sampled machine-frame "
                         "collision check. Nothing was accepted. Last rejection: "
                         + mesh_reason,
                         "NO_NATIVE_MESH_CANDIDATE",
