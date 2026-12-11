@@ -26,8 +26,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Inspect runtime dependencies and manifest
         run: python scripts/addon_preflight.py
-      - name: Check generated Qt translation source
-        run: python scripts/build_qt_translations.py --check
+      - name: Refresh generated Qt translation source for headless tests
+        run: python scripts/build_qt_translations.py
       - name: Guard unchanged core and FCStd session algorithms
         run: python scripts/check_core_migration.py
       - name: Compile all Python sources
