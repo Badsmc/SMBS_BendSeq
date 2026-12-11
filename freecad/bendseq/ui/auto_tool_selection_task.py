@@ -719,14 +719,10 @@ def show_operation_auto_tool_selection(
                 if len(diverse_selectable) >= 10:
                     break
             diverse_selectable.extend(ranked_selectable)
-            # Each row remains a complete sequence + per-operation tooling map.
+            # Every row preserves the assigned sequence and varies only its tooling map.
             selectable = diverse_selectable[:10]
             state["selectable"] = tuple(selectable)
             active_weights = dict(state["snapshot"][10])
-            weights_text = ", ".join(
-                f"{name}={value:g}" for name, value in sorted(active_weights.items())
-            )
-
             def describe_solution(row, rank):
                 _plan_index, candidate_plan, sequence, check, check_status = row
                 original_rows = {
@@ -738,9 +734,8 @@ def show_operation_auto_tool_selection(
                 new_order = tuple(sequence.operation_ids)
                 old_positions = {op_id: i + 1 for i, op_id in enumerate(original_order)}
                 lines = [
-                    f"Variant #{rank} — {check_status}",
-                    "Sequence search: disabled (operator-assigned order retained)",
-                    f"Proximity risk: {float(getattr(sequence, 'proximity_risk', 0.0)):.3f}",
+                    f"Tooling option #{rank} — {check_status}",
+                    "Assigned operation order: preserved",
                     f"Tooling-map score: {float(candidate_plan.score):.3f}",
                     f"Order changed: {'yes' if new_order != original_order else 'no'}",
                     "",
@@ -773,22 +768,6 @@ def show_operation_auto_tool_selection(
                         f"punch flip={'180°' if candidate.punch_reversed else '0°'} "
                         f"| {mode} | {marker}"
                     )
-                lines.extend(("", "SEQUENCE SEARCH COMPONENTS (DISABLED)"))
-                fast_components = (
-                    ("Ergonomic", "ergonomic_penalty"),
-                    ("Nested folds", "nested_fold_penalty"),
-                    ("Axis screening", "axis_penalty"),
-                    ("2D feedback", "feedback_penalty"),
-                    ("Proxy tooling", "proxy_tool_penalty"),
-                    ("Backgauge", "gauge_penalty"),
-                )
-                known_penalties = 0.0
-                for label, attribute in fast_components:
-                    value = float(getattr(sequence, attribute, 0.0))
-                    known_penalties += value
-                    lines.append(f"{label}: {value:.3f}")
-                base_cost = float(getattr(sequence, "estimated_cost", 0.0)) - known_penalties
-                lines.append(f"Turn / length / transition base: {base_cost:.3f}")
                 local_tool_score = sum(float(getattr(item, "local_score", 0.0))
                                        for item in candidate_plan.assignments)
                 tool_changes = sum(
@@ -809,9 +788,6 @@ def show_operation_auto_tool_selection(
                         lines.append(f"{name}: {float(value):.3f}")
                 else:
                     lines.append("No per-position score breakdown was returned by the 2D screen.")
-                lines.extend(("", "ACTIVE SEARCH WEIGHTS"))
-                for name, value in sorted(active_weights.items()):
-                    lines.append(f"{name}: {float(value):g}")
                 lines.extend((
                     "",
                     "Evidence: sampled 2D only; native Mesh review is still required.",
@@ -825,10 +801,8 @@ def show_operation_auto_tool_selection(
                 index = max(0, min(int(index), len(selectable) - 1))
                 row = selectable[index]
                 _plan_index, candidate_plan, sequence, check, check_status = row
-                score = float(getattr(sequence, "estimated_cost", 0.0))
-                risk = float(getattr(sequence, "proximity_risk", 0.0))
                 selector.setItemText(
-                    index, f"#{index + 1}  {check_status}  |  cost {score:.1f}  |  risk {risk:.1f}"
+                    index, f"#{index + 1}  {check_status}  |  tooling score {candidate_plan.score:.1f}"
                 )
                 details.setPlainText(describe_solution(row, index + 1))
 
@@ -1012,7 +986,7 @@ def show_operation_auto_tool_selection(
             apply_button.hide()
             stop.setEnabled(False)
             progress.setText(
-                f"Active variant #{chosen_index + 1}: {selected_status}. "
+                f"Active tooling option #{chosen_index + 1}: {selected_status}. "
                 "Choose another row to switch the unfold view and simulation. "
                 "Native Mesh review is still required."
             )
@@ -1038,7 +1012,7 @@ def show_operation_auto_tool_selection(
                 next_index = chosen_index + 1
                 if next_index < len(selectable):
                     progress.setText(
-                        f"Variant #{chosen_index + 1} rejected by native Mesh "
+                        f"Tooling option #{chosen_index + 1} rejected by native Mesh "
                         f"({mesh_reason}); testing variant #{next_index + 1}…"
                     )
                     selector.setCurrentIndex(next_index)
