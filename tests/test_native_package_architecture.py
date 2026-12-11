@@ -24,7 +24,8 @@ class NativeArchitectureTest(unittest.TestCase):
         }
         self.assertNotIn("_ensure_press_cycle_controller", calls)
         self.assertNotIn("draw", calls)
-        self.assertIn("_update_operation_tooling_columns", calls)
+        self.assertNotIn("_update_operation_tooling_columns", calls)
+        self.assertIn("setText", calls)
 
         columns = methods["_update_operation_tooling_columns"]
         column_source = ast.get_source_segment(source, columns)
