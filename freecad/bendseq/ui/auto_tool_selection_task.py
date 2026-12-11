@@ -293,6 +293,7 @@ def show_operation_auto_tool_selection(
         )
         workspace.press_cycle = None
         workspace._press_cycle_tool_assignment_signature = None
+        workspace._manual_order_requires_tooling_review = True
         cycle = workspace._ensure_press_cycle_controller()
         if cycle is None or len(getattr(cycle, "operation_setup", ())) != len(operations):
             raise RuntimeError("Could not restore the original per-operation tooling cycle.")
