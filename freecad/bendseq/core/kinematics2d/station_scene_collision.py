@@ -189,10 +189,7 @@ class StationSceneSampler:
                 panel_prism_cache=self.prisms,zone_shape_cache=self.zones)
             self.folded=tuple((name.removeprefix("bend_zone:"),shape) for name,shape in built.named_shapes())
             self.folded_key=key
-        components=[]
-        for name,shape in self.folded:
-            check_budget()
-            components.append((name,_apply_rigid_transform(shape,placement,self.App)))
+        raw_components=self.folded
         ram=cycle.ram_z_mm
         objects=list(self.fixed)
         if self.beam is not None:
@@ -230,6 +227,12 @@ class StationSceneSampler:
                 raise
             except Exception as exc:
                 result["unresolved"].append(dict(base,tool="gauge",station="GAUGE",component="contact",reason=str(exc)))
+        components,proxy_stats=transform_components_for_scene(
+            raw_components,placement,objects,
+            lambda shape:_apply_rigid_transform(shape,placement,self.App),
+            check_budget,
+        )
+        self.trace("COMPONENT_ENVELOPE_SCREEN",operation=operation,**proxy_stats)
         skip=set(skip)|{pair for op,pair in self.reported if op==operation}
         for verdict,pair,data in volume_candidates(components,objects,phase=phase,fraction=fraction,
                 active_station=active_station,active_bend=cycle.active_bend_id,min_overlap=min_overlap,
