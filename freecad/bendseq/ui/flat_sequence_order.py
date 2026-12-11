@@ -25,24 +25,3 @@ def operation_numbers(steps):
     for number, step in enumerate(steps, 1):
         labels.setdefault(step.bend_id, []).append((number, step))
     return labels
-
-
-def operation_ids_for_bend_order(controller, bend_order):
-    """Expand a physical bend order into staged operation IDs.
-
-    Every operation for a physical bend stays in its existing relative order,
-    so PREBEND always remains before FINISH.
-    """
-    steps = tuple(controller.operation_steps)
-    grouped = {}
-    for step in steps:
-        grouped.setdefault(step.bend_id, []).append(step.operation_id)
-    requested = tuple(bend_order)
-    if set(grouped) != set(requested) or len(grouped) != len(requested):
-        raise ValueError("The manual bend order does not match the staged operations.")
-    return tuple(
-        operation_id
-        for bend_id in requested
-        for operation_id in grouped[bend_id]
-    )
-
