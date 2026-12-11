@@ -124,6 +124,17 @@ class NativeArchitectureTest(unittest.TestCase):
         self.assertIn("self._manual_sequence_prefix = list(self._prefix_before_edit)", body)
         self.assertNotIn("self._apply_manual_order(self._sequence_before_edit)", body)
 
+    def test_mesh_checks_all_operations_not_only_manual_prefix(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        mesh = ast.get_source_segment(source, methods["_run_mesh_sequence_check"])
+        self.assertIn("operations = self.session.controller.operation_steps", mesh)
+        self.assertNotIn("operations = operations[:len(prefix)]", mesh)
+
     def test_auto_tooling_does_not_run_mesh_automatically(self):
         source = (ROOT / "freecad/bendseq/ui/auto_tool_selection_task.py").read_text(encoding="utf-8")
         self.assertNotIn("workspace._run_mesh_sequence_check(", source)
