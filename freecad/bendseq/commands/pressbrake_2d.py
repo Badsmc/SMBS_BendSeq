@@ -3638,7 +3638,7 @@ class _PreviewPanel:
                             renderer="FreeCAD Coin3D" if viewer._native else "Coin3D/Quarter",
                         )
                     return True
-                except (ValueError, KeyError, RuntimeError, TypeError, AttributeError, IndexError) as exc:
+                except Exception as exc:
                     if not self._playback_alive():
                         _desktop_debug_event("COIN3D_LIFETIME_ERROR", bend_id=bend_id,
                                              error=str(exc), traceback=traceback.format_exc(),
