@@ -5,7 +5,9 @@ already tested by Mesh, compare exact sampled component bounds then common
 volume. Clamps are nominal configured boxes; machine frame and gauge use
 the registered native CAD when available. No continuous safety proof.
 """
-from math import isfinite\n\nfrom .native_collision_3d import compute_aabb_gap, _evaluate_common_volume
+from math import isfinite
+
+from .native_collision_3d import compute_aabb_gap, _evaluate_common_volume
 from .mesh_sequence_screen import _is_forming_contact_sliver, MeshBudgetExpired
 from .press_cycle import CyclePhase
 
