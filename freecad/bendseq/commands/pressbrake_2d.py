@@ -2623,13 +2623,18 @@ class _PreviewPanel:
                 self._close_sequence_edit_controls = close_sequence_edit_controls
 
                 def finish_sequence(*, cancel):
-                    if self.session is not None and cancel:
-                        self._apply_manual_order(self._sequence_before_edit)
-                        self._manual_sequence_prefix = list(self._prefix_before_edit)
-                        self._sync_manual_order_input()
+                    if self.session is not None:
+                        if cancel:
+                            # During editing only the local prefix changes. The
+                            # live controller has not been touched, so cancelling
+                            # is a cheap local-state restore.
+                            self._manual_sequence_prefix = list(self._prefix_before_edit)
+                            self._sync_manual_order_input()
+                        else:
+                            if not self._commit_manual_sequence():
+                                return
                     close_sequence_edit_controls()
                     if self.session is not None:
-                        self._configure_for_active_bend()
                         self._draw_flat_pattern(reset_camera=False)
 
                 def toggle_sequence():
@@ -2647,7 +2652,10 @@ class _PreviewPanel:
                         select_lines.setToolTip(tr("apply_bend_sequence"))
                         for button in playback_buttons:
                             button.hide()
-                        self._update_operations_visual_state()
+                        # Editing is a local draft: do not rebuild the operation
+                        # table, press cycle, tooling widgets or gauge envelopes.
+                        self._draw_flat_pattern(reset_camera=False)
+                        self._update_manual_hint()
 
                 select_lines.clicked.connect(toggle_sequence)
                 cancel_edit.clicked.connect(lambda: finish_sequence(cancel=True))
@@ -3941,8 +3949,17 @@ class _PreviewPanel:
                     self._update_3d_preview(force=True)
 
             def _run_manual_order_tooling_review(self):
-                """Evaluate tooling and segmentation without changing the assigned order."""
-                if not self._apply_typed_manual_order():
+                """Evaluate tooling only after the operator commits the manual order."""
+                if self.session is None:
+                    self.status.setText(tr("load_a_part_first"))
+                    return
+                if self._manual_selection_enabled:
+                    self.status.setText(
+                        tr("apply_bend_sequence") + " before automatic tooling selection."
+                    )
+                    return
+                if not self.session.controller.operation_steps:
+                    self.status.setText(tr("no_bends_selected"))
                     return
                 QtCore, _QtGui, _QtWidgets = _qt()
                 preferences = NativePreferences(QtCore)
@@ -7628,6 +7645,11 @@ class _PreviewPanel:
                 if self.session is None or self.timer.isActive() or self.playing:
                     self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                     return
+                if self._manual_selection_enabled:
+                    self.status.setText(
+                        tr("apply_bend_sequence") + " before running Mesh."
+                    )
+                    return
                 if self._block_legacy_station_check("Mesh"):
                     return None
                 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
@@ -8597,13 +8619,25 @@ class _PreviewPanel:
                         tr("stop_and_reset_the_simulation_before_changing_the_sequence")
                     )
                     return
-                prefix = (*self._manual_sequence_prefix, bend_id)
-                if not self._apply_manual_order(prefix):
-                    return
+                # Draft-only selection. Do not mutate the sequence controller
+                # or refresh operation/tooling widgets for every clicked bend.
+                self._manual_sequence_prefix.append(str(bend_id))
+                self._sync_manual_order_input()
+                self._draw_flat_pattern(reset_camera=False)
+                self._update_manual_hint()
+                self.status.setText(
+                    tr("manual_order_not_checked").format(
+                        len(self._manual_sequence_prefix),
+                        len(self.session.bend_order),
+                        " → ".join(self._manual_sequence_prefix),
+                    )
+                )
                 _desktop_debug_event(
-                    "MANUAL_FLAT_BEND_ACCEPTED",
+                    "MANUAL_FLAT_BEND_DRAFTED",
                     bend_id=str(bend_id),
-                    sequence=list(prefix),
+                    sequence=list(self._manual_sequence_prefix),
+                    controller_order=list(self.session.bend_order),
+                    calculation_started=False,
                 )
 
             def _qt_debug_state(self):
@@ -8619,6 +8653,91 @@ class _PreviewPanel:
                     "playback_status": self.session.playback_status if self.session else None,
                     "active_bend_id": self.session.active_bend_id if self.session else None,
                 }
+
+            def _commit_manual_sequence(self):
+                """Commit the locally drafted bend order once, without CAD/mesh work."""
+                if self.session is None or not self._manual_selection_enabled:
+                    return False
+                prefix = tuple(self._manual_sequence_prefix)
+                if not prefix:
+                    self.status.setText(tr("no_bends_selected"))
+                    return False
+                if len(set(prefix)) != len(prefix) or any(
+                    bend_id not in self.session.canonical_order for bend_id in prefix
+                ):
+                    self.status.setText(tr("invalid_manual_bend_order"))
+                    return False
+                remainder = tuple(
+                    bend_id for bend_id in self.session.canonical_order
+                    if bend_id not in prefix
+                )
+                order = prefix + remainder
+                try:
+                    self.session.set_bend_order(order)
+                except SequenceError as exc:
+                    self.status.setText(str(exc))
+                    return False
+
+                self._stop_timer()
+                self._manual_sequence_prefix = list(prefix)
+                self._manual_3d_verdicts.clear()
+                self._manual_retract_verdicts.clear()
+                self._last_manual_sequence_report = None
+                self._clear_manual_check_feedback()
+                self._manual_orientation_order = ()
+                self._manual_orientation_by_bend = {}
+                self._ergonomic_loading_cache_key = None
+                self._preview_only_planar_order = None
+                self._partial_preview_limit = None
+                self._manual_preview_unverified = True
+                self._manual_preview_notice.setText(
+                    tr("manual_preview_collisions_unchecked")
+                )
+                self._manual_preview_notice.show()
+                self._selected_planar_gauge_order = ()
+                self._selected_planar_gauge_positions = {}
+                self._selected_planar_gauge_model_id = None
+                self._backgauge_preview_cache.clear()
+                self._conditional_bends_status.clear()
+                self.press_cycle = None
+                self._press_cycle_tool_assignment_signature = None
+                self._mesh_collision_hits = ()
+                self._mesh_collision_index = None
+                self._mesh_collision_identity = None
+                self._mesh_task_result_identity = None
+                self._latest_mesh_collision = None
+                if self._qt_is_valid(self.mesh_show_collision_btn):
+                    self.mesh_show_collision_btn.hide()
+                self.session.select_bend_index(min(
+                    max(0, len(prefix) - 1), len(order) - 1
+                ))
+                self.session.active_bend_index = self.session.controller.active_index
+                self._sync_manual_order_input()
+
+                # Reorder the visible table once. Suppress machine-gauge preview
+                # work; no tooling cycle, OCC or Mesh computation is performed.
+                self._fast_apply_skip_table_gauge = True
+                try:
+                    self._populate_operations()
+                finally:
+                    self._fast_apply_skip_table_gauge = False
+                self._draw_flat_pattern(reset_camera=False)
+                self._update_manual_hint()
+                self._update_tooling_status_label()
+                self._sync_playback_buttons()
+                self.status.setText(
+                    tr("manual_order_not_checked").format(
+                        len(prefix), len(order), " → ".join(prefix)
+                    )
+                )
+                _desktop_debug_event(
+                    "MANUAL_SEQUENCE_COMMITTED",
+                    prefix=list(prefix),
+                    order=list(order),
+                    calculation_started=False,
+                    press_cycle_rebuild_deferred=True,
+                )
+                return True
 
             def _apply_manual_order(self, prefix):
                 if self._closing or not self._qt_is_valid(self):
