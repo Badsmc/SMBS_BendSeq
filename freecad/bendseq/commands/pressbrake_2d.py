@@ -7638,6 +7638,10 @@ class _PreviewPanel:
                 self._set_task_busy(True)
                 try:
                     cycle = self._ensure_press_cycle_controller()
+                    if cycle is None:
+                        raise ValueError(
+                            "The active simulation cycle could not be prepared; Mesh was not run."
+                        )
                     # Freeze one authoritative orientation snapshot for both the
                     # live simulation cycle and this Mesh run. Do not independently
                     # reconstruct orientation inside the per-operation tooling path.
@@ -7690,6 +7694,9 @@ class _PreviewPanel:
                         from freecad.bendseq.core.kinematics2d.operation_tool_mesh_screen import (
                             screen_operation_tool_sequence,
                         )
+                        # The live simulation cycle already owns the exact
+                        # assigned ToolProfile objects. Do not reload every FCStd
+                        # with use_cache=False; Mesh consumes the cycle directly.
                         assigned_profiles = {}
                         for step in self.session.controller.operation_steps:
                             assignment = assignment_book.get(step.operation_id)
@@ -7697,15 +7704,6 @@ class _PreviewPanel:
                                 raise ValueError(
                                     f"{step.operation_id}: assign both punch and die before Mesh"
                                 )
-                            for kind, tool_id in (
-                                ("punch", assignment.punch_tool_id),
-                                ("die", assignment.die_tool_id),
-                            ):
-                                key = kind, tool_id
-                                if key not in assigned_profiles:
-                                    assigned_profiles[key] = self.tool_library.load_tool(
-                                        tool_id, kind.upper(), use_cache=False,
-                                    )
                         report = screen_operation_tool_sequence(
                             self.session, self.tooling_setup, assignment_book,
                             assigned_profiles, orientation_map,
