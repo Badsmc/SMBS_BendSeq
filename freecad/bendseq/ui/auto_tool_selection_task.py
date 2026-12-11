@@ -966,6 +966,7 @@ def show_operation_auto_tool_selection(
                             raise RuntimeError(
                                 f"{step.operation_id}: active segment assembly differs from the saved plan."
                             )
+            workspace._manual_order_requires_tooling_review = False
             workspace._update_operation_tooling_columns()
             workspace._update_tooling_status_label()
             # Refresh the flat/manual-order view now; defer native Coin3D/OCC
@@ -992,46 +993,15 @@ def show_operation_auto_tool_selection(
             )
             log("VARIANT_ACTIVATED", rank=chosen_index + 1,
                 evidence="PENDING_NATIVE_MACHINE_SCENE_MESH")
-            # The 2D screen is preliminary only. Before accepting a row,
-            # run native per-operation Mesh against the actual frame, moving
-            # beam, configured clamps, punch and die. Any collision, unresolved
-            # pair, incomplete run, or missing machine CAD rejects this row.
-            mesh_report = workspace._run_mesh_sequence_check(
-                auto_tool_run_id=state["run_id"],
-                auto_tool_attempt=chosen_index + 1,
-                clamp_config=state["snapshot"][4],
-            )
-            mesh_ok, mesh_reason = native_mesh_candidate_accepted(
-                mesh_report,
-                tuple(step.operation_id for step in workspace.session.controller.operation_steps),
-            )
-            log("FAST_NATIVE_MACHINE_MESH_GATE", accepted=mesh_ok,
-                reason=mesh_reason, report=mesh_report)
-            if not mesh_ok:
-                restore_base_selection()
-                next_index = chosen_index + 1
-                if next_index < len(selectable):
-                    progress.setText(
-                        f"Tooling option #{chosen_index + 1} rejected by native Mesh "
-                        f"({mesh_reason}); testing variant #{next_index + 1}…"
-                    )
-                    selector.setCurrentIndex(next_index)
-                    QtCore.QTimer.singleShot(0, apply_selected_row)
-                else:
-                    finish(
-                        "No tooling variant passed the native sampled machine-frame "
-                        "collision check. Nothing was accepted. Last rejection: "
-                        + mesh_reason,
-                        "NO_NATIVE_MESH_CANDIDATE",
-                    )
-                return
+            # Tool selection is a separate stage. Do not start Mesh here:
+            # the operator reviews the applied pair/segment plan and explicitly
+            # launches the native collision check from the Mesh task.
             progress.setText(
-                f"Variant #{chosen_index + 1} passed sampled native checks of the "
-                "workpiece against the machine frame, moving beam, clamps and tools. "
-                "Continuous transfer and swept-volume clearance remain unverified."
+                f"Tooling option #{chosen_index + 1} applied: {selected_status}. "
+                "The bend order is unchanged. Run Mesh to check collisions."
             )
-            log("FAST_NATIVE_MACHINE_MESH_ACCEPTED", rank=chosen_index + 1,
-                evidence="SAMPLED_NATIVE_MACHINE_SCENE_CLEAR_CONTINUOUS_MOTION_UNVERIFIED")
+            log("TOOLING_PLAN_APPLIED_MESH_PENDING", rank=chosen_index + 1,
+                evidence="PRELIMINARY_2D_REVIEW_ONLY")
         except Exception as exc:
             # Any failed switch returns to the immutable pre-search plan.
             if workspace.session is not None and state.get("live_assignment_mutated"):
