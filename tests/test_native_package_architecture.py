@@ -66,7 +66,7 @@ class NativeArchitectureTest(unittest.TestCase):
         }
         self.assertNotIn("_ensure_press_cycle_controller", calls)
         self.assertIn("_draw_flat_pattern", calls)
-        self.assertIn("_update_operations_visual_state", calls)
+        self.assertNotIn("_update_operations_visual_state", calls)
         self.assertIn("OPERATION_SELECTION_DEFERRED_CYCLE_REBUILD", ast.get_source_segment(source, handler))
 
     def test_per_operation_mesh_reuses_live_simulation_cycle(self):
