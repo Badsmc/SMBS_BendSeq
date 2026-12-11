@@ -11,6 +11,7 @@ from .fast_bfm_beam_search import FastCandidate
 from .fast_shortlist_screening import screen_fast_shortlist
 from .panel_kinematics import FoldState
 from .operation_tooling_optimizer import optimize_operation_tooling
+from .bend_tool_assignments import ToolAssignmentStatus
 from .operation_tooling_cycle import (
     build_candidate_tooling_map,
     build_operation_cross_sections,
@@ -45,6 +46,7 @@ def optimize_manual_sequence_tooling(
     tool_change_weight=1.0,
     flip_weight=0.25,
     seed_candidates=(),
+    orientation_by_operation=None,
     cancelled=lambda: False,
     trace=lambda *args, **kwargs: None,
 ):
@@ -58,8 +60,11 @@ def optimize_manual_sequence_tooling(
 
     # Keep only explicit operator orientation choices. Unpinned operations use
     # the neutral orientation; no sequence or orientation search is performed.
+    orientation_by_operation = dict(orientation_by_operation or {})
     orientations = tuple(sorted(
-        (operation_id, bool(pinned.get(operation_id, False)))
+        (operation_id, bool(orientation_by_operation.get(
+            operation_id, pinned.get(operation_id, False)
+        )))
         for operation_id in operation_ids
     ))
     fixed_candidate = FastCandidate(
@@ -158,10 +163,7 @@ def optimize_manual_sequence_tooling(
                 resolved = current.with_resolution(
                     candidate.punch_tool_id,
                     candidate.die_tool_id,
-                    status=__import__(
-                        "freecad.bendseq.core.kinematics2d.bend_tool_assignments",
-                        fromlist=["ToolAssignmentStatus"],
-                    ).ToolAssignmentStatus.PENDING,
+                    status=ToolAssignmentStatus.PENDING,
                     reason="Temporary manual-order tooling review; not yet applied.",
                     punch_reversed=candidate.punch_reversed,
                     segment_plan=payload,
