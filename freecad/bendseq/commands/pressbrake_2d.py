@@ -9820,7 +9820,28 @@ class _PreviewPanel:
                 else:
                     self.session.select_bend_index(idx)
                     self.session.active_bend_index = self.session.controller.active_index
-                    self._update_operations_visual_state()
+                    # Update only the active slider/row. The full operation-table
+                    # refresh also rebuilds every punch/die combo and is not part
+                    # of selecting a bend.
+                    target_mag = abs(self.session.target_angle_deg)
+                    max_steps = max(1, int(round(target_mag * _SLIDER_SCALE)))
+                    self.angle = self.session.current_angle_deg
+                    slider_pos = int(round(abs(self.angle) * _SLIDER_SCALE))
+                    start_angle = (
+                        self.session.controller.operation_start_deg(
+                            self.session.active_bend_index
+                        ) if self.session.controller.has_stages else 0.0
+                    )
+                    self.slider.blockSignals(True)
+                    self.slider.setRange(
+                        int(round(abs(start_angle) * _SLIDER_SCALE)), max_steps
+                    )
+                    self.slider.setValue(slider_pos)
+                    self.slider.blockSignals(False)
+                    row = self.operations.topLevelItem(self.session.active_bend_index)
+                    if row is not None:
+                        row.setText(4, f"{self.angle:+.1f}°")
+                    self._sync_playback_buttons()
                     self._update_tooling_status_label()
                     self._draw_flat_pattern(reset_camera=False)
                     message = tr("simulation_without_a_verified_occ_result")
