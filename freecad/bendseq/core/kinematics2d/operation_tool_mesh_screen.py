@@ -15,7 +15,8 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
                                    orientations, config, *, budget_seconds=60.0,
                                    min_overlap_mm3=1e-4, progress=None,
                                    on_collision=None, trace=lambda *a, **k: None,
-                                   operation_ids=None):
+                                   operation_ids=None, clamps=None,
+                                   library_root=None):
     """Prepare exact assigned native tool meshes and screen the requested operations."""
     started = perf_counter()
     all_operations = tuple(session.controller.operation_steps)
