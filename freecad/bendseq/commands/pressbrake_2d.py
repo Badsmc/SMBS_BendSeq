@@ -9799,7 +9799,7 @@ class _PreviewPanel:
                     self._update_operations_visual_state()
                     self._update_tooling_status_label()
                     self._draw_flat_pattern(reset_camera=False)
-                    message = tr("tooling_changed_check_the_current_setup")
+                    message = tr("simulation_without_a_verified_occ_result")
                     if self._qt_is_valid(self.status):
                         self.status.setText(message)
                     _desktop_debug_event(
