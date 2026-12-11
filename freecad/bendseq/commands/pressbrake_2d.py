@@ -2615,6 +2615,7 @@ class _PreviewPanel:
                 def close_sequence_edit_controls():
                     # Only lightweight widget state, safe during FAST commit.
                     self._manual_selection_enabled = False
+                    self._manual_sequence_edit_pending = False
                     edit_controls.hide()
                     select_lines.setText("☷")
                     set_action_icon(select_lines, "btn_select_bend_lines.svg")
