@@ -4431,6 +4431,8 @@ class _PreviewPanel:
                         or tuple(controller.operation_steps) != operations):
                     self.status.setText(
                         tr("fast_part_or_operations_changed_run_the_search_again")
+                        if FAST_SEARCH_ENABLED else
+                        "The part or assigned operations changed. Run the tooling review again."
                     )
                     return
                 original_order = tuple(self.session.bend_order)
@@ -4459,6 +4461,7 @@ class _PreviewPanel:
                     }
                     self._fast_advisory_orientation_keys = (
                         set(selected.operation_ids) - set(pinned)
+                        if FAST_SEARCH_ENABLED else set()
                     )
                     self.session.active_bend_index = (
                         self.session.controller.active_index
@@ -4472,7 +4475,8 @@ class _PreviewPanel:
                             tr("fast_unverified_candidate_applied_a_separate_physical_check_is", number=(
                                 visible_number if visible_number is not None
                                 else index + 1
-                            )),
+                            )) if FAST_SEARCH_ENABLED else
+                            "Assigned operation order retained. Tooling option applied; run Mesh to check collisions.",
                             fast_apply=True,
                         )
                     finally:
@@ -4528,6 +4532,8 @@ class _PreviewPanel:
                     if self._qt_is_valid(self.status):
                         self.status.setText(
                             tr("fast_candidate_could_not_be_applied", error=exc)
+                            if FAST_SEARCH_ENABLED else
+                            "The tooling option could not be applied: " + str(exc)
                         )
                     self._set_task_result("FAST", "error", tr("sequence_could_not_be_applied"), str(exc))
                     _error("FAST apply failed: " + traceback.format_exc())
