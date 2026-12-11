@@ -19,6 +19,10 @@ def _read_settings():
 
 
 _SETTINGS = _read_settings()
-FAST_SEARCH_ENABLED = _SETTINGS.getboolean(
-    "features", "fast-search", fallback=False
-)
+try:
+    FAST_SEARCH_ENABLED = _SETTINGS.getboolean(
+        "features", "fast-search", fallback=False
+    )
+except (ValueError, KeyError):
+    # Invalid local edits must never prevent the workbench from loading.
+    FAST_SEARCH_ENABLED = False
