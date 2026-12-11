@@ -503,9 +503,9 @@ def show_operation_auto_tool_selection(
                         seed_candidates=seed_candidates,
                         orientation_by_operation={
                             operation.operation_id: bool(
-                                state["snapshot"][7].get(
+                                dict(state["snapshot"][7]).get(
                                     operation.operation_id,
-                                    state["snapshot"][8].get(operation.bend_id, False),
+                                    dict(state["snapshot"][8]).get(operation.bend_id, False),
                                 )
                             )
                             for operation in state["operations"]
