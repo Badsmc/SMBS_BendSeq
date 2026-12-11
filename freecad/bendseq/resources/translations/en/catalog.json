@@ -1212,5 +1212,7 @@
   "y_mm_positions": "Y{}: {}, {:.1f} mm, {} positions",
   "yes": "YES",
   "z_center_mm": "Z center (mm)",
-  "z_mm_occ_collision": "{bend} · {phase} · Z={z:+.2f} mm · OCC collision"
+  "z_mm_occ_collision": "{bend} · {phase} · Z={z:+.2f} mm · OCC collision",
+  "manual_auto_tooling": "Automatic tooling",
+  "manual_auto_tooling_tooltip": "Select punch, die and segment layouts for the currently assigned bend order. The order itself is not changed."
 }
