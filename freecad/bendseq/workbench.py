@@ -143,10 +143,9 @@ class SMBSWorkbench(Workbench):
         ]
         if FAST_SEARCH_ENABLED:
             toolbar.append(CMD_FAST)
-        menu = [*toolbar, *_TOOLING_ACTIONS]
+        menu = list(toolbar)
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)
-        self.appendToolbar(tr(TOOLING_TOOLBAR), _TOOLING_ACTIONS)
 
     def Activated(self) -> None:
         _show_manufacturing_disclaimer()
