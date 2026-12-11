@@ -18,8 +18,12 @@ from freecad.bendseq.commands.pressbrake_2d import (
     PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
     SequenceCatalogCommand,
     BackgaugeCommand, ManualCommand, SettingsCommand,
-    FastSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
+    BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
 )
+from freecad.bendseq.manual_mode_config import FAST_SEARCH_ENABLED
+
+if FAST_SEARCH_ENABLED:
+    from freecad.bendseq.commands.pressbrake_2d import FastSearchCommand
 from freecad.bendseq.commands.tooling import (
     ToolingCommand, SegmentStockCommand, VirtualClampsCommand, ToolLayoutCommand,
 )
@@ -48,7 +52,6 @@ COMMANDS_MAP = {
     CMD_BACKGAUGE: BackgaugeCommand,
     CMD_MANUAL: ManualCommand,
     CMD_SETTINGS: SettingsCommand,
-    CMD_FAST: FastSearchCommand,
     CMD_INFORMATION: BendInformationCommand,
     CMD_BEND_INSTRUCTIONS_PDF: BendInstructionsPdfCommand,
     CMD_MESH: MeshCheckCommand,
@@ -57,6 +60,8 @@ COMMANDS_MAP = {
     "SMBS_VirtualClamps": VirtualClampsCommand,
     "SMBS_ToolLayout": ToolLayoutCommand,
 }
+if FAST_SEARCH_ENABLED:
+    COMMANDS_MAP[CMD_FAST] = FastSearchCommand
 TOOLING_TOOLBAR = "pressbrakesim_tooling"
 _TOOLING_ACTIONS = [
     "SMBS_ToolLayout",
@@ -130,15 +135,15 @@ class SMBSWorkbench(Workbench):
 
     def Initialize(self) -> None:
         register_commands()
+        # Manual-only workbench surface. FAST remains available in source code,
+        # but is registered and exposed only when the separate config enables it.
         toolbar = [
             CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
-            CMD_FAST, CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
-            CMD_SETTINGS,
+            CMD_MANUAL, CMD_MESH, CMD_SETTINGS,
         ]
-        menu = [
-            *toolbar, CMD_SEQUENCE_CATALOG,
-            *_TOOLING_ACTIONS,
-        ]
+        if FAST_SEARCH_ENABLED:
+            toolbar.append(CMD_FAST)
+        menu = [*toolbar, *_TOOLING_ACTIONS]
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)
         self.appendToolbar(tr(TOOLING_TOOLBAR), _TOOLING_ACTIONS)
