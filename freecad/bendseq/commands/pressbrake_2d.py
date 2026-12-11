@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
+from freecad.bendseq.ui.flat_sequence_order import operation_ids_for_bend_order
 from freecad.bendseq.manual_mode_config import FAST_SEARCH_ENABLED
 from freecad.bendseq.ui.localization import interface_language, tr, tr_message
 from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
@@ -8631,11 +8632,6 @@ class _PreviewPanel:
                 if bend_id not in self.session.fold_state.bends:
                     self.status.setText(tr("unknown_line") + str(bend_id))
                     return
-                if self.session.controller.has_stages:
-                    self.status.setText(
-                        tr("for_a_staged_bend_reorder_operations_by_dragging_table")
-                    )
-                    return
                 if not self.session.can_reorder():
                     self.status.setText(
                         tr("stop_and_reset_the_simulation_before_changing_the_sequence")
@@ -8694,9 +8690,27 @@ class _PreviewPanel:
                     if bend_id not in prefix
                 )
                 order = prefix + remainder
+                controller = self.session.controller
                 try:
-                    self.session.set_bend_order(order)
-                except SequenceError as exc:
+                    if getattr(controller, "has_stages", False):
+                        # A staged bend has multiple operation rows but remains
+                        # one selectable physical bend on the flat pattern.
+                        # Reorder whole bend groups and preserve PREBEND/FINISH
+                        # order within each group.
+                        operation_ids = operation_ids_for_bend_order(
+                            controller, order
+                        )
+                        controller.reorder_operations(operation_ids)
+                        active_operation_index = next(
+                            index for index, step in enumerate(controller.operation_steps)
+                            if step.bend_id == prefix[-1]
+                        )
+                    else:
+                        self.session.set_bend_order(order)
+                        active_operation_index = min(
+                            max(0, len(prefix) - 1), len(order) - 1
+                        )
+                except (SequenceError, ValueError) as exc:
                     self.status.setText(str(exc))
                     return False
 
@@ -8732,9 +8746,7 @@ class _PreviewPanel:
                 self._latest_mesh_collision = None
                 if self._qt_is_valid(self.mesh_show_collision_btn):
                     self.mesh_show_collision_btn.hide()
-                self.session.select_bend_index(min(
-                    max(0, len(prefix) - 1), len(order) - 1
-                ))
+                self.session.select_bend_index(active_operation_index)
                 self.session.active_bend_index = self.session.controller.active_index
                 self._sync_manual_order_input()
 
