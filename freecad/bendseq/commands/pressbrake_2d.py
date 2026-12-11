@@ -7644,6 +7644,8 @@ class _PreviewPanel:
                                 "OPERATION_TOOL_MESH_" + event, **data
                             ),
                             operation_ids=tuple(step.operation_id for step in operations),
+                            clamps=self._current_clamp_config(),
+                            library_root=self.tool_library.library_root,
                         )
                     else:
                         report = screen_mesh_sequence(
