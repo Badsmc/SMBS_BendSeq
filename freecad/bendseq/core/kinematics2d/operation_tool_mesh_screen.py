@@ -16,7 +16,7 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
                                    min_overlap_mm3=1e-4, progress=None,
                                    on_collision=None, trace=lambda *a, **k: None,
                                    operation_ids=None, clamps=None,
-                                   library_root=None):
+                                   library_root=None, preview_cycle=None):
     """Prepare exact assigned native tool meshes and screen the requested operations."""
     started = perf_counter()
     all_operations = tuple(session.controller.operation_steps)
@@ -33,20 +33,31 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
     try:
         if not order:
             raise ValueError("No operations to check")
-        # Build the shared cycle from the complete sequence so station/tool
-        # placement remains identical, but only prepare and screen the requested
-        # prefix. This is important for manual-order prefix checks.
-        sections, zones = build_operation_cross_sections(
-            session.fold_state, all_operations, session.panel_vertices_xy,
-            segments=16,
-        )
-        cycle, identities = build_operation_tool_cycle(
-            session.controller, base_tooling, assignment_book, profiles,
-            orientations, session.panel_vertices_xy, config,
-            cross_sections_by_operation=sections,
-            clearance_mm=float(config.initial_clearance_mm),
-            bend_zones_by_operation=zones,
-        )
+        # Prefer the exact cycle already used by the live simulation. Rebuilding
+        # it here used a different rear-frame input (panel_vertices_xy instead of
+        # the simulation's rear-frame provider), which could rotate the workpiece
+        # differently in Mesh. It also repeated cross-section/OCC preparation.
+        if preview_cycle is None:
+            # Compatibility path for callers without a live simulation cycle.
+            sections, zones = build_operation_cross_sections(
+                session.fold_state, all_operations, session.panel_vertices_xy,
+                segments=16,
+            )
+            cycle, identities = build_operation_tool_cycle(
+                session.controller, base_tooling, assignment_book, profiles,
+                orientations, session.panel_vertices_xy, config,
+                cross_sections_by_operation=sections,
+                clearance_mm=float(config.initial_clearance_mm),
+                bend_zones_by_operation=zones,
+            )
+        else:
+            cycle = preview_cycle
+            if getattr(cycle, "sequence", None) is not session.controller:
+                raise ValueError("Mesh cycle does not belong to the active simulation sequence")
+            cycle.loading_orientation_by_bend = dict(orientations or {})
+            identities = dict(
+                getattr(cycle, "operation_tooling_identities", {}) or {}
+            )
         if cycle.operation_setup is None or len(cycle.operation_setup) != len(all_order):
             raise ValueError("Per-operation cycle layout does not cover every operation")
         check_budget()
@@ -86,7 +97,7 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
                 "OPERATION_TOOLS_READY", operation=operation_id,
                 punch_tool_id=tooling.punch.tool_id,
                 die_tool_id=tooling.die.tool_id,
-                tooling_identity=identities[operation_id],
+                tooling_identity=identities.get(operation_id, ""),
                 virtual_length_mm=virtual_length,
                 facets={kind: len(value[1]) for kind, value in pair.items()},
             )
@@ -119,7 +130,7 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
                 "punch_tool_id": assignment_book.get(operation_id).punch_tool_id,
                 "die_tool_id": assignment_book.get(operation_id).die_tool_id,
                 "mode": assignment_book.get(operation_id).mode.value,
-                "identity": identities[operation_id],
+                "identity": identities.get(operation_id, ""),
             }
             for operation_id in order
         }
