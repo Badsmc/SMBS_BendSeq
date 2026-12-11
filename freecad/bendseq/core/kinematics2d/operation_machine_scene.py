@@ -26,10 +26,6 @@ class OperationMachineSceneSampler:
         self.reported = set()
         self.unchecked = ["CONTINUOUS_MOTION", "INTER_OPERATION_TRANSFER",
                           "BACKGAUGE_MOTION", "TOOL_TOOL_CONTACT"]
-        tools = [
-            tool for pair in operation_tool_meshes.values()
-            for tool, _triangles in pair.values()
-        ]
         punches = [tool for (operation, pair) in operation_tool_meshes.items()
                    for kind, (tool, _triangles) in pair.items() if kind == "punch"]
         dies = [tool for pair in operation_tool_meshes.values()
