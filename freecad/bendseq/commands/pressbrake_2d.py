@@ -2542,6 +2542,16 @@ class _PreviewPanel:
                 # Inline AUTO tooling results belong directly below the live
                 # operation table, in the same Simulation task page.
                 self._simulation_playback_layout = playback_layout
+                self.auto_tooling_btn = style_action(
+                    QtWidgets.QPushButton(tr("manual_auto_tooling")),
+                    primary=True,
+                )
+                self.auto_tooling_btn.setObjectName("SMBS_ManualAutoTooling")
+                self.auto_tooling_btn.setToolTip(tr("manual_auto_tooling_tooltip"))
+                self.auto_tooling_btn.clicked.connect(
+                    self._run_manual_order_tooling_review
+                )
+                playback_layout.addWidget(self.auto_tooling_btn)
                 self.fast_save_template_btn = style_action(
                     QtWidgets.QPushButton(tr("save_verified_bend_template")),
                     compact=True,
@@ -3929,6 +3939,17 @@ class _PreviewPanel:
                 self._on_tool_inventory_changed()
                 if self.session is not None:
                     self._update_3d_preview(force=True)
+
+            def _run_manual_order_tooling_review(self):
+                """Evaluate tooling and segmentation without changing the assigned order."""
+                QtCore, _QtGui, _QtWidgets = _qt()
+                preferences = NativePreferences(QtCore)
+                ignore_segments = preferences.value(
+                    "auto_tool/ignore_segments", False, type=bool
+                )
+                self._show_auto_tool_selection(
+                    ignore_segments=bool(ignore_segments), force_open=True
+                )
 
             def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False, force_open=False):
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
