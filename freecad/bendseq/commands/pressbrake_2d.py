@@ -7638,6 +7638,11 @@ class _PreviewPanel:
                 self._set_task_busy(True)
                 try:
                     cycle = self._ensure_press_cycle_controller()
+                    # Freeze one authoritative orientation snapshot for both the
+                    # live simulation cycle and this Mesh run. Do not independently
+                    # reconstruct orientation inside the per-operation tooling path.
+                    orientation_map = dict(self._effective_operation_orientation_map())
+                    cycle.loading_orientation_by_bend = orientation_map
                     operations = self.session.controller.operation_steps
                     prefix = tuple(self._manual_sequence_prefix)
                     if prefix and not self.session.controller.has_stages:
@@ -7657,6 +7662,19 @@ class _PreviewPanel:
                             raise ValueError("Invalid auto-tool Mesh budget")
                         default_budget = min(default_budget, budget_cap_seconds)
                     latest_collision = None
+                    _desktop_debug_event(
+                        "MESH_ORIENTATION_SNAPSHOT",
+                        operations=[
+                            {
+                                "operation": step.operation_id,
+                                "bend": step.bend_id,
+                                "reverse_axis": reverse_axis_for_operation(
+                                    orientation_map, step.bend_id, step.operation_id,
+                                ),
+                            }
+                            for step in operations
+                        ],
+                    )
                     if auto_tool_run_id:
                         _desktop_debug_event("AUTO_TOOL_MESH_STARTED", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
                             identity=self._mesh_preview_identity(),
@@ -7690,7 +7708,7 @@ class _PreviewPanel:
                                     )
                         report = screen_operation_tool_sequence(
                             self.session, self.tooling_setup, assignment_book,
-                            assigned_profiles, self._effective_operation_orientation_map(),
+                            assigned_profiles, orientation_map,
                             self.cycle_config, budget_seconds=default_budget,
                             min_overlap_mm3=default_overlap,
                             progress=progress, on_collision=capture_collision,
