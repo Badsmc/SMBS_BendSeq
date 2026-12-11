@@ -2,7 +2,8 @@ import unittest
 from types import SimpleNamespace as NS
 from freecad.bendseq.core.kinematics2d.press_cycle import CyclePhase
 from freecad.bendseq.core.kinematics2d.station_scene_collision import (
-    volume_candidates, transform_components_for_scene,\n)
+    volume_candidates, transform_components_for_scene,
+)
 
 class NativeSceneTests(unittest.TestCase):
     def test_containment_and_clamp_volume_do_not_require_surface_crossing(self):
