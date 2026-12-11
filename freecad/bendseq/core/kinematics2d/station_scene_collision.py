@@ -41,6 +41,80 @@ def volume_candidates(components, objects, *, phase, fraction, active_station,
                 yield "unresolved",pair,dict(reason=str(exc))
 
 
+
+def transform_components_for_scene(named_components, placement, objects, transform,
+                                   check_budget, *, gap=compute_aabb_gap,
+                                   tolerance=1e-7):
+    """Apply a conservative component-envelope screen before OCC transforms.
+
+    The component's local BRep AABB is transformed by its eight corners into
+    machine XYZ. A component is transformed only if that enclosing box may
+    overlap at least one machine object. Invalid/missing proxy data falls back
+    to transforming the component; it can never be silently discarded.
+
+    This is a broad-phase optimization only. Every retained component still
+    goes through the normal native BRep AABB/Common path in volume_candidates.
+    """
+    from .component_collision_oracle import _machine_box
+
+    source = tuple(named_components)
+    targets = tuple(objects)
+    if not source:
+        return (), {"components": 0, "aabb_rejected": 0,
+                    "transformed": 0, "proxy_fallbacks": 0}
+    target_boxes = []
+    proxy_fallbacks = 0
+    for _sid, _kind, target in targets:
+        check_budget()
+        try:
+            if target is None or target.isNull():
+                raise ValueError("invalid_machine_object")
+            box = target.BoundBox
+            # Validate the target box through the same gap primitive used by
+            # the exact broad phase. None means its bounds cannot be trusted.
+            if not all(hasattr(box, name) for name in (
+                    "XMin", "XMax", "YMin", "YMax", "ZMin", "ZMax")):
+                raise ValueError("missing_machine_object_bounds")
+            target_boxes.append(box)
+        except Exception:
+            proxy_fallbacks += 1
+            target_boxes = []
+            break
+
+    selected = []
+    rejected = 0
+    for component_id, shape in source:
+        check_budget()
+        keep = not target_boxes
+        if target_boxes:
+            try:
+                if shape is None or shape.isNull():
+                    raise ValueError("invalid_component_shape")
+                machine_box = _machine_box(shape.BoundBox, placement)
+                for target_box in target_boxes:
+                    check_budget()
+                    distance = gap(machine_box, target_box)
+                    if distance is None:
+                        raise ValueError("unreadable_machine_gap")
+                    if distance <= tolerance:
+                        keep = True
+                        break
+            except Exception:
+                # A proxy failure is not clearance evidence.
+                keep = True
+                proxy_fallbacks += 1
+        if keep:
+            selected.append((component_id, transform(shape)))
+        else:
+            rejected += 1
+    return tuple(selected), {
+        "components": len(source),
+        "aabb_rejected": rejected,
+        "transformed": len(selected),
+        "proxy_fallbacks": proxy_fallbacks,
+    }
+
+
 class StationSceneSampler:
     def __init__(self, session, setup, meshes, clamps, library_root, gauge_model, check_budget, trace):
         import FreeCAD as App
