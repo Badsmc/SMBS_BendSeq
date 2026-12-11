@@ -5202,12 +5202,29 @@ class _PreviewPanel:
                                     profiles[key] = current
                                 else:
                                     profiles[key] = self.tool_library.load_tool(
-                                        tool_id, kind.upper(), use_cache=False,
+                                        tool_id, kind.upper(), use_cache=True,
                                     )
-                        operation_sections, operation_zones = build_operation_cross_sections(
-                            self.session.fold_state, operations,
-                            self.session.panel_vertices_xy, segments=16,
+                        # Cross-sections depend on the part and operation geometry,
+                        # not on the selected punch/die. Reuse them across tooling edits.
+                        section_key = (
+                            id(self.session),
+                            tuple((op.operation_id, op.bend_id,
+                                   float(op.target_angle_deg))
+                                  for op in operations),
                         )
+                        cached_sections = getattr(
+                            self, "_operation_cross_sections_cache", None
+                        )
+                        if cached_sections is not None and cached_sections[0] == section_key:
+                            operation_sections, operation_zones = cached_sections[1]
+                        else:
+                            operation_sections, operation_zones = build_operation_cross_sections(
+                                self.session.fold_state, operations,
+                                self.session.panel_vertices_xy, segments=16,
+                            )
+                            self._operation_cross_sections_cache = (
+                                section_key, (operation_sections, operation_zones)
+                            )
                         self.press_cycle, identities = build_operation_tool_cycle(
                             ctrl, self.tooling_setup, book, profiles,
                             self._effective_operation_orientation_map(),
@@ -9544,15 +9561,43 @@ class _PreviewPanel:
                     assignment=assignment.to_dict(),
                     invalidated="MESH_AND_SEQUENCE_EVIDENCE",
                 )
-                self._ensure_press_cycle_controller()
-                self._update_operation_tooling_columns()
+                # Assignment changes invalidate the current tooling cycle, but
+                # rebuilding it here performs CAD profile loading and cross-section
+                # generation on the UI thread. Keep the edit path lightweight; the
+                # controller is rebuilt lazily by the next simulation/selection action.
+                self.press_cycle = None
+                self._press_cycle_tool_assignment_signature = None
+                self._update_operation_tooling_columns(operation_ids=(operation_id,))
+                self._schedule_tool_assignment_preview()
+
+            def _schedule_tool_assignment_preview(self):
+                """Coalesce rapid tooling edits into one deferred viewport refresh."""
+                timer = getattr(self, "_tool_assignment_preview_timer", None)
+                if timer is None:
+                    timer = QtCore.QTimer(self)
+                    timer.setSingleShot(True)
+                    timer.timeout.connect(self._refresh_tool_assignment_preview)
+                    self._tool_assignment_preview_timer = timer
+                timer.start(80)
+
+            def _refresh_tool_assignment_preview(self):
+                if self.session is None or not self._playback_alive():
+                    return
+                # The scene reads the assignment book directly. Do not construct
+                # a complete PressCycleController just to update the visible tool.
                 self.draw()
 
-            def _update_operation_tooling_columns(self):
+            def _update_operation_tooling_columns(self, operation_ids=None):
                 if (self.session is None or not self._playback_alive()
                         or not self._qt_is_valid(self.operations)):
                     return
                 operations = tuple(self.session.controller.operation_steps)
+                if operation_ids is not None:
+                    requested = set(operation_ids)
+                    operations = tuple(
+                        operation for operation in operations
+                        if operation.operation_id in requested
+                    )
                 station_draft = self.session.station_draft
                 book = self.session.tool_assignments
                 previous_ids = {item.operation_id for item in book}
