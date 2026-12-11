@@ -34,6 +34,33 @@ def _clamp_fast_pair_budget_seconds(value):
     return max(PAIR_FAST_BUDGET_MIN_S, min(int(PAIR_FAST_BUDGET_S), seconds))
 
 
+def native_mesh_candidate_accepted(report, expected_operations):
+    """Require complete sampled tool + machine-frame evidence before FAST activation."""
+    if not isinstance(report, dict):
+        return False, "MESH_REPORT_MISSING"
+    expected = tuple(str(value) for value in expected_operations)
+    completed = tuple(str(value) for value in report.get("completed", ()))
+    if completed != expected or report.get("pending"):
+        return False, "MESH_SEQUENCE_INCOMPLETE"
+    if report.get("reason"):
+        return False, "MESH_CHECK_ERROR_OR_BUDGET"
+    if report.get("findings"):
+        return False, "MESH_COLLISION_FOUND"
+    if report.get("unresolved"):
+        return False, "MESH_COLLISION_UNRESOLVED"
+    if report.get("conditional_findings"):
+        return False, "MESH_CONDITIONAL_OVERLAP"
+    if int(report.get("samples", 0) or 0) <= 0:
+        return False, "MESH_NO_SAMPLES"
+    if report.get("native_machine_scene_checked") is not True:
+        return False, "MACHINE_FRAME_CHECK_NOT_RUN"
+    unavailable = set(report.get("machine_scene_unchecked", ()) or ())
+    required = {"MACHINE_BODY_CAD_UNAVAILABLE", "CLAMPS_NOT_CONFIGURED"}
+    if unavailable & required:
+        return False, "MACHINE_FRAME_OR_CLAMPS_UNAVAILABLE"
+    return True, "SAMPLED_NATIVE_MACHINE_SCENE_CLEAR"
+
+
 def _snapshot(workspace):
     session = workspace.session
     if session is None:
@@ -1026,8 +1053,46 @@ def show_operation_auto_tool_selection(
                 "Native Mesh review is still required."
             )
             log("VARIANT_ACTIVATED", rank=chosen_index + 1,
-                evidence=("UNVERIFIED_NEEDS_MESH" if allow_unverified
-                          else "SAMPLED_2D_ONLY_NEEDS_MESH"))
+                evidence="PENDING_NATIVE_MACHINE_SCENE_MESH")
+            # FAST/2D is candidate generation only. Before accepting a row,
+            # run native per-operation Mesh against the actual frame, moving
+            # beam, configured clamps, punch and die. Any collision, unresolved
+            # pair, incomplete run, or missing machine CAD rejects this row.
+            mesh_report = workspace._run_mesh_sequence_check(
+                auto_tool_run_id=state["run_id"],
+                auto_tool_attempt=chosen_index + 1,
+            )
+            mesh_ok, mesh_reason = native_mesh_candidate_accepted(
+                mesh_report,
+                tuple(step.operation_id for step in workspace.session.controller.operation_steps),
+            )
+            log("FAST_NATIVE_MACHINE_MESH_GATE", accepted=mesh_ok,
+                reason=mesh_reason, report=mesh_report)
+            if not mesh_ok:
+                restore_base_selection()
+                next_index = chosen_index + 1
+                if next_index < len(selectable):
+                    progress.setText(
+                        f"Variant #{chosen_index + 1} rejected by native Mesh "
+                        f"({mesh_reason}); testing variant #{next_index + 1}…"
+                    )
+                    selector.setCurrentIndex(next_index)
+                    QtCore.QTimer.singleShot(0, apply_selected_row)
+                else:
+                    finish(
+                        "No FAST candidate passed the native sampled machine-frame "
+                        "collision check. Nothing was accepted. Last rejection: "
+                        + mesh_reason,
+                        "NO_NATIVE_MESH_CANDIDATE",
+                    )
+                return
+            progress.setText(
+                f"Variant #{chosen_index + 1} passed sampled native checks of the "
+                "workpiece against the machine frame, moving beam, clamps and tools. "
+                "Continuous transfer and swept-volume clearance remain unverified."
+            )
+            log("FAST_NATIVE_MACHINE_MESH_ACCEPTED", rank=chosen_index + 1,
+                evidence="SAMPLED_NATIVE_MACHINE_SCENE_CLEAR_CONTINUOUS_MOTION_UNVERIFIED")
         except Exception as exc:
             # Any failed switch returns to the immutable pre-search plan.
             if workspace.session is not None and state.get("live_assignment_mutated"):
