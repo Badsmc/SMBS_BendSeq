@@ -84,6 +84,66 @@ class NativeArchitectureTest(unittest.TestCase):
         self.assertIn("cycle.loading_orientation_by_bend = dict(orientations or {})", mesh_source)
         self.assertIn("screen_mesh_sequence(", mesh_source)
 
+    def test_manual_bend_selection_is_draft_only_until_ok(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        click = methods["_select_flat_bend"]
+        calls = {
+            node.func.attr for node in ast.walk(click)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+        self.assertNotIn("_apply_manual_order", calls)
+        self.assertIn("_draw_flat_pattern", calls)
+        self.assertIn("_sync_manual_order_input", calls)
+        self.assertIn("MANUAL_FLAT_BEND_DRAFTED", ast.get_source_segment(source, click))
+
+        commit = methods["_commit_manual_sequence"]
+        commit_calls = {
+            node.func.attr for node in ast.walk(commit)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+        self.assertIn("set_bend_order", commit_calls)
+        self.assertIn("_populate_operations", commit_calls)
+        self.assertNotIn("_ensure_press_cycle_controller", commit_calls)
+        self.assertNotIn("draw", commit_calls)
+        self.assertIn("_fast_apply_skip_table_gauge", ast.get_source_segment(source, commit))
+
+    def test_manual_order_ok_commits_and_cancel_discards_local_draft(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        finish = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "finish_sequence"
+        )
+        body = ast.get_source_segment(source, finish)
+        self.assertIn("self._commit_manual_sequence()", body)
+        self.assertIn("self._manual_sequence_prefix = list(self._prefix_before_edit)", body)
+        self.assertNotIn("self._apply_manual_order(self._sequence_before_edit)", body)
+
+    def test_auto_tooling_does_not_run_mesh_automatically(self):
+        source = (ROOT / "freecad/bendseq/ui/auto_tool_selection_task.py").read_text(encoding="utf-8")
+        self.assertNotIn("workspace._run_mesh_sequence_check(", source)
+        self.assertIn("TOOLING_PLAN_APPLIED_MESH_PENDING", source)
+        self.assertIn("workspace._manual_order_requires_tooling_review = False", source)
+
+    def test_mesh_waits_for_manual_order_commit_and_tooling_review(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        mesh = ast.get_source_segment(source, methods["_run_mesh_sequence_check"])
+        self.assertIn("self._manual_selection_enabled", mesh)
+        self.assertIn("self._manual_order_requires_tooling_review", mesh)
+        auto = ast.get_source_segment(source, methods["_run_manual_order_tooling_review"])
+        self.assertIn("self._manual_selection_enabled", auto)
+        self.assertNotIn("_apply_typed_manual_order", auto)
+
     def test_disabled_fast_actions_are_removed_from_existing_freecad_menu(self):
         source = (ROOT / "freecad/bendseq/workbench.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
