@@ -3942,6 +3942,8 @@ class _PreviewPanel:
 
             def _run_manual_order_tooling_review(self):
                 """Evaluate tooling and segmentation without changing the assigned order."""
+                if not self._apply_typed_manual_order():
+                    return
                 QtCore, _QtGui, _QtWidgets = _qt()
                 preferences = NativePreferences(QtCore)
                 ignore_segments = preferences.value(
