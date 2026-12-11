@@ -41,3 +41,29 @@ class FlatSequenceOrderTest(unittest.TestCase):
         self.assertIn("_draw_flat_pattern",calls)
         self.assertNotIn("_update_3d_preview",calls)
         self.assertNotIn("_ensure_press_cycle_controller",calls)
+
+    def test_manual_physical_order_expands_staged_operation_groups(self):
+        from freecad.bendseq.ui.flat_sequence_order import operation_ids_for_bend_order
+
+        controller = NS(operation_steps=(
+            NS(bend_id="B01", operation_id="B01.1"),
+            NS(bend_id="B02", operation_id="B02"),
+            NS(bend_id="B01", operation_id="B01.2"),
+            NS(bend_id="B03", operation_id="B03"),
+        ))
+        self.assertEqual(
+            operation_ids_for_bend_order(controller, ("B03", "B01", "B02")),
+            ("B03", "B01.1", "B01.2", "B02"),
+        )
+
+    def test_manual_physical_order_rejects_missing_staged_bends(self):
+        from freecad.bendseq.ui.flat_sequence_order import operation_ids_for_bend_order
+
+        controller = NS(operation_steps=(
+            NS(bend_id="B01", operation_id="B01.1"),
+            NS(bend_id="B01", operation_id="B01.2"),
+            NS(bend_id="B02", operation_id="B02"),
+        ))
+        with self.assertRaises(ValueError):
+            operation_ids_for_bend_order(controller, ("B01",))
+
