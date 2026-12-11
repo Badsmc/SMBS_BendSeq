@@ -1061,6 +1061,7 @@ def show_operation_auto_tool_selection(
             mesh_report = workspace._run_mesh_sequence_check(
                 auto_tool_run_id=state["run_id"],
                 auto_tool_attempt=chosen_index + 1,
+                clamp_config=state["snapshot"][4],
             )
             mesh_ok, mesh_reason = native_mesh_candidate_accepted(
                 mesh_report,
