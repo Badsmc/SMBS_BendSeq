@@ -7684,10 +7684,11 @@ class _PreviewPanel:
                     # reconstruct orientation inside the per-operation tooling path.
                     orientation_map = dict(self._effective_operation_orientation_map())
                     cycle.loading_orientation_by_bend = orientation_map
+                    # Mesh verifies the complete committed sequence. A
+                    # manually selected prefix is an editing aid, not permission
+                    # to silently omit the remaining operations from collision
+                    # verification.
                     operations = self.session.controller.operation_steps
-                    prefix = tuple(self._manual_sequence_prefix)
-                    if prefix and not self.session.controller.has_stages:
-                        operations = operations[:len(prefix)]
 
                     def progress(index, count, operation):
                         if auto_tool_run_id:
