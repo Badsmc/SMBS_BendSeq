@@ -7719,6 +7719,7 @@ class _PreviewPanel:
                             clamps=(clamp_config if clamp_config is not None
                                     else self._current_clamp_config()),
                             library_root=self.tool_library.library_root,
+                            preview_cycle=cycle,
                         )
                     else:
                         report = screen_mesh_sequence(
@@ -9769,16 +9770,43 @@ class _PreviewPanel:
                     return
                 self._stop_timer()
                 self._machine_pose_fault = None
-                # Switch active bend while preserving the angles already achieved on previous bends
-                pc = self._ensure_press_cycle_controller()
-                if pc is not None:
+                # Switch the sequence selection immediately. If a tooling edit
+                # invalidated the press cycle, do not rebuild all operation profiles
+                # and OCC cross-sections merely because the operator selected a row.
+                # The exact cycle is rebuilt on Play, angle editing, or Mesh.
+                pc = self.press_cycle
+                cycle_signature = getattr(self, "_press_cycle_tool_assignment_signature", None)
+                book = getattr(self.session, "tool_assignments", None)
+                current_signature = (
+                    self._operation_tooling_cycle_signature(
+                        book, tuple(self.session.controller.operation_steps)
+                    ) if book is not None else None
+                )
+                cycle_is_current = (
+                    pc is not None
+                    and getattr(pc, "sequence", None) is self.session.controller
+                    and cycle_signature == current_signature
+                )
+                if cycle_is_current:
                     pc.select_operation(idx)
                     self.session.active_bend_index = self.session.controller.active_index
+                    self._configure_for_active_bend()
+                    self._update_tooling_status_label()
+                    self.draw()
                 else:
                     self.session.select_bend_index(idx)
-                self._configure_for_active_bend()
-                self._update_tooling_status_label()
-                self.draw()
+                    self.session.active_bend_index = self.session.controller.active_index
+                    self._update_operations_visual_state()
+                    self._update_tooling_status_label()
+                    self._draw_flat_pattern(reset_camera=False)
+                    message = tr("tooling_changed_check_the_current_setup")
+                    if self._qt_is_valid(self.status):
+                        self.status.setText(message)
+                    _desktop_debug_event(
+                        "OPERATION_SELECTION_DEFERRED_CYCLE_REBUILD",
+                        operation_index=idx,
+                        reason="TOOLING_ASSIGNMENT_CHANGED",
+                    )
                 # Camera stays fixed; use the explicit Fit control to reframe.
 
             def _on_slider_changed(self, slider_val: int):
