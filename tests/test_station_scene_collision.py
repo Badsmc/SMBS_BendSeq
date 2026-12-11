@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace as NS
-from freecad.bendseq.core.kinematics2d.press_cycle import CyclePhase
+from freecad.bendseq.core.kinematics2d.press_cycle import CyclePhase\nfrom freecad.bendseq.core.kinematics2d.mesh_sequence_screen import MeshBudgetExpired
 from freecad.bendseq.core.kinematics2d.station_scene_collision import (
     volume_candidates, transform_components_for_scene,
 )
@@ -90,3 +90,24 @@ class NativeSceneTests(unittest.TestCase):
         self.assertEqual(transformed, [invalid])
         self.assertEqual(stats["aabb_rejected"], 0)
         self.assertEqual(stats["proxy_fallbacks"], 1)
+
+
+    def test_component_envelope_screen_does_not_swallow_budget_expiration(self):
+        class Shape:
+            BoundBox = NS(XMin=0, XMax=1, YMin=0, YMax=1, ZMin=0, ZMax=1)
+            def isNull(self):
+                return False
+
+        placement = NS(
+            rotation=((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+            translation=(0, 0, 0),
+        )
+        shape = Shape()
+        def expired():
+            raise MeshBudgetExpired()
+
+        with self.assertRaises(MeshBudgetExpired):
+            transform_components_for_scene(
+                (("component", shape),), placement, (("P1", "punch", shape),),
+                lambda value: value, expired,
+            )
