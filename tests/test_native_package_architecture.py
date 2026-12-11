@@ -124,6 +124,19 @@ class NativeArchitectureTest(unittest.TestCase):
         self.assertIn("self._manual_sequence_prefix = list(self._prefix_before_edit)", body)
         self.assertNotIn("self._apply_manual_order(self._sequence_before_edit)", body)
 
+        toggle = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "toggle_sequence"
+        )
+        toggle_body = ast.get_source_segment(source, toggle)
+        self.assertIn("self._prefix_before_edit = list(self._manual_sequence_prefix)", toggle_body)
+        self.assertIn("self._manual_sequence_prefix = []", toggle_body)
+        self.assertIn("self.manual_order_input.clear()", toggle_body)
+        self.assertLess(
+            toggle_body.index("self._prefix_before_edit ="),
+            toggle_body.index("self._manual_sequence_prefix = []"),
+        )
+
     def test_mesh_checks_all_operations_not_only_manual_prefix(self):
         source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
