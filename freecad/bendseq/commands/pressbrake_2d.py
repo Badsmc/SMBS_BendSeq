@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
+from freecad.bendseq.manual_mode_config import FAST_SEARCH_ENABLED
 from freecad.bendseq.ui.localization import interface_language, tr, tr_message
 from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
 from freecad.bendseq.icon_theme import set_action_icon
@@ -2235,7 +2236,10 @@ class _PreviewPanel:
                     button.clicked.connect(
                         lambda _checked=False, name=key: self._show_task_result(name)
                     )
-                    icons_layout.addWidget(button)
+                    if key != "FAST" or FAST_SEARCH_ENABLED:
+                        icons_layout.addWidget(button)
+                    else:
+                        button.hide()
                     self._task_result_buttons[key] = button
                     self._set_task_result(key, "idle", tr("check_has_not_run_yet")
                                           if key == "Mesh" else tr("search_has_not_run_yet"))
@@ -2551,7 +2555,10 @@ class _PreviewPanel:
                 self.fast_save_template_btn.clicked.connect(
                     self._save_operator_bend_template
                 )
-                playback_layout.addWidget(self.fast_save_template_btn)
+                if FAST_SEARCH_ENABLED:
+                    playback_layout.addWidget(self.fast_save_template_btn)
+                else:
+                    self.fast_save_template_btn.hide()
                 order_card.hide()
                 for widget in (self.manual_order_input, self.manual_simulate_btn,
                                self.saved_sequences_btn, self.manual_check_summary):
@@ -7148,8 +7155,9 @@ class _PreviewPanel:
                 self._manual_operation_orientation_overrides = dict(
                     payload["order"].get("operation_orientation_overrides", {})
                 )
-                self._fast_advisory_orientation_keys = set(
-                    payload["order"].get("fast_advisory_orientation_ids", [])
+                self._fast_advisory_orientation_keys = (
+                    set(payload["order"].get("fast_advisory_orientation_ids", []))
+                    if FAST_SEARCH_ENABLED else set()
                 )
                 # FCStd is authoritative for document-specific settings, not
                 # the last machine options used for an unrelated project.
@@ -9371,8 +9379,9 @@ class _PreviewPanel:
                             tooltip += (
                                 "\n" + (
                                     tr("position_suggested_by_fast_unverified")
-                                    if op.operation_id in self._fast_advisory_orientation_keys
-                                    else tr("position_set_manually")
+                                    if FAST_SEARCH_ENABLED and op.operation_id in self._fast_advisory_orientation_keys
+                                    else tr("position_set_manually") if FAST_SEARCH_ENABLED
+                                    else ""
                                 ) + tr("right_click_restores_automatic_selection")
                             )
                         item.setToolTip(
