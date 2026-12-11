@@ -51,6 +51,38 @@ class NativeArchitectureTest(unittest.TestCase):
         self.assertIn('"MESH_ORIENTATION_SNAPSHOT"', body)
         self.assertIn("reverse_axis_for_operation(", body)
 
+    def test_operation_selection_does_not_rebuild_tooling_cycle(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        handler = methods["_on_operation_selected"]
+        calls = {
+            node.func.attr for node in ast.walk(handler)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+        self.assertNotIn("_ensure_press_cycle_controller", calls)
+        self.assertIn("_draw_flat_pattern", calls)
+        self.assertIn("_update_operations_visual_state", calls)
+        self.assertIn("OPERATION_SELECTION_DEFERRED_CYCLE_REBUILD", ast.get_source_segment(source, handler))
+
+    def test_per_operation_mesh_reuses_live_simulation_cycle(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        mesh_source = (ROOT / "freecad/bendseq/core/kinematics2d/operation_tool_mesh_screen.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        body = ast.get_source_segment(source, methods["_run_mesh_sequence_check"])
+        self.assertIn("preview_cycle=cycle", body)
+        self.assertIn("if preview_cycle is None:", mesh_source)
+        self.assertIn("cycle = preview_cycle", mesh_source)
+        self.assertIn("cycle.loading_orientation_by_bend = dict(orientations or {})", mesh_source)
+        self.assertIn("screen_mesh_sequence(", mesh_source)
+
     def test_disabled_fast_actions_are_removed_from_existing_freecad_menu(self):
         source = (ROOT / "freecad/bendseq/workbench.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
