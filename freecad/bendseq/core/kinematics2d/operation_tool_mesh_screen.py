@@ -90,14 +90,29 @@ def screen_operation_tool_sequence(session, base_tooling, assignment_book, profi
                 facets={kind: len(value[1]) for kind, value in pair.items()},
             )
         check_budget()
+        native_scene = None
+        if clamps is not None and library_root is not None:
+            from .operation_machine_scene import OperationMachineSceneSampler
+            native_scene = OperationMachineSceneSampler(
+                session, meshes, clamps, library_root, check_budget, trace,
+            )
         report = screen_mesh_sequence(
             session, cycle, order,
             budget_seconds=max(0.001, budget_seconds - (perf_counter() - started)),
             min_overlap_mm3=min_overlap_mm3,
             progress=progress, on_collision=on_collision,
             operation_tool_meshes=meshes, trace=trace,
+            native_scene=native_scene,
         )
         report.setdefault("scope", "PER_OPERATION_TOOLING_SAMPLED")
+        if native_scene is not None:
+            report["native_machine_scene_checked"] = True
+            report["machine_scene_unchecked"] = list(native_scene.unchecked)
+        else:
+            report["native_machine_scene_checked"] = False
+            report["machine_scene_unchecked"] = [
+                "MACHINE_BODY_CAD_NOT_REQUESTED", "CLAMPS_NOT_CHECKED",
+            ]
         report["tooling_assignments"] = {
             operation_id: {
                 "punch_tool_id": assignment_book.get(operation_id).punch_tool_id,
