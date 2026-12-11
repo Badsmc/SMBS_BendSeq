@@ -25,3 +25,66 @@ class NativeSceneTests(unittest.TestCase):
             gap=lambda a,b:0,common=broken))
         self.assertEqual(len(results),1)
         self.assertEqual(results[0][0],"unresolved")
+
+
+    def test_component_envelope_screen_skips_only_provably_separated_shapes(self):
+        def box(x0, x1, y0=0, y1=1, z0=0, z1=1):
+            return NS(XMin=x0, XMax=x1, YMin=y0, YMax=y1, ZMin=z0, ZMax=z1)
+
+        class Shape:
+            def __init__(self, bounds):
+                self.BoundBox = bounds
+            def isNull(self):
+                return False
+
+        placement = NS(
+            rotation=((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+            translation=(0, 0, 0),
+        )
+        far = Shape(box(100, 110))
+        near = Shape(box(0, 2))
+        tool = Shape(box(1, 3))
+
+        def gap(a, b):
+            dx = max(0, b.XMin-a.XMax, a.XMin-b.XMax)
+            dy = max(0, b.YMin-a.YMax, a.YMin-b.YMax)
+            dz = max(0, b.ZMin-a.ZMax, a.ZMin-b.ZMax)
+            return (dx*dx+dy*dy+dz*dz)**0.5
+
+        transformed = []
+        result, stats = transform_components_for_scene(
+            (("far", far), ("near", near)), placement,
+            (("P1", "punch", tool),),
+            lambda shape: transformed.append(shape) or shape,
+            lambda: None, gap=gap,
+        )
+        self.assertEqual([name for name, _shape in result], ["near"])
+        self.assertEqual(transformed, [near])
+        self.assertEqual(stats, {
+            "components": 2, "aabb_rejected": 1,
+            "transformed": 1, "proxy_fallbacks": 0,
+        })
+
+    def test_component_envelope_screen_falls_back_when_proxy_is_invalid(self):
+        class Shape:
+            def __init__(self, bounds=None):
+                self.BoundBox = bounds
+            def isNull(self):
+                return False
+
+        placement = NS(
+            rotation=((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+            translation=(0, 0, 0),
+        )
+        invalid = Shape()
+        target = Shape(NS(XMin=0, XMax=1, YMin=0, YMax=1, ZMin=0, ZMax=1))
+        transformed = []
+        result, stats = transform_components_for_scene(
+            (("uncertain", invalid),), placement, (("P1", "punch", target),),
+            lambda shape: transformed.append(shape) or shape,
+            lambda: None,
+        )
+        self.assertEqual([name for name, _shape in result], ["uncertain"])
+        self.assertEqual(transformed, [invalid])
+        self.assertEqual(stats["aabb_rejected"], 0)
+        self.assertEqual(stats["proxy_fallbacks"], 1)
