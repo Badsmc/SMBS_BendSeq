@@ -504,6 +504,15 @@ def show_operation_auto_tool_selection(
                         beam_width=min(128, max(30, len(catalog.dies) * 2)),
                         budget_s=TOTAL_REVIEW_BUDGET_S,
                         seed_candidates=seed_candidates,
+                        orientation_by_operation={
+                            operation.operation_id: bool(
+                                state["snapshot"][7].get(
+                                    operation.operation_id,
+                                    state["snapshot"][8].get(operation.bend_id, False),
+                                )
+                            )
+                            for operation in state["operations"]
+                        },
                         cancelled=state["cancel"].is_set,
                         trace=log,
                     )
