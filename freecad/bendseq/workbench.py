@@ -64,8 +64,8 @@ def _remove_disabled_fast_actions() -> None:
     if fast_search_enabled() or FreeCADGui is None:
         return
     try:
-        from freecad.bendseq.commands.pressbrake_2d import _qt
-        _core, _gui, QtWidgets = _qt()
+        from freecad.bendseq.ui.qt_compat import qt_modules
+        _core, _gui, QtWidgets = qt_modules()
         main_window = FreeCADGui.getMainWindow()
         if main_window is None:
             return
