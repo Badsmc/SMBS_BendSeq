@@ -232,6 +232,18 @@ assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 '''
         subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=ROOT, check=True)
 
+    def test_workbench_defers_command_imports_until_registration(self):
+        source = (ROOT / "freecad/bendseq/workbench.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        top_level_imports = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))]
+        imported = []
+        for node in top_level_imports:
+            imported.extend([alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""])
+        self.assertFalse(any(name.startswith(("freecad.bendseq.commands", "freecad.bendseq.integration", "freecad.bendseq.core.kinematics2d")) for name in imported))
+        register = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "register_commands")
+        self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "import_module" for node in ast.walk(register)))
+        self.assertIn("COMMANDS_MAP[name] = command_class", ast.get_source_segment(source, register))
+
     def test_gui_entrypoints_register_once_and_keep_command_ids(self):
         code = '''
 import importlib, sys, types
@@ -257,7 +269,7 @@ with patch.object(freecad.bendseq, "enabled", return_value=True), patch.object(m
     importlib.reload(modern)
 assert seen == ["SMBSWorkbench"], seen
 wb = modern.workbench
-with patch.object(wb, "fast_search_enabled", return_value=False), patch.object(wb, "NativePreferences") as prefs, patch("freecad.bendseq.commands.pressbrake_2d._qt", return_value=(None, None, None)), patch("freecad.bendseq.core.kinematics2d.developer_debug_log.set_debug_log_enabled"):
+with patch.object(wb, "fast_search_enabled", return_value=False), patch("freecad.bendseq.ui.qt_compat.qt_modules", return_value=(None, None, None)), patch("freecad.bendseq.core.kinematics2d.developer_debug_log.set_debug_log_enabled"):
     wb.register_commands()
     wb.register_commands()
 assert "SMBS_FastSearch" not in commands, commands.keys()
@@ -272,7 +284,7 @@ assert "SMBS_FastSearch" not in menus[-1][1]
 assert "SMBS_FastSearch" not in toolbars[-1][1]
 # Enabling the feature registers the command and exposes it in both surfaces.
 with patch.object(wb, "fast_search_enabled", return_value=True):
-    with patch.object(wb, "NativePreferences") as prefs, patch("freecad.bendseq.commands.pressbrake_2d._qt", return_value=(None, None, None)), patch("freecad.bendseq.core.kinematics2d.developer_debug_log.set_debug_log_enabled"):
+    with patch("freecad.bendseq.ui.qt_compat.qt_modules", return_value=(None, None, None)), patch("freecad.bendseq.core.kinematics2d.developer_debug_log.set_debug_log_enabled"):
         wb.register_commands()
     with patch.object(wb, "register_commands"):
         manual.Initialize()
