@@ -286,6 +286,7 @@ def _procedural_gauge(coin):
     root.addChild(stop)
     return _enable_static_cache(root, coin)
 
+
 def _virtual_clamps(coin, spans, height, depth):
     row = coin.SoSeparator()
     material = coin.SoMaterial()
