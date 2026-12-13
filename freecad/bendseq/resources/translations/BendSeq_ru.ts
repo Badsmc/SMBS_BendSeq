@@ -2528,6 +2528,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>РУЧНАЯ СИМУЛЯЦИЯ: {} · {}</translation>
     </message>
     <message>
+      <source>Do not show this warning again</source>
+      <comment>manufacturing_warning_do_not_show_again</comment>
+      <translation>Больше не показывать это предупреждение</translation>
+    </message>
+    <message>
       <source>  MAX. PENETRATION at checked positions: punch={:.6f} mm³, die={:.6f} mm³</source>
       <comment>max_penetration_at_checked_positions_punch_mm_die_mm</comment>
       <translation>  МАКС. ПРОНИКНОВЕНИЕ за проверенные положения: пуансон={:.6f} мм³, матрица={:.6f} мм³</translation>
