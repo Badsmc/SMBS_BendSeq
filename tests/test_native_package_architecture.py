@@ -178,7 +178,7 @@ class NativeArchitectureTest(unittest.TestCase):
         cleanup = ast.get_source_segment(source, methods["_remove_disabled_fast_actions"])
         self.assertIn("menu.removeAction(action)", cleanup)
         self.assertIn("toolbar.removeAction(action)", cleanup)
-        self.assertIn('title.casefold() == "pressbrakesim"', cleanup)
+        self.assertIn("for menu in main_window.findChildren(QtWidgets.QMenu)", cleanup)
         self.assertIn("if fast_search_enabled()", cleanup)
 
         activated = methods["Activated"]
