@@ -1,0 +1,54 @@
+# Portability and workbench audit — dev-manual
+
+Audit target: `dev-manual` (baseline for `dev-manual-fixes`).
+Scope: source inspection only. Findings below are confirmed by reading the referenced files; unverified review hypotheses are explicitly left open.
+
+## Confirmed findings
+
+### A. Author-machine / writable-data coupling
+
+1. `freecad/bendseq/core/kinematics2d/developer_debug_log.py` is still explicitly a Desktop journal. `desktop_directory()` resolves Desktop locations (including Windows registry and XDG), and `DesktopDebugJournal.__init__()` defaults to `Desktop/SMBS_debug_log.json`. The module docstring, diagnostics tooltip and status text in `commands/pressbrake_2d.py` also describe/use the Desktop path. This conflicts with the requested per-user `BendSeq/logs` storage and rotation.
+2. `freecad/bendseq/paths.py` already defines a per-user `BendSeq` data root and subdirectories, but its `diagnostics()` location is not used by the Desktop journal. This is a partial implementation, not proof that every writer uses it.
+3. `freecad/bendseq/manual_mode_config.py` reads `resources/manual_mode_settings.ini` from the installed add-on directory. It is read-only in the inspected implementation, but it is a shipped author-controlled feature switch rather than a user preference. Whether it must be migrated to ParamGet is a product decision; current behavior is confirmed.
+4. The scanned `pressbrake_2d.py` contains no hard-coded Windows drive path, home-directory username, or author name match. This is not a repository-wide clean bill: other files and tests remain to be scanned.
+
+### B. Confirmed review items
+
+1. Literal backslash-n: `pressbrake_2d.py` contains a literal `"\\\\n"` at approximately line 1307. `workbench.py` contains the same issue in the manufacturing-warning console fallback. The latter is a warning fallback, so the warning itself must be retained while fixing the line break.
+2. Command visibility: `workbench.py` registers Load Part, Sequence Catalog, Backgauge, Bend Information and Bend Instructions PDF, but its initialized menu/toolbar only exposes DXF, Tooling, PressBrake2D, Manual, Mesh and Settings (plus optional FAST). The registered commands are therefore not all discoverable through the configured workbench surface.
+3. Hidden UI: `pressbrake_2d.py` contains 52 `.hide()` calls and 6 `setParent(self)` calls. At least one confirmed group is hidden by `order_card.hide()` at approximately line 2574. The typed-order UI and its consumers need a full ownership/lifecycle audit before deciding whether to expose or remove it; not every `.hide()` call is dead code.
+4. Status classification: the workspace imports `classify_status` and classifies the displayed message text at approximately line 2903. This confirms text-based status inference in the UI path.
+5. Localization: `localization.py` calls `interface_language()` from each native `tr()` invocation; there is no explicit cached active-language value or language-change invalidation in this module. The catalog cache is keyed by language. Full translation completeness, hash-suffixed keys, and double-translation call sites require repository-wide tests/search.
+6. Monolith: `pressbrake_2d.py` is 568,245 characters and contains the workspace UI implementation; it is still a large single command module. Extraction is a confirmed architectural task, but should be incremental.
+7. Startup imports: `workbench.py` imports native preferences, localization, the 568 KB command module, tooling commands, and DXF integration at module import time. This confirms eager imports.
+8. Broad exception handling: the scanned `pressbrake_2d.py` has 6 bare `except Exception:` clauses (the larger count in the review may refer to repository-wide scope). Each must be inspected individually; blanket replacement is not appropriate.
+9. `TOOLING_TOOLBAR` and `_TOOLING_ACTIONS` are defined in `workbench.py`; the inspected file does not use them in its active menu/toolbar construction.
+
+### C. Not yet established
+
+The following have not been verified by this first pass and must not be treated as confirmed defects or as already supported behavior:
+
+- Whether all file writes outside the Desktop journal use the per-user FreeCAD data/config directories.
+- Whether demo tooling is generated on a clean install, and whether missing machine resources degrade gracefully.
+- Whether tests depend on files outside the repository or contain author-specific FCStd/DXF fixtures.
+- Whether SheetMetal object discovery is independent of object names, labels and UI language; handling of multiple Body objects; and behavior for unsupported conical bends.
+- DXF encoding/version/units/entity/block/polyline/spline/ellipse coverage, layer-role editing, annotations, and repeated-import document cleanup.
+- FCStd session schema migration, foreign/corrupt session rejection, and explicit-write safeguards.
+- Cancellation, time budgets, progress reporting and UI responsiveness for FAST/Mesh.
+- Windows/Linux/macOS and Qt5/Qt6 behavior, PDF font embedding, long/reserved filenames, case-sensitive assets, disabled add-on handling, duplicate prevention, and Coin3D-absent operation.
+- CI matrix coverage and clean-install FreeCADCmd/GUI smoke tests.
+- RU/EN catalog key parity, literal `\\n` across catalogs, missing translation keys, and TS-to-QM CI rebuild.
+- The complete 45-exception repository-wide inventory, all 52 hide sites and 6 reparent sites, and the proposed bend-radius rule.
+
+## Safe implementation order
+
+1. Move the diagnostic journal to the FreeCAD user data directory, add rotation, and test that no Desktop path is resolved or written.
+2. Fix literal newline handling and add source/catalog regression checks.
+3. Complete repository-wide portability and fixture inventory before changing storage paths or test data.
+4. Address command exposure, hidden/manual UI ownership and explicit status data.
+5. Fix localization and translation validation.
+6. Extract UI modules in small behavior-preserving steps.
+7. Implement foreign-project/DXF/session robustness, long-operation cancellation/progress, and cross-platform packaging/CI.
+8. Revisit the final menu/toolbar and clean-install smoke tests.
+
+No production warning or UNVERIFIED/NOT CHECKED state is to be removed or weakened.
