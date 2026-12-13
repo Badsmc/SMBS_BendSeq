@@ -1115,14 +1115,14 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>БЕЗ ПРОВЕРКИ КОЛЛИЗИЙ</translation>
     </message>
     <message>
-      <source>BendSeq command module {command} could not be loaded: {error}</source>
+      <source>Could not load command {command}: {error}</source>
       <comment>command_import_failed</comment>
-      <translation>Не удалось загрузить модуль команды BendSeq {command}: {error}</translation>
+      <translation>Не удалось загрузить команду {command}: {error}</translation>
     </message>
     <message>
-      <source>BendSeq command {command} could not be registered: {error}</source>
+      <source>Could not register command {command}: {error}</source>
       <comment>command_registration_failed</comment>
-      <translation>Не удалось зарегистрировать команду BendSeq {command}: {error}</translation>
+      <translation>Не удалось зарегистрировать команду {command}: {error}</translation>
     </message>
     <message>
       <source>Common layout applied. Run Mesh to check for collisions.</source>
@@ -2418,6 +2418,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Загрузить JSON…</translation>
     </message>
     <message>
+      <source>Load part</source>
+      <comment>load_part</comment>
+      <translation>Загрузить деталь</translation>
+    </message>
+    <message>
       <source>Load the part before setting coordinates.</source>
       <comment>load_the_part_before_setting_coordinates</comment>
       <translation>Для задания координат сначала загрузите деталь.</translation>
@@ -2516,6 +2521,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <source>  MAX. PENETRATION at checked positions: punch={:.6f} mm³, die={:.6f} mm³</source>
       <comment>max_penetration_at_checked_positions_punch_mm_die_mm</comment>
       <translation>  МАКС. ПРОНИКНОВЕНИЕ за проверенные положения: пуансон={:.6f} мм³, матрица={:.6f} мм³</translation>
+    </message>
+    <message>
+      <source>Mesh 3D</source>
+      <comment>mesh_3d</comment>
+      <translation>3D-сетка</translation>
     </message>
     <message>
       <source>Mesh 3D (60 s)</source>
@@ -5126,6 +5136,11 @@ Solids: {solids} | Faces: {faces}
       <translation>ПРОЕКТ — перед производством необходима проверка</translation>
     </message>
     <message>
+      <source>Stations</source>
+      <comment>stations</comment>
+      <translation>Станции</translation>
+    </message>
+    <message>
       <source>Add station</source>
       <comment>stations_add</comment>
       <translation>Добавить станцию</translation>
@@ -6221,9 +6236,9 @@ JSON: {}</translation>
       <translation>без известных 2D-пробоев</translation>
     </message>
     <message>
-      <source>BendSeq preferences could not be loaded; continuing with defaults: {error}</source>
+      <source>Workbench preferences are unavailable: {error}</source>
       <comment>workbench_preferences_unavailable</comment>
-      <translation>Не удалось загрузить настройки BendSeq; используются значения по умолчанию: {error}</translation>
+      <translation>Настройки верстака недоступны: {error}</translation>
     </message>
     <message>
       <source>Working…</source>
