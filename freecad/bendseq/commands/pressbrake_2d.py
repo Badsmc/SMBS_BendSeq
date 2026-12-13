@@ -139,15 +139,6 @@ def _tooling_status_text(setup):
     return result
 
 
-def _pressbrake_user_data_directory():
-    """Platform-specific writable diagnostics home, not the plugin checkout.
-
-    FreeCAD installations may be under Program Files, a read-only AppImage,
-    or a macOS .app bundle. Traces must never depend on repository permissions.
-    """
-    from freecad.bendseq.paths import freecad_user_directory
-    return freecad_user_directory()
-
 
 def _qt():
     """Return QtCore, QtGui, QtWidgets for FreeCAD-supported bindings."""
@@ -1672,9 +1663,8 @@ class _PreviewPanel:
                 self._machine_pose_fault = None
                 self.motion_trace = None
                 self._trace_frame_dt = None
-                self._trace_directory = (
-                    _pressbrake_user_data_directory() / "pressbrake_traces"
-                )
+                from freecad.bendseq.paths import logs
+                self._trace_directory = logs() / "pressbrake_traces"
                 self.runtime_git_info = get_runtime_git_info()
                 self._saved_full_sequences = []
                 self._preview_only_planar_order = None
