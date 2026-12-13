@@ -490,7 +490,7 @@ class CoinMachineScene:
                 self.gauge_mesh = _mesh_node(
                     self.coin, load_gauge_mesh(library_root), (0.83, 0.49, 0.19)
                 )
-            except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
+            except (ImportError, OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
                 self.gauge_mesh = _procedural_gauge(self.coin)
                 self.gauge_procedural = True
                 self.gauge_warning = tr(
