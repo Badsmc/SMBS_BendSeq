@@ -117,6 +117,7 @@
   "backgauge_visual_placement_based_on_the_bent_machine_section": "Backgauge: visual placement based on the bent machine section.",
   "backgauges": "Backgauges: ",
   "backgauges_9460a8d0": "Backgauges: {error}",
+  "procedural_backgauge_not_checked": "Backgauge CAD unavailable; using simplified procedural preview. NOT CHECKED. Reason: {reason}",
   "before_bend_gives_the_flat_pattern_distance_to_the": "Before bend gives the flat-pattern distance to the nearest bend or edge. Gauge S is the visual distance from the bend axis to the gauge face and follows the formed part and loading orientation. Manual mode shows the assigned position. This display does not check contact or collisions.",
   "before_bend_mm": "Before bend, mm",
   "below": "below",
