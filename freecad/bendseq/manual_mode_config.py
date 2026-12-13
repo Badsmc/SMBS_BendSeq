@@ -30,4 +30,9 @@ def set_fast_search_enabled(enabled, param_get=None):
     return bool(enabled)
 
 
-FAST_SEARCH_ENABLED = _read_fast_search_enabled()
+def fast_search_enabled():
+    """Read the current user feature preference (changes apply immediately)."""
+    return _read_fast_search_enabled()
+
+
+FAST_SEARCH_ENABLED = fast_search_enabled()
