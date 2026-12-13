@@ -27,57 +27,50 @@ from collections.abc import Mapping
 
 from freecad.bendseq.core import __version__ as _ADDON_VERSION
 
-_SCHEMA = "smbs.desktop_developer_debug.v1"
+_SCHEMA = "bendseq.local_developer_debug.v2"
 _TAIL = b"\n]}\n"
 _JOURNAL = None
 _NATIVE_FAULT_STREAM = None
 _LOCK = threading.RLock()
 
 
-def desktop_directory(home=None, *, environ=None, windows=None):
-    """Resolve redirected Windows and Linux XDG desktops, or ~/Desktop.
+def _rotate_existing_log(path, *, max_bytes, backup_count):
+    """Rotate the previous session log before attaching a native fault stream.
 
-    XDG configuration is parsed as data, never executed as shell code.
+    Rotation occurs at journal construction, while no faulthandler stream is
+    attached to this file. This avoids renaming an open file on Windows.
     """
-    home = Path.home() if home is None else Path(home)
-    env = os.environ if environ is None else environ
-    is_windows = os.name == "nt" if windows is None else bool(windows)
-    if is_windows:
-        try:
-            import winreg
-            with winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER,
-                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
-            ) as key:
-                value, _ = winreg.QueryValueEx(key, "Desktop")
-                raw = str(value)
-                variables = {name.casefold(): str(val) for name, val in env.items()}
-                raw = re.sub(r"%([^%]+)%", lambda match: variables.get(
-                    match.group(1).casefold(), match.group(0)), raw)
-                result = Path(os.path.expandvars(raw)).expanduser()
-                if result.is_absolute() and "%" not in str(result):
-                    return result
-        except (ImportError, OSError, ValueError, TypeError):
-            pass
-        for base in (env.get("OneDrive"), env.get("OneDriveCommercial"),
-                     env.get("OneDriveConsumer"), home):
-            if base and (Path(base) / "Desktop").is_dir():
-                return Path(base) / "Desktop"
-    elif sys.platform != "darwin":
-        config = Path(env.get("XDG_CONFIG_HOME") or home / ".config")
-        try:
-            lines = (config / "user-dirs.dirs").read_text(encoding="utf-8").splitlines()
-        except (OSError, UnicodeError):
-            lines = ()
-        for line in lines:
-            match = re.fullmatch(r'\s*XDG_DESKTOP_DIR="(.*)"\s*(?:#.*)?', line)
-            if match:
-                raw = match.group(1).replace("${HOME}", str(home)).replace("$HOME", str(home))
-                candidate = Path(raw)
-                if candidate.is_absolute() and "$" not in raw and "`" not in raw:
-                    return candidate
-    return home / "Desktop"
-
+    try:
+        if not path.is_file() or path.stat().st_size < max_bytes:
+            return
+        stamp = _datetime.datetime.now(_datetime.timezone.utc).strftime(
+            "%Y%m%dT%H%M%SZ"
+        )
+        rotated = path.with_name(
+            "{}.{}.{}.{}".format(path.stem, stamp, os.getpid(), path.suffix)
+        )
+        counter = 1
+        while rotated.exists():
+            rotated = path.with_name(
+                "{}.{}.{}.{}.{}".format(
+                    path.stem, stamp, os.getpid(), counter, path.suffix
+                )
+            )
+            counter += 1
+        path.replace(rotated)
+        backups = sorted(
+            path.parent.glob(path.stem + ".*" + path.suffix),
+            key=lambda item: item.stat().st_mtime,
+            reverse=True,
+        )
+        for obsolete in backups[max(0, int(backup_count)):]:
+            try:
+                obsolete.unlink()
+            except OSError:
+                pass
+    except OSError:
+        # Diagnostics must never prevent the workbench from opening.
+        return
 
 def _utc():
     return _datetime.datetime.now(_datetime.timezone.utc).isoformat(
@@ -148,17 +141,15 @@ def _recover_events(raw):
 class DesktopDebugJournal:
     """Single writer for one valid JSON file; no background tasks or uploads."""
 
-    def __init__(self, path=None):
-        # Test/benchmark subprocesses opt into an isolated directory. Each
-        # process gets its own file; they must not append to the operator's
-        # Desktop journal or race another writer. Normal FreeCAD is unchanged.
-        isolated = os.environ.get("SMBS_DEBUG_LOG_DIR")
-        if path is not None:
-            self.path = Path(path)
-        elif isolated:
-            self.path = Path(isolated).expanduser() / f"SMBS_debug_log_{os.getpid()}.json"
-        else:
-            self.path = desktop_directory() / "SMBS_debug_log.json"
+    def __init__(self, path=None, *, max_bytes=5 * 1024 * 1024, backup_count=5):
+        if path is None:
+            from freecad.bendseq.paths import logs
+            path = logs() / "SMBS_debug_log.json"
+        self.path = Path(path).expanduser()
+        _rotate_existing_log(
+            self.path, max_bytes=max(1, int(max_bytes)),
+            backup_count=max(0, int(backup_count)),
+        )
         self._lock = threading.RLock()
         self.session_id = str(uuid.uuid4())
         self._next = 1
@@ -182,7 +173,7 @@ class DesktopDebugJournal:
         try:
             parsed = json.loads(raw)
             if parsed.get("schema_version") != _SCHEMA:
-                raise ValueError("Unrecognized existing Desktop debug JSON schema")
+                raise ValueError("Unrecognized existing BendSeq debug JSON schema")
             events = parsed["events"]
             if not isinstance(events, list):
                 raise ValueError("Malformed debug events list")
@@ -289,7 +280,7 @@ _debug_log_enabled = False
 
 
 def set_debug_log_enabled(enabled):
-    """Enable both diagnostic writers on one Desktop file, or stop them both."""
+    """Enable both diagnostic writers on one per-user BendSeq log file."""
     global _debug_log_enabled, _JOURNAL, _NATIVE_FAULT_STREAM
     with _LOCK:
         if not enabled:
