@@ -7,6 +7,10 @@ on:
     branches: [main, develop, 'Dev-0.2.1', dev-manual, 'feature/**', 'refactor/**', 'fix/**']
   workflow_dispatch:
 
+concurrency:
+  group: addon-preflight-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
