@@ -9,7 +9,7 @@ of machine clearance. Exact shape matching is intentionally conservative:
 - NO mirror, scaling, 'similar enough' geometry, or manufacturing certification
 
 No FreeCAD/Qt/OCC dependencies. JSON templates are stored in the FreeCAD user
- data directory and are never silently created from an unverified FAST candidate.
+data directory and are never silently created from an unverified FAST candidate.
 """
 from __future__ import annotations
 
