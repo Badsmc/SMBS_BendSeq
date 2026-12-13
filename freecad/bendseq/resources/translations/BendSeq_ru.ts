@@ -2503,6 +2503,21 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Ручной JSON относится к другой детали: </translation>
     </message>
     <message>
+      <source>Manual order entry ▸</source>
+      <comment>manual_order_entry_collapsed</comment>
+      <translation>Ввод порядком ▸</translation>
+    </message>
+    <message>
+      <source>Manual order entry ▾</source>
+      <comment>manual_order_entry_expanded</comment>
+      <translation>Ввод порядком ▾</translation>
+    </message>
+    <message>
+      <source>Enter an order or select bend lines. This does not verify collisions.</source>
+      <comment>manual_order_entry_hint</comment>
+      <translation>Введите порядок или выберите линии гиба. Проверка коллизий не выполняется.</translation>
+    </message>
+    <message>
       <source>MANUAL ORDER {}/{} (NOT CHECKED): {}</source>
       <comment>manual_order_not_checked</comment>
       <translation>РУЧНОЙ ПОРЯДОК {}/{} (НЕ ПРОВЕРЕН): {}</translation>
