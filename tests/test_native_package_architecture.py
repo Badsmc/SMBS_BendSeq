@@ -286,6 +286,18 @@ with patch.object(wb, "fast_search_enabled", return_value=False), patch.object(w
     manual.Initialize()
 assert "SMBS_FastSearch" not in [item for _path, items in menus for item in items]
 assert "SMBS_FastSearch" not in toolbars[-1][1]
+menu_items = {item for _path, items in menus for item in items}
+required = {
+    "SMBS_LoadPart", "SMBS_DxfManual", "SMBS_ToolingTab", "SMBS_Tooling",
+    "SMBS_Backgauge", "SMBS_ToolLayout", "SMBS_Manual", "SMBS_SequenceCatalog",
+    "SMBS_PressBrake2D", "SMBS_MeshCheck", "SMBS_BendInformation",
+    "SMBS_BendInstructionsPdf", "SMBS_Settings",
+}
+assert required <= menu_items, required - menu_items
+# Settings is available even when no part is loaded.
+from freecad.bendseq.commands.pressbrake_2d import SettingsCommand
+with patch("freecad.bendseq.commands.pressbrake_2d._has_loaded_part", return_value=False):
+    assert SettingsCommand().IsActive()
 # Enabling the feature registers the command and exposes it in both surfaces.
 with patch.object(wb, "fast_search_enabled", return_value=True):
     with patch("freecad.bendseq.ui.qt_compat.qt_modules", return_value=(None, None, None)), patch("freecad.bendseq.core.kinematics2d.developer_debug_log.set_debug_log_enabled"):
