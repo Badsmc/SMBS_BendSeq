@@ -1,4 +1,4 @@
-"""One continuously updated, readable SMBS development journal on Desktop.
+"""One continuously updated, readable BendSeq development journal in user data.
 
 A single JSON object with an append-only "events" array. Replaces only the
 closing JSON suffix on each event (O(event size), not O(whole file)). Every
@@ -138,7 +138,7 @@ def _recover_events(raw):
     return events
 
 
-class DesktopDebugJournal:
+class BendSeqDebugJournal:
     """Single writer for one valid JSON file; no background tasks or uploads."""
 
     def __init__(self, path=None, *, max_bytes=5 * 1024 * 1024, backup_count=5):
@@ -272,7 +272,7 @@ def get_debug_journal():
     global _JOURNAL
     with _LOCK:
         if _JOURNAL is None:
-            _JOURNAL = DesktopDebugJournal()
+            _JOURNAL = BendSeqDebugJournal()
         return _JOURNAL
 
 
