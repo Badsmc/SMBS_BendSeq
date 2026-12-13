@@ -1115,6 +1115,16 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>БЕЗ ПРОВЕРКИ КОЛЛИЗИЙ</translation>
     </message>
     <message>
+      <source>BendSeq command module {command} could not be loaded: {error}</source>
+      <comment>command_import_failed</comment>
+      <translation>Не удалось загрузить модуль команды BendSeq {command}: {error}</translation>
+    </message>
+    <message>
+      <source>BendSeq command {command} could not be registered: {error}</source>
+      <comment>command_registration_failed</comment>
+      <translation>Не удалось зарегистрировать команду BendSeq {command}: {error}</translation>
+    </message>
+    <message>
       <source>Common layout applied. Run Mesh to check for collisions.</source>
       <comment>common_layout_applied_run_mesh_to_check_for_collisions</comment>
       <translation>Общий набор применён. Запустите Mesh для проверки коллизий.</translation>
@@ -6209,6 +6219,11 @@ JSON: {}</translation>
       <source>without known 2D intersections</source>
       <comment>without_known_2d_intersections</comment>
       <translation>без известных 2D-пробоев</translation>
+    </message>
+    <message>
+      <source>BendSeq preferences could not be loaded; continuing with defaults: {error}</source>
+      <comment>workbench_preferences_unavailable</comment>
+      <translation>Не удалось загрузить настройки BendSeq; используются значения по умолчанию: {error}</translation>
     </message>
     <message>
       <source>Working…</source>
