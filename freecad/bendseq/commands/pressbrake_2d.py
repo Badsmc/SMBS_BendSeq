@@ -2397,15 +2397,6 @@ class _PreviewPanel:
                     self._select_saved_sequence
                 )
                 order_body.addWidget(self.saved_sequences_btn)
-                self.auto_orientation_checkbox = QtWidgets.QCheckBox(
-                    tr("select_workpiece_orientation_0_180")
-                )
-                self.auto_orientation_checkbox.setChecked(True)
-                self.auto_orientation_checkbox.setToolTip(
-                    tr("occ_can_try_the_opposite_orientation_for_automatically_placed")
-                )
-                self.auto_orientation_checkbox.setParent(self)
-                self.auto_orientation_checkbox.hide()
                 self.operations.setMinimumHeight(220)
                 self.operations.setMaximumHeight(16777215)
                 self.operations.setSizePolicy(
@@ -7949,7 +7940,7 @@ class _PreviewPanel:
                     self.move_up_btn,
                     self.move_down_btn, self.restore_order_btn,
                     self.manual_undo_btn, self.manual_clear_btn,
-                    self.operations, self.auto_orientation_checkbox,
+                    self.operations,
                 )
                 old_control_states = tuple(
                     (control, control.isEnabled())
@@ -8059,7 +8050,7 @@ class _PreviewPanel:
                         ),
                         progress_callback=on_progress,
                         reverse_axis_by_bend=initial_orientation,
-                        auto_orientation=self.auto_orientation_checkbox.isChecked(),
+                        auto_orientation=True,
                         locked_orientation_bends=self._manual_orientation_overrides.keys(),
                         orientation_retry_callback=on_orientation_retry,
                     )
