@@ -2452,6 +2452,7 @@ class _PreviewPanel:
                 )
                 self.manual_lift_probe_btn.clicked.connect(self._inspect_assisted_retract)
                 self.manual_lift_probe_btn.setEnabled(False)
+                    self.manual_lift_probe_btn.hide()
                 self.manual_lift_preview_btn = style_action(
                     QtWidgets.QPushButton(tr("preview_assisted_lift_in_simulation")),
                     compact=True,
@@ -2462,6 +2463,7 @@ class _PreviewPanel:
                 )
                 self.manual_lift_preview_btn.clicked.connect(self._play_assisted_retract_preview)
                 self.manual_lift_preview_btn.setEnabled(False)
+                    self.manual_lift_preview_btn.hide()
                 self.manual_release_probe_btn = style_action(
                     QtWidgets.QPushButton(tr("check_lateral_withdrawal_with_occ")),
                     compact=True,
@@ -2472,11 +2474,9 @@ class _PreviewPanel:
                 )
                 self.manual_release_probe_btn.clicked.connect(self._inspect_assisted_release)
                 self.manual_release_probe_btn.setEnabled(False)
-                self.manual_lift_probe_btn.setParent(self)
+                    self.manual_release_probe_btn.hide()
                 self.manual_lift_probe_btn.hide()
-                self.manual_lift_preview_btn.setParent(self)
                 self.manual_lift_preview_btn.hide()
-                self.manual_release_probe_btn.setParent(self)
                 self.manual_release_probe_btn.hide()
                 self.manual_lift_probe_hint = QtWidgets.QLabel(
                     tr("assisted_lift_is_experimental_first_identify_a_punch_collision")
@@ -2493,6 +2493,10 @@ class _PreviewPanel:
                 order_body.insertWidget(2, self.manual_check_summary)
                 order_body.insertWidget(3, self.manual_simulate_btn)
                 order_body.insertWidget(4, self.manual_validate_3d_btn)
+                order_body.addWidget(self.manual_lift_probe_btn)
+                order_body.addWidget(self.manual_lift_preview_btn)
+                order_body.addWidget(self.manual_release_probe_btn)
+                order_body.addWidget(self.manual_lift_probe_hint)
                 self.manual_check_details = QtWidgets.QPlainTextEdit()
                 self.manual_check_details.setObjectName("SMBS_ManualCheckDetails")
                 self.manual_check_details.setReadOnly(True)
@@ -6891,6 +6895,7 @@ class _PreviewPanel:
                 self.manual_lift_preview_btn.setEnabled(
                     can_preview and pc is not None
                 )
+                self.manual_lift_preview_btn.setVisible(can_preview and pc is not None)
                 self._last_assisted_lift_report = (
                     report if sampled_lift else None
                 )
@@ -6898,6 +6903,7 @@ class _PreviewPanel:
                     inspection if sampled_lift else None
                 )
                 self.manual_release_probe_btn.setEnabled(sampled_lift)
+                self.manual_release_probe_btn.setVisible(sampled_lift)
                 _desktop_debug_event(
                     "MANUAL_ASSISTED_RETRACT_EXPERIMENT", result=report,
                     historical_replay=bool(inspection.get("historical", False)),
@@ -7455,6 +7461,8 @@ class _PreviewPanel:
                             "historical": True,
                         }
                         self.manual_lift_probe_btn.setEnabled(True)
+                        self.manual_lift_probe_btn.show()
+                        self.manual_lift_probe_hint.show()
                         self.manual_lift_probe_hint.setText(
                             tr("historical_from_fcstd_only_alternative_lifting_can_be_checked")
                             .format(historic_hit["bend_id"])
@@ -8204,6 +8212,8 @@ class _PreviewPanel:
                             )
                         )
                         self.manual_lift_probe_btn.setEnabled(can_lift)
+                        self.manual_lift_probe_btn.setVisible(can_lift)
+                        self.manual_lift_probe_hint.setVisible(can_lift)
                         self.manual_lift_probe_hint.setText(
                             (
                                 tr("retract_blocked_by_the_punch_check_the_assumed_coupled")
