@@ -204,7 +204,8 @@ def tooling_metadata(recipe: ToolRecipe) -> dict:
                 "reference_length_mm":recipe.length,
                 "source_dxf":recipe.tool_id+".dxf",
                 "segments":[{"length_mm":recipe.length,"quantity":recipe.quantity}] if recipe.quantity else [],
-                "provenance":"Original SMBS parametric demonstration geometry",
+                "provenance":"Original BendSeq parametric demonstration geometry",
+                "demo_status":"DEMO — NOT CERTIFIED",
                 "license":"CC-BY-SA-4.0", "manufacturing_certified":False,
                 "parametric_recipe":asdict(recipe)}
     if punch:
