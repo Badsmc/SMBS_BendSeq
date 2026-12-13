@@ -176,23 +176,49 @@ _DISCLAIMER_ACKNOWLEDGED = False
 
 
 def _show_manufacturing_disclaimer() -> None:
-    """Show the mandatory preliminary-use notice once per FreeCAD session."""
+    """Show the mandatory manufacturing notice until acknowledged by this user."""
     global _DISCLAIMER_ACKNOWLEDGED
     if _DISCLAIMER_ACKNOWLEDGED:
         return
+    preferences = None
     try:
-        from PySide import QtWidgets
-        app = QtWidgets.QApplication.instance()
-        if app is None:
+        import FreeCAD as App
+        preferences = App.ParamGet("User parameter:BaseApp/Preferences/Mod/BendSeq")
+        if preferences.GetBool("ManufacturingWarningAcknowledged", False):
+            _DISCLAIMER_ACKNOWLEDGED = True
             return
-        QtWidgets.QMessageBox.warning(
-            None,
-            tr("smbs_manufacturing_warning_title"),
-            tr("smbs_manufacturing_warning_message"),
-        )
-        _DISCLAIMER_ACKNOWLEDGED = True
     except Exception:
-        # Keep startup robust if the host Qt UI is not available.
+        preferences = None
+    try:
+        from freecad.bendseq.ui.qt_compat import qt_modules, exec_dialog
+        _QtCore, _QtGui, QtWidgets = qt_modules()
+        if QtWidgets.QApplication.instance() is None:
+            return
+        dialog = QtWidgets.QMessageBox()
+        warning_icon = getattr(QtWidgets.QMessageBox, "Warning", None)
+        if warning_icon is None:
+            warning_icon = QtWidgets.QMessageBox.Icon.Warning
+        dialog.setIcon(warning_icon)
+        dialog.setWindowTitle(tr("smbs_manufacturing_warning_title"))
+        dialog.setText(tr("smbs_manufacturing_warning_message"))
+        acknowledge = QtWidgets.QCheckBox(tr("manufacturing_warning_do_not_show_again"))
+        dialog.setCheckBox(acknowledge)
+        exec_dialog(dialog)
+        acknowledged = bool(acknowledge.isChecked())
+        if acknowledged and preferences is not None:
+            preferences.SetBool("ManufacturingWarningAcknowledged", True)
+        _DISCLAIMER_ACKNOWLEDGED = True
+        try:
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
+            debug_event(
+                "MANUFACTURING_WARNING_SHOWN",
+                do_not_show_again=acknowledged,
+                preference_saved=bool(acknowledged and preferences is not None),
+            )
+        except Exception:
+            pass
+    except Exception:
+        # The warning remains mandatory even when the Qt dialog cannot be built.
         try:
             import FreeCAD as App
             App.Console.PrintWarning(tr("smbs_manufacturing_warning_console") + "\n")
