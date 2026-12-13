@@ -1219,5 +1219,8 @@
   "invalid_manual_bend_order": "Invalid manual bend order.",
   "command_import_failed": "Could not load command {command}: {error}",
   "command_registration_failed": "Could not register command {command}: {error}",
-  "workbench_preferences_unavailable": "Workbench preferences are unavailable: {error}"
+  "workbench_preferences_unavailable": "Workbench preferences are unavailable: {error}",
+  "load_part": "Load part",
+  "mesh_3d": "Mesh 3D",
+  "stations": "Stations"
 }
