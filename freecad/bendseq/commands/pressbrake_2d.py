@@ -2340,7 +2340,28 @@ class _PreviewPanel:
                 self._page_simulation = scroll_task_page(
                     simulation, "SMBS_SimulationScroll"
                 )
-                order_card, order_body = card(tr("manual_bend_order_and_checks"))
+                order_card, order_card_layout = card("")
+                order_toggle = style_action(
+                    QtWidgets.QPushButton(tr("manual_order_entry_collapsed")),
+                )
+                order_toggle.setCheckable(True)
+                order_toggle.setToolTip(tr("manual_order_entry_hint"))
+                order_content = QtWidgets.QWidget()
+                order_body = QtWidgets.QVBoxLayout(order_content)
+                order_body.setContentsMargins(0, 0, 0, 0)
+                order_body.setSpacing(SECTION_GAP)
+                order_content.hide()
+                order_card_layout.addWidget(order_toggle)
+                order_card_layout.addWidget(order_content)
+
+                def set_order_expanded(expanded):
+                    order_content.setVisible(bool(expanded))
+                    order_toggle.setText(tr(
+                        "manual_order_entry_expanded" if expanded
+                        else "manual_order_entry_collapsed"
+                    ))
+
+                order_toggle.toggled.connect(set_order_expanded)
                 self.manual_order_input = QtWidgets.QLineEdit()
                 self.manual_order_input.setObjectName("SMBS_ManualOrderInput")
                 self.manual_order_input.setAccessibleName(tr("bend_sequence"))
@@ -2451,8 +2472,6 @@ class _PreviewPanel:
                 )
                 self.manual_release_probe_btn.clicked.connect(self._inspect_assisted_release)
                 self.manual_release_probe_btn.setEnabled(False)
-                self.manual_validate_3d_btn.setParent(self)
-                self.manual_validate_3d_btn.hide()
                 self.manual_lift_probe_btn.setParent(self)
                 self.manual_lift_probe_btn.hide()
                 self.manual_lift_preview_btn.setParent(self)
@@ -2473,6 +2492,7 @@ class _PreviewPanel:
                 self.manual_check_summary.setObjectName("SMBS_ManualCheckSummary")
                 order_body.insertWidget(2, self.manual_check_summary)
                 order_body.insertWidget(3, self.manual_simulate_btn)
+                order_body.insertWidget(4, self.manual_validate_3d_btn)
                 self.manual_check_details = QtWidgets.QPlainTextEdit()
                 self.manual_check_details.setObjectName("SMBS_ManualCheckDetails")
                 self.manual_check_details.setReadOnly(True)
@@ -2546,10 +2566,7 @@ class _PreviewPanel:
                     playback_layout.addWidget(self.fast_save_template_btn)
                 else:
                     self.fast_save_template_btn.hide()
-                order_card.hide()
-                for widget in (self.manual_order_input, self.manual_simulate_btn,
-                               self.saved_sequences_btn, self.manual_check_summary):
-                    widget.hide()
+                # The manual order panel is available in collapsed form.
                 select_lines.setText("☷")
                 set_action_icon(select_lines, "btn_select_bend_lines.svg")
                 select_lines.setToolTip(tr("select_bend_lines_edit_order"))
