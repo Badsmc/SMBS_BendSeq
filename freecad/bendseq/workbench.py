@@ -217,11 +217,15 @@ def _show_manufacturing_disclaimer() -> None:
             )
         except Exception:
             pass
-    except Exception:
+    except Exception as exc:
         # The warning remains mandatory even when the Qt dialog cannot be built.
         try:
             import FreeCAD as App
-            App.Console.PrintWarning(tr("smbs_manufacturing_warning_console") + "\n")
+            try:
+                message = tr("smbs_manufacturing_warning_console")
+            except Exception:
+                message = str(exc)
+            App.Console.PrintWarning(message + "\n")
         except Exception:
             pass
 
