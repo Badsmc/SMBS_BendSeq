@@ -18,3 +18,13 @@ def qt_modules():
         except ImportError:
             from PySide6 import QtCore, QtGui, QtWidgets
             return QtCore, QtGui, QtWidgets
+
+
+def exec_dialog(dialog):
+    """Execute a modal Qt dialog on both Qt5 and Qt6 bindings."""
+    execute = getattr(dialog, "exec", None)
+    if not callable(execute):
+        execute = getattr(dialog, "exec_", None)
+    if not callable(execute):
+        raise AttributeError("Qt dialog does not expose exec or exec_")
+    return execute()
