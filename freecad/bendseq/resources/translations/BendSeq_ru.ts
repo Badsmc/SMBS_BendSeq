@@ -2712,9 +2712,11 @@ Path: {path}</source>
       <translation>↑ Выше</translation>
     </message>
     <message>
-      <source>\n3D: NOT CHECKED</source>
+      <source>
+3D: NOT CHECKED</source>
       <comment>n3d_not_checked</comment>
-      <translation>\n3D: НЕ ПРОВЕРЕНО</translation>
+      <translation>
+3D: НЕ ПРОВЕРЕНО</translation>
     </message>
     <message>
       <source>n/a</source>
@@ -3008,19 +3010,27 @@ Inconclusive: {unknown}</source>
       <translation>не заданы</translation>
     </message>
     <message>
-      <source>\nPunch/die profiles (approximate 2D): +{:.0f}</source>
+      <source>
+Punch/die profiles (approximate 2D): +{:.0f}</source>
       <comment>npunch_die_profiles_approximate_2d</comment>
-      <translation>\nПрофили пуансона/матрицы (прибл. 2D): +{:.0f}</translation>
+      <translation>
+Профили пуансона/матрицы (прибл. 2D): +{:.0f}</translation>
     </message>
     <message>
-      <source>\nReason: </source>
+      <source>
+Reason: </source>
       <comment>nreason</comment>
-      <translation>\nПричина: </translation>
+      <translation>
+Причина: </translation>
     </message>
     <message>
-      <source>\nTemplate cost was not calculated; the saved plan has priority in the primary list. \nOperator-saved plan: shown even if a preliminary 2D intersection was found, to help identify possible workpiece placement errors.</source>
+      <source>
+Template cost was not calculated; the saved plan has priority in the primary list. 
+Operator-saved plan: shown even if a preliminary 2D intersection was found, to help identify possible workpiece placement errors.</source>
       <comment>ntemplate_cost_was_not_calculated_the_saved_plan_has</comment>
-      <translation>\nВес шаблона не рассчитан; сохранённая схема имеет приоритет в первичном списке. \nСохранённая оператором схема: оставлена видимой даже при предварительном 2D пересечении для выявления возможной ошибки постановки детали.</translation>
+      <translation>
+Вес шаблона не рассчитан; сохранённая схема имеет приоритет в первичном списке. 
+Сохранённая оператором схема: оставлена видимой даже при предварительном 2D пересечении для выявления возможной ошибки постановки детали.</translation>
     </message>
     <message>
       <source>Number of clamps</source>
@@ -3654,9 +3664,13 @@ Punch end zone: {:.1f} mm</source>
       <translation>Периодические SPLINE пока не поддерживаются.</translation>
     </message>
     <message>
-      <source>Physical bend: {bend}\nFinal angle: {angle:+.2f}° (unchanged)\nSet an intermediate absolute angle and drag only the pre-bend row between the fixed operations.</source>
+      <source>Physical bend: {bend}
+Final angle: {angle:+.2f}° (unchanged)
+Set an intermediate absolute angle and drag only the pre-bend row between the fixed operations.</source>
       <comment>physical_bend_nfinal_angle_unchanged_nset_an_intermediate_absolute</comment>
-      <translation>Физический гиб: {bend}\nКонечный угол: {angle:+.2f}° (не меняется)\nЗадайте промежуточный абсолютный угол и перетащите только строку предгиба между зафиксированными операциями.</translation>
+      <translation>Физический гиб: {bend}
+Конечный угол: {angle:+.2f}° (не меняется)
+Задайте промежуточный абсолютный угол и перетащите только строку предгиба между зафиксированными операциями.</translation>
     </message>
     <message>
       <source>Plan “{}” saved. FAST will suggest it when the geometry matches exactly.</source>
@@ -4886,14 +4900,18 @@ Simulation and Verification are ready.</source>
       <translation>Данные SMBS в документе FCStd</translation>
     </message>
     <message>
-      <source>SMBS: FCStd automatic loading rejected: {error}\n</source>
+      <source>SMBS: FCStd automatic loading rejected: {error}
+</source>
       <comment>smbs_fcstd_automatic_loading_rejected_n</comment>
-      <translation>SMBS: FCStd автозагрузка отклонена: {error}\n</translation>
+      <translation>SMBS: FCStd автозагрузка отклонена: {error}
+</translation>
     </message>
     <message>
-      <source>SMBS: FCStd automatic restoration failed: {error}\n</source>
+      <source>SMBS: FCStd automatic restoration failed: {error}
+</source>
       <comment>smbs_fcstd_automatic_restoration_failed_n</comment>
-      <translation>SMBS: ошибка автоматического восстановления FCStd: {error}\n</translation>
+      <translation>SMBS: ошибка автоматического восстановления FCStd: {error}
+</translation>
     </message>
     <message>
       <source>SMBS — flat pattern with bend sequence</source>
@@ -4949,9 +4967,11 @@ Results may be inaccurate. No detected collision does not guarantee safety or ma
       <translation>SMBS BendSeq — предупреждение о производстве</translation>
     </message>
     <message>
-      <source>SMBS: no part loaded.\n</source>
+      <source>SMBS: no part loaded.
+</source>
       <comment>smbs_no_part_loaded_n</comment>
-      <translation>SMBS: деталь не загружена.\n</translation>
+      <translation>SMBS: деталь не загружена.
+</translation>
     </message>
     <message>
       <source>SMBS: No solution found</source>
