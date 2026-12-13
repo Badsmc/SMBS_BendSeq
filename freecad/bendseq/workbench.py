@@ -160,7 +160,7 @@ def register_commands() -> None:
 
 
 class _SMBSAutoOpenObserver:
-    """Auto-resume an embedded SMBS session when FreeCAD finishes opening it."""
+    """Auto-resume an embedded BendSeq session when FreeCAD finishes opening it."""
 
     def __init__(self, workbench):
         self.workbench = workbench
