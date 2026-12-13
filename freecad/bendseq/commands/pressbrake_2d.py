@@ -2874,10 +2874,13 @@ class _PreviewPanel:
                 """Refresh native Tasks severity when handlers call status.setText."""
                 if not hasattr(self, "_task_status_chip"):
                     return
-                from freecad.bendseq.ui.pressbrake_theme import classify_status
-                state, caption = classify_status(message)
-                if getattr(self, "_task_progress_busy", False):
-                    state, caption = "running", "Running"
+                from freecad.bendseq.ui.pressbrake_theme import Status, classify_status
+                status = (
+                    Status("running", "Running")
+                    if getattr(self, "_task_progress_busy", False)
+                    else message
+                )
+                state, caption = classify_status(status)
                 badge = self._task_status_chip
                 if badge.property("state") != state:
                     badge.setProperty("state", state)
