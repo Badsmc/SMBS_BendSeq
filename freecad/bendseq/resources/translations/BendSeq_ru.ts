@@ -1211,6 +1211,11 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>{} не восстановлен, выбор сброшен: {}</translation>
     </message>
     <message>
+      <source>Could not create the BendSeq log.</source>
+      <comment>could_not_create_bendseq_log</comment>
+      <translation>Не удалось создать журнал BendSeq.</translation>
+    </message>
+    <message>
       <source>Could not create JSON report: {}</source>
       <comment>could_not_create_json_report</comment>
       <translation>Не удалось создать отчёт JSON: {}</translation>
@@ -1224,11 +1229,6 @@ Mode was not saved. Fix the CAD model.</source>
       <source>Could not create subdirectories: {error}</source>
       <comment>could_not_create_subdirectories</comment>
       <translation>Не удалось создать подкаталоги: {error}</translation>
-    </message>
-    <message>
-      <source>Could not create the Desktop log.</source>
-      <comment>could_not_create_the_desktop_log</comment>
-      <translation>Не удалось создать журнал на рабочем столе.</translation>
     </message>
     <message>
       <source>Could not embed JSON: {error}</source>
