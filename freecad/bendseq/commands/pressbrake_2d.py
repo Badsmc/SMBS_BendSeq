@@ -801,7 +801,7 @@ def _selection_snapshot():
 def saved_session_unfold_selection(document):
     """Find a saved SheetMetal unfold without guessing from other open files.
 
-    Only a valid embedded SMBS snapshot may trigger automatic reloading.
+    Only a valid embedded BendSeq snapshot may trigger automatic reloading.
     The usual geometry fingerprint is checked again during load_part().
     """
     if document is None or document.getObject("SMBS_Data") is None:
