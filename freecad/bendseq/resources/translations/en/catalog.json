@@ -236,7 +236,7 @@
   "could_not_create_json_report": "Could not create JSON report: {}",
   "could_not_create_jsonl_in": "Could not create JSONL in {}: {}",
   "could_not_create_subdirectories": "Could not create subdirectories: {error}",
-  "could_not_create_the_desktop_log": "Could not create the Desktop log.",
+  "could_not_create_bendseq_log": "Could not create the BendSeq log.",
   "could_not_embed_json": "Could not embed JSON: {error}",
   "could_not_find_a_shared_set_for_the_longest": "Could not find a shared set for the longest bend line.",
   "could_not_load_the_part": "Could not load the part: {error}",
