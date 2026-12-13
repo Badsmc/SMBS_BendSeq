@@ -236,7 +236,7 @@
   "could_not_create_json_report": "Не удалось создать отчёт JSON: {}",
   "could_not_create_jsonl_in": "Не удалось создать JSONL в {}: {}",
   "could_not_create_subdirectories": "Не удалось создать подкаталоги: {error}",
-  "could_not_create_the_desktop_log": "Не удалось создать журнал на рабочем столе.",
+  "could_not_create_bendseq_log": "Не удалось создать журнал BendSeq.",
   "could_not_embed_json": "Ошибка вложения JSON: {error}",
   "could_not_find_a_shared_set_for_the_longest": "Не удалось подобрать общий набор для самой длинной линии гиба.",
   "could_not_load_the_part": "Ошибка загрузки детали: {error}",
