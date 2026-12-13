@@ -77,11 +77,9 @@ def _remove_disabled_fast_actions() -> None:
             return command_id == CMD_FAST or label in {"fast", "fast search"}
 
         for menu in main_window.findChildren(QtWidgets.QMenu):
-            title = str(menu.title() or "").replace("&", "").strip()
-            if title.casefold() == "pressbrakesim":
-                for action in tuple(menu.actions()):
-                    if is_fast_action(action):
-                        menu.removeAction(action)
+            for action in tuple(menu.actions()):
+                if is_fast_action(action):
+                    menu.removeAction(action)
 
         for toolbar in main_window.findChildren(QtWidgets.QToolBar):
             title = str(toolbar.windowTitle() or toolbar.objectName() or "").replace("&", "").strip()
@@ -204,7 +202,7 @@ def _show_manufacturing_disclaimer() -> None:
 
 class SMBSWorkbench(Workbench):
     MenuText = "BendSeq"
-    ToolTip = "Sheet-metal bending sequence, tooling and verification"
+    ToolTip = tr("bendseq_workbench_tooltip")
     Icon = str(_ICON_ROOT / "gui_workbench.svg")
 
     def Initialize(self) -> None:
