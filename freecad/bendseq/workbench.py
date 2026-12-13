@@ -12,20 +12,9 @@ except ImportError:
 
 from freecad.bendseq.paths import ICONS as _ICON_ROOT
 
-from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr
-from freecad.bendseq.commands.pressbrake_2d import (
-    PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
-    SequenceCatalogCommand,
-    BackgaugeCommand, ManualCommand, SettingsCommand,
-    FastSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
-)
 from freecad.bendseq.manual_mode_config import fast_search_enabled
-from freecad.bendseq.commands.tooling import (
-    ToolingCommand, SegmentStockCommand, VirtualClampsCommand, ToolLayoutCommand,
-)
 
-from freecad.bendseq.integration.dxf_manual import DxfManualCommand
 
 CMD_PRESSBRAKE_2D = "SMBS_PressBrake2D"
 CMD_TOOLING = "SMBS_Tooling"  # Preserve existing standalone library command
