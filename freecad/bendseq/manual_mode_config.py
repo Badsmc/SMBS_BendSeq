@@ -1,28 +1,33 @@
-"""Feature switches for the manual-only workbench variant.
+"""Manual-variant feature switches stored in FreeCAD user preferences.
 
-The INI file is intentionally separate so a maintainer can enable FAST
-without deleting or rewriting the FAST implementation.
+The default keeps FAST hidden in this manual-only branch. The value is local
+user configuration, never read from or written into the installed add-on.
 """
-from configparser import ConfigParser
-from pathlib import Path
-
-_SETTINGS_FILE = Path(__file__).with_name("resources") / "manual_mode_settings.ini"
+from __future__ import annotations
 
 
-def _read_settings():
-    parser = ConfigParser(interpolation=None)
+_FEATURES_PATH = "User parameter:BaseApp/Preferences/Mod/BendSeq/Features"
+
+
+def _read_fast_search_enabled(param_get=None):
     try:
-        parser.read(str(_SETTINGS_FILE), encoding="utf-8")
-        return parser
-    except (OSError, UnicodeError, ValueError):
-        return ConfigParser(interpolation=None)
+        if param_get is None:
+            import FreeCAD as App
+            param_get = App.ParamGet
+        preferences = param_get(_FEATURES_PATH)
+        return bool(preferences.GetBool("FASTSearchEnabled", False))
+    except (ImportError, AttributeError, OSError, RuntimeError, TypeError, ValueError):
+        return False
 
 
-_SETTINGS = _read_settings()
-try:
-    FAST_SEARCH_ENABLED = _SETTINGS.getboolean(
-        "features", "fast-search", fallback=False
-    )
-except (ValueError, KeyError):
-    # Invalid local edits must never prevent the workbench from loading.
-    FAST_SEARCH_ENABLED = False
+def set_fast_search_enabled(enabled, param_get=None):
+    """Persist the optional FAST feature gate in the user's FreeCAD parameters."""
+    if param_get is None:
+        import FreeCAD as App
+        param_get = App.ParamGet
+    preferences = param_get(_FEATURES_PATH)
+    preferences.SetBool("FASTSearchEnabled", bool(enabled))
+    return bool(enabled)
+
+
+FAST_SEARCH_ENABLED = _read_fast_search_enabled()
