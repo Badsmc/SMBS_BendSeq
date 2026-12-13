@@ -899,7 +899,7 @@
   "selected_metadata_file": "Выбрано: {kind} · {tool} (файл метаданных: {sidecar})",
   "selected_none": "Выбрано: нет",
   "selection_stopped_before_all_layout_candidates_were_checked": "Подбор остановился до проверки всех вариантов раскладки.",
-  "sequence": "Порядок",
+  "sequence": "Последовательность",
   "sequence_5e891e6a": "Последовательность:",
   "sequence_83d6602a": "Последовательность",
   "sequence_and_checks": "Порядок и проверка",
@@ -1222,5 +1222,7 @@
   "workbench_preferences_unavailable": "Настройки верстака недоступны: {error}",
   "load_part": "Загрузить деталь",
   "mesh_3d": "3D-сетка",
-  "stations": "Станции"
+  "stations": "Станции",
+  "check": "Проверка",
+  "result": "Результат"
 }
