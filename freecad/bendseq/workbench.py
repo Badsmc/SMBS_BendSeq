@@ -104,23 +104,27 @@ def _report_command_import_error(command, error):
 
 
 def register_commands() -> None:
+    """Import and register commands only when FreeCAD activates the workbench."""
     if FreeCADGui is None:
         return
     try:
         from freecad.bendseq.ui.native_preferences import NativePreferences
+        from freecad.bendseq.ui.qt_compat import qt_modules
         from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-        preferences = NativePreferences()
+        QtCore, _QtGui, _QtWidgets = qt_modules()
+        preferences = NativePreferences(QtCore)
         set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
     except Exception as exc:
-        _report_command_import_error("diagnostic preferences", exc)
+        try:
+            import FreeCAD as App
+            App.Console.PrintWarning(tr("workbench_preferences_unavailable", error=exc) + "\\n")
+        except Exception:
+            pass
 
-    try:
-        registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
-    except Exception:
-        registered = set()
+    registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
+    COMMANDS_MAP.clear()
     module_cache = {}
     module_errors = {}
-    COMMANDS_MAP.clear()
     for name, module_name, class_name in _COMMAND_SPECS:
         if name == CMD_FAST and not fast_search_enabled():
             continue
@@ -132,11 +136,15 @@ def register_commands() -> None:
                 module = importlib.import_module(module_name)
                 module_cache[module_name] = module
             command_class = getattr(module, class_name)
+            COMMANDS_MAP[name] = command_class
         except Exception as exc:
             module_errors[module_name] = exc
-            _report_command_import_error(module_name, exc)
+            try:
+                import FreeCAD as App
+                App.Console.PrintWarning(tr("command_import_failed", command=name, error=exc) + "\\n")
+            except Exception:
+                pass
             continue
-        COMMANDS_MAP[name] = command_class
         if name in registered or name in _REGISTERED_COMMANDS:
             _REGISTERED_COMMANDS.add(name)
             continue
@@ -144,7 +152,12 @@ def register_commands() -> None:
             FreeCADGui.addCommand(name, command_class())
             _REGISTERED_COMMANDS.add(name)
         except Exception as exc:
-            _report_command_import_error(name, exc)
+            try:
+                import FreeCAD as App
+                App.Console.PrintWarning(tr("command_registration_failed", command=name, error=exc) + "\\n")
+            except Exception:
+                pass
+
 
 class _SMBSAutoOpenObserver:
     """Auto-resume an embedded SMBS session when FreeCAD finishes opening it."""
@@ -188,8 +201,8 @@ def _show_manufacturing_disclaimer() -> None:
 
 
 class SMBSWorkbench(Workbench):
-    MenuText = "PressBrakeSim"
-    ToolTip = "SheetMetal press-brake bending preview and tooling"
+    MenuText = "BendSeq"
+    ToolTip = "Sheet-metal bending sequence, tooling and verification"
     Icon = str(_ICON_ROOT / "gui_workbench.svg")
 
     def Initialize(self) -> None:
@@ -232,8 +245,8 @@ class SMBSWorkbench(Workbench):
         name = getattr(document, "Name", None)
         if not name:
             return
-        from freecad.bendseq.commands.pressbrake_2d import _qt
-        QtCore, _QtGui, _QtWidgets = _qt()
+        from freecad.bendseq.ui.qt_compat import qt_modules
+        QtCore, _QtGui, _QtWidgets = qt_modules()
         QtCore.QTimer.singleShot(0, lambda: self._resume_saved_document(name))
 
     def _resume_saved_document(self, name):
@@ -267,6 +280,7 @@ class SMBSWorkbench(Workbench):
             # The command builds native FreeCAD Tasks/MDI once; load_part()
             # validates the saved geometry and restores all settings.
             try:
+                from freecad.bendseq.commands.pressbrake_2d import PressBrake2DCommand
                 PressBrake2DCommand().Activated(
                     document=document, selection=unfold,
                 )
