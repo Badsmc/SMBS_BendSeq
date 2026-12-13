@@ -169,7 +169,7 @@ def ensure_demo_tool_library(library_root):
             "skipped": sorted(existing_user_tools),
             "errors": [],
         }
-        marker.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\\n",
+        marker.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n",
                           encoding="utf-8")
         return state
 
@@ -205,7 +205,7 @@ def ensure_demo_tool_library(library_root):
     }
     if not errors:
         temporary = marker.with_name(marker.name + ".tmp")
-        temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\\n",
+        temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n",
                              encoding="utf-8")
         temporary.replace(marker)
     return state
