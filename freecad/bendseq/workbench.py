@@ -160,7 +160,7 @@ def _show_manufacturing_disclaimer() -> None:
         # Keep startup robust if the host Qt UI is not available.
         try:
             import FreeCAD as App
-            App.Console.PrintWarning(tr("smbs_manufacturing_warning_console") + "\\n")
+            App.Console.PrintWarning(tr("smbs_manufacturing_warning_console") + "\n")
         except Exception:
             pass
 
