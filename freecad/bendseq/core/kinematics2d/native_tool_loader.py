@@ -210,7 +210,7 @@ def _measured_source_length_mm(raw_cad_shape: Any, declared_length_mm: Any, tool
     elif abs(declared - measured) > max(0.1, measured * 0.001):
         message = (
             f"{tool_id}: sidecar length {declared:.3f} mm differs from native CAD "
-            f"length {measured:.3f} mm; using native CAD geometry.\\n"
+            f"length {measured:.3f} mm; using native CAD geometry.\n"
         )
     else:
         message = ""
