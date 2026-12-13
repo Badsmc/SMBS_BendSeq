@@ -52,10 +52,16 @@ class ToolingSettingsCommand:
     icon = "btn_tooling_library.svg"
 
     def GetResources(self):
-        return {"MenuText": tr(self.label), "ToolTip": tr(self.label),
+        tooltip = tr(self.label)
+        if self.action == "layout":
+            tooltip += " " + tr("load_a_part_first")
+        return {"MenuText": tr(self.label), "ToolTip": tooltip,
                 "Pixmap": str(icon_path(self.icon))}
 
     def IsActive(self):
+        if self.action == "layout":
+            from freecad.bendseq.commands.pressbrake_2d import _has_loaded_part
+            return _has_loaded_part()
         return True
 
     def Activated(self):
@@ -112,6 +118,6 @@ class VirtualClampsCommand(ToolingSettingsCommand):
 
 
 class ToolLayoutCommand(ToolingSettingsCommand):
-    label = "calculate_tool_layout"
+    label = "stations"
     icon = "btn_tool_layout.svg"
     action = "layout"
