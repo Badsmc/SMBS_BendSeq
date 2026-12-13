@@ -77,6 +77,23 @@ class TranslationCatalogTest(unittest.TestCase):
                     missing.append(f"{source_file.relative_to(ROOT)}:{node.lineno}: {source[:90]}")
         self.assertEqual(missing, [])
 
+
+    def test_source_and_catalogs_do_not_double_escape_newlines(self):
+        repo_root = ROOT.parents[1]
+        violations = []
+        double_escaped_newline = "\\\\n"
+        for source_file in repo_root.rglob("*.py"):
+            if "tests" in source_file.parts or ".git" in source_file.parts:
+                continue
+            source = source_file.read_text(encoding="utf-8")
+            if double_escaped_newline in source:
+                violations.append(str(source_file.relative_to(repo_root)))
+        for locale in ("en", "ru"):
+            catalog_path = ROOT / "resources" / "translations" / locale / "catalog.json"
+            if double_escaped_newline in catalog_path.read_text(encoding="utf-8"):
+                violations.append(str(catalog_path.relative_to(repo_root)))
+        self.assertEqual(violations, [])
+
     def test_catalog_keys_are_english_identifiers(self):
         english = json.loads((ROOT / "resources/translations/en/catalog.json").read_text(encoding="utf-8"))
         russian = json.loads((ROOT / "resources/translations/ru/catalog.json").read_text(encoding="utf-8"))
