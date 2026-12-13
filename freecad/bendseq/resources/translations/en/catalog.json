@@ -1222,5 +1222,7 @@
   "workbench_preferences_unavailable": "Workbench preferences are unavailable: {error}",
   "load_part": "Load part",
   "mesh_3d": "Mesh 3D",
-  "stations": "Stations"
+  "stations": "Stations",
+  "check": "Check",
+  "result": "Result"
 }
