@@ -52,3 +52,33 @@ The following have not been verified by this first pass and must not be treated 
 8. Revisit the final menu/toolbar and clean-install smoke tests.
 
 No production warning or UNVERIFIED/NOT CHECKED state is to be removed or weakened.
+
+
+## Second-pass findings: clean-install tooling and test fixtures
+
+The second pass inspected the user-data migration, tooling path resolver, native parametric generator, Coin3D machine loader, and the fixture-oriented tests.
+
+### Confirmed
+
+- `paths.initialized_tool_library()` invokes `migrate_user_data()` and returns the user library root. `ToolLibrary25D()` uses this path when no explicit root is passed. The library's punch/die directories are created on demand.
+- The shipped `resources/default_toollibrary/punch` and `die` directories contain only `.gitkeep`; the accompanying README explicitly says no punch/die CAD profiles are distributed.
+- Original parametric recipes already exist in `core/kinematics2d/parametric_tool.py`. Native FreeCAD generation exists in `integration/parametric_tool_native.py:create_tool()`, but current call sites are in the interactive parametric-tool dialog. There is no confirmed first-run seed function that creates a demo punch/die set automatically.
+- The current starter recipe metadata marks `manufacturing_certified=False`, but does not yet consistently expose the exact user-facing label `demo, not certified`.
+- The installation still contains Backgauge, Clamp, machine-frame and press FCStd models plus sidecars. `user_data_migration.py` copies files from `resources/default_toollibrary` into the per-user library as bundled defaults. The README calls these machine assets separate from punch/die profiles and describes the machine frame as user-provided; provenance/licensing for these files still needs explicit confirmation before deleting or redistributing them.
+- `coin3d_machine.py` raises `FileNotFoundError` when the machine-frame or backgauge FCStd resource is missing. This module does not itself implement the requested procedural fallback. Caller-level exception handling and the full Coin3D-disabled path still require inspection.
+- The inspected tests for machine-frame and clamp geometry create synthetic FCStd-named files and sidecars under `TemporaryDirectory`; they do not depend on a personal CAD file. Parametric-tool tests generate DXF files under temporary directories. The inspected migration tests create their own temporary legacy roots.
+- `manual_mode_config.py` reads `resources/manual_mode_settings.ini` from the installation at import time. It does not write to that file, but the FAST feature switch is not stored in FreeCAD ParamGet.
+
+### Remaining audit scope
+
+- The above fixture review covered the machine-frame, DXF editor, FCStd import, parametric tooling, station persistence, migration, startup diagnostics, native preferences, PDF export and station PDF tests. It is not yet a line-by-line audit of all 59 test modules.
+- Machine-frame, backgauge, clamp and press CAD asset provenance/licensing has not been established. Do not remove or repackage these files until their status is clarified.
+- Missing-resource fallback must be added at a level that leaves 2D tooling, sequence search and non-Coin3D operation usable. A missing frame must disable only the frame preview; a missing backgauge model must use a clearly labelled simplified procedural gauge, not abort the session.
+- Demo-tool creation should run only in a real FreeCAD runtime with Part available, be idempotent, never overwrite user tools, and leave the library usable if native CAD generation fails.
+
+### Work completed after the baseline audit
+
+- Diagnostic JSON and faulthandler output now target `FreeCAD/BendSeq/logs`, with startup rotation (5 MiB, five backups).
+- Double-escaped newline sequences were corrected in the two Python call sites, the English and Russian JSON catalogs, and one additional native-tool diagnostic.
+- Regression tests cover the user log directory, journal rotation and double-escaped newline detection.
+- The existing Addon preflight workflow now runs on `dev-manual-fixes`; the latest completed run passed Python 3.11, Python 3.12, Qt PDF tests and Qt translation compilation.
