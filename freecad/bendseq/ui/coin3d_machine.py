@@ -442,7 +442,7 @@ class CoinMachineScene:
                     component.addChild(motion)
                     component.addChild(item)
                     self.frame.addChild(component)
-            except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
+            except (ImportError, OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
                 self.frame_error = tr("machine_89c98c9c", error=exc)
             else:
                 self.frame_error = ""
