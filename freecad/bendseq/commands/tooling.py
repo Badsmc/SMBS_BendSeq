@@ -33,7 +33,7 @@ class ToolingCommand:
             PressBrake2DCommand().Activated()
             workspace = get_workspace_widget()
         if workspace is None:
-            raise RuntimeError("PressBrakeSim workspace did not open")
+            raise RuntimeError("BendSeq workspace did not open")
         if activate_task_dialog(workspace, "full_tooling_library"):
             return
         try:
