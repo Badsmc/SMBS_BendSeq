@@ -142,23 +142,8 @@ def _tooling_status_text(setup):
 
 def _qt():
     """Return QtCore, QtGui, QtWidgets for FreeCAD-supported bindings."""
-    try:
-        # FreeCAD 1.x exposes a PySide compatibility shim. On Qt6 it has
-        # QtWidgets separately; on older PySide/Qt4 widgets live in QtGui.
-        from PySide import QtCore, QtGui
-        try:
-            from PySide import QtWidgets
-        except ImportError:
-            QtWidgets = QtGui
-        return QtCore, QtGui, QtWidgets
-    except ImportError:
-        try:
-            from PySide2 import QtCore, QtGui, QtWidgets
-            return QtCore, QtGui, QtWidgets
-        except ImportError:
-            from PySide6 import QtCore, QtGui, QtWidgets
-            return QtCore, QtGui, QtWidgets
-
+    from freecad.bendseq.ui.qt_compat import qt_modules
+    return qt_modules()
 
 def _qt_validity_check(qt_core):
     """Resolve the binding from the Qt runtime, including FreeCAD's PySide alias."""
