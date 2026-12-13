@@ -2452,7 +2452,7 @@ class _PreviewPanel:
                 )
                 self.manual_lift_probe_btn.clicked.connect(self._inspect_assisted_retract)
                 self.manual_lift_probe_btn.setEnabled(False)
-                    self.manual_lift_probe_btn.hide()
+                self.manual_lift_probe_btn.hide()
                 self.manual_lift_preview_btn = style_action(
                     QtWidgets.QPushButton(tr("preview_assisted_lift_in_simulation")),
                     compact=True,
@@ -2463,7 +2463,7 @@ class _PreviewPanel:
                 )
                 self.manual_lift_preview_btn.clicked.connect(self._play_assisted_retract_preview)
                 self.manual_lift_preview_btn.setEnabled(False)
-                    self.manual_lift_preview_btn.hide()
+                self.manual_lift_preview_btn.hide()
                 self.manual_release_probe_btn = style_action(
                     QtWidgets.QPushButton(tr("check_lateral_withdrawal_with_occ")),
                     compact=True,
@@ -2474,9 +2474,6 @@ class _PreviewPanel:
                 )
                 self.manual_release_probe_btn.clicked.connect(self._inspect_assisted_release)
                 self.manual_release_probe_btn.setEnabled(False)
-                    self.manual_release_probe_btn.hide()
-                self.manual_lift_probe_btn.hide()
-                self.manual_lift_preview_btn.hide()
                 self.manual_release_probe_btn.hide()
                 self.manual_lift_probe_hint = QtWidgets.QLabel(
                     tr("assisted_lift_is_experimental_first_identify_a_punch_collision")
@@ -6473,8 +6470,10 @@ class _PreviewPanel:
                     self.press_cycle.assisted_retract_preview_bends.clear()
                 if hasattr(self, "manual_lift_preview_btn"):
                     self.manual_lift_preview_btn.setEnabled(False)
+                    self.manual_lift_preview_btn.hide()
                 if hasattr(self, "manual_release_probe_btn"):
                     self.manual_release_probe_btn.setEnabled(False)
+                    self.manual_release_probe_btn.hide()
                 self._collision_display_active = False
                 if hasattr(self, "manual_show_collision_btn"):
                     self.manual_show_collision_btn.setEnabled(False)
@@ -6484,6 +6483,8 @@ class _PreviewPanel:
                     self.manual_exact_occ_btn.hide()
                 if hasattr(self, "manual_lift_probe_btn"):
                     self.manual_lift_probe_btn.setEnabled(False)
+                    self.manual_lift_probe_btn.hide()
+                    self.manual_lift_probe_hint.hide()
                     self.manual_lift_probe_hint.setText(
                         tr("assisted_lift_is_experimental_first_identify_a_punch_collision")
                     )
@@ -8141,6 +8142,8 @@ class _PreviewPanel:
                     self._last_assisted_lift_report = None
                     self._collision_display_active = False
                     self.manual_lift_probe_btn.setEnabled(False)
+                    self.manual_lift_probe_btn.hide()
+                    self.manual_lift_probe_hint.hide()
                     self.manual_lift_probe_hint.setText(
                         tr("checking_the_sequence_assisted_lift_becomes_available_if_a")
                     )
@@ -8239,6 +8242,8 @@ class _PreviewPanel:
                         self.manual_exact_occ_btn.setEnabled(False)
                         self.manual_exact_occ_btn.hide()
                         self.manual_lift_probe_btn.setEnabled(False)
+                        self.manual_lift_probe_btn.hide()
+                        self.manual_lift_probe_hint.hide()
                         self.manual_lift_probe_hint.setText(
                             tr("assisted_lift_no_confirmed_punch_collision_during_retract_yet")
                         )
