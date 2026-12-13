@@ -34,6 +34,7 @@ class ParametricToolTest(unittest.TestCase):
                     meta = tooling_metadata(recipe)
                     self.assertEqual(meta["metadata"]["segments"], [])
                     self.assertFalse(meta["metadata"]["manufacturing_certified"])
+                    self.assertEqual(meta["metadata"]["demo_status"], "DEMO — NOT CERTIFIED")
 
     def test_invalid_geometry_and_names(self):
         for recipe in (ToolRecipe("../bad"), ToolRecipe("bad", height=3),
