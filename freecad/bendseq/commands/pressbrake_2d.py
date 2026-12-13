@@ -26,7 +26,7 @@ from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
 from freecad.bendseq.icon_theme import set_action_icon
 
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
-    debug_event as _debug_event,
+    debug_event as _desktop_debug_event,
 )
 from freecad.bendseq.core.kinematics2d.fold_sequence import (
     BendSequenceController,
@@ -193,17 +193,17 @@ def _qt_validity_check(qt_core):
 
 def _log(message):
     """Write normal diagnostics to the per-user BendSeq JSON journal."""
-    _debug_event("FREECAD_INFO", message=str(message))
+    _desktop_debug_event("FREECAD_INFO", message=str(message))
 
 
 def _warn(message):
     """Log warning without FreeCAD's potentially reentrant NotificationArea."""
-    _debug_event("FREECAD_WARNING", message=str(message))
+    _desktop_debug_event("FREECAD_WARNING", message=str(message))
 
 
 def _error(message):
     """Log traceback or error in the per-user BendSeq debug JSON."""
-    _debug_event("FREECAD_ERROR", message=str(message))
+    _desktop_debug_event("FREECAD_ERROR", message=str(message))
 
 
 def get_runtime_git_info() -> dict:
@@ -721,7 +721,7 @@ class _SMBSNativeTaskPanel:
     def _detach(self, *, destroying=False, reason="external_close"):
         if not self._attached:
             return
-        _debug_event("TASKS_CLOSE_DETACH", panel="SMBS_NativeTasksRoot",
+        _desktop_debug_event("TASKS_CLOSE_DETACH", panel="SMBS_NativeTasksRoot",
                              reason=reason, document=getattr(self.workspace, "_smbs_document_name", None))
         self._attached = False
         workspace = self.workspace
@@ -855,7 +855,7 @@ def show_workspace_controls(workspace, tab=None):
     from freecad.bendseq.ui.pressbrake_theme import OUTER_MARGIN, SECTION_GAP
 
     if not _workspace_is_live(workspace):
-        _debug_event("TASKS_OPEN_SKIPPED", reason="workspace_closed")
+        _desktop_debug_event("TASKS_OPEN_SKIPPED", reason="workspace_closed")
         return None
 
     if tab is not None and 0 <= int(tab) < workspace._task_stack.count():
@@ -880,7 +880,7 @@ def show_workspace_controls(workspace, tab=None):
     active = bool(Gui.Control.activeDialog())
     panel = getattr(workspace, "_native_task_panel", None)
     if panel is not None and active and panel.owns_active_dialog(Gui.Control):
-        _debug_event(
+        _desktop_debug_event(
             "TASKS_SWITCH_SECTION", section=str(caption), index=tab,
         )
         # FreeCAD Tasks already owns this form. Never call showDialog
@@ -899,7 +899,7 @@ def show_workspace_controls(workspace, tab=None):
         panel.closed()
 
     if active:
-        _debug_event(
+        _desktop_debug_event(
             "TASKS_OPEN_BLOCKED", reason="another_freecad_task_active",
             requested_section=str(caption),
         )
@@ -973,7 +973,7 @@ def show_workspace_controls(workspace, tab=None):
         raise
     workspace._on_task_status_change(workspace.status.text())
     workspace.show_task_panel_btn.hide()
-    _debug_event(
+    _desktop_debug_event(
         "TASKS_OPENED", section=str(caption), selected_tab=tab,
         stacked_pages=workspace._task_stack.count(),
     )
@@ -1009,7 +1009,7 @@ def retire_part_tasks(workspace):
         widget = dialogs.get(key)
         if widget is not None and workspace._qt_is_valid(widget):
             widget.reject()
-            _debug_event("SPECIALIST_TASK_RETIRED", key=key)
+            _desktop_debug_event("SPECIALIST_TASK_RETIRED", key=key)
 
 
 def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
@@ -1094,7 +1094,7 @@ def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
                         header = getattr(workspace, "_task_section_label", None)
                         if header is not None and workspace._qt_is_valid(header):
                             header.setTitle(workspace._task_page_titles.get(fallback, tr("tasks")))
-        _debug_event("SPECIALIST_TASK_CLOSED", key=key, result=int(_result))
+        _desktop_debug_event("SPECIALIST_TASK_CLOSED", key=key, result=int(_result))
         page.deleteLater()
 
     def on_close():
@@ -1106,7 +1106,7 @@ def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
     if close_btn is not None:
         close_btn.clicked.connect(on_close)
     workspace._install_automatic_debug_ui_signals(QtWidgets, root=widget)
-    _debug_event(
+    _desktop_debug_event(
         "SPECIALIST_TASK_OPENED", key=str(key), title=str(title),
     )
     show_workspace_controls(workspace, tab=index)
@@ -1137,7 +1137,7 @@ def close_workspace_controls(workspace):
     panel.closed()
     if owns:
         Gui.Control.closeDialog()
-    _debug_event("TASKS_CLOSE_REQUESTED")
+    _desktop_debug_event("TASKS_CLOSE_REQUESTED")
 
 
 def _has_loaded_part():
@@ -1193,7 +1193,7 @@ class PressBrake2DCommand:
                 # Closing the MDI window can leave a valid but retired widget
                 # behind (WA_DeleteOnClose=False). Never reuse its stopped
                 # timer, detached Tasks or released Coin scene.
-                _debug_event(
+                _desktop_debug_event(
                     "WORKSPACE_STALE_REPLACED",
                     closing=getattr(workspace, "_closing", None),
                 )
@@ -1240,14 +1240,14 @@ class PressBrake2DCommand:
                         # Remove the shell after the Close dispatch unwinds;
                         # deleting it inside the native handler is unsafe.
                         QtCore.QTimer.singleShot(0, self._retire)
-                    _debug_event("WORKSPACE_MDI_CLOSE_COMPLETED",
+                    _desktop_debug_event("WORKSPACE_MDI_CLOSE_COMPLETED",
                                          visible=self.isVisible())
 
             def _retire(self):
                 mdi.removeSubWindow(self)
                 self.hide()
                 self.deleteLater()
-                _debug_event("WORKSPACE_MDI_REMOVED")
+                _desktop_debug_event("WORKSPACE_MDI_REMOVED")
 
         window = WorkspaceSubWindow()
         window.setObjectName(name)
@@ -1258,7 +1258,7 @@ class PressBrake2DCommand:
         class WorkspaceLifetimeGuard(QtCore.QObject):
             def eventFilter(self, watched, event):
                 if event.type() == QtCore.QEvent.DeferredDelete and not widget._closing:
-                    _debug_event(
+                    _desktop_debug_event(
                         "WORKSPACE_UNEXPECTED_DELETE_BLOCKED",
                         object_name=watched.objectName(),
                         stack=traceback.format_stack(limit=24),
@@ -1757,7 +1757,7 @@ class _PreviewPanel:
                         self.runtime_git_info["git_commit"],
                     )
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "SMBS_RUNTIME_READY",
                     runtime=self.runtime_git_info,
                     qt_version=QtCore.qVersion(),
@@ -1930,7 +1930,7 @@ class _PreviewPanel:
 
                 from freecad.bendseq.ui.coin3d_viewer import create_coin_viewer
                 self._preview_3d = create_coin_viewer(self)
-                _debug_event(
+                _desktop_debug_event(
                     "COIN3D_RENDERER_SELECTED",
                     available=self._preview_3d._available,
                     native_document_view=self._preview_3d._native,
@@ -2008,7 +2008,7 @@ class _PreviewPanel:
                         # native move. Rebuilding QTreeWidget/QToolButton
                         # children inside dropEvent can invalidate C++ items.
                         owner._staged_dnd_in_progress = True
-                        _debug_event(
+                        _desktop_debug_event(
                             "STAGED_DROP_BEGIN",
                             current_order=[
                                 step.operation_id
@@ -2121,7 +2121,7 @@ class _PreviewPanel:
                         widget.text() if hasattr(widget, "text") and
                         callable(widget.text) else ""
                     )
-                    _debug_event(
+                    _desktop_debug_event(
                         "OPERATOR_UI_ACTION",
                         action=str(action),
                         widget=widget_name or type(widget).__name__,
@@ -3273,7 +3273,7 @@ class _PreviewPanel:
 
             def _trace_event(self, name, **fields):
                 # Always-on per-user JSON, independent of optional JSONL.
-                _debug_event(str(name), **fields)
+                _desktop_debug_event(str(name), **fields)
                 if self.motion_trace is not None and self.motion_trace.is_open:
                     try:
                         self.motion_trace.event(name, **fields)
@@ -3323,12 +3323,12 @@ class _PreviewPanel:
                     if full_debug:
                         self._last_debug_frame_at = now
                         self._last_debug_frame_signature = signature
-                        _debug_event("PREVIEW_GEOMETRY_FRAME", frame=frame)
+                        _desktop_debug_event("PREVIEW_GEOMETRY_FRAME", frame=frame)
                     if tracing:
                         trace.record(frame)
                         self._trace_frame_dt = None
                 except Exception as exc:
-                    _debug_event("PREVIEW_FRAME_ERROR", error=str(exc), bend_id=bend_id)
+                    _desktop_debug_event("PREVIEW_FRAME_ERROR", error=str(exc), bend_id=bend_id)
                     if tracing:
                         self.trace_status.setText(tr("trace_error", error=exc))
                         self._finish_motion_trace("TRACE_FRAME_ERROR")
@@ -3465,7 +3465,7 @@ class _PreviewPanel:
                             # against the same authoritative frame here.
                         )
                         comparison = compare_native_placement_matrices(expected, actual)
-                        _debug_event(
+                        _desktop_debug_event(
                             "MANUAL_NATIVE_PREVIEW_POSE_COMPARISON",
                             bend_id=bend_id, phase=actual["phase"], evidence=comparison,
                         )
@@ -3519,7 +3519,7 @@ class _PreviewPanel:
                         )
                         if incomplete_operation_tooling:
                             message += " · " + tr("the_check_is_incomplete")
-                            _debug_event(
+                            _desktop_debug_event(
                                 "COIN3D_SHEET_ONLY_PREVIEW",
                                 reason="INCOMPLETE_PER_OPERATION_TOOLING",
                                 assignments=len(operation_book),
@@ -3637,7 +3637,7 @@ class _PreviewPanel:
                         self._trace_drawn_frame(placement, ram_z, stations, contact)
                     if self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
                         self._last_3d_debug_at = now
-                        _debug_event(
+                        _desktop_debug_event(
                             "COIN3D_FRAME", bend_id=bend_id, face_count=len(faces),
                             fold_mesh_reused=reused_fold_mesh,
                             frame_interval_ms=round((now - previous) * 1000, 2),
@@ -3647,13 +3647,13 @@ class _PreviewPanel:
                     return True
                 except Exception as exc:
                     if not self._playback_alive():
-                        _debug_event("COIN3D_LIFETIME_ERROR", bend_id=bend_id,
+                        _desktop_debug_event("COIN3D_LIFETIME_ERROR", bend_id=bend_id,
                                              error=str(exc), traceback=traceback.format_exc(),
                                              qt_state=self._qt_debug_state())
                         return False
                     message = "Coin3D: " + str(exc)
                     if message != self._coin_last_error:
-                        _debug_event(
+                        _desktop_debug_event(
                             "COIN3D_PREVIEW_ERROR", bend_id=bend_id, message=message,
                             traceback=traceback.format_exc(),
                         )
@@ -4181,7 +4181,7 @@ class _PreviewPanel:
                 layout.addWidget(clear_btn)
 
                 plans_by_bend = dict(reports)
-                _debug_event(
+                _desktop_debug_event(
                     "TOOL_ASSEMBLY_CALCULATED", bend_order=order,
                     punch_stock=p_inventory, die_stock=d_inventory,
                     plans=plans_by_bend,
@@ -4245,7 +4245,7 @@ class _PreviewPanel:
                         return
                     end_preview()
                     self._apply_tool_assembly(assembly)
-                    _debug_event(
+                    _desktop_debug_event(
                         "TOOL_ASSEMBLY_APPLIED", bend_order=order,
                         punch_sections=assembly.punch_spans_xm, die_sections=assembly.die_spans_xm,
                         clamp_zones=assembly.clamp_spans_xm,
@@ -4426,7 +4426,7 @@ class _PreviewPanel:
                     )
                 except (BendTemplateError, OSError, ValueError) as exc:
                     self.status.setText(tr("template_not_saved") + tr_message(exc))
-                    _debug_event(
+                    _desktop_debug_event(
                         "FAST_TEMPLATE_SAVE_ERROR",
                         error=type(exc).__name__ + ":" + str(exc),
                     )
@@ -4436,7 +4436,7 @@ class _PreviewPanel:
                         stored["title"]
                     )
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "FAST_TEMPLATE_SAVED", title=stored["title"],
                     template_id=stored["template_id"],
                     shape_sha256=stored["shape_sha256"],
@@ -4453,7 +4453,7 @@ class _PreviewPanel:
                 ignore_segments = preferences.value(
                     "auto_tool/ignore_segments", False, type=bool
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "FAST_AUTO_TOOLING_ENTRY",
                     ignore_segments=bool(ignore_segments),
                     virtual_active_bend_length=bool(
@@ -4476,7 +4476,7 @@ class _PreviewPanel:
                     visible_number=None, station_setup=None):
                 """Commit a shortlist candidate outside the Qt dialog loop."""
                 if not self._playback_alive():
-                    _debug_event(
+                    _desktop_debug_event(
                         "FAST_APPLY_SKIPPED", reason="workspace_destroyed"
                     )
                     return
@@ -4490,7 +4490,7 @@ class _PreviewPanel:
                     self._flat_view, self._task_stack,
                 )
                 if not all(self._qt_is_valid(w) for w in required_widgets):
-                    _debug_event(
+                    _desktop_debug_event(
                         "FAST_APPLY_SKIPPED", reason="task_widgets_destroyed",
                         qt_state=self._qt_debug_state(),
                     )
@@ -4511,7 +4511,7 @@ class _PreviewPanel:
                 )
                 old_bend_orientation = dict(self._manual_orientation_overrides)
                 old_advisory = set(self._fast_advisory_orientation_keys)
-                _debug_event(
+                _desktop_debug_event(
                     "FAST_APPLY_STARTED",
                     selected=selected.to_dict(), qt_state=self._qt_debug_state(),
                 )
@@ -4570,7 +4570,7 @@ class _PreviewPanel:
                     if station_setup is not None:
                         self._invalidate_station_draft_evidence()
                         self._update_station_assignment_column()
-                    _debug_event(
+                    _desktop_debug_event(
                         "FAST_CANDIDATE_APPLIED",
                         selected=selected.to_dict(),
                         evidence="UNVERIFIED_3D_NOT_CHECKED",
@@ -4580,7 +4580,7 @@ class _PreviewPanel:
                     if not self._playback_alive():
                         # FreeCAD/Qt has destroyed the host: NEVER touch
                         # labels, dialog, timer or native task controls now.
-                        _debug_event(
+                        _desktop_debug_event(
                             "FAST_APPLY_HOST_DESTROYED",
                             error=str(exc), traceback=traceback.format_exc(),
                         )
@@ -4743,7 +4743,7 @@ class _PreviewPanel:
 
             def _update_tooling_status_label(self):
                 if not self._playback_alive() or not self._qt_is_valid(self.tooling_status):
-                    _debug_event(
+                    _desktop_debug_event(
                         "TOOLING_STATUS_UPDATE_SKIPPED", reason="host_destroyed",
                     )
                     return
@@ -4894,7 +4894,7 @@ class _PreviewPanel:
                 selected_reverse = reverse_axis_for_operation(
                     choices, bend_id, operation_id
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_LOADING_180_CHANGED",
                     bend_id=bend_id,
                     operation_id=operation_id,
@@ -5285,13 +5285,13 @@ class _PreviewPanel:
                             if self.session is not None and hasattr(self.session, "cross_section")
                             else None
                         )
-                        _debug_event(
+                        _desktop_debug_event(
                             "OPERATION_TOOLING_CYCLE_READY",
                             assignments=signature, identities=identities,
                             evidence="ASSIGNED_TOOLING_USED_UNVERIFIED_UNTIL_COLLISION_REVIEW",
                         )
                     except Exception as exc:
-                        _debug_event(
+                        _desktop_debug_event(
                             "OPERATION_TOOLING_CYCLE_BLOCKED",
                             error=str(exc), assignments=signature,
                         )
@@ -5309,7 +5309,7 @@ class _PreviewPanel:
                         ]
                         if missing:
                             message = "Unresolved punch/die assignment: " + ", ".join(missing)
-                            _debug_event(
+                            _desktop_debug_event(
                                 "OPERATION_TOOLING_CYCLE_BLOCKED",
                                 error=message, assignments=signature,
                             )
@@ -5526,7 +5526,7 @@ class _PreviewPanel:
                     self._latest_mesh_collision = None
                     if self._qt_is_valid(self.mesh_show_collision_btn):
                         self.mesh_show_collision_btn.hide()
-                    _debug_event(
+                    _desktop_debug_event(
                         "AUTO_OPERATION_TOOLING_DEFAULTS_UPDATED",
                         punch_tool_id=punch.tool_id, die_tool_id=die.tool_id,
                         punch_reversed=bool(punch.punch_reversed),
@@ -5742,7 +5742,7 @@ class _PreviewPanel:
                     return (), None, ""
                 if not model.automatic and model.part_label and model.part_label != self.session.part_label:
                     note = tr("stations_gauge_manual_no_contact")
-                    _debug_event("STATION_GAUGE_REJECTED", operation_id=operation.operation_id,
+                    _desktop_debug_event("STATION_GAUGE_REJECTED", operation_id=operation.operation_id,
                                          station_id=station.station_id, reason="manual_target_part_mismatch")
                     return (), None, note
                 try:
@@ -5753,10 +5753,10 @@ class _PreviewPanel:
                         die_obstacles=die_envelopes_for_gauge(meshes),
                     )
                 except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:
-                    _debug_event("STATION_GAUGE_REJECTED", operation_id=operation.operation_id,
+                    _desktop_debug_event("STATION_GAUGE_REJECTED", operation_id=operation.operation_id,
                                          station_id=station.station_id, error=str(exc))
                     return (), None, tr("gauge_limit_geometry_unavailable", error=str(exc))
-                _debug_event(
+                _desktop_debug_event(
                     "STATION_GAUGE_RESOLVED" if result.contact else "STATION_GAUGE_REJECTED",
                     operation_id=operation.operation_id, station_id=station.station_id,
                     stations_xm=result.stations, contact_sz=result.contact,
@@ -5788,7 +5788,7 @@ class _PreviewPanel:
                     existing_timer.stop()
                 animation = None
                 station_cycle = None
-                _debug_event("STATION_PREVIEW_START", operation_id=operation_id,
+                _desktop_debug_event("STATION_PREVIEW_START", operation_id=operation_id,
                                      station_id=station.station_id if station else None,
                                      stations=[s.station_id for s in setup.stations])
                 try:
@@ -5915,7 +5915,7 @@ class _PreviewPanel:
                         destination, path = animation
                         started = time.monotonic()
                         self._station_transfer_timer = transfer_timer
-                        _debug_event("STATION_TRANSFER_START", operation_id=operation_id,
+                        _desktop_debug_event("STATION_TRANSFER_START", operation_id=operation_id,
                                              station_from=station.station_id, station_to=destination.station_id,
                                              duration_s=path.duration_s, distance_mm=path.translation_distance_mm,
                                              collision_validated=False)
@@ -5942,17 +5942,17 @@ class _PreviewPanel:
                                         self.tool_library.library_root, next_stations, next_contact,
                                     )
                                     if gauge_error:
-                                        _debug_event("STATION_GAUGE_RENDER_FAILED",
+                                        _desktop_debug_event("STATION_GAUGE_RENDER_FAILED",
                                                              station_id=destination.station_id, error=gauge_error)
                                     self._coin_frame_status.setText(" · ".join(
                                         filter(None, (note, next_note, gauge_error, *messages))
                                     ))
-                                    _debug_event("STATION_TRANSFER_END", station_id=destination.station_id,
+                                    _desktop_debug_event("STATION_TRANSFER_END", station_id=destination.station_id,
                                                          collision_validated=False)
                             except Exception as exc:
                                 transfer_timer.stop()
                                 self._coin_frame_status.setText(str(exc))
-                                _debug_event("STATION_TRANSFER_ERROR", operation_id=operation_id,
+                                _desktop_debug_event("STATION_TRANSFER_ERROR", operation_id=operation_id,
                                                      error=str(exc), traceback=traceback.format_exc())
 
                         old_frame = getattr(transfer_timer, "_smbs_frame", None)
@@ -5964,13 +5964,13 @@ class _PreviewPanel:
 
                     self._coin_frame_status.setText(" · ".join(filter(None, (note, gauge_note, *messages))))
                     note = " · ".join(filter(None, (note, gauge_note)))
-                    _debug_event("STATION_PREVIEW_READY", operation_id=operation_id,
+                    _desktop_debug_event("STATION_PREVIEW_READY", operation_id=operation_id,
                                          station_id=station.station_id if station else None,
                                          tool_count=len(meshes), machine_messages=messages)
                 except Exception as exc:
                     if cycle_timer is not None:
-                        _debug_event("STATION_CYCLE_REJECTED", error=str(exc))
-                    _debug_event("STATION_PREVIEW_FAILED", operation_id=operation_id,
+                        _desktop_debug_event("STATION_CYCLE_REJECTED", error=str(exc))
+                    _desktop_debug_event("STATION_PREVIEW_FAILED", operation_id=operation_id,
                                          station_id=station.station_id if station else None,
                                          error=str(exc), traceback=traceback.format_exc())
                     raise
@@ -5986,7 +5986,7 @@ class _PreviewPanel:
                 last_index = None
                 gauge_stations, gauge_contact, gauge_note = (), None, ""
                 self._station_transfer_timer = timer
-                _debug_event("STATION_CYCLE_START", operations=[
+                _desktop_debug_event("STATION_CYCLE_START", operations=[
                     (step.operation_id, station_id) for step, station_id in zip(steps, station_ids)
                 ], collision_validated=False)
 
@@ -5996,7 +5996,7 @@ class _PreviewPanel:
                             or session.station_draft is not setup
                             or session.controller.operation_steps != initial_order or self.playing):
                         timer.stop()
-                        _debug_event("STATION_CYCLE_INTERRUPTED", reason="preview_context_changed")
+                        _desktop_debug_event("STATION_CYCLE_INTERRUPTED", reason="preview_context_changed")
                         return
                     now = time.monotonic()
                     try:
@@ -6016,7 +6016,7 @@ class _PreviewPanel:
                                 gauge_stations, gauge_contact, gauge_note = self._station_backgauge_target(
                                     setup, op, faces, meshes,
                                 )
-                            _debug_event(
+                            _desktop_debug_event(
                                 "STATION_CYCLE_PHASE", operation_id=op.operation_id,
                                 station_id=station_ids[index], phase=phase.value,
                                 angle_deg=cycle.current_angle_deg, ram_z_mm=cycle.ram_z_mm,
@@ -6040,11 +6040,11 @@ class _PreviewPanel:
                         ))))
                         if phase == CyclePhase.COMPLETED:
                             timer.stop()
-                            _debug_event("STATION_CYCLE_END", collision_validated=False)
+                            _desktop_debug_event("STATION_CYCLE_END", collision_validated=False)
                     except Exception as exc:
                         timer.stop()
                         self._coin_frame_status.setText(str(exc))
-                        _debug_event("STATION_CYCLE_ERROR", operation_id=steps[cycle.active_index].operation_id,
+                        _desktop_debug_event("STATION_CYCLE_ERROR", operation_id=steps[cycle.active_index].operation_id,
                                              error=str(exc), traceback=traceback.format_exc())
 
                 old_frame = getattr(timer, "_smbs_frame", None)
@@ -6070,7 +6070,7 @@ class _PreviewPanel:
                     raise ValueError(tr("auto_tool_stale"))
                 run = uuid4().hex
                 def trace(event, **data):
-                    _debug_event("STATION_FAST_" + event, run_id=run, **data)
+                    _desktop_debug_event("STATION_FAST_" + event, run_id=run, **data)
                 self._set_task_busy(True)
                 try:
                     profiles,stock={},{}
@@ -6115,7 +6115,7 @@ class _PreviewPanel:
                     transfer.stop()
                 run = uuid4().hex
                 def trace(event, **data):
-                    _debug_event("STATION_MESH_" + event, run_id=run, **data)
+                    _desktop_debug_event("STATION_MESH_" + event, run_id=run, **data)
                 self._invalidate_station_draft_evidence()
                 self._set_task_busy(True)
                 try:
@@ -6176,7 +6176,7 @@ class _PreviewPanel:
                 draft = getattr(self.session, "station_draft", None)
                 if draft is None or not draft.stations:
                     return False
-                _debug_event("AUTO_TOOL_STATION_LEGACY_BLOCKED", action=action,
+                _desktop_debug_event("AUTO_TOOL_STATION_LEGACY_BLOCKED", action=action,
                     station_ids=[s.station_id for s in draft.stations],
                     reason="SINGLE_PAIR_CHECK_NOT_STATION_AWARE")
                 self.status.setText(tr("auto_station_single_blocked"))
@@ -6195,7 +6195,7 @@ class _PreviewPanel:
                 self._clear_manual_check_feedback()
                 for key in ("FAST", "Mesh"):
                     self._set_task_result(key, "idle", tr("the_current_sequence_has_not_been_checked"))
-                _debug_event("AUTO_TOOL_STATION_EVIDENCE_INVALIDATED")
+                _desktop_debug_event("AUTO_TOOL_STATION_EVIDENCE_INVALIDATED")
 
             def _show_station_editor(self):
                 from freecad.bendseq.ui.station_editor import show_station_editor
@@ -6297,7 +6297,7 @@ class _PreviewPanel:
                     selection = Gui.Selection.getSelection() if hasattr(Gui, "Selection") else []
 
                 # Early precondition check BEFORE touching timer, session, controls, or scene
-                _debug_event(
+                _desktop_debug_event(
                     "PART_LOAD_REQUEST",
                     document_name=getattr(doc, "Name", None),
                     document_path=getattr(doc, "FileName", None),
@@ -6312,7 +6312,7 @@ class _PreviewPanel:
                     outcome, new_session, msg = execute_load_part(self.session, doc, selection)
                 else:
                     outcome, new_session, msg = "loaded", prepared_session, tr("dxf_flat_pattern_calculated")
-                _debug_event(
+                _desktop_debug_event(
                     "PART_LOAD_OUTCOME", outcome=outcome, message=msg,
                 )
                 if outcome == "warning":
@@ -6344,7 +6344,7 @@ class _PreviewPanel:
                 self._preview_3d.clear_preview()
                 self._coin_fold_mesh_key = None
                 self._coin_fold_mesh_faces = ()
-                _debug_event(
+                _desktop_debug_event(
                     "PART_GEOMETRY_LOADED",
                     document_name=str(doc.Name),
                     document_path=str(getattr(doc, "FileName", "") or ""),
@@ -6825,7 +6825,7 @@ class _PreviewPanel:
                     self.status.setText(
                         tr("tooling_changed_after_the_3d_check_check_the_current")
                     )
-                    _debug_event(
+                    _desktop_debug_event(
                         "MANUAL_EXACT_OCC_INSPECTION_STALE_TOOLING",
                         bend_id=inspection.get("bend_id"),
                         expected=expected, current=current,
@@ -6905,7 +6905,7 @@ class _PreviewPanel:
                     inspection if sampled_lift else None
                 )
                 self.manual_release_probe_btn.setEnabled(sampled_lift)
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_ASSISTED_RETRACT_EXPERIMENT", result=report,
                     historical_replay=bool(inspection.get("historical", False)),
                     alternative_orientation=bool(
@@ -6960,7 +6960,7 @@ class _PreviewPanel:
                     self.session, self.tooling_setup, inspection["bend_id"],
                     inspection["first_blocker"], lift,
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_ASSISTED_RELEASE_EXPERIMENT", result=report,
                 )
                 directions = report.get("candidate_directions_y") or []
@@ -7008,7 +7008,7 @@ class _PreviewPanel:
                 except (PressCycleError, SequenceError, ValueError) as exc:
                     self.status.setText(tr("lift_simulation_unavailable") + tr_message(exc))
                     return
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_ASSISTED_RETRACT_PREVIEW_STARTED",
                     bend_id=bend_id, existing_verdict="COLLISION",
                     physical_certification="UNVERIFIED",
@@ -7046,7 +7046,7 @@ class _PreviewPanel:
                     self.status.setText(
                         tr("could_not_reproduce_the_occ_intersection_geometry_tolerances_were", error=message)
                     )
-                    _debug_event(
+                    _desktop_debug_event(
                         "MANUAL_EXACT_OCC_INSPECTION_FAILED",
                         bend_id=inspection.get("bend_id"), error=message,
                     )
@@ -7055,7 +7055,7 @@ class _PreviewPanel:
                         + traceback.format_exc()
                     )
                     return False
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_EXACT_OCC_INSPECTION_OPENED",
                     result=report,
                 )
@@ -7068,7 +7068,7 @@ class _PreviewPanel:
             def _record_manual_precheck_failure(self, selected, reason):
                 """Fail visibly and save the UNVERIFIED reason in FCStd as well."""
                 message = "UNVERIFIED: " + str(reason)
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_PRECHECK_REJECTED",
                     selected_order=list(selected), reason=str(reason),
                     session=self._debug_session_context(),
@@ -7112,7 +7112,7 @@ class _PreviewPanel:
                                           error=self._smbs_auto_embed_error))
                 snapshot = self._write_embedded_smbs_json(document)
                 self._embedded_diagnostics_history = snapshot["diagnostics"]
-                _debug_event(
+                _desktop_debug_event(
                     "FCSTD_MANUAL_DIAGNOSTICS_STAGED",
                     document_name=getattr(document, "Name", None),
                     file_name=getattr(document, "FileName", None),
@@ -7126,13 +7126,13 @@ class _PreviewPanel:
                     # FreeCAD itself writes PropertyFileIncluded into the
                     # native FCStd archive, preserving all other objects.
                     document.save()
-                    _debug_event(
+                    _desktop_debug_event(
                         "FCSTD_MANUAL_DIAGNOSTICS_SAVED",
                         document_name=getattr(document, "Name", None),
                         path=filename,
                     )
                     return tr("result_saved_inside_fcstd") + filename
-                _debug_event(
+                _desktop_debug_event(
                     "FCSTD_MANUAL_DIAGNOSTICS_PENDING_FIRST_SAVE",
                     document_name=getattr(document, "Name", None),
                 )
@@ -7198,7 +7198,7 @@ class _PreviewPanel:
                 )
                 write_included_json(document, snapshot)
                 if snapshot["tooling"].get("station_setup") is not None:
-                    _debug_event("STATION_DRAFT_SAVED", setup=snapshot["tooling"]["station_setup"])
+                    _desktop_debug_event("STATION_DRAFT_SAVED", setup=snapshot["tooling"]["station_setup"])
                 return snapshot
 
             def _restore_embedded_smbs_json(self, document):
@@ -7226,7 +7226,7 @@ class _PreviewPanel:
                 saved_steps = payload["order"].get("operation_steps", [])
                 if saved_steps:
                     self.session.controller.restore_operation_snapshot(saved_steps)
-                    _debug_event(
+                    _desktop_debug_event(
                         "STAGED_BEND_PLAN_RESTORED",
                         steps=self.session.controller.operation_snapshot(),
                     )
@@ -7319,7 +7319,7 @@ class _PreviewPanel:
                                 from freecad.bendseq.core.kinematics2d.auto_tool_orientation import restore_matching_punch
                                 default_orientation = profile.punch_reversed
                                 profile = restore_matching_punch(profile, ref, matches_tool_reference)
-                                _debug_event("AUTO_TOOL_RESTORE_PUNCH_ORIENTATION",
+                                _desktop_debug_event("AUTO_TOOL_RESTORE_PUNCH_ORIENTATION",
                                     punch=profile.tool_id, library_default=default_orientation,
                                     restored=profile.punch_reversed)
                             elif not matches_tool_reference(profile, ref):
@@ -7466,7 +7466,7 @@ class _PreviewPanel:
                             tr("historical_from_fcstd_only_alternative_lifting_can_be_checked")
                             .format(historic_hit["bend_id"])
                         )
-                        _debug_event(
+                        _desktop_debug_event(
                             "MANUAL_ASSISTED_RETRACT_HISTORIC_REPLAY_READY",
                             bend_id=historic_hit["bend_id"],
                             source="EMBEDDED_FCSTD_UNVERIFIED_UNTIL_EXACT_OCC_REPLAY",
@@ -7493,7 +7493,7 @@ class _PreviewPanel:
                     raise EmbeddedSessionError(
                         "Invalid saved per-operation tooling assignments: " + str(exc)
                     ) from exc
-                _debug_event(
+                _desktop_debug_event(
                     "OPERATION_TOOL_ASSIGNMENTS_RESTORED",
                     assignments=[item.to_dict() for item in self.session.tool_assignments],
                     evidence="UNVERIFIED_RECHECK_REQUIRED",
@@ -7501,7 +7501,7 @@ class _PreviewPanel:
                 if self.session.station_draft is not None:
                     self._invalidate_station_draft_evidence()
                     self._update_station_assignment_column()
-                    _debug_event("STATION_DRAFT_RESTORED",
+                    _desktop_debug_event("STATION_DRAFT_RESTORED",
                         setup=opts.get("station_setup",opts.get("station_draft")), evidence="UNVERIFIED_RECHECK_REQUIRED")
                     note += "\n" + tr("stations_draft_notice")
                 if warnings:
@@ -7714,7 +7714,7 @@ class _PreviewPanel:
 
                     def progress(index, count, operation):
                         if auto_tool_run_id:
-                            _debug_event("AUTO_TOOL_MESH_OPERATION", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                            _desktop_debug_event("AUTO_TOOL_MESH_OPERATION", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
                                                  index=index, count=count, operation=operation)
                         self.status.setText(f"Mesh: {index + 1}/{count} · {operation}")
                         QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
@@ -7726,7 +7726,7 @@ class _PreviewPanel:
                             raise ValueError("Invalid auto-tool Mesh budget")
                         default_budget = min(default_budget, budget_cap_seconds)
                     latest_collision = None
-                    _debug_event(
+                    _desktop_debug_event(
                         "MESH_ORIENTATION_SNAPSHOT",
                         operations=[
                             {
@@ -7740,7 +7740,7 @@ class _PreviewPanel:
                         ],
                     )
                     if auto_tool_run_id:
-                        _debug_event("AUTO_TOOL_MESH_STARTED", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                        _desktop_debug_event("AUTO_TOOL_MESH_STARTED", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
                             identity=self._mesh_preview_identity(),
                             operations=[step.operation_id for step in operations],
                             budget_s=default_budget, min_overlap_mm3=default_overlap)
@@ -7770,7 +7770,7 @@ class _PreviewPanel:
                             self.cycle_config, budget_seconds=default_budget,
                             min_overlap_mm3=default_overlap,
                             progress=progress, on_collision=capture_collision,
-                            trace=lambda event, **data: _debug_event(
+                            trace=lambda event, **data: _desktop_debug_event(
                                 "OPERATION_TOOL_MESH_" + event, **data
                             ),
                             operation_ids=tuple(step.operation_id for step in operations),
@@ -7828,9 +7828,9 @@ class _PreviewPanel:
                                 tooling_identity=evidence.get("identity", ""),
                             ))
                         self._update_operation_tooling_columns()
-                    _debug_event("MESH_SEQUENCE_RESULT", **report)
+                    _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
                     if auto_tool_run_id:
-                        _debug_event("AUTO_TOOL_MESH_RESULT", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                        _desktop_debug_event("AUTO_TOOL_MESH_RESULT", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
                                              report=report)
                     if self._mesh_collision_index is not None:
                         self._collision_display_active = False
@@ -7897,7 +7897,7 @@ class _PreviewPanel:
                     return report
                 except (ValueError, RuntimeError, AttributeError) as exc:
                     if auto_tool_run_id:
-                        _debug_event("AUTO_TOOL_MESH_ERROR", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
+                        _desktop_debug_event("AUTO_TOOL_MESH_ERROR", run_id=auto_tool_run_id, attempt=auto_tool_attempt,
                                              error=str(exc), traceback=traceback.format_exc())
                     self._set_task_result("Mesh", "error", tr("check_failed"), str(exc))
                     self.status.setText("Mesh: " + tr_message(exc))
@@ -7943,7 +7943,7 @@ class _PreviewPanel:
                 open_collision = False
                 prepare_preview = False
                 self._stop_timer()
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_VERIFY_REQUESTED",
                     requested_bends=list(selected),
                     all_bends=list(order),
@@ -8031,7 +8031,7 @@ class _PreviewPanel:
                         return
 
                     initial_orientation = self._manual_orientation_selection(selected)
-                    _debug_event(
+                    _desktop_debug_event(
                         "MANUAL_AUTO_ORIENTATION_SELECTED",
                         source=self._ergonomic_loading_status,
                         orientation_by_bend=initial_orientation,
@@ -8128,7 +8128,7 @@ class _PreviewPanel:
                                 },
                                 "plan_cost": None,
                             }
-                        _debug_event(
+                        _desktop_debug_event(
                             "MANUAL_STAGE_AB_PLANAR_RESULT",
                             selected_order=list(checked_order),
                             entire_2d_report=planar,
@@ -8184,7 +8184,7 @@ class _PreviewPanel:
                             "tooling_identity": native_tooling_identity,
                             "alternative_only": True,
                         }
-                        _debug_event(
+                        _desktop_debug_event(
                             "MANUAL_ALTERNATIVE_COLLISION_RETAINED",
                             bend_id=alt_step["bend_id"],
                             reverse_axis=alt_step["reverse_axis"],
@@ -8224,7 +8224,7 @@ class _PreviewPanel:
                             ) if can_lift else
                             tr("coupled_lift_check_is_available_when_the_workpiece_intersects")
                         )
-                        _debug_event(
+                        _desktop_debug_event(
                             "MANUAL_ASSISTED_RETRACT_AVAILABILITY",
                             bend_id=self._collision_inspection["bend_id"],
                             phase=lift_hit.get("phase"), tool=lift_hit.get("tool"),
@@ -8253,7 +8253,7 @@ class _PreviewPanel:
                     )
                     physical["planar_native_discrepancies"] = crosscheck
                     if crosscheck:
-                        _debug_event(
+                        _desktop_debug_event(
                             "MANUAL_2D_NATIVE_EVIDENCE_DISAGREEMENT",
                             evidence=crosscheck,
                         )
@@ -8262,7 +8262,7 @@ class _PreviewPanel:
                         planar.get("first_blocker") is not None
                         or planar.get("status") != "SAMPLED_2D_PREFIX_CLEAR_OR_TOUCH"
                     )
-                    _debug_event(
+                    _desktop_debug_event(
                         "MANUAL_VERIFY_FINAL_RESULT",
                         verdict=physical_status,
                         entire_native_report=physical,
@@ -8638,7 +8638,7 @@ class _PreviewPanel:
                 if (self.session is None or not self._manual_selection_enabled
                         or self._task_progress_busy):
                     return
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_FLAT_BEND_CLICK",
                     bend_id=str(bend_id),
                     accepted_before=list(self._manual_sequence_prefix),
@@ -8676,7 +8676,7 @@ class _PreviewPanel:
                         " → ".join(self._manual_sequence_prefix),
                     )
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_FLAT_BEND_DRAFTED",
                     bend_id=str(bend_id),
                     sequence=list(self._manual_sequence_prefix),
@@ -8776,7 +8776,7 @@ class _PreviewPanel:
                         len(prefix), len(order), " → ".join(prefix)
                     )
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "MANUAL_SEQUENCE_COMMITTED",
                     prefix=list(prefix),
                     order=list(order),
@@ -8787,7 +8787,7 @@ class _PreviewPanel:
 
             def _apply_manual_order(self, prefix):
                 if self._closing or not self._qt_is_valid(self):
-                    _debug_event("MANUAL_ORDER_IGNORED", reason="workspace_destroyed")
+                    _desktop_debug_event("MANUAL_ORDER_IGNORED", reason="workspace_destroyed")
                     return False
                 prefix = tuple(prefix)
                 started = time.perf_counter()
@@ -8796,18 +8796,18 @@ class _PreviewPanel:
                 def checkpoint(next_stage):
                     nonlocal stage
                     stage = next_stage
-                    _debug_event("MANUAL_ORDER_STAGE", stage=stage, prefix=prefix)
+                    _desktop_debug_event("MANUAL_ORDER_STAGE", stage=stage, prefix=prefix)
 
-                _debug_event("MANUAL_ORDER_STARTED", prefix=prefix,
+                _desktop_debug_event("MANUAL_ORDER_STARTED", prefix=prefix,
                                      qt_state=self._qt_debug_state())
                 try:
                     applied = self._apply_manual_order_steps(prefix, checkpoint)
                 except Exception as exc:
-                    _debug_event("MANUAL_ORDER_ERROR", stage=stage, prefix=prefix,
+                    _desktop_debug_event("MANUAL_ORDER_ERROR", stage=stage, prefix=prefix,
                                          qt_state=self._qt_debug_state(), error=str(exc),
                                          traceback=traceback.format_exc())
                     raise
-                _debug_event("MANUAL_ORDER_COMPLETED" if applied else
+                _desktop_debug_event("MANUAL_ORDER_COMPLETED" if applied else
                                      "MANUAL_ORDER_REJECTED", stage=stage, prefix=prefix,
                                      elapsed_ms=round((time.perf_counter() - started) * 1000, 2))
                 return applied
@@ -8822,7 +8822,7 @@ class _PreviewPanel:
                 try:
                     self.session.set_bend_order(prefix + remainder)
                 except SequenceError as exc:
-                    _debug_event("MANUAL_ORDER_SEQUENCE_ERROR", error=str(exc),
+                    _desktop_debug_event("MANUAL_ORDER_SEQUENCE_ERROR", error=str(exc),
                                          prefix=prefix, traceback=traceback.format_exc())
                     self.status.setText(str(exc))
                     return False
@@ -8853,7 +8853,7 @@ class _PreviewPanel:
                 checkpoint("configure_active_bend")
                 self._configure_for_active_bend()
                 if not self._qt_is_valid(self):
-                    _debug_event("MANUAL_ORDER_INTERRUPTED", prefix=prefix)
+                    _desktop_debug_event("MANUAL_ORDER_INTERRUPTED", prefix=prefix)
                     return False
                 checkpoint("draw_flat_pattern")
                 self._draw_flat_pattern()
@@ -8890,7 +8890,7 @@ class _PreviewPanel:
             def _draw_flat_pattern(self, reset_camera=False):
                 view = getattr(self, "_flat_view", None)
                 if self._closing or view is None or not self._qt_is_valid(view):
-                    _debug_event("FLAT_PATTERN_DRAW_SKIPPED", qt_state=self._qt_debug_state())
+                    _desktop_debug_event("FLAT_PATTERN_DRAW_SKIPPED", qt_state=self._qt_debug_state())
                     return
                 scene = view.scene()
                 if scene is None or not self._qt_is_valid(scene):
@@ -9094,7 +9094,7 @@ class _PreviewPanel:
                         pass
                     self.status.setText(tr("could_not_remove_pre_bend", error=exc))
                     return False
-                _debug_event(
+                _desktop_debug_event(
                     "STAGED_PREBEND_REMOVED",
                     bend_id=bend_id,
                     removed_operation_id=prebend.operation_id,
@@ -9231,7 +9231,7 @@ class _PreviewPanel:
                     operation = tr("prebend_finish_at").format(
                         bend_id, spin.value(), final
                     )
-                    _debug_event(
+                    _desktop_debug_event(
                         "STAGED_BEND_PLAN_CHANGED",
                         bend_id=bend_id,
                         steps=controller.operation_snapshot(),
@@ -9304,7 +9304,7 @@ class _PreviewPanel:
                     step.operation_id
                     for step in self.session.controller.operation_steps
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "STAGED_DROP_COMMIT_STARTED",
                     operation_ids=operation_ids,
                     previous_order=expected,
@@ -9312,7 +9312,7 @@ class _PreviewPanel:
                 if (len(operation_ids) != len(expected)
                         or len(set(operation_ids)) != len(expected)
                         or set(operation_ids) != set(expected)):
-                    _debug_event(
+                    _desktop_debug_event(
                         "STAGED_DROP_REJECTED",
                         reason="missing_or_duplicate_operation_id",
                         operation_ids=operation_ids,
@@ -9324,7 +9324,7 @@ class _PreviewPanel:
                     self.session.controller.reorder_operations(operation_ids)
                     self.session.active_bend_index = self.session.controller.active_index
                 except SequenceError as exc:
-                    _debug_event(
+                    _desktop_debug_event(
                         "STAGED_DROP_REJECTED",
                         reason=str(exc),
                         operation_ids=operation_ids,
@@ -9332,7 +9332,7 @@ class _PreviewPanel:
                     self.status.setText(str(exc))
                     self._populate_operations()
                     return
-                _debug_event(
+                _desktop_debug_event(
                     "STAGED_BEND_STEPS_REORDERED", operation_ids=operation_ids,
                 )
                 self._on_staged_plan_changed(
@@ -9344,7 +9344,7 @@ class _PreviewPanel:
                 if (not self._playback_alive()
                         or not self._qt_is_valid(self.operations)
                         or not self._qt_is_valid(self.tooling_status)):
-                    _debug_event(
+                    _desktop_debug_event(
                         "STAGED_REFRESH_SKIPPED_HOST_DESTROYED", step="entry",
                     )
                     return
@@ -9377,7 +9377,7 @@ class _PreviewPanel:
                     remaining = tuple(a for a in draft.assignments if a[0] in valid_ops)
                     if remaining != draft.assignments:
                         self.session.station_draft = replace_station_draft(draft, assignments=remaining)
-                        _debug_event("STATION_ASSIGNMENTS_PRUNED",
+                        _desktop_debug_event("STATION_ASSIGNMENTS_PRUNED",
                             obsolete=[a for a in draft.assignments if a[0] not in valid_ops])
                     self._invalidate_station_draft_evidence()
                 self._manual_3d_verdicts.clear()
@@ -9414,7 +9414,7 @@ class _PreviewPanel:
                     self._draw_flat_pattern(reset_camera=False)
                     if self._playback_alive() and self._qt_is_valid(self.status):
                         self.status.setText(message + " | 3D preview requires refresh")
-                    _debug_event(
+                    _desktop_debug_event(
                         "FAST_APPLY_LIGHTWEIGHT_REFRESH",
                         workspace_alive=self._playback_alive(),
                         operation_count=len(self.session.controller.operation_steps),
@@ -9425,7 +9425,7 @@ class _PreviewPanel:
                 self._populate_operations()
                 if (not self._playback_alive()
                         or not self._qt_is_valid(self.operations)):
-                    _debug_event(
+                    _desktop_debug_event(
                         "STAGED_REFRESH_SKIPPED_HOST_DESTROYED",
                         step="after_operation_table",
                     )
@@ -9440,7 +9440,7 @@ class _PreviewPanel:
                 self._draw_flat_pattern(reset_camera=False)
                 if (not self._playback_alive()
                         or not self._qt_is_valid(self.tooling_status)):
-                    _debug_event(
+                    _desktop_debug_event(
                         "STAGED_REFRESH_SKIPPED_HOST_DESTROYED",
                         step="after_flat_pattern",
                     )
@@ -9581,7 +9581,7 @@ class _PreviewPanel:
                         # including on macOS Qt6 OverlayManager callbacks.
                         if (not self._playback_alive()
                                 or not self._qt_is_valid(self.operations)):
-                            _debug_event(
+                            _desktop_debug_event(
                                 "OPERATIONS_REFRESH_ABORTED", index=idx,
                                 reason="host_destroyed_during_row_format",
                             )
@@ -9697,7 +9697,7 @@ class _PreviewPanel:
                         cache[kind] = tuple(self.tool_library.list_tools(kind.upper()))
                     except Exception as exc:
                         cache[kind] = ()
-                        _debug_event(
+                        _desktop_debug_event(
                             "OPERATION_TOOL_CHOICES_FAILED", kind=kind, error=str(exc),
                         )
                 return cache[kind]
@@ -9738,7 +9738,7 @@ class _PreviewPanel:
                 self._set_task_result(
                     "Mesh", "warning", tr("tooling_changed_check_the_current_setup"),
                 )
-                _debug_event(
+                _desktop_debug_event(
                     "OPERATION_TOOL_ASSIGNMENT_CHANGED",
                     assignment=assignment.to_dict(),
                     invalidated="MESH_AND_SEQUENCE_EVIDENCE",
@@ -10012,7 +10012,7 @@ class _PreviewPanel:
                     message = tr("simulation_without_a_verified_occ_result")
                     if self._qt_is_valid(self.status):
                         self.status.setText(message)
-                    _debug_event(
+                    _desktop_debug_event(
                         "OPERATION_SELECTION_DEFERRED_CYCLE_REBUILD",
                         operation_index=idx,
                         reason="TOOLING_ASSIGNMENT_CHANGED",
@@ -10451,7 +10451,7 @@ class _PreviewPanel:
                                  " | UNVERIFIED"))
                         )
                 except Exception as exc:
-                    _debug_event("PLAYBACK_STEP_ERROR", error=str(exc),
+                    _desktop_debug_event("PLAYBACK_STEP_ERROR", error=str(exc),
                                          traceback=traceback.format_exc(),
                                          qt_state=self._qt_debug_state())
                     # A failed controller step must not leave a logically PLAYING
@@ -10490,7 +10490,7 @@ class _PreviewPanel:
                     _hide_closed_workspace(self)
                     event.accept()
                     return
-                _debug_event("WORKSPACE_CLOSE_STARTED", qt_state=self._qt_debug_state())
+                _desktop_debug_event("WORKSPACE_CLOSE_STARTED", qt_state=self._qt_debug_state())
                 if self._playback_alive():
                     self.timer.stop()
                 self._closing = True
@@ -10519,7 +10519,7 @@ class _PreviewPanel:
                 super().closeEvent(event)
                 _hide_closed_workspace(self)
                 event.accept()
-                _debug_event("WORKSPACE_CLOSE_COMPLETED")
+                _desktop_debug_event("WORKSPACE_CLOSE_COMPLETED")
 
             def _halt_unsupported_machine_pose(self, reason):
                 """Pause Coin3D playback at the last rendered machine pose.
@@ -10629,7 +10629,7 @@ class _PreviewPanel:
                              check["opening_mm"], check["nominal_min_flange_mm"], tuple(check["dimensions_mm"].items()))
                 if signature != self._flange_warning_signature:
                     self._flange_warning_signature = signature
-                    _debug_event("FLANGE_DIE_CHECK", die=getattr(die, "tool_id", None),
+                    _desktop_debug_event("FLANGE_DIE_CHECK", die=getattr(die, "tool_id", None),
                                          **check)
                 # draw() runs at the playback rate. Avoid sending unchanged text
                 # and visibility updates through Qt on every animation frame.
@@ -10743,7 +10743,7 @@ class _PreviewPanel:
                         preferred = previous[0].z_mm if model.automatic and previous and previous[0] else position.z_mm
                         position, limited_note = self._limit_gauge_height(index, position, preferred)
                         note = " · ".join(filter(None, (note, limited_note)))
-                        _debug_event(
+                        _desktop_debug_event(
                             "BACKGAUGE_SETUP_LIMITS", bend=bend_id,
                             requested_z_mm=requested_z,
                             actual_z_mm=position.z_mm if position else None,
