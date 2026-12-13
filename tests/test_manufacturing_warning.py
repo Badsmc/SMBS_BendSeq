@@ -12,6 +12,8 @@ class ManufacturingWarningTest(unittest.TestCase):
         class Preferences:
             def GetBool(self, key, default=False):
                 return values.get(key, default)
+            def GetString(self, key, default=""):
+                return default
             def SetBool(self, key, value):
                 values[key] = value
         preferences = Preferences()
