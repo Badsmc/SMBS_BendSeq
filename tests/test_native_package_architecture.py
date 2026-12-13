@@ -266,6 +266,11 @@ sys.modules["FreeCADGui"] = gui
 warnings = []
 app = types.ModuleType("FreeCAD")
 app.Console = types.SimpleNamespace(PrintWarning=warnings.append)
+class FakeParams:
+    def GetContents(self): return []
+    def GetBool(self, key, default=False): return default
+    def SetBool(self, key, value): pass
+app.ParamGet = lambda path: FakeParams()
 sys.modules["FreeCAD"] = app
 with patch.object(freecad.bendseq, "enabled", return_value=True), patch.object(mesh, "migrate_mesh_preferences"):
     exec(open("InitGui.py").read(), {})
