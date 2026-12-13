@@ -263,6 +263,10 @@ gui.addPreferencePage = lambda *args: None
 gui.listCommands = lambda: list(commands)
 gui.addCommand = lambda key, cmd: commands.setdefault(key, cmd)
 sys.modules["FreeCADGui"] = gui
+warnings = []
+app = types.ModuleType("FreeCAD")
+app.Console = types.SimpleNamespace(PrintWarning=warnings.append)
+sys.modules["FreeCAD"] = app
 with patch.object(freecad.bendseq, "enabled", return_value=True), patch.object(mesh, "migrate_mesh_preferences"):
     exec(open("InitGui.py").read(), {})
     modern = importlib.import_module("freecad.bendseq.init_gui")
@@ -273,7 +277,7 @@ with patch.object(wb, "fast_search_enabled", return_value=False), patch("freecad
     wb.register_commands()
     wb.register_commands()
 assert "SMBS_FastSearch" not in commands, commands.keys()
-assert "SMBS_BendInstructionsPdf" in commands
+assert "SMBS_BendInstructionsPdf" in commands, (commands.keys(), warnings)
 manual = wb.SMBSWorkbench()
 menus, toolbars = [], []
 manual.appendMenu = lambda title, items: menus.append((title, list(items)))
