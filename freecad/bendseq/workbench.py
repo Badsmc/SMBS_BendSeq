@@ -93,26 +93,58 @@ def _remove_disabled_fast_actions() -> None:
         return
 
 
+def _report_command_import_error(command, error):
+    try:
+        import FreeCAD as App
+        App.Console.PrintWarning(
+            tr("command_import_failed", command=command, error=error) + "\\n"
+        )
+    except Exception:
+        return
+
+
 def register_commands() -> None:
     if FreeCADGui is None:
         return
-    from freecad.bendseq.commands.pressbrake_2d import _qt
-    from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-    core, _, _ = _qt()
-    preferences = NativePreferences(core)
-    set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
-    registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
-    commands = dict(COMMANDS_MAP)
-    if fast_search_enabled():
-        commands[CMD_FAST] = FastSearchCommand
-    for name, cls in commands.items():
+    try:
+        from freecad.bendseq.ui.native_preferences import NativePreferences
+        from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
+        preferences = NativePreferences()
+        set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
+    except Exception as exc:
+        _report_command_import_error("diagnostic preferences", exc)
+
+    try:
+        registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
+    except Exception:
+        registered = set()
+    module_cache = {}
+    module_errors = {}
+    COMMANDS_MAP.clear()
+    for name, module_name, class_name in _COMMAND_SPECS:
+        if name == CMD_FAST and not fast_search_enabled():
+            continue
+        if module_name in module_errors:
+            continue
+        try:
+            module = module_cache.get(module_name)
+            if module is None:
+                module = importlib.import_module(module_name)
+                module_cache[module_name] = module
+            command_class = getattr(module, class_name)
+        except Exception as exc:
+            module_errors[module_name] = exc
+            _report_command_import_error(module_name, exc)
+            continue
+        COMMANDS_MAP[name] = command_class
         if name in registered or name in _REGISTERED_COMMANDS:
             _REGISTERED_COMMANDS.add(name)
             continue
-        # Do not swallow registration errors: broken installations must fail visibly.
-        FreeCADGui.addCommand(name, cls())
-        _REGISTERED_COMMANDS.add(name)
-
+        try:
+            FreeCADGui.addCommand(name, command_class())
+            _REGISTERED_COMMANDS.add(name)
+        except Exception as exc:
+            _report_command_import_error(name, exc)
 
 class _SMBSAutoOpenObserver:
     """Auto-resume an embedded SMBS session when FreeCAD finishes opening it."""
