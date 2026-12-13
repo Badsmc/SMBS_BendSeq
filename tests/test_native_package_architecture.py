@@ -200,6 +200,16 @@ class NativeArchitectureTest(unittest.TestCase):
                 if isinstance(node, ast.Call):
                     self.assertFalse(ast.unparse(node.func).startswith("sys.path."), str(file))
 
+
+    def test_manual_order_controls_are_available_in_collapsed_section(self):
+        source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+        self.assertNotIn("order_card.hide()", source)
+        self.assertNotIn("self.manual_order_input.hide()", source)
+        self.assertIn("order_content.hide()", source)
+        self.assertIn("order_toggle.toggled.connect(set_order_expanded)", source)
+        self.assertIn("self.manual_order_input.returnPressed.connect(self._apply_typed_manual_order)", source)
+        self.assertIn("order_body.insertWidget(4, self.manual_validate_3d_btn)", source)
+
     def test_incomplete_operation_tooling_keeps_workpiece_preview_visible(self):
         source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
