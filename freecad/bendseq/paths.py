@@ -65,4 +65,39 @@ def initialized_tool_library():
     # Delay disk writes until a library is requested, never at package import.
     from .user_data_migration import migrate_user_data
     migrate_user_data()
-    return tool_library()
+    root = tool_library()
+    try:
+        # Native generation is lazy and non-fatal: a missing Part module must
+        # not prevent the 2D workbench or the user's own library from opening.
+        from .integration.parametric_tool_native import ensure_demo_tool_library
+        state = ensure_demo_tool_library(root)
+        if state.get("status") in ("unavailable", "partial"):
+            runtime = sys.modules.get("FreeCAD")
+            console = getattr(runtime, "Console", None)
+            warning = getattr(console, "PrintWarning", None)
+            if callable(warning):
+                warning(
+                    "BendSeq: demo tooling was not fully generated. "
+                    "The available library remains usable; reason: {}\\n".format(
+                        state.get("reason") or state.get("errors")
+                    )
+                )
+        elif state.get("status") == "created":
+            runtime = sys.modules.get("FreeCAD")
+            console = getattr(runtime, "Console", None)
+            message = getattr(console, "PrintMessage", None)
+            if callable(message):
+                message(
+                    "BendSeq: original demo tools created. DEMO — NOT CERTIFIED. "
+                    "Set real stock lengths and verify tooling before use.\\n"
+                )
+    except Exception as exc:
+        runtime = sys.modules.get("FreeCAD")
+        console = getattr(runtime, "Console", None)
+        warning = getattr(console, "PrintWarning", None)
+        if callable(warning):
+            warning(
+                "BendSeq: demo tooling initialization failed; continuing without "
+                "generated demo tools: {}\\n".format(exc)
+            )
+    return root
