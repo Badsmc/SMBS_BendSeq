@@ -1,7 +1,7 @@
 """Status icons must follow the FreeCAD language without implying safety."""
 import unittest
 
-from freecad.bendseq.ui.pressbrake_theme import classify_status
+from freecad.bendseq.ui.pressbrake_theme import Status, classify_status
 
 
 class StatusClassificationTest(unittest.TestCase):
@@ -18,3 +18,17 @@ class StatusClassificationTest(unittest.TestCase):
         for message, expected in cases:
             with self.subTest(message=message):
                 self.assertEqual(classify_status(message)[0], expected)
+
+    def test_explicit_status_does_not_depend_on_message_words(self):
+        self.assertEqual(
+            classify_status(Status("error", "Geometry review required")),
+            ("error", "Geometry review required"),
+        )
+        self.assertEqual(
+            classify_status(Status("unverified", "Result pending review")),
+            ("unverified", "Result pending review"),
+        )
+
+    def test_explicit_status_rejects_unknown_state(self):
+        with self.assertRaises(ValueError):
+            Status("safe", "Not allowed")
