@@ -29,27 +29,28 @@ CMD_FAST = "SMBS_FastSearch"
 CMD_INFORMATION = "SMBS_BendInformation"
 CMD_BEND_INSTRUCTIONS_PDF = "SMBS_BendInstructionsPdf"
 CMD_MESH = "SMBS_MeshCheck"
-COMMANDS_MAP = {
-    CMD_PRESSBRAKE_2D: PressBrake2DCommand,
-    CMD_DXF_MANUAL: DxfManualCommand,
-    CMD_LOAD_PART: LoadPartCommand,
-    CMD_TOOLING_TAB: ToolingTabCommand,
-    CMD_SEQUENCE_CATALOG: SequenceCatalogCommand,
-    CMD_BACKGAUGE: BackgaugeCommand,
-    CMD_MANUAL: ManualCommand,
-    CMD_SETTINGS: SettingsCommand,
-    CMD_INFORMATION: BendInformationCommand,
-    CMD_BEND_INSTRUCTIONS_PDF: BendInstructionsPdfCommand,
-    CMD_MESH: MeshCheckCommand,
-    CMD_TOOLING: ToolingCommand,
-    "SMBS_SegmentStock": SegmentStockCommand,
-    "SMBS_VirtualClamps": VirtualClampsCommand,
-    "SMBS_ToolLayout": ToolLayoutCommand,
-}
-TOOLING_TOOLBAR = "pressbrakesim_tooling"
-_TOOLING_ACTIONS = [
-    "SMBS_ToolLayout",
-]
+CMD_SEGMENT_STOCK = "SMBS_SegmentStock"
+CMD_VIRTUAL_CLAMPS = "SMBS_VirtualClamps"
+CMD_TOOL_LAYOUT = "SMBS_ToolLayout"
+COMMANDS_MAP = {}
+_COMMAND_SPECS = (
+    (CMD_PRESSBRAKE_2D, "freecad.bendseq.commands.pressbrake_2d", "PressBrake2DCommand"),
+    (CMD_DXF_MANUAL, "freecad.bendseq.integration.dxf_manual", "DxfManualCommand"),
+    (CMD_LOAD_PART, "freecad.bendseq.commands.pressbrake_2d", "LoadPartCommand"),
+    (CMD_TOOLING_TAB, "freecad.bendseq.commands.pressbrake_2d", "ToolingTabCommand"),
+    (CMD_SEQUENCE_CATALOG, "freecad.bendseq.commands.pressbrake_2d", "SequenceCatalogCommand"),
+    (CMD_BACKGAUGE, "freecad.bendseq.commands.pressbrake_2d", "BackgaugeCommand"),
+    (CMD_MANUAL, "freecad.bendseq.commands.pressbrake_2d", "ManualCommand"),
+    (CMD_SETTINGS, "freecad.bendseq.commands.pressbrake_2d", "SettingsCommand"),
+    (CMD_INFORMATION, "freecad.bendseq.commands.pressbrake_2d", "BendInformationCommand"),
+    (CMD_BEND_INSTRUCTIONS_PDF, "freecad.bendseq.commands.pressbrake_2d", "BendInstructionsPdfCommand"),
+    (CMD_MESH, "freecad.bendseq.commands.pressbrake_2d", "MeshCheckCommand"),
+    (CMD_FAST, "freecad.bendseq.commands.pressbrake_2d", "FastSearchCommand"),
+    (CMD_TOOLING, "freecad.bendseq.commands.tooling", "ToolingCommand"),
+    (CMD_SEGMENT_STOCK, "freecad.bendseq.commands.tooling", "SegmentStockCommand"),
+    (CMD_VIRTUAL_CLAMPS, "freecad.bendseq.commands.tooling", "VirtualClampsCommand"),
+    (CMD_TOOL_LAYOUT, "freecad.bendseq.commands.tooling", "ToolLayoutCommand"),
+)
 _REGISTERED_COMMANDS: set[str] = set()
 
 
