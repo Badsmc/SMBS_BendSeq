@@ -78,7 +78,7 @@ def initialized_tool_library():
             if callable(warning):
                 warning(
                     "BendSeq: demo tooling was not fully generated. "
-                    "The available library remains usable; reason: {}\\n".format(
+                    "The available library remains usable; reason: {}\n".format(
                         state.get("reason") or state.get("errors")
                     )
                 )
@@ -89,7 +89,7 @@ def initialized_tool_library():
             if callable(message):
                 message(
                     "BendSeq: original demo tools created. DEMO — NOT CERTIFIED. "
-                    "Set real stock lengths and verify tooling before use.\\n"
+                    "Set real stock lengths and verify tooling before use.\n"
                 )
     except Exception as exc:
         runtime = sys.modules.get("FreeCAD")
@@ -98,6 +98,6 @@ def initialized_tool_library():
         if callable(warning):
             warning(
                 "BendSeq: demo tooling initialization failed; continuing without "
-                "generated demo tools: {}\\n".format(exc)
+                "generated demo tools: {}\n".format(exc)
             )
     return root
