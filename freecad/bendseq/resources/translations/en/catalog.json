@@ -556,7 +556,7 @@
   "no_mm": "No. {number} ({overlap:.3g} mm)",
   "no_model_selected": "No model selected",
   "no_part": "No part",
-  "no_part_selected_select_a_sheet_metal_body_bend": "No part selected. Select a sheet metal Body, Bend or Unfold in the model tree and click Part.",
+  "no_part_selected_select_a_sheet_metal_body_bend": "No part selected. Select a sheet-metal Body, Bend or Unfold in the model tree, then click Load part.",
   "no_pre_bend_is_defined_for": "No pre-bend is defined for {bend}.",
   "no_prebend_set_for": "No prebend set for {}.",
   "no_punch_configuration_supported_by_the_specified_clamps_was": "  No punch configuration supported by the specified clamps was found.",
@@ -882,7 +882,7 @@
   "select_a_punch_and_die_first": "Select a punch and die first.",
   "select_a_punch_or_die": "Select a punch or die.",
   "select_a_sequence_in_the_fast_window": "Select a sequence in the FAST window.",
-  "select_a_sheet_metal_part_in_freecad_and_click": "Select a sheet metal part in FreeCAD and click Part.",
+  "select_a_sheet_metal_part_in_freecad_and_click": "Select a sheet-metal part in FreeCAD, then click Load part.",
   "select_a_sheetmetal_unfold": "Select a SheetMetal unfold: ",
   "select_a_tool_to_remove": "Select a tool to remove.",
   "select_a_valid_punch_and_die_with_verified_geometric": "Select a valid punch and die with verified geometric datums.",
@@ -1224,5 +1224,6 @@
   "mesh_3d": "Mesh 3D",
   "stations": "Stations",
   "check": "Check",
-  "result": "Result"
+  "result": "Result",
+  "bendseq_workbench_tooltip": "Sheet-metal bending sequence, tooling and verification."
 }
