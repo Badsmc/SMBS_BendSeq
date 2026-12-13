@@ -83,7 +83,7 @@ def _remove_disabled_fast_actions() -> None:
 
         for toolbar in main_window.findChildren(QtWidgets.QToolBar):
             title = str(toolbar.windowTitle() or toolbar.objectName() or "").replace("&", "").strip()
-            if title.casefold() == "pressbrakesim":
+            if title.casefold() in {"bendseq", "pressbrakesim"}:
                 for action in tuple(toolbar.actions()):
                     if is_fast_action(action):
                         toolbar.removeAction(action)
