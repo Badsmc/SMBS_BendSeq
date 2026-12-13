@@ -1219,5 +1219,8 @@
   "invalid_manual_bend_order": "Неверная последовательность гибов.",
   "command_import_failed": "Не удалось загрузить команду {command}: {error}",
   "command_registration_failed": "Не удалось зарегистрировать команду {command}: {error}",
-  "workbench_preferences_unavailable": "Настройки верстака недоступны: {error}"
+  "workbench_preferences_unavailable": "Настройки верстака недоступны: {error}",
+  "load_part": "Загрузить деталь",
+  "mesh_3d": "3D-сетка",
+  "stations": "Станции"
 }
