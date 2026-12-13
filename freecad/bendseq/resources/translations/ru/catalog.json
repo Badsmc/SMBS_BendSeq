@@ -556,7 +556,7 @@
   "no_mm": "№{number} ({overlap:.3g} мм)",
   "no_model_selected": "Модель не выбрана",
   "no_part": "Нет детали",
-  "no_part_selected_select_a_sheet_metal_body_bend": "Деталь не выбрана. Выделите листовую деталь (Body / Bend / Unfold) в дереве модели и нажмите «Деталь».",
+  "no_part_selected_select_a_sheet_metal_body_bend": "Деталь не выбрана. Выделите листовой Body, Bend или Unfold в дереве модели, затем нажмите «Загрузить деталь».",
   "no_pre_bend_is_defined_for": "Для {bend} предварительный гиб не задан.",
   "no_prebend_set_for": "Для {} предварительный гиб не задан.",
   "no_punch_configuration_supported_by_the_specified_clamps_was": "  Не найден пуансон с опорой на заданные зажимы.",
@@ -882,7 +882,7 @@
   "select_a_punch_and_die_first": "Сначала выберите пуансон и матрицу.",
   "select_a_punch_or_die": "Выберите пуансон или матрицу.",
   "select_a_sequence_in_the_fast_window": "Выберите вариант в окне FAST.",
-  "select_a_sheet_metal_part_in_freecad_and_click": "Выделите листовую деталь в FreeCAD и нажмите «Деталь».",
+  "select_a_sheet_metal_part_in_freecad_and_click": "Выделите листовую деталь в FreeCAD, затем нажмите «Загрузить деталь».",
   "select_a_sheetmetal_unfold": "Выберите развёртку SheetMetal: ",
   "select_a_tool_to_remove": "Пожалуйста, выберите инструмент для удаления.",
   "select_a_valid_punch_and_die_with_verified_geometric": "Выберите действительные пуансон и матрицу с проверенными геометрическими базами.",
@@ -1224,5 +1224,6 @@
   "mesh_3d": "3D-сетка",
   "stations": "Станции",
   "check": "Проверка",
-  "result": "Результат"
+  "result": "Результат",
+  "bendseq_workbench_tooltip": "Последовательность гибки листового металла, оснастка и проверка."
 }
