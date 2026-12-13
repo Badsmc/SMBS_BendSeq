@@ -6,6 +6,8 @@ Only content spacing and font weights are adjusted here.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from freecad.bendseq.ui.localization import language_metadata
 
 # Small, style-neutral layout metrics. Physical pixels; Qt scales on HiDPI.
@@ -45,7 +47,22 @@ def style_action(button, primary=False, compact=False):
     return button
 
 
-def classify_status(message: str) -> tuple[str, str]:
+@dataclass(frozen=True)
+class Status:
+    """Explicit task status; state is presentation severity, text is operator copy."""
+
+    state: str
+    text: str
+
+    def __post_init__(self):
+        if self.state not in {"ready", "running", "warning", "error", "unverified", "success"}:
+            raise ValueError(f"Unsupported task status state: {self.state!r}")
+
+
+def classify_status(message: str | Status) -> tuple[str, str]:
+    """Resolve explicit statuses directly; retain legacy text fallback during migration."""
+    if isinstance(message, Status):
+        return message.state, message.text
     """Conservative visual classification, never infer physical safety."""
     raw = str(message or "")
     upper = raw.upper()
