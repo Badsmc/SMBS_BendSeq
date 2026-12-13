@@ -255,6 +255,37 @@ CLAMP_HEIGHT_MM = 25.0
 CLAMP_DEPTH_MM = 50.0
 
 
+def _procedural_gauge(coin):
+    """Approximate stop and support for preview when the CAD gauge is absent.
+
+    Visualization only: this geometry carries no mounting or collision evidence.
+    """
+    root = coin.SoSeparator()
+    material = coin.SoMaterial()
+    material.diffuseColor.setValue(0.83, 0.49, 0.19)
+    root.addChild(material)
+    support = coin.SoSeparator()
+    support_position = coin.SoTranslation()
+    support_position.translation.setValue(-35.0, 0.0, -12.0)
+    support.addChild(support_position)
+    support_box = coin.SoCube()
+    support_box.width.setValue(70.0)
+    support_box.height.setValue(35.0)
+    support_box.depth.setValue(10.0)
+    support.addChild(support_box)
+    root.addChild(support)
+    stop = coin.SoSeparator()
+    stop_position = coin.SoTranslation()
+    stop_position.translation.setValue(-5.0, 0.0, 18.0)
+    stop.addChild(stop_position)
+    stop_box = coin.SoCube()
+    stop_box.width.setValue(10.0)
+    stop_box.height.setValue(35.0)
+    stop_box.depth.setValue(50.0)
+    stop.addChild(stop_box)
+    root.addChild(stop)
+    return _enable_static_cache(root, coin)
+
 def _virtual_clamps(coin, spans, height, depth):
     row = coin.SoSeparator()
     material = coin.SoMaterial()
@@ -304,6 +335,8 @@ class CoinMachineScene:
         self.gauge_key = None
         self.frame_error = ""
         self.gauge_error = ""
+        self.gauge_warning = ""
+        self.gauge_procedural = False
         self.rest_z = 0.0
         self.punch_top = None
         self.gauge_mesh = None
@@ -439,19 +472,29 @@ class CoinMachineScene:
             return ""
         try:
             source_key = gauge_geometry_key(library_root)
+            source_error = None
         except OSError as exc:
-            self.gauges.whichChild.setValue(self.coin.SO_SWITCH_NONE)
-            return tr("backgauges_9460a8d0", error=exc)
+            source_key = ("procedural", str(library_root))
+            source_error = exc
         if self.gauge_key != source_key:
             self.gauges.removeAllChildren()
             self.stations = ()
             self.gauge_key = source_key
+            self.gauge_error = ""
+            self.gauge_warning = ""
+            self.gauge_procedural = False
             try:
-                self.gauge_mesh = _mesh_node(self.coin, load_gauge_mesh(library_root), (0.83, 0.49, 0.19))
+                if source_error is not None:
+                    raise source_error
+                self.gauge_mesh = _mesh_node(
+                    self.coin, load_gauge_mesh(library_root), (0.83, 0.49, 0.19)
+                )
             except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
-                self.gauge_error = tr("backgauges_9460a8d0", error=exc)
-            else:
-                self.gauge_error = ""
+                self.gauge_mesh = _procedural_gauge(self.coin)
+                self.gauge_procedural = True
+                self.gauge_warning = tr(
+                    "procedural_backgauge_not_checked", reason=str(exc)
+                )
         if self.gauge_error:
             self.gauges.whichChild.setValue(self.coin.SO_SWITCH_NONE)
             return self.gauge_error
@@ -471,4 +514,4 @@ class CoinMachineScene:
         for finger, x in zip(self.fingers, stations):
             finger.translation.setValue(float(s), float(x), float(z))
         self.gauges.whichChild.setValue(self.coin.SO_SWITCH_ALL)
-        return ""
+        return self.gauge_warning
