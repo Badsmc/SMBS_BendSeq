@@ -172,6 +172,16 @@ class MissingMachineResourcesTest(unittest.TestCase):
         self.assertTrue(message)
         self.assertEqual(scene.frame.whichChild.value, (FakeCoin.SO_SWITCH_NONE,))
 
+    def test_backgauge_import_failure_uses_the_same_unchecked_fallback(self):
+        scene = machine.CoinMachineScene(FakeCoin())
+        with TemporaryDirectory() as tmp:
+            with patch.object(machine, "gauge_geometry_key", return_value=("present",)):
+                with patch.object(machine, "load_gauge_mesh",
+                                  side_effect=ImportError("Part unavailable")):
+                    message = scene.update_gauges(Path(tmp), (0.0,), (50.0, 0.0))
+        self.assertTrue(scene.gauge_procedural)
+        self.assertIn("NOT CHECKED", message)
+
     def test_missing_backgauge_uses_procedural_preview_and_reports_not_checked(self):
         scene = machine.CoinMachineScene(FakeCoin())
         with TemporaryDirectory() as tmp:
