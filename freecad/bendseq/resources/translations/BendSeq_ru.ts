@@ -758,6 +758,11 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>{message}. Обработано гибов: {complete}/{total}.</translation>
     </message>
     <message>
+      <source>Sheet-metal bending sequence, tooling and verification.</source>
+      <comment>bendseq_workbench_tooltip</comment>
+      <translation>Последовательность гибки листового металла, оснастка и проверка.</translation>
+    </message>
+    <message>
       <source>Both backgauge coordinates are missing for </source>
       <comment>both_backgauge_coordinates_are_missing_for</comment>
       <translation>Не указаны обе координаты заднего упора для </translation>
@@ -2895,9 +2900,9 @@ Inconclusive: {unknown}</source>
       <translation>Нет детали</translation>
     </message>
     <message>
-      <source>No part selected. Select a sheet metal Body, Bend or Unfold in the model tree and click Part.</source>
+      <source>No part selected. Select a sheet-metal Body, Bend or Unfold in the model tree, then click Load part.</source>
       <comment>no_part_selected_select_a_sheet_metal_body_bend</comment>
-      <translation>Деталь не выбрана. Выделите листовую деталь (Body / Bend / Unfold) в дереве модели и нажмите «Деталь».</translation>
+      <translation>Деталь не выбрана. Выделите листовой Body, Bend или Unfold в дереве модели, затем нажмите «Загрузить деталь».</translation>
     </message>
     <message>
       <source>No pre-bend is defined for {bend}.</source>
@@ -4560,9 +4565,9 @@ All other operations, their order and angles will stay the same.</source>
       <translation>Выберите вариант в окне FAST.</translation>
     </message>
     <message>
-      <source>Select a sheet metal part in FreeCAD and click Part.</source>
+      <source>Select a sheet-metal part in FreeCAD, then click Load part.</source>
       <comment>select_a_sheet_metal_part_in_freecad_and_click</comment>
-      <translation>Выделите листовую деталь в FreeCAD и нажмите «Деталь».</translation>
+      <translation>Выделите листовую деталь в FreeCAD, затем нажмите «Загрузить деталь».</translation>
     </message>
     <message>
       <source>Select a SheetMetal unfold: </source>
