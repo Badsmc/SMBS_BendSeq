@@ -20,7 +20,7 @@ from freecad.bendseq.commands.pressbrake_2d import (
     BackgaugeCommand, ManualCommand, SettingsCommand,
     FastSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
 )
-from freecad.bendseq.manual_mode_config import FAST_SEARCH_ENABLED
+from freecad.bendseq.manual_mode_config import fast_search_enabled
 from freecad.bendseq.commands.tooling import (
     ToolingCommand, SegmentStockCommand, VirtualClampsCommand, ToolLayoutCommand,
 )
@@ -71,7 +71,7 @@ def _remove_disabled_fast_actions() -> None:
     session. Updating the workbench source/config does not necessarily remove
     actions that were appended by a previous version.
     """
-    if FAST_SEARCH_ENABLED or FreeCADGui is None:
+    if fast_search_enabled() or FreeCADGui is None:
         return
     try:
         from freecad.bendseq.commands.pressbrake_2d import _qt
@@ -113,7 +113,7 @@ def register_commands() -> None:
     set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
     registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
     commands = dict(COMMANDS_MAP)
-    if FAST_SEARCH_ENABLED:
+    if fast_search_enabled():
         commands[CMD_FAST] = FastSearchCommand
     for name, cls in commands.items():
         if name in registered or name in _REGISTERED_COMMANDS:
@@ -180,7 +180,7 @@ class SMBSWorkbench(Workbench):
             CMD_MANUAL, CMD_MESH, CMD_SETTINGS,
         ]
         menu = list(toolbar)
-        if FAST_SEARCH_ENABLED:
+        if fast_search_enabled():
             # Register FAST as a native workbench command and expose it in
             # both the workbench menu and toolbar only when enabled.
             toolbar.append(CMD_FAST)
