@@ -8,8 +8,8 @@ of machine clearance. Exact shape matching is intentionally conservative:
 - invariant under planar rigid translation and rotation, CAD ID renumbering
 - NO mirror, scaling, 'similar enough' geometry, or manufacturing certification
 
-No FreeCAD/Qt/OCC dependencies. JSON templates are stored in a user's home
-folder and are never silently created from an unverified FAST candidate.
+No FreeCAD/Qt/OCC dependencies. JSON templates are stored in the FreeCAD user
+ data directory and are never silently created from an unverified FAST candidate.
 """
 from __future__ import annotations
 
@@ -60,8 +60,36 @@ class TemplateMatch:
 
 
 def default_template_path() -> Path:
-    """Persistent user-owned path independent of FreeCAD addon installation."""
-    return Path.home() / ".smbs" / "bend_templates.v1.json"
+    """FreeCAD user-data path, with copy-only migration from the old home folder."""
+    from freecad.bendseq.paths import user_templates
+
+    target = user_templates() / "bend_templates.v1.json"
+    legacy = Path.home() / ".smbs" / "bend_templates.v1.json"
+    if legacy.is_file() and not target.exists():
+        try:
+            payload = legacy.read_text(encoding="utf-8")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    "w", encoding="utf-8", dir=target.parent,
+                    delete=False, prefix=".bend_templates_migrate_", suffix=".tmp"
+                ) as stream:
+                    temporary = stream.name
+                    stream.write(payload)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                try:
+                    os.link(temporary, target)
+                except FileExistsError:
+                    pass
+            finally:
+                if temporary is not None and os.path.exists(temporary):
+                    os.unlink(temporary)
+        except OSError:
+            # Preserve the legacy file and continue with the new canonical path.
+            pass
+    return target
 
 
 def _point(point):
