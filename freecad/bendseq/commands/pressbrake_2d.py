@@ -1303,7 +1303,7 @@ class LoadPartCommand:
             resolve_selected_unfold(doc, selection)
         except (SelectionWarning, AttributeError, TypeError, ValueError) as exc:
             message = tr("select_a_sheetmetal_unfold") + str(exc)
-            App.Console.PrintWarning(message + "\\n")
+            App.Console.PrintWarning(message + "\n")
             # Feedback must remain visible with FreeCAD's Report View hidden.
             _QtCore, _QtGui, QtWidgets = _qt()
             QtWidgets.QMessageBox.information(
