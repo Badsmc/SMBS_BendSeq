@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
-from freecad.bendseq.manual_mode_config import FAST_SEARCH_ENABLED
+from freecad.bendseq.manual_mode_config import fast_search_enabled
 from freecad.bendseq.ui.localization import interface_language, tr, tr_message
 from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
 from freecad.bendseq.icon_theme import set_action_icon
@@ -2227,7 +2227,7 @@ class _PreviewPanel:
                     button.clicked.connect(
                         lambda _checked=False, name=key: self._show_task_result(name)
                     )
-                    if key != "FAST" or FAST_SEARCH_ENABLED:
+                    if key != "FAST" or fast_search_enabled():
                         icons_layout.addWidget(button)
                     else:
                         button.hide()
@@ -2556,7 +2556,7 @@ class _PreviewPanel:
                 self.fast_save_template_btn.clicked.connect(
                     self._save_operator_bend_template
                 )
-                if FAST_SEARCH_ENABLED:
+                if fast_search_enabled():
                     playback_layout.addWidget(self.fast_save_template_btn)
                 else:
                     self.fast_save_template_btn.hide()
@@ -4491,7 +4491,7 @@ class _PreviewPanel:
                         or tuple(controller.operation_steps) != operations):
                     self.status.setText(
                         tr("fast_part_or_operations_changed_run_the_search_again")
-                        if FAST_SEARCH_ENABLED else
+                        if fast_search_enabled() else
                         "The part or assigned operations changed. Run the tooling review again."
                     )
                     return
@@ -4521,7 +4521,7 @@ class _PreviewPanel:
                     }
                     self._fast_advisory_orientation_keys = (
                         set(selected.operation_ids) - set(pinned)
-                        if FAST_SEARCH_ENABLED else set()
+                        if fast_search_enabled() else set()
                     )
                     self.session.active_bend_index = (
                         self.session.controller.active_index
@@ -4535,7 +4535,7 @@ class _PreviewPanel:
                             tr("fast_unverified_candidate_applied_a_separate_physical_check_is", number=(
                                 visible_number if visible_number is not None
                                 else index + 1
-                            )) if FAST_SEARCH_ENABLED else
+                            )) if fast_search_enabled() else
                             "Assigned operation order retained. Tooling option applied; run Mesh to check collisions.",
                             fast_apply=True,
                         )
@@ -4592,7 +4592,7 @@ class _PreviewPanel:
                     if self._qt_is_valid(self.status):
                         self.status.setText(
                             tr("fast_candidate_could_not_be_applied", error=exc)
-                            if FAST_SEARCH_ENABLED else
+                            if fast_search_enabled() else
                             "The tooling option could not be applied: " + str(exc)
                         )
                     self._set_task_result("FAST", "error", tr("sequence_could_not_be_applied"), str(exc))
@@ -7242,7 +7242,7 @@ class _PreviewPanel:
                 )
                 self._fast_advisory_orientation_keys = (
                     set(payload["order"].get("fast_advisory_orientation_ids", []))
-                    if FAST_SEARCH_ENABLED else set()
+                    if fast_search_enabled() else set()
                 )
                 # FCStd is authoritative for document-specific settings, not
                 # the last machine options used for an unrelated project.
@@ -9597,8 +9597,8 @@ class _PreviewPanel:
                             tooltip += (
                                 "\n" + (
                                     tr("position_suggested_by_fast_unverified")
-                                    if FAST_SEARCH_ENABLED and op.operation_id in self._fast_advisory_orientation_keys
-                                    else tr("position_set_manually") if FAST_SEARCH_ENABLED
+                                    if fast_search_enabled() and op.operation_id in self._fast_advisory_orientation_keys
+                                    else tr("position_set_manually") if fast_search_enabled()
                                     else ""
                                 ) + tr("right_click_restores_automatic_selection")
                             )
