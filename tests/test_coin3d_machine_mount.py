@@ -41,6 +41,51 @@ class FakeTransform:
     def setValue(self,*value):
         self.value=value
 
+class FakeField:
+    def __init__(self):
+        self.value = None
+    def setValue(self, *value):
+        self.value = value
+
+class FakeNode:
+    def __init__(self):
+        self.children = []
+    def addChild(self, child):
+        self.children.append(child)
+    def removeAllChildren(self):
+        self.children.clear()
+    def setName(self, name):
+        self.name = name
+
+class FakeSwitch(FakeNode):
+    def __init__(self):
+        super().__init__()
+        self.whichChild = FakeField()
+
+class FakeCube(FakeNode):
+    def __init__(self):
+        super().__init__()
+        self.width, self.height, self.depth = FakeField(), FakeField(), FakeField()
+
+class FakeMaterial(FakeNode):
+    def __init__(self):
+        super().__init__()
+        self.diffuseColor = FakeField()
+
+class FakeTranslation(FakeNode):
+    def __init__(self):
+        super().__init__()
+        self.translation = FakeField()
+
+class FakeCoin:
+    SO_SWITCH_NONE = -1
+    SO_SWITCH_ALL = -3
+    SoSeparator = FakeNode
+    SoSwitch = FakeSwitch
+    SoCube = FakeCube
+    SoMaterial = FakeMaterial
+    SoTranslation = FakeTranslation
+
 
 class MachineFrameTest(unittest.TestCase):
     def test_fixed_up_and_moving_z_share_bed_xy_even_with_legacy_sidecar(self):
@@ -111,6 +156,33 @@ class MachineFrameTest(unittest.TestCase):
             before=machine._frame_file_key(root)
             path.write_bytes(b"edited")
             self.assertNotEqual(before,machine._frame_file_key(root))
+
+
+class MissingMachineResourcesTest(unittest.TestCase):
+    def test_missing_machine_frame_disables_only_the_frame_preview(self):
+        scene = machine.CoinMachineScene(FakeCoin())
+        tooling = NS(
+            punch=None, die=None, aligned=False,
+            die_machine_transform=NS(to_matrix_tuple=lambda: ()),
+        )
+        with TemporaryDirectory() as tmp:
+            message = scene.update_frame(
+                Path(tmp), tooling, 0.0, True, mount_planes=(None, 0.0)
+            )
+        self.assertTrue(message)
+        self.assertEqual(scene.frame.whichChild.value, (FakeCoin.SO_SWITCH_NONE,))
+
+    def test_missing_backgauge_uses_procedural_preview_and_reports_not_checked(self):
+        scene = machine.CoinMachineScene(FakeCoin())
+        with TemporaryDirectory() as tmp:
+            with patch.object(machine, "gauge_geometry_key",
+                              side_effect=FileNotFoundError("Backgauge.FCStd")):
+                message = scene.update_gauges(Path(tmp), ( -100.0, 100.0 ), (120.0, 5.0))
+        self.assertTrue(scene.gauge_procedural)
+        self.assertIn("NOT CHECKED", message)
+        self.assertEqual(scene.gauges.whichChild.value, (FakeCoin.SO_SWITCH_ALL,))
+        self.assertEqual(len(scene.gauges.children), 2)
+        self.assertEqual(scene.fingers[0].translation.value, (120.0, -100.0, 5.0))
 
 
 class ClampPreviewTest(unittest.TestCase):
