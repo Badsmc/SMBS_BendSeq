@@ -1,6 +1,7 @@
 """FreeCAD workbench for manual bend orders, tooling, and Coin3D simulation."""
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 
 try:
