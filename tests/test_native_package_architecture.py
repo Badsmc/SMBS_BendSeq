@@ -280,11 +280,11 @@ assert "SMBS_FastSearch" not in commands, commands.keys()
 assert "SMBS_BendInstructionsPdf" in commands, (commands.keys(), warnings)
 manual = wb.SMBSWorkbench()
 menus, toolbars = [], []
-manual.appendMenu = lambda title, items: menus.append((title, list(items)))
+manual.appendMenu = lambda menu_path, items: menus.append((menu_path, list(items)))
 manual.appendToolbar = lambda title, items: toolbars.append((title, list(items)))
 with patch.object(wb, "fast_search_enabled", return_value=False), patch.object(wb, "register_commands"):
     manual.Initialize()
-assert "SMBS_FastSearch" not in menus[-1][1]
+assert "SMBS_FastSearch" not in [item for _path, items in menus for item in items]
 assert "SMBS_FastSearch" not in toolbars[-1][1]
 # Enabling the feature registers the command and exposes it in both surfaces.
 with patch.object(wb, "fast_search_enabled", return_value=True):
@@ -293,7 +293,7 @@ with patch.object(wb, "fast_search_enabled", return_value=True):
     with patch.object(wb, "register_commands"):
         manual.Initialize()
 assert "SMBS_FastSearch" in commands
-assert "SMBS_FastSearch" in menus[-1][1]
+assert "SMBS_FastSearch" in [item for _path, items in menus for item in items]
 assert "SMBS_FastSearch" in toolbars[-1][1]
 assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 '''
