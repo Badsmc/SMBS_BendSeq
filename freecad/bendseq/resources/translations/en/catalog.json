@@ -1216,5 +1216,8 @@
   "z_mm_occ_collision": "{bend} · {phase} · Z={z:+.2f} mm · OCC collision",
   "manual_auto_tooling": "Automatic tooling + segmentation",
   "manual_auto_tooling_tooltip": "Select punch, die and segment layouts for the currently assigned bend order. The order itself is not changed.",
-  "invalid_manual_bend_order": "Invalid manual bend order."
+  "invalid_manual_bend_order": "Invalid manual bend order.",
+  "command_import_failed": "BendSeq command module {command} could not be loaded: {error}",
+  "command_registration_failed": "BendSeq command {command} could not be registered: {error}",
+  "workbench_preferences_unavailable": "BendSeq preferences could not be loaded; continuing with defaults: {error}"
 }
