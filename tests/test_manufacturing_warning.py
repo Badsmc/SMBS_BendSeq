@@ -15,8 +15,10 @@ class ManufacturingWarningTest(unittest.TestCase):
             def SetBool(self, key, value):
                 values[key] = value
         preferences = Preferences()
+        console_messages = []
         app = types.ModuleType("FreeCAD")
         app.ParamGet = lambda path: preferences
+        app.Console = types.SimpleNamespace(PrintWarning=console_messages.append)
         class CheckBox:
             def __init__(self, label):
                 self.label = label
@@ -46,7 +48,10 @@ class ManufacturingWarningTest(unittest.TestCase):
             with patch("freecad.bendseq.ui.qt_compat.qt_modules", return_value=(None, None, widgets)):
                 with patch("freecad.bendseq.core.kinematics2d.developer_debug_log.debug_event") as log:
                     workbench._show_manufacturing_disclaimer()
-                    self.assertTrue(values["ManufacturingWarningAcknowledged"])
+                    self.assertTrue(
+                        values.get("ManufacturingWarningAcknowledged", False),
+                        console_messages,
+                    )
                     self.assertEqual(len(MessageBox.calls), 1)
                     self.assertTrue(MessageBox.calls[0].text)
                     self.assertIsNotNone(MessageBox.calls[0].check_box)
