@@ -131,7 +131,7 @@ def ensure_demo_tool_library(library_root):
         try:
             state = json.loads(marker.read_text(encoding="utf-8"))
             if state.get("schema_version") == 1 and state.get("status") in (
-                "created", "existing_user_library"
+                "created", "present", "existing_user_library"
             ):
                 return state
         except (OSError, ValueError, TypeError):
@@ -198,7 +198,7 @@ def ensure_demo_tool_library(library_root):
 
     state = {
         "schema_version": 1,
-        "status": "created" if not errors else "partial",
+        "status": ("partial" if errors else "created" if created else "present"),
         "created": created,
         "skipped": skipped,
         "errors": errors,
