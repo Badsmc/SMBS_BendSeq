@@ -94,6 +94,15 @@ class TranslationCatalogTest(unittest.TestCase):
                 violations.append(str(catalog_path.relative_to(repo_root)))
         self.assertEqual(violations, [])
 
+
+    def test_procedural_backgauge_warning_keeps_not_checked_marker(self):
+        from freecad.bendseq.ui.localization import tr
+
+        english = tr("procedural_backgauge_not_checked", language="en", reason="missing CAD")
+        russian = tr("procedural_backgauge_not_checked", language="ru", reason="нет CAD")
+        self.assertIn("NOT CHECKED", english)
+        self.assertIn("НЕ ПРОВЕРЕНО", russian)
+
     def test_catalog_keys_are_english_identifiers(self):
         english = json.loads((ROOT / "resources/translations/en/catalog.json").read_text(encoding="utf-8"))
         russian = json.loads((ROOT / "resources/translations/ru/catalog.json").read_text(encoding="utf-8"))
