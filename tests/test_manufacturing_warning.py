@@ -48,7 +48,7 @@ class ManufacturingWarningTest(unittest.TestCase):
         workbench._DISCLAIMER_ACKNOWLEDGED = False
         with patch.dict(sys.modules, {"FreeCAD": app}):
             with patch("freecad.bendseq.ui.qt_compat.qt_modules", return_value=(None, None, widgets)):
-                with patch("freecad.bendseq.core.kinematics2d.developer_debug_log.debug_event") as log:
+                with patch("freecad.bendseq.core.kinematics2d.developer_debug_log.get_debug_journal") as journal_factory:
                     workbench._show_manufacturing_disclaimer()
                     self.assertTrue(
                         values.get("ManufacturingWarningAcknowledged", False),
@@ -57,7 +57,7 @@ class ManufacturingWarningTest(unittest.TestCase):
                     self.assertEqual(len(MessageBox.calls), 1)
                     self.assertTrue(MessageBox.calls[0].text)
                     self.assertIsNotNone(MessageBox.calls[0].check_box)
-                    log.assert_called_once()
+                    journal_factory.return_value.emit.assert_called_once()
                     workbench._DISCLAIMER_ACKNOWLEDGED = False
                     workbench._show_manufacturing_disclaimer()
         self.assertEqual(len(MessageBox.calls), 1)
