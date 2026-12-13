@@ -1,4 +1,4 @@
-"""PressBrakeSim manual SheetMetal simulation in Coin3D.
+"""BendSeq manual SheetMetal simulation in Coin3D.
 
 Uses the existing SheetMetal extraction and FoldState geometry:
   sheetmetal_unfold_reader.read_unfold
@@ -1146,7 +1146,7 @@ class PressBrake2DCommand:
             except Exception as exc:
                 # Corrupted / unrelated attachments must never silently bind
                 # to a different CAD object.
-                _warn("SMBS saved selection rejected: " + str(exc))
+                _warn("BendSeq saved selection rejected: " + str(exc))
         QtCore, _QtGui, QtWidgets = _qt()
         main = Gui.getMainWindow()
         from freecad.bendseq.ui.lifecycle_debug import install
@@ -1227,7 +1227,7 @@ class PressBrake2DCommand:
 
         window = WorkspaceSubWindow()
         window.setObjectName(name)
-        window.setWindowTitle("PressBrakeSim — Coin3D")
+        window.setWindowTitle("BendSeq — Coin3D")
         # This is an auxiliary MDI view, not a FreeCAD document view.
         # Native view activation must not dispose its live simulation owner.
         window.setAttribute(QtCore.Qt.WA_DeleteOnClose, False)
@@ -1727,7 +1727,7 @@ class _PreviewPanel:
                 self._staged_dnd_pending = False
                 self._staged_dnd_in_progress = False
                 _log(
-                    "PressBrakeSim startup: module={} | branch={} | commit={}".format(
+                    "BendSeq startup: module={} | branch={} | commit={}".format(
                         self.runtime_git_info["module_file"],
                         self.runtime_git_info["git_branch"],
                         self.runtime_git_info["git_commit"],
@@ -1767,7 +1767,7 @@ class _PreviewPanel:
                     OUTER_MARGIN, OUTER_MARGIN,
                 )
                 root.setSpacing(SECTION_GAP)
-                title = QtWidgets.QLabel("PressBrakeSim")
+                title = QtWidgets.QLabel("BendSeq")
                 # Keep its layout slot (used by the original 11-item
                 # reparenting contract), but the MDI title already names
                 # the simulator. A second large heading wastes CAD space.
@@ -2167,7 +2167,7 @@ class _PreviewPanel:
                 entries = [root.takeAt(0) for _ in range(root.count())]
                 if len(entries) != 10:
                     raise RuntimeError(
-                        "Unexpected PressBrakeSim layout: {} items".format(len(entries))
+                        "Unexpected BendSeq layout: {} items".format(len(entries))
                     )
 
                 def insert(layout, item, stretch=0):
@@ -6391,7 +6391,7 @@ class _PreviewPanel:
                 except Exception as exc:
                     # Changed geometry, wrong schema or damaged JSON must
                     # never overwrite the successfully loaded live session.
-                    _warn("Embedded SMBS state not restored: " + str(exc))
+                    _warn("Embedded BendSeq state not restored: " + str(exc))
                     self._smbs_auto_embed_error = str(exc)
                     restore_message = (tr("could_not_read_json", error=exc)
                                        + tr("automatic_json_saving_is_unavailable", error=exc))
@@ -6400,7 +6400,7 @@ class _PreviewPanel:
                 try:
                     self._register_embedded_smbs_observer()
                 except Exception as exc:
-                    _warn("SMBS save observer not registered: " + str(exc))
+                    _warn("BendSeq save observer not registered: " + str(exc))
                     restore_message += tr("automatic_json_saving_is_unavailable", error=exc)
                 self.status.setText(
                     msg + (" | " + restore_message if restore_message else "")
@@ -10480,13 +10480,13 @@ class _PreviewPanel:
                             self._bound_smbs_document()
                         )
                     except Exception as exc:
-                        _warn("FCStd SMBS stage on viewer close failed: " + str(exc))
+                        _warn("FCStd BendSeq stage on viewer close failed: " + str(exc))
                 if self._smbs_fcstd_observer is not None:
                     try:
                         import FreeCAD as App
                         App.removeDocumentObserver(self._smbs_fcstd_observer)
                     except Exception as exc:
-                        _warn("SMBS observer removal failed: " + str(exc))
+                        _warn("BendSeq observer removal failed: " + str(exc))
                     self._smbs_fcstd_observer = None
                 self._finish_motion_trace("WORKSPACE_CLOSED")
                 self.playing = False
