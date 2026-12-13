@@ -210,22 +210,39 @@ class SMBSWorkbench(Workbench):
     def Initialize(self) -> None:
         register_commands()
         _remove_disabled_fast_actions()
-        # Manual-only workbench surface. FAST remains available in source code,
-        # but is registered and exposed only when the separate config enables it.
+        fast_enabled = fast_search_enabled()
+
+        # Process-oriented menus: each command is registered before it is added.
+        self.appendMenu([self.MenuText, tr("part")], [CMD_LOAD_PART, CMD_DXF_MANUAL])
+        self.appendMenu(
+            [self.MenuText, tr("tooling_ab652d22")],
+            [CMD_TOOLING_TAB, CMD_TOOLING, CMD_BACKGAUGE, CMD_TOOL_LAYOUT,
+             CMD_SEGMENT_STOCK, CMD_VIRTUAL_CLAMPS],
+        )
+        sequence_commands = [CMD_MANUAL, CMD_SEQUENCE_CATALOG]
+        if fast_enabled:
+            sequence_commands.append(CMD_FAST)
+        self.appendMenu([self.MenuText, tr("sequence")], sequence_commands)
+        self.appendMenu([self.MenuText, tr("check")], [CMD_PRESSBRAKE_2D, CMD_MESH])
+        self.appendMenu(
+            [self.MenuText, tr("result")],
+            [CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF],
+        )
+        self.appendMenu([self.MenuText, tr("settings")], [CMD_SETTINGS])
+
         toolbar = [
-            CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
-            CMD_MANUAL, CMD_MESH, CMD_SETTINGS,
+            CMD_LOAD_PART, CMD_DXF_MANUAL, "Separator",
+            CMD_TOOLING_TAB, CMD_BACKGAUGE, CMD_TOOL_LAYOUT, "Separator",
+            CMD_MANUAL, CMD_SEQUENCE_CATALOG,
         ]
-        menu = list(toolbar)
-        if fast_search_enabled():
-            # Register FAST as a native workbench command and expose it in
-            # both the workbench menu and toolbar only when enabled.
+        if fast_enabled:
             toolbar.append(CMD_FAST)
-            menu.append(CMD_FAST)
-        self.appendMenu(self.MenuText, menu)
+        toolbar.extend([
+            "Separator", CMD_PRESSBRAKE_2D, CMD_MESH, "Separator",
+            CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, "Separator", CMD_SETTINGS,
+        ])
         self.appendToolbar(self.MenuText, toolbar)
         _remove_disabled_fast_actions()
-
     def Activated(self) -> None:
         _remove_disabled_fast_actions()
         _show_manufacturing_disclaimer()
