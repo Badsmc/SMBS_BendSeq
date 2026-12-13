@@ -101,7 +101,7 @@ def _report_command_import_error(command, error):
             message = tr("command_import_failed", command=command, error=error)
         except Exception:
             message = str(error)
-        App.Console.PrintWarning(message + "\\n")
+        App.Console.PrintWarning(message + "\n")
     except Exception:
         return
 
