@@ -96,12 +96,13 @@ def _remove_disabled_fast_actions() -> None:
 def _report_command_import_error(command, error):
     try:
         import FreeCAD as App
-        App.Console.PrintWarning(
-            tr("command_import_failed", command=command, error=error) + "\n"
-        )
+        try:
+            message = tr("command_import_failed", command=command, error=error)
+        except Exception:
+            message = str(error)
+        App.Console.PrintWarning(message + "\\n")
     except Exception:
         return
-
 
 def register_commands() -> None:
     """Import and register commands only when FreeCAD activates the workbench."""
