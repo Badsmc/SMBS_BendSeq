@@ -1787,13 +1787,6 @@ class _PreviewPanel:
                 t_layout.setContentsMargins(16, 16, 16, 16)
                 t_layout.setSpacing(16)
 
-                t_row1 = QtWidgets.QHBoxLayout()
-                self.import_punch_btn = _button(QtWidgets, tr("import_punch"), self.import_punch_dialog, True)
-                self.import_die_btn = _button(QtWidgets, tr("import_die"), self.import_die_dialog, True)
-                self.tool_library_btn = _button(QtWidgets, tr("tooling_library"), self.open_full_tooling_library, True)
-                for w in (self.import_punch_btn, self.import_die_btn, self.tool_library_btn):
-                    t_row1.addWidget(w)
-                t_layout.addLayout(t_row1)
 
                 t_row2 = QtWidgets.QHBoxLayout()
                 t_row2.addWidget(QtWidgets.QLabel(tr("punch_ba8192e8")))
@@ -2715,11 +2708,8 @@ class _PreviewPanel:
                 )
                 tool_main_layout.addRow(tr("punch"), self.select_punch_combo)
                 tool_main_layout.addRow(tr("die"), self.select_die_combo)
-                # Keep diagnostics in the shared task status area, not
-                # as an extra paragraph below the two selectors.
-                self.tooling_status.setParent(self)
-                self.tooling_status.hide()
                 tooling_body.addWidget(tool_main)
+                tooling_body.addWidget(self.tooling_status)
                 self.import_tooling_btn = style_action(QtWidgets.QPushButton(tr("import_1900fd2f")), compact=True)
                 self.import_tooling_btn.clicked.connect(self.open_full_tooling_library)
                 import_row = QtWidgets.QHBoxLayout()
@@ -2729,7 +2719,6 @@ class _PreviewPanel:
                 station_button = QtWidgets.QPushButton(tr("stations_title"))
                 station_button.clicked.connect(self._show_station_editor)
                 tooling_body.addWidget(station_button)
-                self.tool_library_btn.hide()
                 td_layout.addWidget(tooling_card)
                 td_layout.setAlignment(QtCore.Qt.AlignTop)
                 self._page_tooling = scroll_task_page(
@@ -3032,9 +3021,6 @@ class _PreviewPanel:
                     (self.manual_undo_btn, "btn_undo_last_line.svg"),
                     (self.manual_clear_btn, "btn_clear_order.svg"),
                     (self.show_task_panel_btn, "btn_show_controls.svg"),
-                    (self.tool_library_btn, "btn_simulation_tool_library.svg"),
-                    (self.import_punch_btn, "btn_simulation_punch_import.svg"),
-                    (self.import_die_btn, "btn_simulation_die_import.svg"),
                     (self.cycle_config_btn, "btn_cycle_settings.svg"),
                 )
                 for widget, icon_name in icon_pairs:
@@ -7960,8 +7946,7 @@ class _PreviewPanel:
                     self.select_punch_combo, self.select_die_combo,
                     self.virtual_tool_len_checkbox,
                     self.allow_end_zone_checkbox, self.end_zone_len_spin,
-                    self.import_punch_btn, self.import_die_btn,
-                    self.tool_library_btn, self.move_up_btn,
+                    self.move_up_btn,
                     self.move_down_btn, self.restore_order_btn,
                     self.manual_undo_btn, self.manual_clear_btn,
                     self.operations, self.auto_orientation_checkbox,
