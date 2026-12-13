@@ -52,6 +52,11 @@ def diagnostics():
     return user_data() / "diagnostics"
 
 
+def logs():
+    """Rotating local diagnostics; never inside the installed add-on."""
+    return user_data() / "logs"
+
+
 def sequences():
     return user_data() / "sequences"
 
