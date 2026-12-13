@@ -1263,7 +1263,7 @@ class LoadPartCommand:
     def GetResources(self):
         return {
             "Pixmap": str(_smbs_icon_path("btn_part.svg")),
-            "MenuText": tr("part"),
+            "MenuText": tr("load_part"),
             "ToolTip": tr("load_the_selected_sheetmetal_unfold"),
         }
 
@@ -1331,7 +1331,7 @@ class BackgaugeCommand:
         return {
             "Pixmap": str(_smbs_icon_path("btn_backgauge.svg")),
             "MenuText": tr("backgauge"),
-            "ToolTip": tr("preview_the_fcstd_backgauge_position_against_the_flat_outline"),
+            "ToolTip": tr("preview_the_fcstd_backgauge_position_against_the_flat_outline") + " " + tr("load_a_part_first"),
         }
 
     def IsActive(self):
@@ -1351,8 +1351,8 @@ class SequenceCatalogCommand:
     def GetResources(self):
         return {
             "Pixmap": str(_smbs_icon_path("btn_sequences.svg")),
-            "MenuText": tr("sequences"),
-            "ToolTip": tr("open_bend_sequences_saved_as_json"),
+            "MenuText": tr("saved_sequences"),
+            "ToolTip": tr("open_bend_sequences_saved_as_json") + " " + tr("load_a_part_first"),
         }
 
     def IsActive(self):
@@ -1374,7 +1374,7 @@ class ManualCommand:
         return {
             "Pixmap": str(_smbs_icon_path("btn_sequence_checks.svg")),
             "MenuText": tr("sequence_and_checks"),
-            "ToolTip": tr("set_the_bend_order_manually_simulate_or_check_collisions"),
+            "ToolTip": tr("set_the_bend_order_manually_simulate_or_check_collisions") + " " + tr("load_a_part_first"),
         }
 
     def IsActive(self):
@@ -1397,7 +1397,7 @@ class _WorkspaceActionCommand:
 
     def GetResources(self):
         return {"Pixmap": str(_smbs_icon_path(self.icon)), "MenuText": tr(self.label),
-                "ToolTip": tr(self.label)}
+                "ToolTip": tr(self.label) + " " + tr("load_a_part_first")}
 
     def IsActive(self):
         return _has_loaded_part()
@@ -1428,7 +1428,7 @@ class BendInstructionsPdfCommand(_WorkspaceActionCommand):
 
 
 class MeshCheckCommand(_WorkspaceActionCommand):
-    label = "Mesh 3D"
+    label = "mesh_3d"
     method = "_open_mesh_menu"
     icon = "btn_mesh.svg"
 
@@ -1444,7 +1444,8 @@ class SettingsCommand:
         }
 
     def IsActive(self):
-        return _has_loaded_part()
+        # Settings must remain accessible before a part is loaded.
+        return True
 
     def Activated(self):
         workspace = get_workspace_widget()
