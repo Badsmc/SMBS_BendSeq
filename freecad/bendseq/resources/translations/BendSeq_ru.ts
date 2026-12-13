@@ -875,6 +875,11 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>смена </translation>
     </message>
     <message>
+      <source>Check</source>
+      <comment>check</comment>
+      <translation>Проверка</translation>
+    </message>
+    <message>
       <source>Check again / find more sequences</source>
       <comment>check_again_find_more_sequences</comment>
       <translation>Проверить ещё раз / найти новые варианты</translation>
@@ -4224,6 +4229,11 @@ All other operations, their order and angles will stay the same.</source>
       <translation>Восстановить сохранённый порядок и настройки. Исторические результаты не считаются проверенными.</translation>
     </message>
     <message>
+      <source>Result</source>
+      <comment>result</comment>
+      <translation>Результат</translation>
+    </message>
+    <message>
       <source>Result embedded in the open document. Save it as FCStd with Ctrl+S to write it to disk.</source>
       <comment>result_embedded_in_the_open_document_save_it_as</comment>
       <translation>Результат вложен в открытый документ. Для записи на диск сохраните его как FCStd через Ctrl+S.</translation>
@@ -4637,7 +4647,7 @@ All other operations, their order and angles will stay the same.</source>
     <message>
       <source>Sequence</source>
       <comment>sequence</comment>
-      <translation>Порядок</translation>
+      <translation>Последовательность</translation>
     </message>
     <message>
       <source>Sequence:</source>
