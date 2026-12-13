@@ -209,8 +209,8 @@ def _show_manufacturing_disclaimer() -> None:
             preferences.SetBool("ManufacturingWarningAcknowledged", True)
         _DISCLAIMER_ACKNOWLEDGED = True
         try:
-            from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
-            debug_event(
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import get_debug_journal
+            get_debug_journal().emit(
                 "MANUFACTURING_WARNING_SHOWN",
                 do_not_show_again=acknowledged,
                 preference_saved=bool(acknowledged and preferences is not None),
