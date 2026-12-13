@@ -269,7 +269,13 @@ app.Console = types.SimpleNamespace(PrintWarning=warnings.append)
 class FakeParams:
     def GetContents(self): return []
     def GetBool(self, key, default=False): return default
+    def GetString(self, key, default=""): return default
+    def GetInt(self, key, default=0): return default
+    def GetFloat(self, key, default=0.0): return default
     def SetBool(self, key, value): pass
+    def SetString(self, key, value): pass
+    def SetInt(self, key, value): pass
+    def SetFloat(self, key, value): pass
 app.ParamGet = lambda path: FakeParams()
 sys.modules["FreeCAD"] = app
 with patch.object(freecad.bendseq, "enabled", return_value=True), patch.object(mesh, "migrate_mesh_preferences"):
