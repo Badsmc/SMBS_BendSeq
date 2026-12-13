@@ -3833,6 +3833,11 @@ Set an intermediate absolute angle and drag only the pre-bend row between the fi
       <translation>  ПРОБЛЕМА: фаза {} | {} | Z={} мм | пуансон={:.6f} мм³, матрица={:.6f} мм³</translation>
     </message>
     <message>
+      <source>Backgauge CAD unavailable; using simplified procedural preview. NOT CHECKED. Reason: {reason}</source>
+      <comment>procedural_backgauge_not_checked</comment>
+      <translation>CAD-модель заднего упора недоступна; используется упрощённый процедурный вид. НЕ ПРОВЕРЕНО. Причина: {reason}</translation>
+    </message>
+    <message>
       <source> | proposed lift +{lift:.2f} mm, unverified</source>
       <comment>proposed_lift_mm_unverified</comment>
       <translation> | предполагаемый подъём +{lift:.2f} мм, не проверено</translation>
