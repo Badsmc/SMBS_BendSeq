@@ -97,7 +97,7 @@ def _report_command_import_error(command, error):
     try:
         import FreeCAD as App
         App.Console.PrintWarning(
-            tr("command_import_failed", command=command, error=error) + "\\n"
+            tr("command_import_failed", command=command, error=error) + "\n"
         )
     except Exception:
         return
@@ -117,7 +117,7 @@ def register_commands() -> None:
     except Exception as exc:
         try:
             import FreeCAD as App
-            App.Console.PrintWarning(tr("workbench_preferences_unavailable", error=exc) + "\\n")
+            App.Console.PrintWarning(tr("workbench_preferences_unavailable", error=exc) + "\n")
         except Exception:
             pass
 
@@ -141,7 +141,7 @@ def register_commands() -> None:
             module_errors[module_name] = exc
             try:
                 import FreeCAD as App
-                App.Console.PrintWarning(tr("command_import_failed", command=name, error=exc) + "\\n")
+                App.Console.PrintWarning(tr("command_import_failed", command=name, error=exc) + "\n")
             except Exception:
                 pass
             continue
@@ -154,7 +154,7 @@ def register_commands() -> None:
         except Exception as exc:
             try:
                 import FreeCAD as App
-                App.Console.PrintWarning(tr("command_registration_failed", command=name, error=exc) + "\\n")
+                App.Console.PrintWarning(tr("command_registration_failed", command=name, error=exc) + "\n")
             except Exception:
                 pass
 
