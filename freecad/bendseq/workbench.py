@@ -97,7 +97,22 @@ class _DeferredCommand:
         }
 
     def IsActive(self):
-        return self._resolve().IsActive()
+        # The command registry can query enablement while other workbenches
+        # are active. Only commands needing an already loaded workspace are
+        # inactive before it exists; avoid loading the simulator to decide.
+        if self._command in {
+            "SMBS_LoadPart", "SMBS_ToolingTab", "SMBS_SequenceCatalog",
+            "SMBS_Backgauge", "SMBS_Manual", "SMBS_Settings",
+            "SMBS_FastSearch", "SMBS_BendInformation",
+            "SMBS_BendInstructionsPdf", "SMBS_MeshCheck",
+        }:
+            module = __import__("sys").modules.get(
+                "freecad.bendseq.commands.pressbrake_2d"
+            )
+            if module is None:
+                return False
+            return module._has_loaded_part()
+        return True
 
     def Activated(self):
         return self._resolve().Activated()
