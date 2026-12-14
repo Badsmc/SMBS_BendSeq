@@ -97,9 +97,8 @@ class _DeferredCommand:
         }
 
     def IsActive(self):
-        # The command registry can query enablement while other workbenches
-        # are active. Only commands needing an already loaded workspace are
-        # inactive before it exists; avoid loading the simulator to decide.
+        # FreeCAD polls command availability frequently, even when inactive.
+        # Check only the existing loaded workspace, never import the simulator.
         if self._command in {
             "SMBS_SequenceCatalog", "SMBS_Backgauge", "SMBS_Manual",
             "SMBS_Settings", "SMBS_FastSearch", "SMBS_BendInformation",
