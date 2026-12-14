@@ -318,6 +318,36 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>AUTO PLAY остановлен: {status}</translation>
     </message>
     <message>
+      <source>Auto tooling</source>
+      <comment>auto_tooling</comment>
+      <translation>Автоподбор оснастки</translation>
+    </message>
+    <message>
+      <source>No suitable library pair for operations</source>
+      <comment>auto_tooling_failed</comment>
+      <translation>Оснастка из библиотеки не подошла для операций</translation>
+    </message>
+    <message>
+      <source>Mesh uses the current manual tools for operations without a selected pair.</source>
+      <comment>auto_tooling_fallback</comment>
+      <translation>Для операций без подобранной пары Mesh использует текущую ручную оснастку.</translation>
+    </message>
+    <message>
+      <source>Tools selected for all operations. No collisions found at the sampled Mesh positions.</source>
+      <comment>auto_tooling_ok</comment>
+      <translation>Для всех операций подобрана оснастка. В проверенных положениях Mesh коллизий не обнаружено.</translation>
+    </message>
+    <message>
+      <source>Complete the manual bend order first.</source>
+      <comment>auto_tooling_order</comment>
+      <translation>Завершите назначение порядка гибов.</translation>
+    </message>
+    <message>
+      <source>Time limit reached</source>
+      <comment>auto_tooling_timeout</comment>
+      <translation>Истекло время проверки</translation>
+    </message>
+    <message>
       <source>Automatic: account for formed geometry and thickness</source>
       <comment>automatic_account_for_formed_geometry_and_thickness</comment>
       <translation>Авто: учитывать уже согнутую геометрию и толщину</translation>

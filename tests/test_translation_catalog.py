@@ -94,3 +94,25 @@ class TranslationCatalogTest(unittest.TestCase):
                 source_fields = sorted(field for _, field, _, _ in formatter.parse(source) if field is not None)
                 translated_fields = sorted(field for _, field, _, _ in formatter.parse(translation) if field is not None)
                 self.assertEqual(source_fields, translated_fields)
+
+
+class ToolingLanguagesTest(unittest.TestCase):
+    def test_all_catalogs_and_tooling_messages(self):
+        from freecad.bendseq.ui.localization import resolve_language, tr
+        base = ROOT / "resources/translations"
+        en = json.loads((base / "en/catalog.json").read_text(encoding="utf-8"))
+
+        def fields(value):
+            return sorted((name, spec, conv) for _, name, spec, conv in
+                          string.Formatter().parse(value) if name is not None)
+
+        for code in "en ru de fr es it pt pl cs nl zh ja ko".split():
+            self.assertEqual(resolve_language("System", code + "_XX"), code)
+            catalog = json.loads((base / code / "catalog.json").read_text(encoding="utf-8"))
+            self.assertEqual(catalog.keys(), en.keys())
+            for key, source in en.items():
+                self.assertEqual(fields(catalog[key]), fields(source), (code, key))
+                if key.startswith("auto_tooling"):
+                    self.assertEqual(tr(key, language=code), catalog[key])
+                    if code != "en":
+                        self.assertNotEqual(catalog[key], source)

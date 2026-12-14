@@ -41,7 +41,7 @@ class AutoToolingTest(unittest.TestCase):
         def check(session, cycle, order, **kw):
             return dict(pending=order == ("B01",), unresolved=[], samples=1, findings=[],
                         conditional_findings=[{}], reason="TIME_BUDGET")
-        self.assertEqual(self.select(check), ({}, ["B02"], {"B01": "TIME_BUDGET"}))
+        self.assertEqual(self.select(check), ({}, ["B02"], {"B01": auto.tr("auto_tooling_timeout")}))
 
     def test_empty_library(self):
         self.tools.clear()

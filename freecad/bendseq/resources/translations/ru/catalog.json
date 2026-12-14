@@ -1094,5 +1094,6 @@
   "flange_below_die_opening": "{bend}: полка по развёртке {flange:.2f} мм короче номинальной опоры V/2={minimum:.2f} мм (V={opening:.2f} мм). Проверьте матрицу и реальные ограничения гибки.",
   "die_flange_warning_title": "Предупреждение: опора полки",
   "die_opening_unknown_flange_check": "Раскрытие V матрицы не задано: совместимость с длиной полки проверить нельзя.",
-  "flange_dimensions_unknown": "Не определён размер полки для: {bends}. Совместимость не проверена."
+  "flange_dimensions_unknown": "Не определён размер полки для: {bends}. Совместимость не проверена.",
+  "auto_tooling_timeout": "Истекло время проверки"
 }

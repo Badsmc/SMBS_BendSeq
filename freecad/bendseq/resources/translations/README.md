@@ -8,7 +8,7 @@ Use an English identifier in Python:
 tr("simulation_stopped_reason", reason=reason)
 ```
 
-Add the same key to both language catalogs.
+Add the same key to every language catalog. The supported locales are en, ru, de, fr, es, it, pt, pl, cs, nl, zh, ja and ko. Some older interface strings still use English.
 
 `en/catalog.json`
 

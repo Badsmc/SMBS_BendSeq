@@ -6,7 +6,7 @@ from ..core.kinematics2d.flange_die_check import assess_flanges
 from ..core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
-from ..ui.localization import tr
+from ..ui.localization import tr, tr_message
 
 
 def candidate_setup(base, punch, die, length, clamps=None):
@@ -61,10 +61,11 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap)
                 except Exception as exc:
-                    error = str(exc) or type(exc).__name__
+                    error = tr_message(exc) or type(exc).__name__
                     continue
                 if report["pending"] or report["unresolved"] or not report["samples"]:
-                    error = report["reason"] or tr("the_check_is_incomplete")
+                    error = (tr("auto_tooling_timeout") if report["reason"] == "TIME_BUDGET"
+                             else tr_message(report["reason"]) or tr("the_check_is_incomplete"))
                     continue
                 if not report["findings"] and not report["conditional_findings"]:
                     chosen[op] = preferred = setup
@@ -125,6 +126,6 @@ def run(panel, QtCore, QtWidgets):
         lines.extend(f"{op} · {s.punch.name} / {s.die.name}" for op, s in chosen.items())
         (box.information if success else box.warning)(panel, title, "\n".join(lines))
     except Exception as exc:
-        box.warning(panel, title, str(exc))
+        box.warning(panel, title, tr_message(exc))
     finally:
         panel._set_task_busy(False)
