@@ -44,8 +44,8 @@ class ToolingPanel:
                     self.setWindowTitle(tr("smbs_tooling_library"))
                     screen = QtWidgets.QApplication.primaryScreen()
                     available = screen.availableGeometry() if screen else None
-                    self.resize(min(700, available.width() - 40) if available else 700,
-                                min(490, available.height() - 80) if available else 490)
+                    self.resize(min(880, available.width() - 32) if available else 880,
+                                min(560, available.height() - 64) if available else 560)
 
                     self.library = library
                     self._workspace = parent if hasattr(parent, "_task_stack") else None
@@ -66,7 +66,7 @@ class ToolingPanel:
                 def _init_ui(self) -> None:
                     from freecad.bendseq.ui.pressbrake_theme import (
                         OUTER_MARGIN, SECTION_PADDING,
-                        SECTION_GAP, style_action,
+                        SECTION_GAP, style_action, style_tabs, heading,
                     )
                     layout = QtWidgets.QVBoxLayout(self)
                     layout.setContentsMargins(
@@ -76,7 +76,7 @@ class ToolingPanel:
                     layout.setSpacing(SECTION_GAP)
 
                     self.tabs = QtWidgets.QTabWidget()
-                    self.tabs.tabBar().setUsesScrollButtons(True)
+                    style_tabs(self.tabs)
                     self.tabs.addTab(self._build_punch_tab(), tr("punches_0"))
                     self.tabs.addTab(self._build_die_tab(), tr("dies_0"))
                     clamps_scroll = QtWidgets.QScrollArea()
@@ -89,17 +89,21 @@ class ToolingPanel:
                     # Selected item details group box
                     self.info_group = QtWidgets.QFrame()
                     self.info_group.setObjectName("SMBS_SectionCard")
+                    self.info_group.setStyleSheet(
+                        "QFrame#SMBS_SectionCard {background: palette(base); border-radius: 10px;}"
+                    )
                     info_layout = QtWidgets.QVBoxLayout(self.info_group)
                     info_layout.setContentsMargins(
                         SECTION_PADDING, SECTION_PADDING,
                         SECTION_PADDING, SECTION_PADDING
                     )
                     info_layout.setSpacing(SECTION_GAP)
-                    heading = QtWidgets.QLabel(tr("tool_details"))
-                    heading.setObjectName("SMBS_SectionTitle")
-                    heading.setAlignment(QtCore.Qt.AlignLeft)
-                    info_layout.addWidget(heading)
+                    heading_label = heading(QtWidgets.QLabel(tr("tool_details")))
+                    heading_label.setObjectName("SMBS_SectionTitle")
+                    heading_label.setAlignment(QtCore.Qt.AlignLeft)
+                    info_layout.addWidget(heading_label)
                     self.lbl_selected_id = QtWidgets.QLabel(tr("selected_none"))
+                    self.lbl_selected_id.setWordWrap(True)
                     self.lbl_selected_meta = QtWidgets.QLabel(tr("metadata"))
                     self.lbl_selected_meta.setWordWrap(True)
                     info_layout.addWidget(self.lbl_selected_id)
@@ -107,6 +111,7 @@ class ToolingPanel:
                     self.tool_picture = QtWidgets.QLabel()
                     self.tool_picture.setAlignment(QtCore.Qt.AlignCenter)
                     info_layout.addWidget(self.tool_picture)
+                    info_layout.addStretch(1)
                     self.info_group.setMaximumWidth(240)
                     self.tool_picture.setMinimumSize(180, 125)
                     self.tool_picture.setMaximumSize(220, 145)
@@ -116,19 +121,21 @@ class ToolingPanel:
                     layout.addLayout(content, 1)
 
                     self.tool_actions = QtWidgets.QWidget()
-                    btn_layout = QtWidgets.QHBoxLayout(self.tool_actions)
+                    btn_layout = QtWidgets.QGridLayout(self.tool_actions)
+                    btn_layout.setContentsMargins(0, 0, 0, 0)
+                    btn_layout.setSpacing(SECTION_GAP)
                     self.import_tool_button = QtWidgets.QPushButton()
                     self.remove_tool_button = QtWidgets.QPushButton()
                     self.segments_button = QtWidgets.QPushButton()
                     self.generate_tool_button = QtWidgets.QPushButton(tr("parametric_tool_generator"))
-                    for button, callback in (
+                    for index, (button, callback) in enumerate((
                         (self.import_tool_button, self._import_selected_kind),
-                        (self.remove_tool_button, self._remove_selected_kind),
-                        (self.segments_button, self._configure_selected_kind),
                         (self.generate_tool_button, self._generate_tool),
-                    ):
+                        (self.segments_button, self._configure_selected_kind),
+                        (self.remove_tool_button, self._remove_selected_kind),
+                    )):
                         button.clicked.connect(callback)
-                        btn_layout.addWidget(style_action(button))
+                        btn_layout.addWidget(style_action(button), index // 2, index % 2)
                     layout.addWidget(self.tool_actions)
                     # Status bar label
                     self.status_label = QtWidgets.QLabel(tr("status_ready"))

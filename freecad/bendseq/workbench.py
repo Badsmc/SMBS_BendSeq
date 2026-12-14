@@ -121,10 +121,6 @@ class _DeferredCommand:
         return self._resolve().Activated()
 
 
-TOOLING_TOOLBAR = "pressbrakesim_tooling"
-_TOOLING_ACTIONS = [
-    "SMBS_ToolLayout",
-]
 _REGISTERED_COMMANDS: set[str] = set()
 
 
@@ -211,18 +207,18 @@ class SMBSWorkbench(Workbench):
 
     def Initialize(self) -> None:
         register_commands()
+        # Commands have a single home. The toolbar follows the operator's
+        # workflow, while the menu contains the less frequent utilities.
         toolbar = [
-            CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
-            *([CMD_FAST] if is_fast_search_enabled() else []), CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_AUTO_TOOLING, CMD_MESH,
-            CMD_SETTINGS,
+            CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
+            *([CMD_FAST] if is_fast_search_enabled() else []),
+            CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
+            "Separator", CMD_SETTINGS,
         ]
-        menu = [
-            *toolbar, CMD_SEQUENCE_CATALOG,
-            *_TOOLING_ACTIONS,
-        ]
+        menu = [CMD_DXF_MANUAL, CMD_SEQUENCE_CATALOG, "Separator",
+                "SMBS_ToolLayout", CMD_INFORMATION]
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)
-        self.appendToolbar(tr(TOOLING_TOOLBAR), _TOOLING_ACTIONS)
 
     def Activated(self) -> None:
         from freecad.bendseq.ui.native_preferences import NativePreferences

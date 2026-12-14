@@ -870,7 +870,7 @@ def show_workspace_controls(workspace, tab=None):
     caption = workspace._task_page_titles.get(section, tr("tasks"))
     header = getattr(workspace, "_task_section_label", None)
     if header is not None:
-        header.setTitle(caption)
+        header.setText(caption)
 
     active = bool(Gui.Control.activeDialog())
     panel = getattr(workspace, "_native_task_panel", None)
@@ -915,14 +915,13 @@ def show_workspace_controls(workspace, tab=None):
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(0)
 
-    # FreeCAD creates its native collapsible TaskBox from form.windowTitle.
-    # Use a normal Qt group box for the changing operator page title.
-    section_box = QtWidgets.QGroupBox(caption, form)
-    section_box.setObjectName("SMBS_TaskSection")
-    section_layout = QtWidgets.QVBoxLayout(section_box)
-    section_layout.addWidget(workspace._task_stack)
-    layout.addWidget(section_box)
-    workspace._task_section_label = section_box
+    from freecad.bendseq.ui.pressbrake_theme import heading
+    header = heading(QtWidgets.QLabel(caption, form), page=True)
+    header.setObjectName("SMBS_TaskSection")
+    header.setContentsMargins(OUTER_MARGIN, SECTION_GAP, OUTER_MARGIN, 0)
+    layout.addWidget(header)
+    layout.addWidget(workspace._task_stack)
+    workspace._task_section_label = header
 
     footer = QtWidgets.QFrame(form)
     footer.setObjectName("SMBS_TaskFooter")
@@ -1088,7 +1087,7 @@ def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
                     if panel.owns_active_dialog(Gui.Control):
                         header = getattr(workspace, "_task_section_label", None)
                         if header is not None and workspace._qt_is_valid(header):
-                            header.setTitle(workspace._task_page_titles.get(fallback, tr("tasks")))
+                            header.setText(workspace._task_page_titles.get(fallback, tr("tasks")))
         _desktop_debug_event("SPECIALIST_TASK_CLOSED", key=key, result=int(_result))
         page.deleteLater()
 
@@ -1821,14 +1820,6 @@ class _PreviewPanel:
                 t_layout.setContentsMargins(16, 16, 16, 16)
                 t_layout.setSpacing(16)
 
-                t_row1 = QtWidgets.QHBoxLayout()
-                self.import_punch_btn = _button(QtWidgets, tr("import_punch"), self.import_punch_dialog, True)
-                self.import_die_btn = _button(QtWidgets, tr("import_die"), self.import_die_dialog, True)
-                self.tool_library_btn = _button(QtWidgets, tr("tooling_library"), self.open_full_tooling_library, True)
-                for w in (self.import_punch_btn, self.import_die_btn, self.tool_library_btn):
-                    t_row1.addWidget(w)
-                t_layout.addLayout(t_row1)
-
                 t_row2 = QtWidgets.QHBoxLayout()
                 t_row2.addWidget(QtWidgets.QLabel(tr("punch_ba8192e8")))
                 self.select_punch_combo = QtWidgets.QComboBox()
@@ -1888,14 +1879,14 @@ class _PreviewPanel:
                 root.addWidget(self.tooling_group)
 
                 # Phase 5B: Press Cycle section (Bend Only / Full Cycle, Ram Position, Cycle Phase, Speed & Config)
-                self.press_cycle_group = QtWidgets.QGroupBox(tr("simulation_mode"))
+                self.press_cycle_group = QtWidgets.QWidget()
                 pc_layout = QtWidgets.QVBoxLayout(self.press_cycle_group)
                 pc_layout.setContentsMargins(0, 0, 0, 0)
-                pc_layout.setSpacing(16)
+                pc_layout.setSpacing(SECTION_GAP)
 
                 pc_row1 = QtWidgets.QGridLayout()
-                pc_row1.setHorizontalSpacing(16)
-                pc_row1.setVerticalSpacing(16)
+                pc_row1.setHorizontalSpacing(SECTION_GAP)
+                pc_row1.setVerticalSpacing(SECTION_GAP)
                 pc_row1.addWidget(QtWidgets.QLabel(tr("mode")), 0, 0)
                 self.cycle_mode_combo = QtWidgets.QComboBox()
                 self.cycle_mode_combo.addItem(tr("bend_only"), CycleExecutionMode.BEND_ONLY.value)
@@ -1912,7 +1903,7 @@ class _PreviewPanel:
                 pc_row1.addWidget(self.cycle_speed_spin, 1, 1)
 
                 self.cycle_config_btn = _button(QtWidgets, tr("cycle_settings_17d1b587"), self.open_cycle_config_dialog, True)
-                pc_row1.addWidget(self.cycle_config_btn, 2, 1)
+                pc_row1.addWidget(self.cycle_config_btn, 2, 0, 1, 2)
                 pc_row1.setColumnStretch(0, 0)
                 pc_row1.setColumnStretch(1, 1)
                 pc_layout.addLayout(pc_row1)
@@ -1961,14 +1952,15 @@ class _PreviewPanel:
                 self.next_step_btn = _playback_button(QtCore, QtWidgets, ">>|", self.next_step, False)
                 self.fit_btn = _playback_button(QtCore, QtWidgets, tr("fit"), self.fit, True)
                 self.add_part_btn = _playback_button(QtCore, QtWidgets, "+", LoadPartCommand().Activated, True)
-                self.add_part_btn.setObjectName("SMBS_AddPart")
                 set_action_icon(self.add_part_btn, "btn_add_selected_unfold.svg", compact=True)
                 self.add_part_btn.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
                 buttons = (
                     self.add_part_btn, self.reset_btn, self.prev_step_btn, self.play_btn,
                     self.next_step_btn, self.fit_btn,
                 )
-                captions = (tr("add_the_selected_sheetmetal_unfold"), "Reset", "|<<", "Play / Pause", ">>|", "Fit")
+                captions = (tr("add_the_selected_sheetmetal_unfold"), tr("reset"),
+                            "← " + tr("step_ee899dd5"), self.play_btn.toolTip(),
+                            tr("step_ee899dd5") + " →", tr("fit"))
                 row.setColumnMinimumWidth(0, 0)
                 for col, (widget, caption) in enumerate(zip(buttons, captions)):
                     # Native compact controls: one row, no separate labels and
@@ -2059,7 +2051,7 @@ class _PreviewPanel:
                     tr("before_bend_gives_the_flat_pattern_distance_to_the")
                 )
                 self.operations.setAlternatingRowColors(True)
-                self.operations.setMinimumHeight(220)
+                self.operations.setMinimumHeight(max(168, self.operations.fontMetrics().height() * 10))
                 self.operations.setToolTip(
                     self.operations.toolTip() + tr("drag_the_rows_after_adding_a_pre_bend_the")
                 )
@@ -2220,14 +2212,29 @@ class _PreviewPanel:
                 self.task_progress = QtWidgets.QProgressBar(self)
                 self.task_progress.setObjectName("SMBS_TaskProgress")
                 self.task_progress.setTextVisible(False)
-                # Let the native QStyle determine the progress-bar height.
+                self.task_progress.setFixedHeight(max(5, self.fontMetrics().height() // 3))
+                self.task_progress.setStyleSheet(
+                    "QProgressBar {background: palette(midlight); border: none; border-radius: 2px;}"
+                    "QProgressBar::chunk {background: palette(highlight); border-radius: 2px;}"
+                )
                 self.task_progress.setRange(0, 100)
                 self.task_progress.setValue(0)
                 self._task_status_chip = QtWidgets.QLabel(tr("ready"), self)
                 self._task_status_chip.setObjectName("SMBS_StatusChip")
+                self._task_status_chip.setWordWrap(True)
                 self._task_status_chip.setProperty("state", "ready")
+                self._task_status_chip.setStyleSheet(
+                    "QLabel#SMBS_StatusChip {padding: 3px 7px; border-radius: 6px;"
+                    "background: palette(base); color: palette(text);}"
+                    'QLabel#SMBS_StatusChip[state="running"] {background: palette(highlight);'
+                    'color: palette(highlighted-text);}'
+                    'QLabel#SMBS_StatusChip[state="warning"], QLabel#SMBS_StatusChip[state="unverified"]'
+                    ' {border: 1px solid #d99014;}'
+                    'QLabel#SMBS_StatusChip[state="error"] {border: 1px solid #e45449;}'
+                )
                 self._task_progress_caption = QtWidgets.QLabel("0%", self)
                 self._task_progress_caption.setObjectName("SMBS_SectionCaption")
+                self._task_progress_caption.setWordWrap(True)
                 self._task_result_icons = QtWidgets.QWidget(self)
                 icons_layout = QtWidgets.QHBoxLayout(self._task_result_icons)
                 icons_layout.setContentsMargins(0, 0, 0, 0)
@@ -2255,8 +2262,8 @@ class _PreviewPanel:
 
                 views = QtWidgets.QTabWidget(self)
                 views.setObjectName("SMBS_ViewerTabs")
-                views.setDocumentMode(True)
-                views.tabBar().setExpanding(False)
+                from freecad.bendseq.ui.pressbrake_theme import style_tabs
+                style_tabs(views)
                 self._last_3d_frame_at = -1.0
                 self._last_3d_debug_at = -1.0
                 self._last_3d_rendered_bend = None
@@ -2335,6 +2342,7 @@ class _PreviewPanel:
                 playback.setObjectName("SMBS_FixedPlayback")
                 playback_layout = QtWidgets.QVBoxLayout(playback)
                 playback_layout.setContentsMargins(0, 0, 0, 0)
+                playback_layout.setSpacing(SECTION_GAP)
                 sim_layout.addWidget(playback)
                 body = QtWidgets.QWidget()
                 sim_body = QtWidgets.QVBoxLayout(body)
@@ -2342,11 +2350,12 @@ class _PreviewPanel:
                 # Same native TaskView scrolling as SheetMetal and CAM.
                 sim_layout.addWidget(body)
                 for btn in (
-                    self.reset_btn, self.prev_step_btn, self.next_step_btn,
+                    self.add_part_btn, self.reset_btn, self.prev_step_btn, self.next_step_btn,
                     self.fit_btn,
                 ):
                     style_action(btn, compact=True)
-                style_action(self.play_btn, primary=True)
+                self.add_part_btn.setObjectName("SMBS_AddPart")
+                style_action(self.play_btn, primary=True, compact=True)
                 insert(playback_layout, entries[5])  # Reset / Prev / Play-Pause / Next / Fit
                 self.slider.setToolTip(
                     tr("drag_the_slider_to_preview_the_active_operation_between")
@@ -2359,6 +2368,7 @@ class _PreviewPanel:
                 self._manual_preview_notice.hide()
                 sim_body.addWidget(self._manual_preview_notice)
 
+                sim_body.setSpacing(SECTION_GAP)
                 self._coin_frame_status = QtWidgets.QLabel()
                 self._coin_frame_status.setWordWrap(True)
                 sim_body.addWidget(self._coin_frame_status)
@@ -2379,7 +2389,8 @@ class _PreviewPanel:
                 )
                 self.manual_order_input.returnPressed.connect(self._apply_typed_manual_order)
                 order_body.addWidget(self.manual_order_input)
-                select_lines = QtWidgets.QPushButton(tr("select_bend_lines_69c2093c"))
+                select_lines = QtWidgets.QToolButton()
+                select_lines.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
                 order_body.addWidget(style_action(select_lines, compact=True))
                 # Sequence guidance belongs in tooltips, not a permanent
                 # multi-line paragraph above operator controls.
@@ -2421,7 +2432,17 @@ class _PreviewPanel:
                 )
                 self.auto_orientation_checkbox.setParent(self)
                 self.auto_orientation_checkbox.hide()
-                self.operations.setMinimumHeight(220)
+                self.operations.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
+                self.operations.header().setResizeContentsPrecision(24)
+                self.operations.header().setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
+                self.operations.header().setStretchLastSection(True)
+                self.operations.setStyleSheet(
+                    "QTreeWidget#SMBS_Operations {border: 1px solid palette(mid); border-radius: 8px;}"
+                    "QTreeWidget#SMBS_Operations::item {padding: 4px 2px;}"
+                    "QHeaderView::section {padding: 4px; border: none;"
+                    " border-bottom: 1px solid palette(mid); background-color: palette(window);"
+                    " color: palette(window-text);}"
+                )
                 self.operations.setMaximumHeight(16777215)
                 self.operations.setSizePolicy(
                     QtWidgets.QSizePolicy.Expanding,
@@ -2564,7 +2585,7 @@ class _PreviewPanel:
                 for widget in (self.manual_order_input, self.manual_simulate_btn,
                                self.saved_sequences_btn, self.manual_check_summary):
                     widget.hide()
-                select_lines.setText("☷")
+                select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
                 set_action_icon(select_lines, "btn_select_bend_lines.svg")
                 select_lines.setToolTip(tr("select_bend_lines_edit_order"))
                 fit_layout = self._playback_button_grid
@@ -2580,17 +2601,18 @@ class _PreviewPanel:
                     edit_layout.addWidget(button)
                 cancel_edit = QtWidgets.QPushButton(tr("cancel"))
                 set_action_icon(cancel_edit, "btn_cancel_editing.svg")
-                self.manual_undo_btn.setText(tr("back"))
                 edit_layout.addWidget(cancel_edit)
-                for button, text, hint in (
-                    (self.move_up_btn, "↑", tr("move_up")),
-                    (self.move_down_btn, "↓", tr("move_down")),
-                    (self.restore_order_btn, "↺", tr("restore_order")),
-                    (self.manual_undo_btn, "←", tr("undo_last_line")),
-                    (cancel_edit, "✕", tr("cancel_editing")),
+                for button, hint in (
+                    (self.move_up_btn, tr("move_up")),
+                    (self.move_down_btn, tr("move_down")),
+                    (self.restore_order_btn, tr("restore_order")),
+                    (self.manual_undo_btn, tr("undo_last_line")),
+                    (cancel_edit, tr("cancel_editing")),
                 ):
-                    button.setText(text)
-                    button.setToolTip(tr(hint))
+                    style_action(button, compact=True)
+                    button.setText("")
+                    button.setAccessibleName(hint)
+                    button.setToolTip(hint)
                     button.setMinimumWidth(24)
                     button.setMaximumWidth(16777215)
                     button.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
@@ -2605,7 +2627,7 @@ class _PreviewPanel:
                     # Only lightweight widget state, safe during FAST commit.
                     self._manual_selection_enabled = False
                     edit_controls.hide()
-                    select_lines.setText("☷")
+                    select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
                     set_action_icon(select_lines, "btn_select_bend_lines.svg")
                     select_lines.setToolTip(tr("select_bend_lines_edit_order"))
                     for button in playback_buttons:
@@ -2633,7 +2655,7 @@ class _PreviewPanel:
                         self._prefix_before_edit = list(self._manual_sequence_prefix)
                         self.activate_manual_mode()
                         edit_controls.show()
-                        select_lines.setText("✓")
+                        select_lines.setAccessibleName(tr("apply_bend_sequence"))
                         set_action_icon(select_lines, "btn_apply.svg")
                         select_lines.setToolTip(tr("apply_bend_sequence"))
                         for button in playback_buttons:
@@ -2642,17 +2664,18 @@ class _PreviewPanel:
 
                 select_lines.clicked.connect(toggle_sequence)
                 cancel_edit.clicked.connect(lambda: finish_sequence(cancel=True))
-                bottom_actions = QtWidgets.QHBoxLayout()
+                # One shared collision navigator follows the Mesh result across pages.
                 self.mesh_show_collision_btn = style_action(
-                    QtWidgets.QPushButton(tr("mesh_collisions")), compact=True,
+                    QtWidgets.QToolButton(), compact=True,
                 )
                 self.mesh_show_collision_btn.setToolTip(
                     tr("show_the_next_confirmed_collision_return_to_the_standard")
                 )
                 self.mesh_show_collision_btn.clicked.connect(self._show_next_mesh_collision)
                 self.mesh_show_collision_btn.hide()
-                bottom_actions.addWidget(self.mesh_show_collision_btn)
-                sim_layout.addLayout(bottom_actions)
+                self.mesh_show_collision_btn.setAccessibleName(tr("mesh_next_view"))
+                self.mesh_show_collision_btn.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
+                self._task_result_icons.layout().addWidget(self.mesh_show_collision_btn)
 
                 # RETRACT warning belongs to Settings, not Simulation.
                 self.retract_warning_checkbox = QtWidgets.QCheckBox(
@@ -2665,26 +2688,26 @@ class _PreviewPanel:
 
                 tooling = QtWidgets.QWidget()
                 td_layout = QtWidgets.QVBoxLayout(tooling)
-                tooling_card, tooling_body = card(tr("tooling_and_machine"))
+                tooling_card, tooling_body = card("")
                 # One tooling context from the native toolbar, with exactly
                 # two internal pages requested by the operator.
                 tool_main = QtWidgets.QWidget()
                 tool_main_layout = QtWidgets.QFormLayout(tool_main)
-                tool_main_layout.setContentsMargins(
-                    SECTION_GAP, SECTION_GAP, SECTION_GAP, SECTION_GAP
-                )
+                tool_main_layout.setContentsMargins(0, 0, 0, 0)
                 tool_main_layout.setSpacing(SECTION_GAP)
                 tool_main_layout.setFieldGrowthPolicy(
                     QtWidgets.QFormLayout.AllNonFixedFieldsGrow
                 )
-                # Keep labels in a fixed left column, dropdowns on the
-                # right even when the Tasks dock is relatively narrow.
+                # Wrap long translated field names when the dock is narrow.
                 tool_main_layout.setRowWrapPolicy(
-                    QtWidgets.QFormLayout.DontWrapRows
+                    QtWidgets.QFormLayout.WrapLongRows
                 )
                 tool_main_layout.setLabelAlignment(
                     QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter
                 )
+                for combo in (self.select_punch_combo, self.select_die_combo):
+                    combo.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                    combo.setMinimumContentsLength(8)
                 self.select_punch_combo.setMinimumWidth(0)
                 self.select_die_combo.setMinimumWidth(0)
                 self.select_punch_combo.setSizePolicy(
@@ -2700,13 +2723,11 @@ class _PreviewPanel:
                 self.tooling_status.setParent(self)
                 self.tooling_status.hide()
                 tooling_body.addWidget(tool_main)
-                self.import_tooling_btn = style_action(QtWidgets.QPushButton(tr("import_1900fd2f")), compact=True)
-                self.import_tooling_btn.clicked.connect(self.open_full_tooling_library)
-                import_row = QtWidgets.QHBoxLayout()
-                import_row.addStretch(1)
-                import_row.addWidget(self.import_tooling_btn)
-                tooling_body.addLayout(import_row)
-                self.tool_library_btn.hide()
+                self.tool_library_btn = style_action(
+                    QtWidgets.QPushButton(tr("tooling_library"))
+                )
+                self.tool_library_btn.clicked.connect(self.open_full_tooling_library)
+                tooling_body.addWidget(self.tool_library_btn)
                 td_layout.addWidget(tooling_card)
                 td_layout.setAlignment(QtCore.Qt.AlignTop)
                 self._page_tooling = scroll_task_page(
@@ -2723,8 +2744,6 @@ class _PreviewPanel:
                 advanced_layout.setSpacing(SECTION_GAP)
 
                 cycle_card, cycle_body = card(tr("simulation_mode"))
-                self.press_cycle_group.setTitle("")
-                self.press_cycle_group.setFlat(True)
                 style_action(self.cycle_config_btn)
                 insert(cycle_body, entries[3])  # Mode / Full Cycle / Speed
                 # Only used by automatic search: deliberately hidden in ManualMode.
@@ -2757,17 +2776,6 @@ class _PreviewPanel:
                 diagnostics_card, diagnostics_body = card(
                     tr("results_diagnostics")
                 )
-                self._simulation_diagnostics_summary = QtWidgets.QLabel(
-                    tr("collision_check_has_not_run")
-                )
-                self._simulation_diagnostics_summary.setObjectName(
-                    "SMBS_SectionCaption"
-                )
-                self._simulation_diagnostics_summary.setWordWrap(True)
-                diagnostics_body.addWidget(self._simulation_diagnostics_summary)
-                self._on_physical_result_change(
-                    self.physical_check_result.text()
-                )
                 diagnostics_body.addWidget(self.physical_check_result)
                 insert(diagnostics_body, entries[9])
                 advanced_layout.addWidget(diagnostics_card)
@@ -2786,7 +2794,7 @@ class _PreviewPanel:
                         install(QtCore, QtWidgets)
 
                 debug_log.toggled.connect(toggle_debug_log)
-                settings_layout.addWidget(debug_log)
+                diagnostics_body.addWidget(debug_log)
                 self.trace_checkbox = QtWidgets.QCheckBox(self)
                 self.trace_checkbox.hide()
                 self.trace_status = QtWidgets.QLabel(self)
@@ -2843,12 +2851,6 @@ class _PreviewPanel:
                 # Keep orientation and verdicts visible in the narrow Tasks pane.
                 for col in (3, 4, 5, 6):
                     self.operations.setColumnHidden(col, compact)
-                self.operations.header().setSectionResizeMode(
-                    QtWidgets.QHeaderView.Stretch
-                )
-                self.operations.header().setSectionResizeMode(
-                    _LOADING_ORIENTATION_COLUMN, QtWidgets.QHeaderView.ResizeToContents
-                )
 
             def eventFilter(self, watched, event):
                 if (getattr(self, "_task_stack", None) is watched
@@ -2876,9 +2878,6 @@ class _PreviewPanel:
                 }.get(caption, caption)))
 
             def _on_physical_result_change(self, message):
-                if hasattr(self, "_simulation_diagnostics_summary"):
-                    self._simulation_diagnostics_summary.setText(str(message))
-                    self._simulation_diagnostics_summary.setToolTip(str(message))
                 # Status-bar reports the last actual validation outcome,
                 # never a synthetic success badge.
                 if hasattr(self, "status") and not getattr(
@@ -2891,7 +2890,7 @@ class _PreviewPanel:
                 self._task_progress_busy = bool(busy)
                 if busy:
                     self.task_progress.setRange(0, 0)
-                    self._task_progress_caption.setText(tr("working"))
+                    self._task_progress_caption.clear()
                 else:
                     self.task_progress.setRange(0, 100)
                     self._update_task_progress()
@@ -2997,14 +2996,11 @@ class _PreviewPanel:
                     (self.manual_exact_occ_btn, "btn_occ_overlap.svg"),
                     (self.fast_save_template_btn, "btn_save_bend_template.svg"),
                     (self.mesh_show_collision_btn, "btn_mesh_collisions.svg"),
-                    (self.import_tooling_btn, "btn_tooling_import.svg"),
                     (self.restore_order_btn, "btn_restore_order.svg"),
                     (self.manual_undo_btn, "btn_undo_last_line.svg"),
                     (self.manual_clear_btn, "btn_clear_order.svg"),
                     (self.show_task_panel_btn, "btn_show_controls.svg"),
                     (self.tool_library_btn, "btn_simulation_tool_library.svg"),
-                    (self.import_punch_btn, "btn_simulation_punch_import.svg"),
-                    (self.import_die_btn, "btn_simulation_die_import.svg"),
                     (self.cycle_config_btn, "btn_cycle_settings.svg"),
                 )
                 for widget, icon_name in icon_pairs:
@@ -7375,22 +7371,32 @@ class _PreviewPanel:
                 default_budget, default_overlap = mesh_defaults()
                 dialog = QtWidgets.QDialog(self)
                 dialog.setWindowTitle("Mesh 3D")
+                from freecad.bendseq.ui.pressbrake_theme import style_action, SECTION_GAP
                 form = QtWidgets.QFormLayout(dialog)
+                form.setSpacing(SECTION_GAP)
+                form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
+                def field(key, control):
+                    label = QtWidgets.QLabel(tr(key))
+                    label.setWordWrap(True)
+                    label.setBuddy(control)
+                    control.setAccessibleName(label.text())
+                    form.addRow(label, control)
+
                 budget = QtWidgets.QSpinBox()
                 budget.setRange(1, 3600)
                 budget.setValue(default_budget)
-                form.addRow(tr("time_limit_s"), budget)
+                field("time_limit_s", budget)
                 overlap = QtWidgets.QDoubleSpinBox()
                 overlap.setDecimals(6)
                 overlap.setRange(0.000001, 1000.0)
                 overlap.setSingleStep(0.0001)
                 overlap.setValue(default_overlap)
-                form.addRow(tr("minimum_penetration_volume_mm"), overlap)
+                field("minimum_penetration_volume_mm", overlap)
                 mode = QtWidgets.QComboBox()
                 mode.addItem(tr("mesh_grouped_mode"),True)
                 mode.addItem(tr("mesh_exact_mode"),False)
                 mode.setCurrentIndex(0 if self._mesh_grouped else 1)
-                form.addRow(tr("mesh_view_mode"),mode)
+                field("mesh_view_mode", mode)
                 sheet_alpha = QtWidgets.QSpinBox()
                 tool_alpha = QtWidgets.QSpinBox()
                 for spin,value,label in ((sheet_alpha,self._mesh_sheet_transparency,"mesh_sheet_alpha"),
@@ -7398,11 +7404,7 @@ class _PreviewPanel:
                     spin.setRange(0,100)
                     spin.setSuffix(" %")
                     spin.setValue(value)
-                    form.addRow(tr(label),spin)
-                next_hit = QtWidgets.QPushButton(tr("mesh_next_view"))
-                set_action_icon(next_hit, "btn_collision_next.svg")
-                form.addRow(next_hit)
-                next_hit.clicked.connect(self._show_next_mesh_collision)
+                    field(label, spin)
 
                 def view_changed(*_):
                     previous = self._mesh_grouped
@@ -7421,8 +7423,8 @@ class _PreviewPanel:
                 mode.currentIndexChanged.connect(view_changed)
                 sheet_alpha.valueChanged.connect(view_changed)
                 tool_alpha.valueChanged.connect(view_changed)
-                run = QtWidgets.QPushButton(tr("run_mesh"))
-                export = QtWidgets.QPushButton(tr("save_latest_collision"))
+                run = style_action(QtWidgets.QPushButton(tr("run_mesh")), primary=True)
+                export = style_action(QtWidgets.QPushButton(tr("save_latest_collision")))
                 set_action_icon(run, "btn_run_mesh.svg")
                 set_action_icon(export, "btn_collision_export.svg")
                 form.addRow(run)
@@ -7627,11 +7629,10 @@ class _PreviewPanel:
                 locked_controls = (
                     self.manual_validate_3d_btn,
                     self.manual_simulate_btn, self.manual_order_input,
-                    self.saved_sequences_btn, self.add_part_btn, self.import_tooling_btn,
+                    self.saved_sequences_btn, self.add_part_btn,
                     self.select_punch_combo, self.select_die_combo,
                     self.virtual_tool_len_checkbox,
                     self.allow_end_zone_checkbox, self.end_zone_len_spin,
-                    self.import_punch_btn, self.import_die_btn,
                     self.tool_library_btn, self.move_up_btn,
                     self.move_down_btn, self.restore_order_btn,
                     self.manual_undo_btn, self.manual_clear_btn,
