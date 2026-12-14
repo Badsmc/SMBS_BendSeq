@@ -153,18 +153,19 @@ def _panel_meshes(session, state, check_budget):
     return meshes
 
 
-def _sheet_triangles(session, cycle, panel_meshes, placement):
+def _sheet_triangles(session, cycle, placement):
+    """Return collision triangles from the exact mesh used by the live preview.
+
+    The simulation and Mesh must not tessellate the same sheet through two
+    independent CAD/GUI paths. build_sheet_preview_faces owns panel, bend-zone,
+    hole-aware panel tessellation and the machine-placement transform for both.
+    OCC source solids remain reserved for narrow-phase collision confirmation.
+    """
     from freecad.bendseq.ui.tool_cap_triangulation import triangulate_tool_cap
 
     state = cycle.sequence.fold_state
-    for panel_id, (points, facets) in panel_meshes.items():
-        transform = state.transforms[panel_id]
-        placed = tuple(placement.apply(transform.point(p)) for p in points)
-        for facet in facets:
-            yield panel_id, tuple(placed[i] for i in facet)
-
     faces = build_sheet_preview_faces(
-        state, {} if panel_meshes else session.panel_vertices_xy,
+        state, session.panel_vertices_xy,
         cycle.active_bend_id, None,
         machine_placement=placement,
         panel_meshes=getattr(session.unfold_data, "panel_meshes", None),
@@ -361,7 +362,9 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                     for kind in ("punch", "die"))):
                 raise ValueError("Incomplete installed station meshes")
             trace("BVH_READY", tools=[dict(station=sid, kind=kind) for sid,kind in installed])
-        panel_meshes = _panel_meshes(session, sequence.fold_state, check_budget)
+        # Broad-phase sheet triangles now come from the same
+        # build_sheet_preview_faces() geometry as Coin3D. Native OCC solids are
+        # still built only for narrow-phase confirmation of a candidate hit.
         for index, operation_id in enumerate(order):
             check_budget()
             sequence.select_operation(index)
@@ -464,7 +467,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                     pose = (cycle.current_angle_deg, placement)
                     if pose != last_pose:
                         triangles = []
-                        for item in _sheet_triangles(session, cycle, panel_meshes, placement):
+                        for item in _sheet_triangles(session, cycle, placement):
                             check_budget()
                             triangles.append(item)
                         last_pose, last_triangles = pose, triangles
