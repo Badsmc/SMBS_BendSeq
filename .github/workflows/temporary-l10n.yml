@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lang: [pl, cs]
+        lang: [de, fr, es, it, pt, pl, cs, nl, zh, ja, ko]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install --quiet ctranslate2 sentencepiece sacremoses packaging minisbd && pip install --no-deps argostranslate
+      - run: pip install --quiet ctranslate2 sentencepiece; if [[ '${{ matrix.lang }}' =~ ^(cs|pl)$ ]]; then pip install -q sacremoses packaging minisbd && pip install --no-deps argostranslate; fi
       - run: |
           python - ${{ matrix.lang }} <<'PY'
           import json,urllib.request,zipfile,tempfile,io,os,re,sys,base64,zlib
@@ -47,24 +47,38 @@ jobs:
           z.extractall(root)
           model=next(root.rglob('model.bin')).parent
           print(z.namelist()[:25],flush=True)
-          from argostranslate.package import Package
-          sp=Package(next(root.rglob('metadata.json')).parent).tokenizer
+          if l in ['cs','pl']:
+           from argostranslate.package import Package
+           sp=Package(next(root.rglob('metadata.json')).parent).tokenizer
+          else:
+           sp=sentencepiece.SentencePieceProcessor(model_file=str(next(root.rglob('sentencepiece.model'))))
           tr=ctranslate2.Translator(str(model),device='cpu',compute_type='int8',intra_threads=3)
-          pattern=re.compile(r'(\{[^}]*\}|\n+|FreeCAD|FCStd|SMBS|FAST|Coin3D|Mesh|DXF|OCC|JSON|PDF|CAD|BRep|\.tooling\.json|[A-Z_]{4,}|[|·])')
-          todo={k:pattern.split(s) for k,s in en.items() if d[k]==s}
-          words=sorted({w.strip() for parts in todo.values() for w in parts[::2] if re.search('[a-zA-Z]',w)},key=len)
+          pattern=re.compile(r'(\{[^}]*\}|FreeCAD|FCStd|SMBS|FAST|Coin3D|Mesh|DXF|OCC|JSON|PDF|CAD|BRep|\.tooling\.json|[A-Z]+_[A-Z_]+|[|·])')
+          todo={k:s.split('\n') for k,s in en.items() if d[k]==s}
+          sentences={}
+          for parts in todo.values():
+           for s in parts:
+              chunks=pattern.split(s.strip())
+              if not re.search('[a-zA-Z]',''.join(chunks[::2])):continue
+              tokens=chunks[1::2]
+              chunks[1::2]=[' '+str(8701+i)+' ' for i in range(len(tokens))]
+              source=''.join(chunks).strip()
+              if source.isupper():source=source.capitalize()
+              sentences[s]=(source,tokens)
+          words=sorted(sentences,key=len)
           res={}
           for i in range(0,len(words),32):
               batch=words[i:i+32]
-              out=tr.translate_batch([sp.encode(w) for w in batch],beam_size=3,max_decoding_length=180,no_repeat_ngram_size=4)
+              out=tr.translate_batch([sp.encode(sentences[w][0]) if l in ['cs','pl'] else sp.encode(sentences[w][0],out_type=str) for w in batch],beam_size=4,max_decoding_length=230,no_repeat_ngram_size=4)
               for w,r in zip(batch,out):
                   val=sp.decode(r.hypotheses[0]).strip()
-                  if val and not re.search(r'[{}\n]',val):res[w]=val
-          for parts in todo.values():
-              for i in range(0,len(parts),2):
-                  w=parts[i]; val=res.get(w.strip())
-                  if val:parts[i]=w.replace(w.strip(),val)
-          result={k:''.join(parts) for k,parts in todo.items()}
+                  source,tokens=sentences[w]
+                  if not val or re.search(r'[{}\n]',val):continue
+                  markers=[str(8701+j) for j in range(len(tokens))]
+                  if re.findall('87[0-9][0-9]',val)!=markers:continue
+                  for marker,token in zip(markers,tokens):val=val.replace(marker,token)
+                  if val and val!=w.strip():res[w]=w.replace(w.strip(),val)
+          result={k:'\n'.join(res.get(w,w) for w in parts) for k,parts in todo.items() if all(not w.strip() or w in res or w not in sentences for w in parts)}
           raw=json.dumps(result,ensure_ascii=False).encode()
           Path(l+'.json').write_bytes(raw)
           payload=base64.b64encode(zlib.compress(raw)).decode()
