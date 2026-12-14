@@ -84,7 +84,7 @@ class FlatSequenceOrderTest(unittest.TestCase):
         tree=ast.parse((root/"freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8"))
         commit=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=="_commit_manual_sequence")
         calls=[n.func.attr for n in ast.walk(commit) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
-        self.assertIn("_reorder_operation_rows_lightweight",calls)
+        self.assertIn("_populate_operations_fast",calls)
         self.assertIn("_refresh_flat_sequence_overlay",calls)
         for forbidden in ("_populate_operations","_draw_flat_pattern",
                           "_update_tooling_status_label","_ensure_press_cycle_controller",
