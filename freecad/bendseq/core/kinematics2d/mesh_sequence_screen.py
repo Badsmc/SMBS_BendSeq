@@ -368,7 +368,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         # unchanged with the simulation.
         cycle = _clone_cycle_for_mesh(
             preview_cycle, sequence, tooling, layouts,
-            panel_vertices_xy=session.panel_vertices_xy,
+            panel_vertices_xy=getattr(session, "panel_vertices_xy", None),
         )
         installed = None
         operation_installed = None
