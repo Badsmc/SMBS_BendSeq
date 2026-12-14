@@ -995,12 +995,11 @@ def show_operation_auto_tool_selection(
             )
             log("VARIANT_ACTIVATED", rank=chosen_index + 1,
                 evidence="PENDING_NATIVE_MACHINE_SCENE_MESH")
-            # Tool selection is a separate stage. Do not start Mesh here:
-            # the operator reviews the applied pair/segment plan and explicitly
-            # launches the native collision check from the Mesh task.
+            # When invoked from the Mesh command, continue automatically into
+            # native collision checking after the fixed-order tooling map is ready.
             progress.setText(
                 f"Tooling option #{chosen_index + 1} applied: {selected_status}. "
-                "The bend order is unchanged. Run Mesh to check collisions."
+                "The manually assigned bend order is preserved; starting Mesh review."
             )
             log("TOOLING_PLAN_APPLIED_MESH_PENDING", rank=chosen_index + 1,
                 evidence="PRELIMINARY_2D_REVIEW_ONLY")
