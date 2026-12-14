@@ -1166,8 +1166,12 @@ class PressBrake2DCommand:
                 _warn("SMBS saved selection rejected: " + str(exc))
         QtCore, _QtGui, QtWidgets = _qt()
         main = Gui.getMainWindow()
-        from freecad.bendseq.ui.lifecycle_debug import install
-        install(QtCore, QtWidgets)
+        # Lifetime instrumentation is strictly optional and only runs when
+        # the user's explicit Debug Log preference is enabled.
+        from freecad.bendseq.core.kinematics2d.developer_debug_log import is_debug_log_enabled
+        if is_debug_log_enabled():
+            from freecad.bendseq.ui.lifecycle_debug import install
+            install(QtCore, QtWidgets)
         mdi = main.findChild(QtWidgets.QMdiArea)
         if mdi is None:
             raise RuntimeError("FreeCAD MDI area was not found")
@@ -2761,6 +2765,9 @@ class _PreviewPanel:
                     preferences.setValue("debug_log/enabled", enabled)
                     if not set_debug_log_enabled(enabled):
                         self.status.setText(tr("could_not_create_the_desktop_log"))
+                    elif enabled:
+                        from freecad.bendseq.ui.lifecycle_debug import install
+                        install(QtCore, QtWidgets)
 
                 debug_log.toggled.connect(toggle_debug_log)
                 settings_layout.addWidget(debug_log)
