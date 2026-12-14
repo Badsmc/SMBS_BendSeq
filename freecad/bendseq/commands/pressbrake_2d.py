@@ -3978,7 +3978,7 @@ class _PreviewPanel:
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
                 existing_panel = getattr(self, "_auto_tool_selection_panel", None)
                 if (existing_panel is not None and self._qt_is_valid(existing_panel)
-                        and not force_open):
+                        and not force_open and on_applied is None):
                     if getattr(self, "_task_stack", None) is not None:
                         self._task_stack.setCurrentWidget(self._page_simulation)
                     return
