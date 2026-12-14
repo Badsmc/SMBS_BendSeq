@@ -203,10 +203,6 @@ class SMBSWorkbench(Workbench):
 
     def Initialize(self) -> None:
         register_commands()
-        from freecad.bendseq.ui.native_preferences import NativePreferences
-        from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-        preferences = NativePreferences()
-        set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
         toolbar = [
             CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
             CMD_FAST, CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
@@ -221,6 +217,10 @@ class SMBSWorkbench(Workbench):
         self.appendToolbar(tr(TOOLING_TOOLBAR), _TOOLING_ACTIONS)
 
     def Activated(self) -> None:
+        from freecad.bendseq.ui.native_preferences import NativePreferences
+        from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
+        preferences = NativePreferences()
+        set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
         _show_manufacturing_disclaimer()
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
