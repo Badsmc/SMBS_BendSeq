@@ -8815,6 +8815,24 @@ class _PreviewPanel:
                     "active_bend_id": self.session.active_bend_id if self.session else None,
                 }
 
+            def _refresh_operations_rows_fast(self):
+                """Refresh current operation rows in place, preserving tooling widgets."""
+                if (self.session is None or not self._playback_alive()
+                        or not self._qt_is_valid(self.operations)):
+                    return False
+                expected = len(self.session.ordered_bends)
+                if self.operations.topLevelItemCount() != expected:
+                    # Only a missing/stale table requires row creation.
+                    self._populate_operations_fast()
+                else:
+                    self._update_operations_visual_state()
+                    self._update_station_assignment_column()
+                    if self._playback_alive() and self._qt_is_valid(self.operations):
+                        self.operations.setDragEnabled(
+                            self.session.controller.has_stages
+                        )
+                return True
+
             def _refresh_flat_sequence_overlay(self):
                 """Update cached bend labels/order colors without rebuilding panel geometry."""
                 if self.session is None or self._closing:
@@ -8952,10 +8970,10 @@ class _PreviewPanel:
                 # is allowed on the OK action.
                 self._fast_apply_skip_table_gauge = True
                 try:
-                    # Existing table items are rebuilt from the newly committed
-                    # controller order, but row formatting is explicitly barred
-                    # from machine-gauge and flange-preview calculations.
-                    self._populate_operations_fast()
+                    # Reuse the existing rows and their per-operation tooling
+                    # widgets. Only text/order data is refreshed; expensive
+                    # machine-gauge and flange previews are suppressed.
+                    self._refresh_operations_rows_fast()
                 finally:
                     self._fast_apply_skip_table_gauge = False
                 self._refresh_flat_sequence_overlay()
