@@ -2672,6 +2672,8 @@ class _PreviewPanel:
                                 return
                             committed = True
                     close_sequence_edit_controls()
+                    if committed and self.session is not None:
+                        self._sync_playback_buttons()
                     # A successful commit already updates the cached line labels
                     # and operation rows incrementally. Rebuilding the whole flat
                     # scene here used to add a second synchronous UI stall.
