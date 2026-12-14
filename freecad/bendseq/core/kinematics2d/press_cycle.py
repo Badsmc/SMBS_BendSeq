@@ -1095,7 +1095,11 @@ class PressCycleController:
                     f"UNSUPPORTED: Missing authoritative BendZone geometry for active bend '{self.active_bend_id}'"
                 )
 
-            if self.phase == CyclePhase.BENDING or self._manual_preview_active:
+            if (self.execution_mode == CycleExecutionMode.BEND_ONLY
+                    or self.phase == CyclePhase.BENDING
+                    or self._manual_preview_active):
+                # BEND_ONLY follows the currently scrubbed angle, even while
+                # the press-cycle phase itself remains IDLE.
                 support_z = self.preview_workpiece_support_zm()
             elif self.phase in (CyclePhase.BOTTOM, CyclePhase.RETRACT, CyclePhase.STEP_COMPLETE, CyclePhase.COMPLETED):
                 target_angle = abs(self.target_angle_deg)
