@@ -51,8 +51,29 @@ COMMANDS_MAP = {
 }
 
 
+# Command descriptors are small and contain no executable solver imports.
+_COMMAND_RESOURCES = {
+    "SMBS_PressBrake2D": ("btn_simulation.svg", "simulation", "open_the_coin3d_simulation_and_freecad_tasks_panel"),
+    "SMBS_DxfManual": ("btn_dxf_flat_pattern.svg", "dxf_flat_pattern", "assign_angles_to_bend_lines_in_a_dxf_flat"),
+    "SMBS_LoadPart": ("btn_part.svg", "part", "load_the_selected_sheetmetal_unfold"),
+    "SMBS_ToolingTab": ("btn_tooling.svg", "tooling_ab652d22", "open_simulator_tooling"),
+    "SMBS_SequenceCatalog": ("btn_sequences.svg", "sequences", "open_bend_sequences_saved_as_json"),
+    "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "preview_the_fcstd_backgauge_position_against_the_flat_outline"),
+    "SMBS_Manual": ("btn_sequence_checks.svg", "sequence_and_checks", "set_the_bend_order_manually_simulate_or_check_collisions"),
+    "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
+    "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
+    "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
+    "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
+    "SMBS_MeshCheck": ("btn_mesh.svg", "Mesh 3D", "Mesh 3D"),
+    "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
+    "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
+    "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
+    "SMBS_ToolLayout": ("btn_tool_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
+}
+
+
 class _DeferredCommand:
-    """Small FreeCAD command proxy; imports the implementation on first use."""
+    """Lazy FreeCAD command wrapper with light resource and enablement paths."""
 
     def __init__(self, command, module, class_name):
         self._command = command
@@ -68,28 +89,8 @@ class _DeferredCommand:
         return self._instance
 
     def GetResources(self):
-        # FreeCAD reads command resources when building toolbars. Keep this
-        # on the cold path: loading the full simulator here negates laziness.
         from freecad.bendseq.paths import ICONS
-        resources = {
-            "SMBS_PressBrake2D": ("btn_simulation.svg", "simulation", "open_the_coin3d_simulation_and_freecad_tasks_panel"),
-            "SMBS_DxfManual": ("btn_dxf_flat_pattern.svg", "dxf_flat_pattern", "assign_angles_to_bend_lines_in_a_dxf_flat"),
-            "SMBS_LoadPart": ("btn_part.svg", "part", "load_the_selected_sheetmetal_unfold"),
-            "SMBS_ToolingTab": ("btn_tooling.svg", "tooling_ab652d22", "open_simulator_tooling"),
-            "SMBS_SequenceCatalog": ("btn_sequences.svg", "sequences", "open_bend_sequences_saved_as_json"),
-            "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "preview_the_fcstd_backgauge_position_against_the_flat_outline"),
-            "SMBS_Manual": ("btn_sequence_checks.svg", "sequence_and_checks", "set_the_bend_order_manually_simulate_or_check_collisions"),
-            "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
-            "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
-            "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
-            "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
-            "SMBS_MeshCheck": ("btn_mesh.svg", "Mesh 3D", "Mesh 3D"),
-            "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
-            "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
-            "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
-            "SMBS_ToolLayout": ("btn_tool_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
-        }
-        icon, name, tooltip = resources[self._command]
+        icon, name, tooltip = _COMMAND_RESOURCES[self._command]
         return {
             "Pixmap": str(ICONS / icon),
             "MenuText": tr(name),
@@ -97,8 +98,9 @@ class _DeferredCommand:
         }
 
     def IsActive(self):
-        # FreeCAD polls command availability frequently, even when inactive.
-        # Check only the existing loaded workspace, never import the simulator.
+        # Polling this method must not import the large solver or UI modules.
+        if self._instance is not None:
+            return self._instance.IsActive()
         if self._command in {
             "SMBS_SequenceCatalog", "SMBS_Backgauge", "SMBS_Manual",
             "SMBS_Settings", "SMBS_FastSearch", "SMBS_BendInformation",
@@ -111,6 +113,7 @@ class _DeferredCommand:
 
     def Activated(self):
         return self._resolve().Activated()
+
 
 TOOLING_TOOLBAR = "pressbrakesim_tooling"
 _TOOLING_ACTIONS = [
