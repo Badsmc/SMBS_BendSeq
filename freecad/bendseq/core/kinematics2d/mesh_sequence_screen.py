@@ -437,16 +437,26 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                         sequence.fold_state.set_angle(bend_id, angle)
                         cycle.ram_z_mm = cycle.contact_z_mm - cycle.coupled_kinematics.stroke_for_angle(abs(angle))
                     placement = cycle.current_workpiece_placement_3d()
+                    cycle_mode = getattr(cycle, "execution_mode", None)
+                    reverse_axis_resolver = getattr(
+                        cycle, "_loading_reverse_axis_for_step", None
+                    )
+                    reverse_axis = (
+                        reverse_axis_resolver(getattr(cycle.sequence, "active_index", 0))
+                        if callable(reverse_axis_resolver) else None
+                    )
                     trace(
                         "WORKPIECE_MACHINE_POSE",
                         operation=operation_id, bend=bend_id,
                         phase=phase.value, fraction=fraction,
                         angle_deg=cycle.current_angle_deg,
-                        execution_mode=getattr(cycle.execution_mode, "value", str(cycle.execution_mode)),
-                        coupled_kinematics=cycle.coupled_kinematics is not None,
-                        reverse_axis=cycle._loading_reverse_axis_for_step(
-                            getattr(cycle.sequence, "active_index", 0)
+                        execution_mode=getattr(
+                            cycle_mode, "value", str(cycle_mode or "UNKNOWN")
                         ),
+                        coupled_kinematics=(
+                            getattr(cycle, "coupled_kinematics", None) is not None
+                        ),
+                        reverse_axis=reverse_axis,
                         rotation=placement.rotation,
                         translation=placement.translation,
                     )
