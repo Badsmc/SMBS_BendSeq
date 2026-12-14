@@ -116,3 +116,40 @@ class SharedStrokeTests(unittest.TestCase):
         for kind in ("punch", "die"):
             spans = [(item["start_x_mm"], item["end_x_mm"]) for item in plan[kind + "_segments"]]
             self.assertTrue(spans_cover_interval(spans, -25, 25))
+
+    def test_bend_only_machine_pose_uses_the_same_coupled_sheet_support(self):
+        from freecad.bendseq.core.kinematics2d.panel_graph import GraphEdge, PanelGraph
+        from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
+        from freecad.bendseq.core.kinematics2d.press_cycle import (
+            CycleExecutionMode, PressCycleController,
+        )
+        from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D
+        from freecad.bendseq.core.kinematics2d.machine_pose_contract import compute_machine_pose
+        from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
+
+        graph = PanelGraph(("base", "A", "C", "B"), [
+            GraphEdge(b.bend_id, b.moving_panel if b.moving_left else "base",
+                      "base" if b.moving_left else b.moving_panel,
+                      b.angle_deg, b.axis_xyz, b.bend_zone)
+            for b in self.bends.values()
+        ])
+        state = FoldState(graph, "base")
+        sequence = StagedBendSequenceController(state, order=("A", "C", "B"))
+        cycle = PressCycleController(sequence, ToolingSetup2D())
+        cycle.set_execution_mode(CycleExecutionMode.BEND_ONLY)
+        state.set_angle("A", 45.0)
+
+        actual = cycle.current_workpiece_placement_3d()
+        expected = compute_machine_pose(
+            state, "A", phase="BEND_ONLY",
+            support_plane_zm=cycle.preview_workpiece_support_zm(),
+            reverse_axis=False,
+        )
+        expected = cycle.center_stroke_pose(expected)
+
+        self.assertIsInstance(actual, PlacementTransform3D)
+        for actual_row, expected_row in zip(actual.rotation, expected.rotation):
+            for actual_value, expected_value in zip(actual_row, expected_row):
+                self.assertAlmostEqual(actual_value, expected_value, places=9)
+        for actual_value, expected_value in zip(actual.translation, expected.translation):
+            self.assertAlmostEqual(actual_value, expected_value, places=9)
