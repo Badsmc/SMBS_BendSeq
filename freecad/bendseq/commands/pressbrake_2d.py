@@ -2898,6 +2898,8 @@ class _PreviewPanel:
                 self._on_task_status_change(self.status.text())
 
             def _set_task_result(self, key, state, summary, details="", findings=""):
+                if key == "FAST" and not is_fast_search_enabled():
+                    return
                 summary, details, findings = (tr_message(value) for value in (summary, details, findings))
                 button = self._task_result_buttons[key]
                 prefix = "fast" if key == "FAST" else "mesh"
@@ -2911,6 +2913,8 @@ class _PreviewPanel:
                     self._mesh_task_result_identity = None
 
             def _show_task_result(self, key):
+                if key == "FAST" and not is_fast_search_enabled():
+                    return
                 if (key == "Mesh" and self._mesh_task_result_identity is not None
                         and (self.session is None
                              or self._mesh_task_result_identity != self._mesh_preview_identity())):
