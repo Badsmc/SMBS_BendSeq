@@ -1,0 +1,75 @@
+name: Temporary Argos catalog translation
+on:
+  push:
+    branches: [dev-manual-stable]
+    paths: ['.github/workflows/temporary-l10n.yml']
+permissions:
+  contents: read
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [de, fr, es, it, pt, pl, cs, nl, zh, ja, ko]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install --quiet ctranslate2 sentencepiece
+      - run: |
+          python - ${{ matrix.lang }} <<'PY'
+          import json,urllib.request,zipfile,tempfile,io,os,re,sys,base64,zlib
+          from pathlib import Path
+          import ctranslate2,sentencepiece
+          l=sys.argv[1]
+          p=Path("freecad/bendseq/resources/translations")
+          en=json.loads((p/'en/catalog.json').read_text())
+          d=json.loads((p/l/'catalog.json').read_text())
+          index=json.load(urllib.request.urlopen('https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json',timeout=40))
+          models=[m for m in index if m.get('from_code')=='en' and m.get('to_code')==l]
+          assert models,l
+          m=models[0]
+          print(m['links'],flush=True)
+          for link in m['links']:
+              if not link.startswith('https://'):continue
+              try:
+                  data=urllib.request.urlopen(link,timeout=140).read()
+                  z=zipfile.ZipFile(io.BytesIO(data))
+                  break
+              except Exception as e: print(e)
+          else: raise RuntimeError('No model')
+          root=Path(tempfile.mkdtemp())
+          z.extractall(root)
+          model=next(root.rglob('model.bin')).parent
+          sp=sentencepiece.SentencePieceProcessor(model_file=str(next(root.rglob('sentencepiece.model'))))
+          tr=ctranslate2.Translator(str(model),device='cpu',compute_type='int8',intra_threads=3)
+          pattern=re.compile(r'(\{[^}]*\}|\n+|FreeCAD|FCStd|SMBS|FAST|Coin3D|Mesh|DXF|OCC|JSON|PDF|CAD|BRep|\.tooling\.json|[A-Z_]{4,}|[|·])')
+          todo={k:pattern.split(s) for k,s in en.items() if d[k]==s}
+          words=sorted({w.strip() for parts in todo.values() for w in parts[::2] if re.search('[a-zA-Z]',w)},key=len)
+          res={}
+          for i in range(0,len(words),32):
+              batch=words[i:i+32]
+              out=tr.translate_batch([sp.encode(w,out_type=str) for w in batch],beam_size=3,max_decoding_length=180,no_repeat_ngram_size=4)
+              for w,r in zip(batch,out):
+                  val=sp.decode(r.hypotheses[0]).strip()
+                  if val and not re.search(r'[{}\n]',val):res[w]=val
+          for parts in todo.values():
+              for i in range(0,len(parts),2):
+                  w=parts[i]; val=res.get(w.strip())
+                  if val:parts[i]=w.replace(w.strip(),val)
+          result={k:''.join(parts) for k,parts in todo.items()}
+          raw=json.dumps(result,ensure_ascii=False).encode()
+          Path(l+'.json').write_bytes(raw)
+          payload=base64.b64encode(zlib.compress(raw)).decode()
+          for i in range(0,len(payload),3000): print('L10N_DATA '+payload[i:i+3000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-${{ matrix.lang }}
+          path: '*.json'
+          retention-days: 1
