@@ -2538,6 +2538,11 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Ошибка проверки ручного порядка: {error}</translation>
     </message>
     <message>
+      <source>Only {0}/{1} bend lines have been assigned. Select the remaining lines: {2}.</source>
+      <comment>manual_sequence_incomplete</comment>
+      <translation>Назначено только {0}/{1} линий гиба. Выберите оставшиеся линии: {2}.</translation>
+    </message>
+    <message>
       <source>MANUAL SIMULATION: {} · {}</source>
       <comment>manual_simulation</comment>
       <translation>РУЧНАЯ СИМУЛЯЦИЯ: {} · {}</translation>
