@@ -8,6 +8,8 @@ Uses the existing SheetMetal extraction and FoldState geometry:
 """
 from __future__ import annotations
 
+from freecad.bendseq.feature_flags import is_fast_search_enabled
+
 import hashlib
 import importlib
 import math
@@ -1435,6 +1437,13 @@ class FastSearchCommand(_WorkspaceActionCommand):
     method = "_run_fast_sequence_search"
     icon = "btn_fast.svg"
 
+    def IsActive(self):
+        return is_fast_search_enabled() and super().IsActive()
+
+    def Activated(self):
+        if is_fast_search_enabled():
+            return super().Activated()
+
 
 class BendInformationCommand(_WorkspaceActionCommand):
     label = "information"
@@ -2220,7 +2229,7 @@ class _PreviewPanel:
                 self._task_result_buttons = {}
                 self._task_results = {}
                 self._mesh_task_result_identity = None
-                for key in ("FAST", "Mesh"):
+                for key in (("FAST", "Mesh") if is_fast_search_enabled() else ("Mesh",)):
                     button = QtWidgets.QToolButton(self._task_result_icons)
                     button.setObjectName("SMBS_Result" + key)
                     button.setAutoRaise(True)
@@ -2544,6 +2553,7 @@ class _PreviewPanel:
                     self._save_operator_bend_template
                 )
                 playback_layout.addWidget(self.fast_save_template_btn)
+                self.fast_save_template_btn.setVisible(is_fast_search_enabled())
                 order_card.hide()
                 for widget in (self.manual_order_input, self.manual_simulate_btn,
                                self.saved_sequences_btn, self.manual_check_summary):
@@ -4139,6 +4149,8 @@ class _PreviewPanel:
 
             def _run_fast_sequence_search(self):
                 """Opt-in bounded shortlist; NEVER claim 3D clearance."""
+                if not is_fast_search_enabled():
+                    return
                 import FreeCADGui as Gui
                 if self.session is None:
                     self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
