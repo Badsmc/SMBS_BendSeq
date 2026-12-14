@@ -101,9 +101,8 @@ class _DeferredCommand:
         # are active. Only commands needing an already loaded workspace are
         # inactive before it exists; avoid loading the simulator to decide.
         if self._command in {
-            "SMBS_SequenceCatalog",
-            "SMBS_Backgauge", "SMBS_Manual", "SMBS_Settings",
-            "SMBS_FastSearch", "SMBS_BendInformation",
+            "SMBS_SequenceCatalog", "SMBS_Backgauge", "SMBS_Manual",
+            "SMBS_Settings", "SMBS_FastSearch", "SMBS_BendInformation",
             "SMBS_BendInstructionsPdf", "SMBS_MeshCheck",
         }:
             import sys
