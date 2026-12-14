@@ -12,22 +12,13 @@ except ImportError:
 
 from freecad.bendseq.paths import ICONS as _ICON_ROOT
 
-from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr, interface_language
-from freecad.bendseq.commands.pressbrake_2d import (
-    PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
-    SequenceCatalogCommand,
-    BackgaugeCommand, ManualCommand, SettingsCommand,
-    FastSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
-)
-from freecad.bendseq.commands.tooling import (
-    ToolingCommand, SegmentStockCommand, VirtualClampsCommand, ToolLayoutCommand,
-)
 
-from freecad.bendseq.integration.dxf_manual import DxfManualCommand
-
+# Resolve command implementations only when the user invokes a command.
+# FreeCAD discovers workbenches on every GUI startup; importing the entire
+# simulator, DXF and tooling UI in this module is unnecessarily expensive.
 CMD_PRESSBRAKE_2D = "SMBS_PressBrake2D"
-CMD_TOOLING = "SMBS_Tooling"  # Preserve existing standalone library command
+CMD_TOOLING = "SMBS_Tooling"
 CMD_DXF_MANUAL = "SMBS_DxfManual"
 CMD_LOAD_PART = "SMBS_LoadPart"
 CMD_TOOLING_TAB = "SMBS_ToolingTab"
@@ -39,24 +30,51 @@ CMD_FAST = "SMBS_FastSearch"
 CMD_INFORMATION = "SMBS_BendInformation"
 CMD_BEND_INSTRUCTIONS_PDF = "SMBS_BendInstructionsPdf"
 CMD_MESH = "SMBS_MeshCheck"
+
 COMMANDS_MAP = {
-    CMD_PRESSBRAKE_2D: PressBrake2DCommand,
-    CMD_DXF_MANUAL: DxfManualCommand,
-    CMD_LOAD_PART: LoadPartCommand,
-    CMD_TOOLING_TAB: ToolingTabCommand,
-    CMD_SEQUENCE_CATALOG: SequenceCatalogCommand,
-    CMD_BACKGAUGE: BackgaugeCommand,
-    CMD_MANUAL: ManualCommand,
-    CMD_SETTINGS: SettingsCommand,
-    CMD_FAST: FastSearchCommand,
-    CMD_INFORMATION: BendInformationCommand,
-    CMD_BEND_INSTRUCTIONS_PDF: BendInstructionsPdfCommand,
-    CMD_MESH: MeshCheckCommand,
-    CMD_TOOLING: ToolingCommand,
-    "SMBS_SegmentStock": SegmentStockCommand,
-    "SMBS_VirtualClamps": VirtualClampsCommand,
-    "SMBS_ToolLayout": ToolLayoutCommand,
+    CMD_PRESSBRAKE_2D: ("commands.pressbrake_2d", "PressBrake2DCommand"),
+    CMD_DXF_MANUAL: ("integration.dxf_manual", "DxfManualCommand"),
+    CMD_LOAD_PART: ("commands.pressbrake_2d", "LoadPartCommand"),
+    CMD_TOOLING_TAB: ("commands.pressbrake_2d", "ToolingTabCommand"),
+    CMD_SEQUENCE_CATALOG: ("commands.pressbrake_2d", "SequenceCatalogCommand"),
+    CMD_BACKGAUGE: ("commands.pressbrake_2d", "BackgaugeCommand"),
+    CMD_MANUAL: ("commands.pressbrake_2d", "ManualCommand"),
+    CMD_SETTINGS: ("commands.pressbrake_2d", "SettingsCommand"),
+    CMD_FAST: ("commands.pressbrake_2d", "FastSearchCommand"),
+    CMD_INFORMATION: ("commands.pressbrake_2d", "BendInformationCommand"),
+    CMD_BEND_INSTRUCTIONS_PDF: ("commands.pressbrake_2d", "BendInstructionsPdfCommand"),
+    CMD_MESH: ("commands.pressbrake_2d", "MeshCheckCommand"),
+    CMD_TOOLING: ("commands.tooling", "ToolingCommand"),
+    "SMBS_SegmentStock": ("commands.tooling", "SegmentStockCommand"),
+    "SMBS_VirtualClamps": ("commands.tooling", "VirtualClampsCommand"),
+    "SMBS_ToolLayout": ("commands.tooling", "ToolLayoutCommand"),
 }
+
+
+class _DeferredCommand:
+    """Small FreeCAD command proxy; imports the implementation on first use."""
+
+    def __init__(self, module, class_name):
+        self._module = module
+        self._class_name = class_name
+        self._instance = None
+
+    def _resolve(self):
+        if self._instance is None:
+            from importlib import import_module
+            module = import_module("freecad.bendseq." + self._module)
+            self._instance = getattr(module, self._class_name)()
+        return self._instance
+
+    def GetResources(self):
+        return self._resolve().GetResources()
+
+    def IsActive(self):
+        return self._resolve().IsActive()
+
+    def Activated(self):
+        return self._resolve().Activated()
+
 TOOLING_TOOLBAR = "pressbrakesim_tooling"
 _TOOLING_ACTIONS = [
     "SMBS_ToolLayout",
@@ -67,18 +85,17 @@ _REGISTERED_COMMANDS: set[str] = set()
 def register_commands() -> None:
     if FreeCADGui is None:
         return
-    from freecad.bendseq.commands.pressbrake_2d import _qt
+    from freecad.bendseq.ui.native_preferences import NativePreferences
     from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-    core, _, _ = _qt()
-    preferences = NativePreferences(core)
+    preferences = NativePreferences()
     set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
     registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
-    for name, cls in COMMANDS_MAP.items():
+    for name, (module, class_name) in COMMANDS_MAP.items():
         if name in registered or name in _REGISTERED_COMMANDS:
             _REGISTERED_COMMANDS.add(name)
             continue
         # Do not swallow registration errors: broken installations must fail visibly.
-        FreeCADGui.addCommand(name, cls())
+        FreeCADGui.addCommand(name, _DeferredCommand(module, class_name))
         _REGISTERED_COMMANDS.add(name)
 
 
@@ -221,6 +238,7 @@ class SMBSWorkbench(Workbench):
             # The command builds native FreeCAD Tasks/MDI once; load_part()
             # validates the saved geometry and restores all settings.
             try:
+                from freecad.bendseq.commands.pressbrake_2d import PressBrake2DCommand
                 PressBrake2DCommand().Activated(
                     document=document, selection=unfold,
                 )
@@ -246,8 +264,6 @@ if FreeCADGui is not None and hasattr(FreeCADGui, "addWorkbench"):
         FreeCADGui.addIconPath(str(_ICON_ROOT))
         FreeCADGui.addLanguagePath(str(_ICON_ROOT.parent / "translations"))
         FreeCADGui.updateLocale()
-        from freecad.bendseq.ui.mesh_preferences import migrate_mesh_preferences
-        migrate_mesh_preferences()
         FreeCADGui.addWorkbench(SMBSWorkbench())
         FreeCADGui.addPreferencePage(
             str(_ICON_ROOT.parent / "panels" / "MeshPreferences.ui"), "BendSeq"
