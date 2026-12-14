@@ -297,11 +297,39 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     try:
         layouts = None if preview_cycle.operation_setup is None else tuple(
             (copy(t), midpoint) for t, midpoint in preview_cycle.operation_setup)
-        cycle = PressCycleController(sequence, tooling, config=preview_cycle.config,
-                                     operation_setup=layouts)
-        cycle.loading_orientation_by_bend = preview_cycle.loading_orientation_by_bend
-        cycle.loading_rear_frame_for_step = getattr(preview_cycle, "loading_rear_frame_for_step", None)
-        cycle.assisted_retract_preview_bends = set(preview_cycle.assisted_retract_preview_bends)
+        cycle = PressCycleController(
+            sequence, tooling, config=preview_cycle.config,
+            follow_sheet_contact_preview=bool(
+                getattr(preview_cycle, "follow_sheet_contact_preview", False)
+            ),
+            animate_workpiece_transfer=bool(
+                getattr(preview_cycle, "animate_workpiece_transfer", False)
+            ),
+            operation_setup=layouts,
+        )
+        # Mesh uses an isolated FoldState, but it must retain the exact
+        # kinematic policy of the live simulation. In particular, grouped
+        # strokes and BEND_ONLY placement must not silently fall back to the
+        # controller defaults.
+        cycle.execution_mode = preview_cycle.execution_mode
+        cycle.shared_stroke_for_step = getattr(
+            preview_cycle, "shared_stroke_for_step", None
+        )
+        cycle.initial_feed_preview_mm = float(
+            getattr(preview_cycle, "initial_feed_preview_mm", 0.0)
+        )
+        cycle.initial_feed_preview_speed_mm_s = float(
+            getattr(preview_cycle, "initial_feed_preview_speed_mm_s", 40.0)
+        )
+        cycle.loading_orientation_by_bend = dict(
+            getattr(preview_cycle, "loading_orientation_by_bend", {}) or {}
+        )
+        cycle.loading_rear_frame_for_step = getattr(
+            preview_cycle, "loading_rear_frame_for_step", None
+        )
+        cycle.assisted_retract_preview_bends = set(
+            getattr(preview_cycle, "assisted_retract_preview_bends", ())
+        )
         cycle.operation_tooling_assignments = dict(
             getattr(preview_cycle, "operation_tooling_assignments", {})
         )
@@ -409,6 +437,19 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                         sequence.fold_state.set_angle(bend_id, angle)
                         cycle.ram_z_mm = cycle.contact_z_mm - cycle.coupled_kinematics.stroke_for_angle(abs(angle))
                     placement = cycle.current_workpiece_placement_3d()
+                    trace(
+                        "WORKPIECE_MACHINE_POSE",
+                        operation=operation_id, bend=bend_id,
+                        phase=phase.value, fraction=fraction,
+                        angle_deg=cycle.current_angle_deg,
+                        execution_mode=getattr(cycle.execution_mode, "value", str(cycle.execution_mode)),
+                        coupled_kinematics=cycle.coupled_kinematics is not None,
+                        reverse_axis=cycle._loading_reverse_axis_for_step(
+                            getattr(cycle.sequence, "active_index", 0)
+                        ),
+                        rotation=placement.rotation,
+                        translation=placement.translation,
+                    )
                     pose = (cycle.current_angle_deg, placement)
                     if pose != last_pose:
                         triangles = []
