@@ -287,7 +287,7 @@ def _flat_pattern_image(session, operations, core, gui):
     return image
 
 
-def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options):
+def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options, collision_operations=()):
     from freecad.bendseq.ui.tool_section_preview import draw_tool_section
     html = f'<h1>{escape(tr("flat_pattern_and_tooling"))}</h1><h2>{escape(session.part_label)}</h2>'
     if options.includes("flat_pattern"):
@@ -298,14 +298,18 @@ def _overview_html(session, operations, rows, tooling, core, gui, diagrams, opti
         html += ('<table border="1" cellspacing="0" cellpadding="4" width="100%">'
                  f'<tr><th>{escape(tr("operation_no"))}</th><th>{escape(tr("line"))}</th>'
                  f'<th>{escape(tr("stage"))}</th><th>{escape(tr("bend_angle"))}</th>'
-                 f'<th>{escape(tr("bend_direction"))}</th>')
+                 f'<th>{escape(tr("bend_direction"))}</th><th>Mesh</th>')
         if options.includes("gauge_text"):
             html += '<th>Backgauge S, mm</th><th>Flat flange, mm</th>'
         html += '</tr>'
+        collision_operations = set(collision_operations)
         for index,(op,row) in enumerate(zip(operations,rows,strict=True),1):
-            html += (f'<tr><td>{index}</td><td>{escape(op.bend_id)}</td>'
+            collision = op.operation_id in collision_operations or op.bend_id in collision_operations
+            row_style = ' style="background-color:#ffdada;color:#8b0000;font-weight:bold;"' if collision else ''
+            mesh_label = 'COLLISION' if collision else '—'
+            html += (f'<tr{row_style}><td>{index}</td><td>{escape(op.bend_id)}</td>'
                      f'<td>{escape(_stage_name(op))}</td><td>{op.target_angle_deg:+.2f}°</td>'
-                     f'<td>{escape(_bend_direction(op.target_angle_deg))}</td>')
+                     f'<td>{escape(_bend_direction(op.target_angle_deg))}</td><td>{mesh_label}</td>')
             if options.includes("gauge_text"):
                 html += f'<td>{escape(row[4])}</td><td>{escape(row[5])}</td>'
             html += '</tr>'
@@ -547,7 +551,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
     overview = (_overview_html(session, operations, rows[:len(operations)], tooling,
-                              qt_core, gui, diagrams, options) if options.includes("overview") else "")
+                              qt_core, gui, diagrams, options,
+                              collision_operations=hits_by_operation) if options.includes("overview") else "")
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
         bid = operation.bend_id
         length = dist(*state.bends[bid].axis_xyz)
