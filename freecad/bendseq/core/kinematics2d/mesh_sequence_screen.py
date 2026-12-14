@@ -244,14 +244,15 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
     )
 
 
-def _clone_cycle_for_mesh(preview_cycle, sequence, tooling, layouts):
-    """Clone the live controller without rebuilding its machine-pose policy.
+def _clone_cycle_for_mesh(
+    preview_cycle, sequence, tooling, layouts, *, panel_vertices_xy=None,
+):
+    """Clone playback policy while isolating all mutable Mesh inputs.
 
-    Reconstructing PressCycleController from its public constructor silently
-    drops dynamically attached loading-frame providers and any future
-    kinematic policy fields. Mesh must use the exact same orientation contract
-    as playback, so clone the configured controller and replace only the
-    mutable sequence/tooling state owned by this isolated check.
+    The live simulation remains the authority for machine pose. Mesh reuses
+    its configured controller (including operation orientation and rear-frame
+    policy), but its cross-section provider must read the isolated FoldState,
+    never the mutable GUI session being previewed.
     """
     cycle = copy(preview_cycle)
     cycle.sequence = sequence
@@ -267,8 +268,31 @@ def _clone_cycle_for_mesh(preview_cycle, sequence, tooling, layouts):
         getattr(preview_cycle, "operation_tooling_assignments", {}) or {}
     )
     cycle.operation_tooling_identities = dict(
-        getattr(preview_cycle, "operation_tooling_identities", {}) or ()
+        getattr(preview_cycle, "operation_tooling_identities", {}) or {}
     )
+
+    # Freeze the exact per-operation rear-frame inputs used when Mesh starts.
+    # This prevents a live UI callback from changing the loading side halfway
+    # through a collision run.
+    frame_provider = getattr(preview_cycle, "loading_rear_frame_for_step", None)
+    if callable(frame_provider):
+        frame_snapshot = {
+            index: frame_provider(index)
+            for index in range(len(sequence.operation_steps))
+        }
+        cycle.loading_rear_frame_for_step = (
+            lambda index, frames=frame_snapshot: frames.get(int(index))
+        )
+
+    # Derived section data must follow the cloned FoldState that Mesh mutates
+    # while sampling bends. Reusing the live session callback mixes two states.
+    if panel_vertices_xy is not None:
+        def isolated_cross_section():
+            return sequence.fold_state.cross_section_2d(
+                cycle.active_bend_id, panel_vertices_xy, segments=16,
+            )
+        cycle._cross_section_provider = isolated_cross_section
+
     # A Mesh run always starts from the committed sequence's initial state.
     # Per-operation loops set the phase, ram position and fold angle explicitly.
     cycle.phase = CyclePhase.IDLE
@@ -342,7 +366,10 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         # Only sequence, FoldState and operation tooling are isolated for Mesh;
         # orientation maps, rear-frame providers and policy callbacks are shared
         # unchanged with the simulation.
-        cycle = _clone_cycle_for_mesh(preview_cycle, sequence, tooling, layouts)
+        cycle = _clone_cycle_for_mesh(
+            preview_cycle, sequence, tooling, layouts,
+            panel_vertices_xy=session.panel_vertices_xy,
+        )
         installed = None
         operation_installed = None
         if operation_tool_meshes is not None:
@@ -466,6 +493,11 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                             getattr(cycle, "coupled_kinematics", None) is not None
                         ),
                         reverse_axis=reverse_axis,
+                        rear_frame_applied=(
+                            cycle._loading_rear_frame(
+                                getattr(cycle.sequence, "active_index", 0)
+                            ) is not None
+                        ),
                         rotation=placement.rotation,
                         translation=placement.translation,
                     )
