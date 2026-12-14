@@ -10,35 +10,37 @@
 
 ## Workflow demonstrations
 
-The animations below play directly in the README. Click an animation or the **Watch full video** link to open the original MP4.
+The animations below link to optional documentation media stored in a historical source snapshot; none of these MP4, GIF or PNG files are included in Addon Manager installations. Click an animation or the **Watch full video** link to open the MP4.
 
 ### 1. DXF flat pattern
 
 Import an ASCII DXF, choose the relevant drawing layers, assign bend angles in operation order, and set the sheet thickness, inside radius, K factor and outline joining tolerance. Select **Calculate** to generate the folded part.
 
-![DXF — bend-line selection and angle assignment](docs/media/dxf.png)
+![DXF — bend-line selection and angle assignment](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.png)
 
-[![DXF — workflow demonstration](docs/media/dxf.gif)](docs/media/dxf.mp4)
+[![DXF — workflow demonstration](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.gif)](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.mp4)
 
-[▶ Watch full DXF video](docs/media/dxf.mp4)
+[▶ Watch full DXF video](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.mp4)
 
 ### 2. 3D bending simulation
 
 Preview the selected operation in the FreeCAD viewport with the workpiece, segmented punch and die, clamps and machine geometry. Inspect the setup and workpiece orientation before running sampled collision checks.
 
-![Bend — 3D workpiece and press-brake tooling](docs/media/bend.png)
+![Bend — 3D workpiece and press-brake tooling](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.png)
 
-[![Bend — bending simulation](docs/media/bend.gif)](docs/media/bend.mp4)
+[![Bend — bending simulation](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.gif)](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.mp4)
 
-[▶ Watch full Bend video](docs/media/bend.mp4)
+[▶ Watch full Bend video](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.mp4)
 
 ### 3. PDF bend instructions
 
 Export a workshop instruction sheet with the flat pattern, operation table, bend angle and direction, backgauge values, punch and die profiles, suggested segment layouts and before/after bending illustrations. Verify collision clearance separately; the illustrations are not a clearance certificate.
 
-[![PDF — bend-instruction demonstration](docs/media/pdf.gif)](docs/media/pdf.mp4)
+[![PDF — bend-instruction demonstration](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/pdf.gif)](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/pdf.mp4)
 
-[▶ Watch full PDF video](docs/media/pdf.mp4)
+[▶ Watch full PDF video](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/pdf.mp4)
+
+Maintainer contact: **aleksejev.vi@gmail.com**. Please report non-sensitive bugs using GitHub Issues; send private security concerns directly by email.
 
 ## Requirements
 
@@ -87,7 +89,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 3. **Set the bend order.** Select bend lines or reorder operations in **Simulation**. To search for candidates, run **FAST**, select a sequence, and review the part orientation at each bend.
 4. **Check and document the sequence.** Run **Mesh 3D**. Open **Information** to review the bend table or export it to TechDraw.
 
-Sample models are available in [`demo/parts/`](demo/parts); see the [demo index](demo/README.md) for descriptions and collision examples.
+Optional sample models are hosted outside the addon installation in the [demo parts archive](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts); see the [demo index](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/README.md) for descriptions and collision examples.
 
 ## Collision checks
 

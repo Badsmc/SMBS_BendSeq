@@ -16,7 +16,7 @@ Original project documentation, artwork, icons, templates and other non-code res
 
 These grants apply only to rights held by the project's licensors. They do not relicense third-party software, trademarks, manufacturer's drawings or externally supplied models.
 
-The bundled machine and fixture models in `freecad/bendseq/resources/default_toollibrary/`, demonstration models in `demo/parts/`, and accompanying fixture settings listed in [CAD asset provenance](docs/ASSET_PROVENANCE.md) were confirmed by repository maintainer Badsmc on 2026-11-27 to be their own creations. These original non-code resources are distributed under CC-BY-SA-4.0, with attribution to Badsmc / SMBS BendSeq contributors. No punch or die CAD models are bundled in the distributed punch/die directories. This declaration does not relicense removed third-party content or user-imported tooling.
+The bundled machine and fixture models in `freecad/bendseq/resources/default_toollibrary/`, optional demonstration models in the [archived demo library](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts), and accompanying fixture settings listed in [CAD asset provenance](docs/ASSET_PROVENANCE.md) were confirmed by repository maintainer Badsmc on 2026-11-27 to be their own creations. These original non-code resources are distributed under CC-BY-SA-4.0, with attribution to Badsmc / SMBS BendSeq contributors. No punch or die CAD models are bundled in the distributed punch/die directories. This declaration does not relicense removed third-party content or user-imported tooling.
 
 FreeCAD and SheetMetal are separate projects under their own licenses. Their use as dependencies does not change their licenses.
 

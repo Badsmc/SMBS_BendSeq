@@ -5,7 +5,7 @@
 | Guide | Contents |
 | --- | --- |
 | [Installation and quick start](../README.md) | Requirements, setup, workflow demonstrations |
-| [Demo parts](../demo/README.md) | Included sheet-metal examples |
+| [Demo parts](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/README.md) | Optional downloads (not in addon install) |
 | [Parametric tooling](PARAMETRIC_TOOL_GENERATOR.md) | Create punches and dies |
 | [PDF instructions](PDF_TASK_EXPORT.md) | Export settings and illustrations |
 | [Pre-bends and finishing bends](STAGED_PREBEND_SYSTEM.md) | Staged operations |

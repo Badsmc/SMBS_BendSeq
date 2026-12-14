@@ -33,8 +33,8 @@ Run Addon preflight and review results. Syntax, import inventory, manifest and h
 
 ## Remaining release gates
 
-- Confirm maintainer contact and repository topics freecad and addon.
-- Demonstration screenshots and animations are included in the README. Record user testing feedback, FreeCAD versions, platforms and outcomes.
+- Maintainer contact confirmed in `package.xml`: aleksejev.vi@gmail.com. Review repository topics `freecad` and `addon`.
+- README links to optional demonstration screenshots, animations, videos and FCStd models hosted outside the installed addon. Record user testing feedback, FreeCAD versions, platforms and outcomes.
 - Complete real FreeCAD acceptance; no claims of continuous collision certification.
 - Submit Addon - Addition with repository URL and accurate notes. Publish the requested tag/release after review.
 
