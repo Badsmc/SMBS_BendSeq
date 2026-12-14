@@ -35,10 +35,10 @@ jobs:
           assert models,l
           m=models[0]
           print(m['links'],flush=True)
-          for link in m['links']:
+          for link in ['https://data.argosopentech.com/argospm/v1/'+m['links'][0].split('/')[-1]]+m['links']:
               if not link.startswith('https://'):continue
               try:
-                  data=urllib.request.urlopen(link,timeout=140).read()
+                  data=urllib.request.urlopen(urllib.request.Request(link,headers={'User-Agent':'ArgosTranslate/1.10'}),timeout=140).read()
                   z=zipfile.ZipFile(io.BytesIO(data))
                   break
               except Exception as e: print(e)
