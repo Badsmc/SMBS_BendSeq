@@ -8735,11 +8735,18 @@ class _PreviewPanel:
                         tr("stop_and_reset_the_simulation_before_changing_the_sequence")
                     )
                     return
-                # Draft-only selection. Do not mutate the sequence controller
-                # or refresh operation/tooling widgets for every clicked bend.
+                # Draft-only selection. Do not mutate the sequence controller,
+                # rebuild the flat scene, or run machine/tooling calculations.
+                previous = (
+                    self._manual_sequence_prefix[-1]
+                    if self._manual_sequence_prefix else None
+                )
                 self._manual_sequence_prefix.append(str(bend_id))
                 self._sync_manual_order_input()
-                self._draw_flat_pattern(reset_camera=False)
+                if not self._update_manual_bend_draft_visual(previous, str(bend_id)):
+                    # Defensive recovery only: normal clicks update two existing
+                    # graphics items and never rebuild the complete scene.
+                    self._draw_flat_pattern(reset_camera=False)
                 self._update_manual_hint()
                 self.status.setText(
                     tr("manual_order_not_checked").format(
@@ -8755,6 +8762,37 @@ class _PreviewPanel:
                     controller_order=list(self.session.bend_order),
                     calculation_started=False,
                 )
+
+            def _update_manual_bend_draft_visual(self, previous_bend_id, bend_id):
+                """Update only the two lines affected by a new manual selection."""
+                if self.session is None or self._closing:
+                    return False
+                visuals = getattr(self, "_flat_bend_visual_items", {})
+                if bend_id not in visuals:
+                    return False
+                for selected_id in (previous_bend_id, bend_id):
+                    if selected_id is None:
+                        continue
+                    entry = visuals.get(selected_id)
+                    if entry is None:
+                        return False
+                    active = selected_id == bend_id
+                    color = "#e67e22" if active else "#219653"
+                    pen = QtGui.QPen(QtGui.QColor(color))
+                    pen.setWidthF(2.3 if active else 1.4)
+                    pen.setCosmetic(True)
+                    entry["line"].setPen(pen)
+                    entry["label"].setBrush(QtGui.QBrush(QtGui.QColor(color)))
+                    number = self._manual_sequence_prefix.index(selected_id) + 1
+                    tooltip = "{}. {} {:+.1f}°".format(
+                        number, selected_id, entry["angle_deg"],
+                    )
+                    entry["label"].setText(str(number))
+                    entry["line"].setToolTip(tooltip)
+                    entry["hit"].setToolTip(tooltip)
+                    entry["label"].setToolTip(tooltip)
+                self._flat_drawn_operation_ids = tuple(self._manual_sequence_prefix)
+                return True
 
             def _qt_debug_state(self):
                 objects = ("timer", "_flat_view", "_flat_scene", "_viewer_tabs", "play_btn")
@@ -8778,32 +8816,15 @@ class _PreviewPanel:
                 if not prefix:
                     self.status.setText(tr("no_bends_selected"))
                     return False
-                if len(set(prefix)) != len(prefix) or any(
-                    bend_id not in self.session.canonical_order for bend_id in prefix
-                ):
+                from freecad.bendseq.ui.flat_sequence_order import complete_manual_order
+                try:
+                    # A selected prefix is a valid partial manual edit. Unselected
+                    # operations retain their current relative order; this is
+                    # committed immediately without CAD, tooling or Mesh work.
+                    order = complete_manual_order(prefix, self.session.bend_order)
+                except ValueError:
                     self.status.setText(tr("invalid_manual_bend_order"))
                     return False
-                canonical = tuple(self.session.canonical_order)
-                missing = tuple(bend_id for bend_id in canonical if bend_id not in prefix)
-                if missing:
-                    _desktop_debug_event(
-                        "MANUAL_SEQUENCE_INCOMPLETE",
-                        selected=list(prefix),
-                        missing=list(missing),
-                        selected_count=len(prefix),
-                        required_count=len(canonical),
-                        committed=False,
-                    )
-                    self.status.setText(
-                        tr("manual_sequence_incomplete").format(
-                            len(prefix), len(canonical), ", ".join(missing)
-                        )
-                    )
-                    return False
-                # Every physical bend must be selected explicitly. Never append
-                # untouched lines in canonical order: that silently presents an
-                # incomplete manual assignment as a complete sequence.
-                order = prefix
                 try:
                     self.session.set_bend_order(order)
                 except SequenceError as exc:
@@ -8987,6 +9008,7 @@ class _PreviewPanel:
                 self._flat_scene = scene
                 scene.clear()
                 self._flat_drawn_operation_ids = ()
+                self._flat_bend_visual_items = {}
                 fold_state = getattr(self.session, "fold_state", None)
                 view.set_valid_bend_ids(
                     getattr(fold_state, "bends", ()) if fold_state is not None else ()
@@ -9073,6 +9095,12 @@ class _PreviewPanel:
                     label.setZValue(15)
                     label.setFlag(QtWidgets.QGraphicsItem.ItemIgnoresTransformations)
                     label.setPos(mx, my)
+                    self._flat_bend_visual_items[bend_id] = {
+                        "line": item,
+                        "hit": hit,
+                        "label": label,
+                        "angle_deg": float(conn.angle_deg),
+                    }
                 bounds = scene.itemsBoundingRect().adjusted(-10, -10, 10, 10)
                 self._flat_view.update_scene_bounds(bounds)
                 if reset_camera and not self._flat_view._user_camera_modified:
