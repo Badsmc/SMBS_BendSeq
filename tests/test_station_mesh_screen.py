@@ -12,13 +12,23 @@ ADAPTER = "freecad.bendseq.core.kinematics2d.station_mesh_screen"
 
 
 class StationMeshTests(unittest.TestCase):
-    def test_mesh_clone_preserves_live_machine_pose_policy(self):
+    def test_mesh_clone_preserves_live_machine_pose_policy_and_isolates_sections(self):
         rear_frame = lambda index: ("rear-frame", index)
+        panel_vertices = {"panel": ((0, 0), (1, 0), (1, 1))}
+        isolated_fold_state = NS(
+            cross_section_2d=Mock(return_value="isolated-section"),
+        )
+        sequence = NS(
+            operation_steps=(NS(operation_id="B01"),),
+            active_bend_id="B01",
+            fold_state=isolated_fold_state,
+        )
         preview = NS(
             sequence=object(), tooling=object(), operation_setup=(),
+            active_bend_id="B01",
             loading_orientation_by_bend={"B01": True},
             loading_rear_frame_for_step=rear_frame,
-            rear_panel_vertices_xy={"panel": ((0, 0), (1, 0), (1, 1))},
+            rear_panel_vertices_xy=panel_vertices,
             execution_mode="BEND_ONLY",
             machine_pose_policy="operator-side-contract",
             assisted_retract_preview_bends={"B01"},
@@ -29,17 +39,26 @@ class StationMeshTests(unittest.TestCase):
             transfer_fault="stale", transfer_feed_mm=12.0,
             transfer_target_feed_mm=15.0, transfer_lift_mm=3.0,
             transfer_rotation_deg=90.0, _manual_preview_active=True,
+            _cross_section_provider=lambda: "live-session-section",
         )
-        sequence, tooling, layouts = object(), object(), (("tooling", 0.0),)
+        tooling, layouts = object(), (("tooling", 0.0),)
 
-        clone = _clone_cycle_for_mesh(preview, sequence, tooling, layouts)
+        clone = _clone_cycle_for_mesh(
+            preview, sequence, tooling, layouts,
+            panel_vertices_xy=panel_vertices,
+        )
 
         self.assertIsNot(clone, preview)
         self.assertIs(clone.sequence, sequence)
         self.assertIs(clone.tooling, tooling)
         self.assertIs(clone.operation_setup, layouts)
-        self.assertIs(clone.loading_rear_frame_for_step, rear_frame)
-        self.assertIs(clone.rear_panel_vertices_xy, preview.rear_panel_vertices_xy)
+        self.assertIsNot(clone.loading_rear_frame_for_step, rear_frame)
+        self.assertEqual(clone.loading_rear_frame_for_step(0), ("rear-frame", 0))
+        self.assertIs(clone.rear_panel_vertices_xy, panel_vertices)
+        self.assertNotEqual(clone._cross_section_provider(), "live-session-section")
+        isolated_fold_state.cross_section_2d.assert_called_once_with(
+            "B01", panel_vertices, segments=16,
+        )
         self.assertEqual(clone.machine_pose_policy, "operator-side-contract")
         self.assertEqual(clone.execution_mode, "BEND_ONLY")
         self.assertEqual(clone.loading_orientation_by_bend, {"B01": True})
