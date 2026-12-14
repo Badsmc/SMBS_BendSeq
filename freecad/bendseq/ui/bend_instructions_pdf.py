@@ -302,11 +302,19 @@ def _overview_html(session, operations, rows, tooling, core, gui, diagrams, opti
         if options.includes("gauge_text"):
             html += '<th>Backgauge S, mm</th><th>Flat flange, mm</th>'
         html += '</tr>'
-        collision_operations = set(collision_operations)
+        collision_map = collision_operations if isinstance(collision_operations, dict) else {}
+        collision_ids = set(collision_map) if collision_map else set(collision_operations)
         for index,(op,row) in enumerate(zip(operations,rows,strict=True),1):
-            collision = op.operation_id in collision_operations or op.bend_id in collision_operations
-            row_style = ' style="background-color:#ffdada;color:#8b0000;font-weight:bold;"' if collision else ''
-            mesh_label = 'COLLISION' if collision else '—'
+            operation_hits = tuple(collision_map.get(op.operation_id, ())) or tuple(collision_map.get(op.bend_id, ()))
+            collision = op.operation_id in collision_ids or op.bend_id in collision_ids
+            conditional_only = bool(operation_hits) and all(hit.get("conditional") for hit in operation_hits)
+            row_style = (
+                ' style="background-color:#fff0d6;color:#8a4b08;font-weight:bold;"'
+                if conditional_only else
+                ' style="background-color:#ffdada;color:#8b0000;font-weight:bold;"'
+                if collision else ''
+            )
+            mesh_label = ('CONDITIONAL' if conditional_only else 'COLLISION') if collision else '—'
             html += (f'<tr{row_style}><td>{index}</td><td>{escape(op.bend_id)}</td>'
                      f'<td>{escape(_stage_name(op))}</td><td>{op.target_angle_deg:+.2f}°</td>'
                      f'<td>{escape(_bend_direction(op.target_angle_deg))}</td><td>{mesh_label}</td>')
