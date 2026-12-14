@@ -125,7 +125,7 @@ def _snapshot(workspace):
 
 def show_operation_auto_tool_selection(
     workspace, qt, embed, tool_kind, *, seed_candidates=(), fallback_reason=None,
-    ignore_segments=False,
+    ignore_segments=False, on_applied=None,
 ):
     """Run FAST's independent AUTO assignment workflow from the existing button."""
     QtCore, _, widgets = qt()
@@ -194,7 +194,8 @@ def show_operation_auto_tool_selection(
     state = {"closed": False, "cancel": Event(), "queue": Queue(), "timer": None,
              "snapshot": None, "run_id": uuid4().hex, "live_assignment_mutated": False,
              "selection_ready": False, "prepared_result": None,
-             "populating": False, "applying": False, "active_index": None}
+             "populating": False, "applying": False, "active_index": None,
+             "on_applied": on_applied, "applied_callback_fired": False}
 
     def log(event, **data):
         debug_event("AUTO_TOOL_PER_OPERATION_" + event, run_id=state["run_id"], **data)
@@ -1003,6 +1004,13 @@ def show_operation_auto_tool_selection(
             )
             log("TOOLING_PLAN_APPLIED_MESH_PENDING", rank=chosen_index + 1,
                 evidence="PRELIMINARY_2D_REVIEW_ONLY")
+            callback = state.get("on_applied")
+            if callback is not None and not state.get("applied_callback_fired"):
+                state["applied_callback_fired"] = True
+                state["on_applied"] = None
+                # Run after the current Qt selection callback has completed and
+                # the active per-operation tooling cycle has been rebuilt.
+                QtCore.QTimer.singleShot(0, callback)
         except Exception as exc:
             # Any failed switch returns to the immutable pre-search plan.
             if workspace.session is not None and state.get("live_assignment_mutated"):
@@ -1061,7 +1069,7 @@ def show_operation_auto_tool_selection(
 
 def show_auto_tool_selection(
     workspace, qt, embed, tool_kind, *, seed_candidates=(),
-    fallback_reason=None, ignore_segments=False,
+    fallback_reason=None, ignore_segments=False, on_applied=None,
 ):
     """FAST entry point: use the operation-keyed tooling optimizer."""
     return show_operation_auto_tool_selection(
@@ -1069,4 +1077,5 @@ def show_auto_tool_selection(
         seed_candidates=seed_candidates,
         fallback_reason=fallback_reason,
         ignore_segments=ignore_segments,
+        on_applied=on_applied,
     )
