@@ -299,7 +299,7 @@ class SMBSWorkbench(Workbench):
 
 if FreeCADGui is not None and hasattr(FreeCADGui, "addWorkbench"):
     if "SMBSWorkbench" not in (FreeCADGui.listWorkbenches() if hasattr(FreeCADGui, "listWorkbenches") else {}):
-        # Register Preferences at startup, even before the user activates BendSeq.
+        # Register FreeCAD-native resources without importing simulator modules.
         FreeCADGui.addIconPath(str(_ICON_ROOT))
         FreeCADGui.addLanguagePath(str(_ICON_ROOT.parent / "translations"))
         FreeCADGui.updateLocale()
