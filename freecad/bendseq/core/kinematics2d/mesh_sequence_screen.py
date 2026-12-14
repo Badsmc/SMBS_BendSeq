@@ -153,7 +153,7 @@ def _panel_meshes(session, state, check_budget):
     return meshes
 
 
-def _sheet_triangles(session, cycle, placement):
+def _sheet_triangles(session, cycle, panel_meshes, placement):
     """Return collision triangles from the exact mesh used by the live preview.
 
     The simulation and Mesh must not tessellate the same sheet through two
@@ -467,7 +467,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                     pose = (cycle.current_angle_deg, placement)
                     if pose != last_pose:
                         triangles = []
-                        for item in _sheet_triangles(session, cycle, placement):
+                        for item in _sheet_triangles(session, cycle, None, placement):
                             check_budget()
                             triangles.append(item)
                         last_pose, last_triangles = pose, triangles
