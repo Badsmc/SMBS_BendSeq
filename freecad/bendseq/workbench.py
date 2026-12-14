@@ -89,10 +89,10 @@ class _DeferredCommand:
         return self._instance
 
     def GetResources(self):
-        from freecad.bendseq.paths import ICONS
+        from freecad.bendseq.icon_theme import icon_path
         icon, name, tooltip = _COMMAND_RESOURCES[self._command]
         return {
-            "Pixmap": str(ICONS / icon),
+            "Pixmap": str(icon_path(icon)),
             "MenuText": tr(name),
             "ToolTip": tr(tooltip),
         }
