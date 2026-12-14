@@ -8845,6 +8845,7 @@ class _PreviewPanel:
                             self.session.fold_state.angles[step.bend_id]
                         ))
                         item.setText(7, "ACTIVE" if index == self.session.active_bend_index else "IDLE")
+                        item.setText(8, "—")
                         self.operations.addTopLevelItem(item)
                     active = self.operations.topLevelItem(self.session.active_bend_index)
                     if active is not None:
@@ -8869,7 +8870,6 @@ class _PreviewPanel:
                         return True
                     return False
                 from freecad.bendseq.ui.flat_sequence_order import operation_numbers
-                from freecad.bendseq.core.kinematics2d.staged_bends import OperationKind
                 steps = tuple(self.session.controller.operation_steps)
                 names = {
                     "PREBEND": tr("prebend_a2eedeaa"),
