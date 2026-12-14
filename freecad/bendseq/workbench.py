@@ -54,7 +54,8 @@ COMMANDS_MAP = {
 class _DeferredCommand:
     """Small FreeCAD command proxy; imports the implementation on first use."""
 
-    def __init__(self, module, class_name):
+    def __init__(self, command, module, class_name):
+        self._command = command
         self._module = module
         self._class_name = class_name
         self._instance = None
@@ -67,7 +68,33 @@ class _DeferredCommand:
         return self._instance
 
     def GetResources(self):
-        return self._resolve().GetResources()
+        # FreeCAD reads command resources when building toolbars. Keep this
+        # on the cold path: loading the full simulator here negates laziness.
+        from freecad.bendseq.paths import ICONS
+        resources = {
+            "SMBS_PressBrake2D": ("btn_simulation.svg", "simulation", "open_the_coin3d_simulation_and_freecad_tasks_panel"),
+            "SMBS_DxfManual": ("btn_dxf.svg", "dxf_manual", "dxf_manual"),
+            "SMBS_LoadPart": ("btn_detail.svg", "detail", "detail"),
+            "SMBS_ToolingTab": ("btn_tooling.svg", "tooling", "tooling"),
+            "SMBS_SequenceCatalog": ("btn_catalog.svg", "sequence_catalog", "sequence_catalog"),
+            "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "backgauge"),
+            "SMBS_Manual": ("btn_manual.svg", "manual", "manual"),
+            "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
+            "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
+            "SMBS_BendInformation": ("btn_information.svg", "bend_information", "bend_information"),
+            "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
+            "SMBS_MeshCheck": ("btn_mesh.svg", "Mesh 3D", "Mesh 3D"),
+            "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
+            "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
+            "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
+            "SMBS_ToolLayout": ("btn_tool_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
+        }
+        icon, name, tooltip = resources[self._command]
+        return {
+            "Pixmap": str(ICONS / icon),
+            "MenuText": tr(name),
+            "ToolTip": tr(tooltip),
+        }
 
     def IsActive(self):
         return self._resolve().IsActive()
@@ -95,7 +122,7 @@ def register_commands() -> None:
             _REGISTERED_COMMANDS.add(name)
             continue
         # Do not swallow registration errors: broken installations must fail visibly.
-        FreeCADGui.addCommand(name, _DeferredCommand(module, class_name))
+        FreeCADGui.addCommand(name, _DeferredCommand(name, module, class_name))
         _REGISTERED_COMMANDS.add(name)
 
 
