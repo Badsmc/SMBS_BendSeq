@@ -311,7 +311,8 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         # kinematic policy of the live simulation. In particular, grouped
         # strokes and BEND_ONLY placement must not silently fall back to the
         # controller defaults.
-        cycle.execution_mode = preview_cycle.execution_mode
+        if hasattr(preview_cycle, "execution_mode"):
+            cycle.execution_mode = preview_cycle.execution_mode
         cycle.shared_stroke_for_step = getattr(
             preview_cycle, "shared_stroke_for_step", None
         )
