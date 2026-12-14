@@ -1483,10 +1483,30 @@ class _PreviewPanel:
         class Canvas(QtWidgets.QGraphicsView):
             """2D/3D zoomable viewer; optional 3D orbit controlled by parent Panel."""
 
-            def __init__(self, parent=None, bend_click_callback=None):
+            def __init__(
+                self, parent=None, bend_click_callback=None,
+                bend_selection_active_callback=None,
+            ):
                 super().__init__(parent)
                 self._bend_click_callback = bend_click_callback
+                self._bend_selection_active_callback = bend_selection_active_callback
+                self._valid_bend_ids = set()
                 self.setRenderHint(QtGui.QPainter.Antialiasing, True)
+
+            def set_valid_bend_ids(self, bend_ids):
+                self._valid_bend_ids = {
+                    str(value) for value in (bend_ids or ())
+                    if isinstance(value, str) and value.startswith("B")
+                }
+
+            def _bend_selection_active(self):
+                callback = self._bend_selection_active_callback
+                if not callable(callback):
+                    return self._bend_click_callback is not None
+                try:
+                    return bool(callback())
+                except Exception:
+                    return False
                 self.setDragMode(QtWidgets.QGraphicsView.ScrollHandDrag)
                 self.setTransformationAnchor(QtWidgets.QGraphicsView.AnchorUnderMouse)
                 self.setResizeAnchor(QtWidgets.QGraphicsView.AnchorViewCenter)
@@ -1562,16 +1582,49 @@ class _PreviewPanel:
                     self.setCursor(QtCore.Qt.ClosedHandCursor)
                     event.accept()
                     return
-                if (self._bend_click_callback is not None
+                if (self._bend_selection_active()
                         and event.button() == QtCore.Qt.LeftButton):
-                    item = self.itemAt(event.pos())
-                    while item is not None:
-                        bend_id = item.data(0)
-                        if isinstance(bend_id, str) and bend_id.startswith("B"):
-                            self._bend_click_callback(bend_id)
-                            event.accept()
-                            return
-                        item = item.parentItem()
+                    # itemAt() returns only the topmost graphics item. Labels,
+                    # panel fills and transparent overlays can cover a bend hit
+                    # target, causing apparently random missed bend selections.
+                    # QGraphicsView.items() returns every item under the cursor
+                    # in stacking order, including cosmetic hit-strokes.
+                    scene_pos = self.mapToScene(event.pos())
+                    hit_items = self.items(event.pos())
+                    resolved = None
+                    inspected = []
+                    for candidate in hit_items:
+                        item = candidate
+                        while item is not None:
+                            bend_id = item.data(0)
+                            if isinstance(bend_id, str):
+                                inspected.append(bend_id)
+                                if bend_id in self._valid_bend_ids:
+                                    resolved = bend_id
+                                    break
+                            item = item.parentItem()
+                        if resolved is not None:
+                            break
+                    _desktop_debug_event(
+                        "MANUAL_FLAT_CANVAS_HIT_TEST",
+                        viewport_pos=[int(event.pos().x()), int(event.pos().y())],
+                        scene_pos=[float(scene_pos.x()), float(scene_pos.y())],
+                        item_count=len(hit_items),
+                        tagged_items=inspected[:12],
+                        resolved_bend_id=resolved,
+                        valid_bend_count=len(self._valid_bend_ids),
+                    )
+                    if resolved is not None:
+                        self._bend_click_callback(resolved)
+                    else:
+                        _desktop_debug_event(
+                            "MANUAL_FLAT_CANVAS_MISS",
+                            viewport_pos=[int(event.pos().x()), int(event.pos().y())],
+                            scene_pos=[float(scene_pos.x()), float(scene_pos.y())],
+                            item_count=len(hit_items),
+                        )
+                    event.accept()
+                    return
                 super().mousePressEvent(event)
 
             def mouseMoveEvent(self, event):
@@ -2233,7 +2286,10 @@ class _PreviewPanel:
                     views.addTab(self._preview_3d, QtGui.QIcon(str(
                         _smbs_icon_path("btn_coin3d_tab.svg")
                     )), "Coin3D")
-                self._flat_view = Canvas(bend_click_callback=self._select_flat_bend)
+                self._flat_view = Canvas(
+                    bend_click_callback=self._select_flat_bend,
+                    bend_selection_active_callback=lambda: self._manual_selection_enabled,
+                )
                 self._flat_view.setObjectName("SMBS_FlatPattern_ManualOrder")
                 self._create_flat_scene()
                 views.addTab(self._flat_view, QtGui.QIcon(str(
@@ -8914,6 +8970,10 @@ class _PreviewPanel:
                 self._flat_scene = scene
                 scene.clear()
                 self._flat_drawn_operation_ids = ()
+                view.set_valid_bend_ids(
+                    getattr(self.session, "fold_state", None).bends
+                    if self.session is not None else ()
+                )
                 if self.session is None:
                     scene.addSimpleText(tr("flat_pattern_not_loaded"))
                     return
