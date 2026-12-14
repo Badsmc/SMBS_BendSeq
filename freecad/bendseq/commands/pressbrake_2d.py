@@ -9716,6 +9716,10 @@ class _PreviewPanel:
                 if self._playback_alive():
                     self.timer.stop()
                 self._closing = True
+                # Global diagnostics must not survive the workspace that
+                # installed them; they are reinstalled on explicit reopening.
+                from freecad.bendseq.ui.lifecycle_debug import uninstall
+                uninstall()
                 # A user may close the simulator first and press Ctrl+S in
                 # FreeCAD afterwards. Stage the final live JSON before losing
                 # this workspace's observer; the CAD file still requires a
