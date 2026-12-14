@@ -2659,6 +2659,7 @@ class _PreviewPanel:
                 self._close_sequence_edit_controls = close_sequence_edit_controls
 
                 def finish_sequence(*, cancel):
+                    committed = False
                     if self.session is not None:
                         if cancel:
                             # During editing only the local prefix changes. The
@@ -2669,8 +2670,12 @@ class _PreviewPanel:
                         else:
                             if not self._commit_manual_sequence():
                                 return
+                            committed = True
                     close_sequence_edit_controls()
-                    if self.session is not None:
+                    # A successful commit already updates the cached line labels
+                    # and operation rows incrementally. Rebuilding the whole flat
+                    # scene here used to add a second synchronous UI stall.
+                    if self.session is not None and not committed:
                         self._draw_flat_pattern(reset_camera=False)
 
                 def toggle_sequence():
@@ -8808,6 +8813,110 @@ class _PreviewPanel:
                     "active_bend_id": self.session.active_bend_id if self.session else None,
                 }
 
+            def _reorder_operation_rows_lightweight(self):
+                """Reorder existing operation rows without formatting/calculating them."""
+                if (self.session is None or not self._playback_alive()
+                        or not self._qt_is_valid(self.operations)):
+                    return False
+                role = int(QtCore.Qt.UserRole)
+                operation_role = role + 1
+                by_operation = {}
+                for index in range(self.operations.topLevelItemCount()):
+                    item = self.operations.topLevelItem(index)
+                    value = item.data(0, operation_role)
+                    if value is None or str(value) in ("", "None"):
+                        value = item.data(0, role)
+                    if value is not None:
+                        by_operation[str(value)] = item
+                steps = tuple(self.session.controller.operation_steps)
+                ordered_ids = tuple(str(step.operation_id) for step in steps)
+                if len(by_operation) < len(ordered_ids) or any(
+                    operation_id not in by_operation for operation_id in ordered_ids
+                ):
+                    return False
+                blocked = self.operations.blockSignals(True)
+                try:
+                    while self.operations.topLevelItemCount():
+                        self.operations.takeTopLevelItem(0)
+                    for index, step in enumerate(steps):
+                        item = by_operation[str(step.operation_id)]
+                        item.setText(0, str(index + 1))
+                        item.setText(4, "{:+.1f}°".format(
+                            self.session.fold_state.angles[step.bend_id]
+                        ))
+                        item.setText(7, "ACTIVE" if index == self.session.active_bend_index else "IDLE")
+                        self.operations.addTopLevelItem(item)
+                    active = self.operations.topLevelItem(self.session.active_bend_index)
+                    if active is not None:
+                        self.operations.setCurrentItem(active)
+                    self.operations.setDragEnabled(self.session.controller.has_stages)
+                finally:
+                    self.operations.blockSignals(blocked)
+                return True
+
+            def _refresh_flat_sequence_overlay(self):
+                """Update cached bend labels/order colors without rebuilding panel geometry."""
+                if self.session is None or self._closing:
+                    return False
+                visuals = getattr(self, "_flat_bend_visual_items", {})
+                connections = {
+                    connection.bend_id: connection
+                    for connection in self.session.panel_build.connections
+                }
+                if not visuals or any(bend_id not in visuals for bend_id in connections):
+                    if self._qt_is_valid(self._flat_view):
+                        self._draw_flat_pattern(reset_camera=False)
+                        return True
+                    return False
+                from freecad.bendseq.ui.flat_sequence_order import operation_numbers
+                from freecad.bendseq.core.kinematics2d.staged_bends import OperationKind
+                steps = tuple(self.session.controller.operation_steps)
+                names = {
+                    "PREBEND": tr("prebend_a2eedeaa"),
+                    "FINISH": tr("finish_bend_34eca2bf"),
+                    "SINGLE": tr("bend_c27b8b99"),
+                }
+                labels = {
+                    bend_id: [
+                        (f"{number}. {step.operation_id} · {names[step.kind]} {step.target_angle_deg:+.2f}°"
+                         if self.session.controller.has_stages else str(number))
+                        for number, step in entries
+                    ]
+                    for bend_id, entries in operation_numbers(steps).items()
+                }
+                active_step = self.session.controller.operation_at(
+                    self.session.active_bend_index
+                )
+                for bend_id, connection in connections.items():
+                    entry = visuals[bend_id]
+                    chosen = bend_id in labels
+                    active = bend_id == active_step.bend_id
+                    color = "#e67e22" if active else ("#219653" if chosen else "#2864ac")
+                    tooltip = (
+                        "\\n".join(labels.get(bend_id, ())) if self.session.controller.has_stages
+                        else "{}{} {:+.1f}°".format(
+                            (" / ".join(labels[bend_id]) + ". ") if chosen else "",
+                            bend_id, connection.angle_deg,
+                        )
+                    )
+                    line_pen = QtGui.QPen(QtGui.QColor(color))
+                    line_pen.setWidthF(2.3 if active else 1.4)
+                    line_pen.setCosmetic(True)
+                    entry["line"].setPen(line_pen)
+                    entry["line"].setToolTip(tooltip)
+                    entry["hit"].setToolTip(tooltip)
+                    number = (
+                        "\\n".join(labels[bend_id]) if chosen
+                        else "{} {:+.0f}°".format(bend_id, connection.angle_deg)
+                    )
+                    entry["label"].setText(number)
+                    entry["label"].setBrush(QtGui.QBrush(QtGui.QColor(color)))
+                    entry["label"].setToolTip(tooltip)
+                self._flat_drawn_operation_ids = tuple(
+                    step.operation_id for step in steps
+                )
+                return True
+
             def _commit_manual_sequence(self):
                 """Commit the locally drafted bend order once, without CAD/mesh work."""
                 if self.session is None or not self._manual_selection_enabled:
@@ -8854,6 +8963,7 @@ class _PreviewPanel:
                 self._selected_planar_gauge_model_id = None
                 self._backgauge_preview_cache.clear()
                 self._conditional_bends_status.clear()
+                self._machine_gauge_envelope_cache = None
                 self.press_cycle = None
                 self._press_cycle_tool_assignment_signature = None
                 self._mesh_collision_hits = ()
@@ -8861,24 +8971,27 @@ class _PreviewPanel:
                 self._mesh_collision_identity = None
                 self._mesh_task_result_identity = None
                 self._latest_mesh_collision = None
+                self._collision_display_active = False
                 if self._qt_is_valid(self.mesh_show_collision_btn):
                     self.mesh_show_collision_btn.hide()
-                self.session.select_bend_index(min(
-                    max(0, len(prefix) - 1), len(order) - 1
-                ))
-                self.session.active_bend_index = self.session.controller.active_index
+
+                # Start the newly committed sequence at its first operation.
+                # set_bend_order preserves the previously active bend by design;
+                # ManualMode must explicitly start the chosen order from row 1.
+                self.session.select_bend_index(0)
+                self.session.active_bend_index = 0
                 self._sync_manual_order_input()
 
-                # Reorder the visible table once. Suppress machine-gauge preview
-                # work; no tooling cycle, OCC or Mesh computation is performed.
-                self._fast_apply_skip_table_gauge = True
-                try:
-                    self._populate_operations()
-                finally:
-                    self._fast_apply_skip_table_gauge = False
-                self._draw_flat_pattern(reset_camera=False)
+                # Only reorder existing Qt rows and relabel cached bend graphics.
+                # No OCC, Mesh, tooling search, gauge preview, or scene rebuild is
+                # allowed on the OK action.
+                if not self._reorder_operation_rows_lightweight():
+                    _desktop_debug_event(
+                        "MANUAL_SEQUENCE_TABLE_REFRESH_DEFERRED",
+                        operation_ids=tuple(order),
+                    )
+                self._refresh_flat_sequence_overlay()
                 self._update_manual_hint()
-                self._update_tooling_status_label()
                 self._sync_playback_buttons()
                 self.status.setText(
                     tr("manual_order_not_checked").format(
