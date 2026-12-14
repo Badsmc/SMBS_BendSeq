@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lang: [de, fr, es, it, pt, pl, cs, nl, zh, ja, ko]
+        lang: [pl, cs]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install --quiet ctranslate2 sentencepiece
+      - run: pip install --quiet ctranslate2 sentencepiece sacremoses packaging minisbd && pip install --no-deps argostranslate
       - run: |
           python - ${{ matrix.lang }} <<'PY'
           import json,urllib.request,zipfile,tempfile,io,os,re,sys,base64,zlib
@@ -46,7 +46,9 @@ jobs:
           root=Path(tempfile.mkdtemp())
           z.extractall(root)
           model=next(root.rglob('model.bin')).parent
-          sp=sentencepiece.SentencePieceProcessor(model_file=str(next(root.rglob('sentencepiece.model'))))
+          print(z.namelist()[:25],flush=True)
+          from argostranslate.package import Package
+          sp=Package(next(root.rglob('metadata.json')).parent).tokenizer
           tr=ctranslate2.Translator(str(model),device='cpu',compute_type='int8',intra_threads=3)
           pattern=re.compile(r'(\{[^}]*\}|\n+|FreeCAD|FCStd|SMBS|FAST|Coin3D|Mesh|DXF|OCC|JSON|PDF|CAD|BRep|\.tooling\.json|[A-Z_]{4,}|[|·])')
           todo={k:pattern.split(s) for k,s in en.items() if d[k]==s}
@@ -54,7 +56,7 @@ jobs:
           res={}
           for i in range(0,len(words),32):
               batch=words[i:i+32]
-              out=tr.translate_batch([sp.encode(w,out_type=str) for w in batch],beam_size=3,max_decoding_length=180,no_repeat_ngram_size=4)
+              out=tr.translate_batch([sp.encode(w) for w in batch],beam_size=3,max_decoding_length=180,no_repeat_ngram_size=4)
               for w,r in zip(batch,out):
                   val=sp.decode(r.hypotheses[0]).strip()
                   if val and not re.search(r'[{}\n]',val):res[w]=val
