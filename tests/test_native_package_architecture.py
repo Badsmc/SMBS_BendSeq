@@ -107,10 +107,13 @@ class NativeArchitectureTest(unittest.TestCase):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
         }
         self.assertIn("set_bend_order", commit_calls)
-        self.assertIn("_populate_operations", commit_calls)
+        self.assertIn("_reorder_operation_rows_lightweight", commit_calls)
+        self.assertIn("_refresh_flat_sequence_overlay", commit_calls)
+        self.assertNotIn("_populate_operations", commit_calls)
         self.assertNotIn("_ensure_press_cycle_controller", commit_calls)
+        self.assertNotIn("_update_tooling_status_label", commit_calls)
         self.assertNotIn("draw", commit_calls)
-        self.assertIn("_fast_apply_skip_table_gauge", ast.get_source_segment(source, commit))
+        self.assertNotIn("_fast_apply_skip_table_gauge", ast.get_source_segment(source, commit))
 
     def test_manual_order_ok_commits_and_cancel_discards_local_draft(self):
         source = (ROOT / "freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
