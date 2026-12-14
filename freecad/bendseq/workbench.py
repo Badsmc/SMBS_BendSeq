@@ -106,12 +106,9 @@ class _DeferredCommand:
             "SMBS_FastSearch", "SMBS_BendInformation",
             "SMBS_BendInstructionsPdf", "SMBS_MeshCheck",
         }:
-            module = __import__("sys").modules.get(
-                "freecad.bendseq.commands.pressbrake_2d"
-            )
-            if module is None:
-                return False
-            return module._has_loaded_part()
+            import sys
+            module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
+            return bool(module is not None and module._has_loaded_part())
         return True
 
     def Activated(self):
