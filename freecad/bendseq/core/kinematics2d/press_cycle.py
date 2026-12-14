@@ -1080,10 +1080,9 @@ class PressCycleController:
 
         # Coupled penetration during BENDING, BOTTOM, RETRACT and explicit
         # manual scrub. Scrubbing does NOT change the automatic cycle phase.
-        if self.coupled_kinematics is not None and (
-            self.execution_mode == CycleExecutionMode.FULL_CYCLE
-            or self._manual_preview_active
-        ):
+        # Both execution modes use the same physical sheet-to-machine pose.
+        # BEND_ONLY changes the playback controls, not the coordinate contract.
+        if self.coupled_kinematics is not None:
             bz = None
             if self.active_bend_id in fold_state.bends:
                 bz = fold_state.bends[self.active_bend_id].bend_zone
@@ -1115,12 +1114,10 @@ class PressCycleController:
         # Stage B. APPROACH/CONTACT keep the flat fixed-panel orientation;
         # BENDING/BOTTOM/RETRACT track the forming bisector. Manual scrub
         # explicitly remains a formed BEND_ONLY presentation.
-        if not (self.coupled_kinematics is not None and (
-                self.execution_mode == CycleExecutionMode.FULL_CYCLE
-                or self._manual_preview_active)):
-            pose_phase = "UNALIGNED"
-        elif self._manual_preview_active:
+        if self.execution_mode == CycleExecutionMode.BEND_ONLY or self._manual_preview_active:
             pose_phase = "BEND_ONLY"
+        elif self.coupled_kinematics is None:
+            pose_phase = "UNALIGNED"
         elif self.phase in (CyclePhase.IDLE, CyclePhase.TRANSFER):
             pose_phase = "APPROACH"
         else:
