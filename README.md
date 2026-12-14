@@ -40,6 +40,8 @@ Export a workshop instruction sheet with the flat pattern, operation table, bend
 
 [▶ Watch full PDF video](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/pdf.mp4)
 
+Maintainer contact: **aleksejev.vi@gmail.com**. Please report non-sensitive bugs using GitHub Issues; send private security concerns directly by email.
+
 ## Requirements
 
 | Component | What it is used for |
