@@ -8946,9 +8946,10 @@ class _PreviewPanel:
                 self.session.active_bend_index = 0
                 self._sync_manual_order_input()
 
-                # Only reorder existing Qt rows and relabel cached bend graphics.
-                # No OCC, Mesh, tooling search, gauge preview, or scene rebuild is
-                # allowed on the OK action.
+                # Rebuild only the lightweight operation table and relabel cached
+                # bend graphics. Row formatting skips gauge/flange previews while
+                # this flag is set; no OCC, Mesh, tooling search or scene rebuild
+                # is allowed on the OK action.
                 self._fast_apply_skip_table_gauge = True
                 try:
                     # Existing table items are rebuilt from the newly committed
@@ -9711,11 +9712,12 @@ class _PreviewPanel:
                 self._apply_reorder(lambda: self.session.restore_canonical_order())
 
             def _populate_operations_fast(self):
-                """Reuse normal editable table without native gauge previews.
+                """Refresh operation rows without native gauge/flange previews.
 
-                _fast_apply_skip_table_gauge is held by the caller while this
-                executes. With every FAST orientation pinned, the orientation
-                lookup does not invoke CAD ergonomic loading previews either.
+                Used by FAST result application and manual sequence commit. The
+                caller holds _fast_apply_skip_table_gauge while this executes;
+                manual selection also pins orientation lookup to explicit
+                overrides, avoiding CAD ergonomic preview generation.
                 """
                 if not self._playback_alive():
                     return
