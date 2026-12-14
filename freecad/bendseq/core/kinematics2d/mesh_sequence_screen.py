@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import isfinite, ceil
 from time import perf_counter
 
-from .press_cycle import CyclePhase, PressCycleController
+from .press_cycle import CyclePhase
 from .preview_mesh_3d import build_sheet_preview_faces
 
 
@@ -244,6 +244,46 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
     )
 
 
+def _clone_cycle_for_mesh(preview_cycle, sequence, tooling, layouts):
+    """Clone the live controller without rebuilding its machine-pose policy.
+
+    Reconstructing PressCycleController from its public constructor silently
+    drops dynamically attached loading-frame providers and any future
+    kinematic policy fields. Mesh must use the exact same orientation contract
+    as playback, so clone the configured controller and replace only the
+    mutable sequence/tooling state owned by this isolated check.
+    """
+    cycle = copy(preview_cycle)
+    cycle.sequence = sequence
+    cycle.tooling = tooling
+    cycle.operation_setup = layouts
+    cycle.loading_orientation_by_bend = dict(
+        getattr(preview_cycle, "loading_orientation_by_bend", {}) or {}
+    )
+    cycle.assisted_retract_preview_bends = set(
+        getattr(preview_cycle, "assisted_retract_preview_bends", ()) or ()
+    )
+    cycle.operation_tooling_assignments = dict(
+        getattr(preview_cycle, "operation_tooling_assignments", {}) or {}
+    )
+    cycle.operation_tooling_identities = dict(
+        getattr(preview_cycle, "operation_tooling_identities", {}) or ()
+    )
+    # A Mesh run always starts from the committed sequence's initial state.
+    # Per-operation loops set the phase, ram position and fold angle explicitly.
+    cycle.phase = CyclePhase.IDLE
+    cycle.initial_feed_progress = 0.0
+    cycle.transfer_progress = 0.0
+    cycle.transfer_3d = None
+    cycle.transfer_fault = None
+    cycle.transfer_feed_mm = 0.0
+    cycle.transfer_target_feed_mm = 0.0
+    cycle.transfer_lift_mm = 0.0
+    cycle.transfer_rotation_deg = 0.0
+    cycle._manual_preview_active = False
+    return cycle
+
+
 def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, mounted_meshes=None,
                          station_ids=None, operation_tool_meshes=None,
@@ -298,46 +338,11 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     try:
         layouts = None if preview_cycle.operation_setup is None else tuple(
             (copy(t), midpoint) for t, midpoint in preview_cycle.operation_setup)
-        cycle = PressCycleController(
-            sequence, tooling, config=preview_cycle.config,
-            follow_sheet_contact_preview=bool(
-                getattr(preview_cycle, "follow_sheet_contact_preview", False)
-            ),
-            animate_workpiece_transfer=bool(
-                getattr(preview_cycle, "animate_workpiece_transfer", False)
-            ),
-            operation_setup=layouts,
-        )
-        # Mesh uses an isolated FoldState, but it must retain the exact
-        # kinematic policy of the live simulation. In particular, grouped
-        # strokes and BEND_ONLY placement must not silently fall back to the
-        # controller defaults.
-        if hasattr(preview_cycle, "execution_mode"):
-            cycle.execution_mode = preview_cycle.execution_mode
-        cycle.shared_stroke_for_step = getattr(
-            preview_cycle, "shared_stroke_for_step", None
-        )
-        cycle.initial_feed_preview_mm = float(
-            getattr(preview_cycle, "initial_feed_preview_mm", 0.0)
-        )
-        cycle.initial_feed_preview_speed_mm_s = float(
-            getattr(preview_cycle, "initial_feed_preview_speed_mm_s", 40.0)
-        )
-        cycle.loading_orientation_by_bend = dict(
-            getattr(preview_cycle, "loading_orientation_by_bend", {}) or {}
-        )
-        cycle.loading_rear_frame_for_step = getattr(
-            preview_cycle, "loading_rear_frame_for_step", None
-        )
-        cycle.assisted_retract_preview_bends = set(
-            getattr(preview_cycle, "assisted_retract_preview_bends", ())
-        )
-        cycle.operation_tooling_assignments = dict(
-            getattr(preview_cycle, "operation_tooling_assignments", {})
-        )
-        cycle.operation_tooling_identities = dict(
-            getattr(preview_cycle, "operation_tooling_identities", {})
-        )
+        # Preserve the live controller's complete machine-pose contract.
+        # Only sequence, FoldState and operation tooling are isolated for Mesh;
+        # orientation maps, rear-frame providers and policy callbacks are shared
+        # unchanged with the simulation.
+        cycle = _clone_cycle_for_mesh(preview_cycle, sequence, tooling, layouts)
         installed = None
         operation_installed = None
         if operation_tool_meshes is not None:
