@@ -1,7 +1,9 @@
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
-from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
+from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import (
+    screen_mesh_sequence, _clone_cycle_for_mesh,
+)
 from freecad.bendseq.core.kinematics2d.press_cycle import CyclePhase
 from freecad.bendseq.core.kinematics2d.station_mesh_screen import screen_station_sequence
 
@@ -10,6 +12,46 @@ ADAPTER = "freecad.bendseq.core.kinematics2d.station_mesh_screen"
 
 
 class StationMeshTests(unittest.TestCase):
+    def test_mesh_clone_preserves_live_machine_pose_policy(self):
+        rear_frame = lambda index: ("rear-frame", index)
+        preview = NS(
+            sequence=object(), tooling=object(), operation_setup=(),
+            loading_orientation_by_bend={"B01": True},
+            loading_rear_frame_for_step=rear_frame,
+            rear_panel_vertices_xy={"panel": ((0, 0), (1, 0), (1, 1))},
+            execution_mode="BEND_ONLY",
+            machine_pose_policy="operator-side-contract",
+            assisted_retract_preview_bends={"B01"},
+            operation_tooling_assignments={"B01": object()},
+            operation_tooling_identities={"B01": "identity"},
+            phase=CyclePhase.BENDING, initial_feed_progress=0.75,
+            transfer_progress=0.5, transfer_3d=object(),
+            transfer_fault="stale", transfer_feed_mm=12.0,
+            transfer_target_feed_mm=15.0, transfer_lift_mm=3.0,
+            transfer_rotation_deg=90.0, _manual_preview_active=True,
+        )
+        sequence, tooling, layouts = object(), object(), (("tooling", 0.0),)
+
+        clone = _clone_cycle_for_mesh(preview, sequence, tooling, layouts)
+
+        self.assertIsNot(clone, preview)
+        self.assertIs(clone.sequence, sequence)
+        self.assertIs(clone.tooling, tooling)
+        self.assertIs(clone.operation_setup, layouts)
+        self.assertIs(clone.loading_rear_frame_for_step, rear_frame)
+        self.assertIs(clone.rear_panel_vertices_xy, preview.rear_panel_vertices_xy)
+        self.assertEqual(clone.machine_pose_policy, "operator-side-contract")
+        self.assertEqual(clone.execution_mode, "BEND_ONLY")
+        self.assertEqual(clone.loading_orientation_by_bend, {"B01": True})
+        self.assertIsNot(clone.loading_orientation_by_bend, preview.loading_orientation_by_bend)
+        self.assertEqual(clone.phase, CyclePhase.IDLE)
+        self.assertEqual(clone.initial_feed_progress, 0.0)
+        self.assertEqual(clone.transfer_progress, 0.0)
+        self.assertIsNone(clone.transfer_3d)
+        self.assertIsNone(clone.transfer_fault)
+        self.assertFalse(clone._manual_preview_active)
+
+
     def test_neighbor_hit_is_not_active_contact_exemption(self):
         triangle = ((0,0,0),(1,0,0),(0,1,0))
         state = Mock()
