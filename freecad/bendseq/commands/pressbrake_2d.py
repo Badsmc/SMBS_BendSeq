@@ -5023,46 +5023,14 @@ class _PreviewPanel:
                         + str(self.session.active_bend_id)
                     )
                 pc = self._ensure_press_cycle_controller()
-                if (pc is not None
-                        and self.execution_mode == CycleExecutionMode.FULL_CYCLE):
-                    return pc.current_workpiece_placement_3d()
-                from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import (
-                    WorkpiecePlacement3D,
-                )
-                fs = self.session.fold_state
-                bid = self.session.active_bend_id
-                zone = fs.bends[bid].bend_zone
-                if zone is None:
-                    raise WorkpiecePoseError(
-                        "BEND_ONLY_MACHINE_POSE_REQUIRES_BEND_ZONE:" + bid
-                    )
-                # Bend Only also uses the real coupled stroke. The previous
-                # constant outer_radius placement rotated the sheet in place
-                # while only the punch descended: visually impossible.
                 if pc is None:
                     raise WorkpiecePoseError(
-                        "BEND_ONLY_REQUIRES_PRESS_CYCLE"
+                        "WORKPIECE_MACHINE_POSE_REQUIRES_PRESS_CYCLE"
                     )
-                try:
-                    if getattr(self.session.unfold_data, "dxf_manual", False) and pc.coupled_kinematics is None:
-                        sheet_support_z = zone.outer_radius_mm
-                    else:
-                        sheet_support_z = pc.preview_workpiece_support_zm()
-                except (PressCycleError, ValueError, TypeError) as exc:
-                    raise WorkpiecePoseError(
-                        "BEND_ONLY_COUPLED_SHEET_PLACEMENT_FAILED:" + str(exc)
-                    ) from exc
-                orientations = self._effective_operation_orientation_map()
-                pose = compute_machine_pose(
-                    fs, bid,
-                    phase="BEND_ONLY",
-                    support_plane_zm=float(sheet_support_z),
-                    reverse_axis=bool(reverse_axis_for_operation(
-                        orientations, bid, self.session.controller.active_operation_id
-                    )),
-                    rear_panel_vertices_xy=self._rear_frame_for_preview(),
-                )
-                return pc.center_stroke_pose(pose)
+                # Simulation and Mesh both consume PressCycleController's
+                # authoritative phase-aware placement. Do not reconstruct a
+                # second BEND_ONLY transform in the GUI layer.
+                return pc.current_workpiece_placement_3d()
 
             def _update_loading_orientation_label(self):
                 """Expose the actual machine direction, never CAD-certify a hint."""
