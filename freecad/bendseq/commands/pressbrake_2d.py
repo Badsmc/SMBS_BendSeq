@@ -3974,7 +3974,7 @@ class _PreviewPanel:
                     ignore_segments=bool(ignore_segments), force_open=True
                 )
 
-            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False, force_open=False):
+            def _show_auto_tool_selection(self, _checked=False, *, seed_candidates=(), fallback_reason=None, ignore_segments=False, force_open=False, on_applied=None):
                 from freecad.bendseq.ui.auto_tool_selection_task import show_auto_tool_selection
                 existing_panel = getattr(self, "_auto_tool_selection_panel", None)
                 if (existing_panel is not None and self._qt_is_valid(existing_panel)
@@ -3994,7 +3994,7 @@ class _PreviewPanel:
                 if force_open or fallback_reason is not None or self._apply_typed_manual_order():
                     show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind,
                         seed_candidates=seed_candidates, fallback_reason=fallback_reason,
-                        ignore_segments=ignore_segments)
+                        ignore_segments=ignore_segments, on_applied=on_applied)
 
 
             def _show_manual_tooling_assembly(self):
@@ -7665,8 +7665,19 @@ class _PreviewPanel:
                     )
                     return
                 if self._manual_order_requires_tooling_review:
-                    self.status.setText(
-                        "Apply automatic tooling selection for the committed bend order before Mesh."
+                    # Mesh is the single operator action: resolve per-operation
+                    # tooling for this already-committed order, then continue
+                    # directly into native collision checking. The optimizer
+                    # receives a fixed sequence and is not allowed to reorder it.
+                    if self._task_progress_busy:
+                        return
+                    self._show_auto_tool_selection(
+                        on_applied=lambda: self._run_mesh_sequence_check(
+                            auto_tool_run_id=auto_tool_run_id,
+                            auto_tool_attempt=auto_tool_attempt,
+                            budget_cap_seconds=budget_cap_seconds,
+                            clamp_config=clamp_config,
+                        )
                     )
                     return
                 if self._block_legacy_station_check("Mesh"):
@@ -7876,6 +7887,19 @@ class _PreviewPanel:
                     message = f"Mesh · {summary} {details}"
                     self.status.setText(message)
                     self.manual_check_summary.setText(message)
+                    # Present one completion decision after the complete report
+                    # has been stored. PDF export consumes this exact Mesh evidence.
+                    box = QtWidgets.QMessageBox(self)
+                    box.setWindowTitle(tr("Mesh 3D"))
+                    box.setText(summary)
+                    box.setInformativeText(details)
+                    pdf_button = box.addButton(
+                        tr("bend_plan_pdf"), QtWidgets.QMessageBox.ActionRole
+                    )
+                    box.addButton(tr("close"), QtWidgets.QMessageBox.AcceptRole)
+                    (getattr(box, "exec", None) or box.exec_)()
+                    if box.clickedButton() is pdf_button:
+                        self._save_bend_instructions_pdf()
                     return report
                 except (ValueError, RuntimeError, AttributeError) as exc:
                     if auto_tool_run_id:
