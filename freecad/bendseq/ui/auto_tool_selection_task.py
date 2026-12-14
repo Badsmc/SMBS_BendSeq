@@ -1071,10 +1071,13 @@ def show_auto_tool_selection(
     fallback_reason=None, ignore_segments=False, on_applied=None,
 ):
     """FAST entry point: use the operation-keyed tooling optimizer."""
-    return show_operation_auto_tool_selection(
-        workspace, qt, embed, tool_kind,
+    options = dict(
         seed_candidates=seed_candidates,
         fallback_reason=fallback_reason,
         ignore_segments=ignore_segments,
-        on_applied=on_applied,
+    )
+    if on_applied is not None:
+        options["on_applied"] = on_applied
+    return show_operation_auto_tool_selection(
+        workspace, qt, embed, tool_kind, **options
     )
