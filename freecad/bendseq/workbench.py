@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from freecad.bendseq.feature_flags import is_fast_search_enabled
 
 try:
     import FreeCADGui
@@ -112,6 +113,8 @@ class _DeferredCommand:
         return True
 
     def Activated(self):
+        if self._command == CMD_FAST and not is_fast_search_enabled():
+            return
         return self._resolve().Activated()
 
 
@@ -127,6 +130,8 @@ def register_commands() -> None:
         return
     registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
     for name, (module, class_name) in COMMANDS_MAP.items():
+        if name == CMD_FAST and not is_fast_search_enabled():
+            continue
         if name in registered or name in _REGISTERED_COMMANDS:
             _REGISTERED_COMMANDS.add(name)
             continue
@@ -205,7 +210,7 @@ class SMBSWorkbench(Workbench):
         register_commands()
         toolbar = [
             CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
-            CMD_FAST, CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
+            *([CMD_FAST] if is_fast_search_enabled() else []), CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
             CMD_SETTINGS,
         ]
         menu = [
