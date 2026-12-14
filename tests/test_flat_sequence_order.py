@@ -47,13 +47,26 @@ class FlatSequenceOrderTest(unittest.TestCase):
         self.assertEqual([i for i,_ in labels["B01"]],[1,3])
 
 
-    def test_manual_canvas_selection_does_not_rebuild_flat_scene_per_click(self):
+    def test_manual_canvas_selection_uses_incremental_visual_update(self):
         root=Path(__file__).resolve().parents[1]
         tree=ast.parse((root/"freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8"))
         fn=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=="_select_flat_bend")
         calls=[n.func.attr for n in ast.walk(fn) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
         self.assertIn("_update_manual_bend_draft_visual",calls)
-        self.assertNotIn("_draw_flat_pattern",calls)
+        # A full redraw remains only as a defensive recovery when the cached
+        # graphics-item map is unavailable; it is not the normal click path.
+        self.assertEqual(calls.count("_draw_flat_pattern"),1)
+        fallback=next(
+            node for node in ast.walk(fn)
+            if isinstance(node,ast.If)
+            and any(
+                isinstance(child,ast.Call) and isinstance(child.func,ast.Attribute)
+                and child.func.attr=="_draw_flat_pattern"
+                for child in ast.walk(node)
+            )
+        )
+        self.assertIsInstance(fallback.test,ast.UnaryOp)
+        self.assertIsInstance(fallback.test.op,ast.Not)
 
     def test_fast_lightweight_refresh_redraws_flat_without_native_preview(self):
         root=Path(__file__).resolve().parents[1]
