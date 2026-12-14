@@ -123,10 +123,15 @@ def show_pdf_export_task(workspace, embed):
         fit.setChecked(options.fit_machine)
         punch_segments.setChecked(options.punch_segments)
         die_segments.setChecked(options.die_segments)
+        collision_hits = current_collision_hits(workspace)
         for k,w in checks.items():
-            w.setChecked(options.visible[k])
+            forced_collision_evidence = k == "collision" and bool(collision_hits)
+            w.setChecked(True if forced_collision_evidence else options.visible[k])
+            if forced_collision_evidence:
+                w.setEnabled(False)
+                w.setToolTip(tr("pdf_collision_notice", count=len(collision_hits)))
             alpha[k].setValue(options.transparency[k])
-            alpha[k].setEnabled(w.isChecked())
+            alpha[k].setEnabled(w.isChecked() and not forced_collision_evidence)
         for k,w in content.items():
             w.setChecked(options.content[k])
 
