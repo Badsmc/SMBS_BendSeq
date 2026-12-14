@@ -74,7 +74,7 @@ class FlatSequenceOrderTest(unittest.TestCase):
         fn=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=="_on_staged_plan_changed")
         branch=next(n for n in ast.walk(fn) if isinstance(n,ast.If) and isinstance(n.test,ast.Name) and n.test.id=="fast_apply" and any(isinstance(x,ast.Return) for x in n.body))
         calls=[n.func.attr for n in ast.walk(branch) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
-        self.assertIn("_populate_operations_fast",calls)
+        self.assertIn("_refresh_operations_rows_fast",calls)
         self.assertIn("_draw_flat_pattern",calls)
         self.assertNotIn("_update_3d_preview",calls)
         self.assertNotIn("_ensure_press_cycle_controller",calls)
@@ -84,7 +84,7 @@ class FlatSequenceOrderTest(unittest.TestCase):
         tree=ast.parse((root/"freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8"))
         commit=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=="_commit_manual_sequence")
         calls=[n.func.attr for n in ast.walk(commit) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
-        self.assertIn("_populate_operations_fast",calls)
+        self.assertIn("_refresh_operations_rows_fast",calls)
         self.assertIn("_refresh_flat_sequence_overlay",calls)
         for forbidden in ("_populate_operations","_draw_flat_pattern",
                           "_update_tooling_status_label","_ensure_press_cycle_controller",
