@@ -123,6 +123,7 @@ class SharedStrokeTests(unittest.TestCase):
         from freecad.bendseq.core.kinematics2d.press_cycle import (
             CycleExecutionMode, PressCycleController,
         )
+        from freecad.bendseq.core.kinematics2d.staged_bends import StagedBendSequenceController
         from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D
         from freecad.bendseq.core.kinematics2d.machine_pose_contract import compute_machine_pose
         from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
