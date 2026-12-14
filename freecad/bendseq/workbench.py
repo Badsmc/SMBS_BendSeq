@@ -221,6 +221,14 @@ class SMBSWorkbench(Workbench):
         from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
         preferences = NativePreferences()
         set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
+        # Restore optional probes only for an already loaded workspace.
+        import sys
+        command_module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
+        if command_module is not None:
+            from freecad.bendseq.ui.lifecycle_debug import install
+            if command_module.get_workspace_widget() is not None:
+                core, _, widgets = command_module._qt()
+                install(core, widgets)
         _show_manufacturing_disclaimer()
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
@@ -284,6 +292,11 @@ class SMBSWorkbench(Workbench):
                 )
 
     def Deactivated(self) -> None:
+        # Never leave QApplication-wide hooks in other FreeCAD workbenches.
+        import sys
+        lifecycle = sys.modules.get("freecad.bendseq.ui.lifecycle_debug")
+        if lifecycle is not None:
+            lifecycle.uninstall()
         observer = getattr(self, "_smbs_open_observer", None)
         self._smbs_open_observer = None
         if observer is not None:
