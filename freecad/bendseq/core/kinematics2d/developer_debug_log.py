@@ -288,11 +288,25 @@ def get_debug_journal():
 _debug_log_enabled = False
 
 
+def is_debug_log_enabled():
+    """Report the explicit diagnostic preference without creating a journal."""
+    return _debug_log_enabled
+
+
+def _remove_optional_lifecycle_hooks():
+    # GUI-only module may not have been imported in a headless FreeCAD session.
+    module = sys.modules.get("freecad.bendseq.ui.lifecycle_debug")
+    if module is not None:
+        module.uninstall()
+
+
+
 def set_debug_log_enabled(enabled):
     """Enable both diagnostic writers on one Desktop file, or stop them both."""
     global _debug_log_enabled, _JOURNAL, _NATIVE_FAULT_STREAM
     with _LOCK:
         if not enabled:
+            _remove_optional_lifecycle_hooks()
             _debug_log_enabled = False
             if _NATIVE_FAULT_STREAM is not None:
                 faulthandler.disable()
