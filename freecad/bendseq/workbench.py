@@ -122,10 +122,6 @@ _REGISTERED_COMMANDS: set[str] = set()
 def register_commands() -> None:
     if FreeCADGui is None:
         return
-    from freecad.bendseq.ui.native_preferences import NativePreferences
-    from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-    preferences = NativePreferences()
-    set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
     registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
     for name, (module, class_name) in COMMANDS_MAP.items():
         if name in registered or name in _REGISTERED_COMMANDS:
@@ -207,6 +203,10 @@ class SMBSWorkbench(Workbench):
 
     def Initialize(self) -> None:
         register_commands()
+        from freecad.bendseq.ui.native_preferences import NativePreferences
+        from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
+        preferences = NativePreferences()
+        set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
         toolbar = [
             CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
             CMD_FAST, CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
@@ -240,8 +240,7 @@ class SMBSWorkbench(Workbench):
         name = getattr(document, "Name", None)
         if not name:
             return
-        from freecad.bendseq.commands.pressbrake_2d import _qt
-        QtCore, _QtGui, _QtWidgets = _qt()
+        from PySide import QtCore
         QtCore.QTimer.singleShot(0, lambda: self._resume_saved_document(name))
 
     def _resume_saved_document(self, name):
