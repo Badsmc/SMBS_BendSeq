@@ -33,7 +33,7 @@ class StationMeshTests(unittest.TestCase):
             calls.append((shape,cycle.phase,kwargs["end_zone_length"]))
             volume = 0.0005 if cycle.phase is CyclePhase.BENDING and shape in ("active","neighbor") else 0
             return volume, {"zmax":0.0005,"zmin":0},False,None,shape,None
-        with patch(MODULE+".PressCycleController",return_value=cycle) as build, \
+        with patch(MODULE+"._clone_cycle_for_mesh",return_value=cycle) as build, \
              patch(MODULE+"._panel_meshes",return_value={}), \
              patch(MODULE+"._sheet_triangles",return_value=[("B",triangle)]), \
              patch(MODULE+"._crosses_tool",return_value=True), \
@@ -47,7 +47,7 @@ class StationMeshTests(unittest.TestCase):
                             for h in report["findings"]))
         self.assertFalse(any(h["station"]=="S1" and h["tool"]=="punch" for h in report["findings"]))
         self.assertTrue(all(c[2] is None for c in calls))
-        self.assertEqual(build.call_args.kwargs["operation_setup"][0][1],-50)
+        self.assertEqual(build.call_args.args[3][0][1],-50)
 
     def test_missing_installed_tool_fails_closed(self):
         from freecad.bendseq.core.kinematics2d.bending_stations import BendingStation, StationSetup
