@@ -107,7 +107,7 @@ class NativeArchitectureTest(unittest.TestCase):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
         }
         self.assertIn("set_bend_order", commit_calls)
-        self.assertIn("_populate_operations_fast", commit_calls)
+        self.assertIn("_refresh_operations_rows_fast", commit_calls)
         self.assertIn("_refresh_flat_sequence_overlay", commit_calls)
         self.assertNotIn("_populate_operations", commit_calls)
         self.assertNotIn("_ensure_press_cycle_controller", commit_calls)
