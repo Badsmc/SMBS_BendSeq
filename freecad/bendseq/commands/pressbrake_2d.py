@@ -1457,6 +1457,12 @@ class BendInstructionsPdfCommand(_WorkspaceActionCommand):
     icon = "btn_bend_plan_pdf.svg"
 
 
+class AutoToolingCommand(_WorkspaceActionCommand):
+    label = "auto_tooling"
+    method = "_run_auto_tooling"
+    icon = "btn_tool_layout.svg"
+
+
 class MeshCheckCommand(_WorkspaceActionCommand):
     label = "Mesh 3D"
     method = "_open_mesh_menu"
@@ -3452,7 +3458,11 @@ class _PreviewPanel:
                     faces = transform_preview_faces(self._coin_fold_mesh_faces, placement)
                     viewer.set_sheet_faces(faces, highlighted=highlighted,
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
-                    tooling = self.tooling_setup
+                    op = mesh_hit["operation"] if mesh_hit else self.session.controller.active_operation_id
+                    selected = None if inspection or show_proposal else self._operation_tools().get(op)
+                    tooling = selected or self.tooling_setup
+                    if selected:
+                        message += f" · {selected.punch.name} / {selected.die.name}"
                     stations, contact, gauge_note = self._coin_backgauge_positions(
                         self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
                     )
@@ -3467,7 +3477,7 @@ class _PreviewPanel:
                         message = tr("segment_layout_preview", bend=bend_id)
                         if not tooling.visible:
                             tooling = replace(tooling, visible=True)
-                    if section_preview is None and not inspection and not mesh_hit:
+                    if section_preview is None and not inspection and not mesh_hit and not selected:
                         from freecad.bendseq.ui.tool_segment_display import suggested_sections
                         section_preview = suggested_sections(self, math.dist(*fold_state.bends[bend_id].axis_xyz))
                         if section_preview:
@@ -3725,6 +3735,7 @@ class _PreviewPanel:
                 self.draw()
 
             def _on_tool_inventory_changed(self, kind=None, tool_id=None):
+                self._auto_plan = None
                 self._simulation_layout_key = None
                 if kind is not None:
                     key = str(getattr(kind, "value", kind)).lower()
@@ -6240,6 +6251,7 @@ class _PreviewPanel:
                 self._selected_planar_gauge_positions = {}
                 self._selected_planar_gauge_model_id = None
                 self._backgauge_preview_cache.clear()
+                self._auto_plan = None
                 self._manual_sequence_prefix = (
                     list(new_session.bend_order)
                     if getattr(new_session.unfold_data, "dxf_manual", False)
@@ -7307,6 +7319,19 @@ class _PreviewPanel:
                     note += tr("limitations") + "; ".join(warnings)
                 return note
 
+            def _run_auto_tooling(self):
+                from .auto_tooling import run
+                run(self, QtCore, QtWidgets)
+
+            def _tool_plan_key(self):
+                return (id(self.session), tuple(self._manual_sequence_prefix), self._mesh_preview_identity())
+
+            def _operation_tools(self):
+                plan = getattr(self, "_auto_plan", None)
+                if plan is not None and plan[0] != self._tool_plan_key():
+                    self._auto_plan = plan = None
+                return plan[1] if plan else {}
+
             def _mesh_preview_identity(self):
                 return (
                     self._current_native_tooling_identity(),
@@ -7487,6 +7512,7 @@ class _PreviewPanel:
                         budget_seconds=default_budget,
                         min_overlap_mm3=default_overlap,
                         progress=progress, on_collision=capture_collision,
+                        operation_tools=self._operation_tools(),
                     )
                     self._latest_mesh_collision = latest_collision
                     _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)

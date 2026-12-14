@@ -30,6 +30,7 @@ CMD_SETTINGS = "SMBS_Settings"
 CMD_FAST = "SMBS_FastSearch"
 CMD_INFORMATION = "SMBS_BendInformation"
 CMD_BEND_INSTRUCTIONS_PDF = "SMBS_BendInstructionsPdf"
+CMD_AUTO_TOOLING = "SMBS_AutoTooling"
 CMD_MESH = "SMBS_MeshCheck"
 
 COMMANDS_MAP = {
@@ -44,6 +45,7 @@ COMMANDS_MAP = {
     CMD_FAST: ("commands.pressbrake_2d", "FastSearchCommand"),
     CMD_INFORMATION: ("commands.pressbrake_2d", "BendInformationCommand"),
     CMD_BEND_INSTRUCTIONS_PDF: ("commands.pressbrake_2d", "BendInstructionsPdfCommand"),
+    CMD_AUTO_TOOLING: ("commands.pressbrake_2d", "AutoToolingCommand"),
     CMD_MESH: ("commands.pressbrake_2d", "MeshCheckCommand"),
     CMD_TOOLING: ("commands.tooling", "ToolingCommand"),
     "SMBS_SegmentStock": ("commands.tooling", "SegmentStockCommand"),
@@ -65,6 +67,7 @@ _COMMAND_RESOURCES = {
     "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
     "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
     "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
+    CMD_AUTO_TOOLING: ("btn_tool_layout.svg", "auto_tooling", "auto_tooling"),
     "SMBS_MeshCheck": ("btn_mesh.svg", "Mesh 3D", "Mesh 3D"),
     "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
     "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
@@ -105,7 +108,7 @@ class _DeferredCommand:
         if self._command in {
             "SMBS_SequenceCatalog", "SMBS_Backgauge", "SMBS_Manual",
             "SMBS_Settings", "SMBS_FastSearch", "SMBS_BendInformation",
-            "SMBS_BendInstructionsPdf", "SMBS_MeshCheck",
+            "SMBS_BendInstructionsPdf", CMD_AUTO_TOOLING, "SMBS_MeshCheck",
         }:
             import sys
             module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
@@ -210,7 +213,7 @@ class SMBSWorkbench(Workbench):
         register_commands()
         toolbar = [
             CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
-            *([CMD_FAST] if is_fast_search_enabled() else []), CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
+            *([CMD_FAST] if is_fast_search_enabled() else []), CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_AUTO_TOOLING, CMD_MESH,
             CMD_SETTINGS,
         ]
         menu = [

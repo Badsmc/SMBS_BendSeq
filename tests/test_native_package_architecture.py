@@ -67,11 +67,13 @@ wb.register_commands()
 wb.register_commands()
 assert "freecad.bendseq.commands.pressbrake_2d" not in sys.modules
 assert "freecad.bendseq.integration.dxf_manual" not in sys.modules
-assert commands["SMBS_FastSearch"].GetResources()["MenuText"]
+assert commands["SMBS_AutoTooling"].GetResources()["MenuText"]
+assert not commands["SMBS_AutoTooling"].IsActive()
+assert ("SMBS_FastSearch" in commands) == wb.is_fast_search_enabled()
 assert commands["SMBS_DxfManual"].IsActive()
 assert "freecad.bendseq.commands.pressbrake_2d" not in sys.modules
-assert len(commands) == 16, commands.keys()
-assert "SMBS_FastSearch" in commands and "SMBS_BendInstructionsPdf" in commands
+assert len(commands) == 16 + int(wb.is_fast_search_enabled()), commands.keys()
+assert "SMBS_MeshCheck" in commands and "SMBS_BendInstructionsPdf" in commands
 assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 '''
         subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=ROOT, check=True)
