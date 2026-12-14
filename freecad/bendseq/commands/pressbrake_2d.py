@@ -1492,6 +1492,19 @@ class _PreviewPanel:
                 self._bend_selection_active_callback = bend_selection_active_callback
                 self._valid_bend_ids = set()
                 self.setRenderHint(QtGui.QPainter.Antialiasing, True)
+                self.setDragMode(QtWidgets.QGraphicsView.ScrollHandDrag)
+                self.setTransformationAnchor(QtWidgets.QGraphicsView.AnchorUnderMouse)
+                self.setResizeAnchor(QtWidgets.QGraphicsView.AnchorViewCenter)
+                self.setMinimumHeight(240)
+                self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+                self.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+                self._user_camera_modified = False
+                self._zoom_steps = 0.0
+                self._pan_last_pos = None
+                self._pan_button = None
+                self.setToolTip(
+                    tr("scroll_to_zoom_drag_with_the_middle_button_or")
+                )
 
             def set_valid_bend_ids(self, bend_ids):
                 self._valid_bend_ids = {
@@ -1507,19 +1520,6 @@ class _PreviewPanel:
                     return bool(callback())
                 except Exception:
                     return False
-                self.setDragMode(QtWidgets.QGraphicsView.ScrollHandDrag)
-                self.setTransformationAnchor(QtWidgets.QGraphicsView.AnchorUnderMouse)
-                self.setResizeAnchor(QtWidgets.QGraphicsView.AnchorViewCenter)
-                self.setMinimumHeight(240)
-                self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
-                self.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
-                self._user_camera_modified = False
-                self._zoom_steps = 0.0
-                self._pan_last_pos = None
-                self._pan_button = None
-                self.setToolTip(
-                    tr("scroll_to_zoom_drag_with_the_middle_button_or")
-                )
 
             def reset_camera(self):
                 scene = self.scene()
