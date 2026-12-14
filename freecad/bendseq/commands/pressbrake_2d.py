@@ -8815,48 +8815,6 @@ class _PreviewPanel:
                     "active_bend_id": self.session.active_bend_id if self.session else None,
                 }
 
-            def _reorder_operation_rows_lightweight(self):
-                """Reorder existing operation rows without formatting/calculating them."""
-                if (self.session is None or not self._playback_alive()
-                        or not self._qt_is_valid(self.operations)):
-                    return False
-                role = int(QtCore.Qt.UserRole)
-                operation_role = role + 1
-                by_operation = {}
-                for index in range(self.operations.topLevelItemCount()):
-                    item = self.operations.topLevelItem(index)
-                    value = item.data(0, operation_role)
-                    if value is None or str(value) in ("", "None"):
-                        value = item.data(0, role)
-                    if value is not None:
-                        by_operation[str(value)] = item
-                steps = tuple(self.session.controller.operation_steps)
-                ordered_ids = tuple(str(step.operation_id) for step in steps)
-                if len(by_operation) < len(ordered_ids) or any(
-                    operation_id not in by_operation for operation_id in ordered_ids
-                ):
-                    return False
-                blocked = self.operations.blockSignals(True)
-                try:
-                    while self.operations.topLevelItemCount():
-                        self.operations.takeTopLevelItem(0)
-                    for index, step in enumerate(steps):
-                        item = by_operation[str(step.operation_id)]
-                        item.setText(0, str(index + 1))
-                        item.setText(4, "{:+.1f}°".format(
-                            self.session.fold_state.angles[step.bend_id]
-                        ))
-                        item.setText(7, "ACTIVE" if index == self.session.active_bend_index else "IDLE")
-                        item.setText(8, "—")
-                        self.operations.addTopLevelItem(item)
-                    active = self.operations.topLevelItem(self.session.active_bend_index)
-                    if active is not None:
-                        self.operations.setCurrentItem(active)
-                    self.operations.setDragEnabled(self.session.controller.has_stages)
-                finally:
-                    self.operations.blockSignals(blocked)
-                return True
-
             def _refresh_flat_sequence_overlay(self):
                 """Update cached bend labels/order colors without rebuilding panel geometry."""
                 if self.session is None or self._closing:
@@ -8991,11 +8949,14 @@ class _PreviewPanel:
                 # Only reorder existing Qt rows and relabel cached bend graphics.
                 # No OCC, Mesh, tooling search, gauge preview, or scene rebuild is
                 # allowed on the OK action.
-                if not self._reorder_operation_rows_lightweight():
-                    _desktop_debug_event(
-                        "MANUAL_SEQUENCE_TABLE_REFRESH_DEFERRED",
-                        operation_ids=tuple(order),
-                    )
+                self._fast_apply_skip_table_gauge = True
+                try:
+                    # Existing table items are rebuilt from the newly committed
+                    # controller order, but row formatting is explicitly barred
+                    # from machine-gauge and flange-preview calculations.
+                    self._populate_operations_fast()
+                finally:
+                    self._fast_apply_skip_table_gauge = False
                 self._refresh_flat_sequence_overlay()
                 self._update_manual_hint()
                 self._sync_playback_buttons()
@@ -9249,7 +9210,12 @@ class _PreviewPanel:
                     "NOT_EVALUATED": tr("not_run"),
                     "UNVERIFIED": tr("not_checked"),
                 }.get(retract_status, "—")
-                flange_warning = self._flange_die_warning(b.bend_id)
+                flange_warning = (
+                    "" if (
+                        self._manual_selection_enabled
+                        or getattr(self, "_fast_apply_skip_table_gauge", False)
+                    ) else self._flange_die_warning(b.bend_id)
+                )
                 flat_mm = self.session.local_bend_dimensions_mm.get(b.bend_id)
                 gauge = (
                     None if (
