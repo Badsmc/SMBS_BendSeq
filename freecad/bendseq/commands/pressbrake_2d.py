@@ -7877,6 +7877,18 @@ class _PreviewPanel:
                             if item.get("reason"):
                                 finding += f" — {item['reason']}"
                             findings.append(finding)
+                    tooling_lines = []
+                    if assignment_book is not None:
+                        for step in operations:
+                            assignment = assignment_book.get(step.operation_id)
+                            tooling_lines.append(
+                                f'{step.operation_id}: P={getattr(assignment, "punch_tool_id", None) or "—"}'
+                                f' | V={getattr(assignment, "die_tool_id", None) or "—"}'
+                            )
+                    result_details = "\n".join(
+                        ["TOOLING BY OPERATION", *tooling_lines, "", "MESH FINDINGS"]
+                        + (findings or ["No collision findings were reported."])
+                    )
                     details = tr(
                         "bends_checked_time_s",
                         checked=len(report["completed"]), total=len(operations),
@@ -7889,7 +7901,7 @@ class _PreviewPanel:
                         details += "\n" + (
                             tr("time_limit_reached") if reason == "TIME_BUDGET" else reason
                         )
-                    self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
+                    self._set_task_result("Mesh", state, summary, details, result_details)
                     self._mesh_task_result_identity = self._mesh_collision_identity
                     message = f"Mesh · {summary} {details}"
                     self.status.setText(message)
@@ -7900,6 +7912,7 @@ class _PreviewPanel:
                     box.setWindowTitle(tr("mesh_3d"))
                     box.setText(summary)
                     box.setInformativeText(details)
+                    box.setDetailedText(result_details)
                     pdf_button = box.addButton(
                         tr("bend_plan_pdf"), QtWidgets.QMessageBox.ActionRole
                     )
