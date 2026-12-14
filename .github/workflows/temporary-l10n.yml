@@ -2,7 +2,7 @@ name: Temporary Argos catalog translation
 on:
   push:
     branches: [dev-manual-stable]
-    paths: ['.github/workflows/temporary-l10n.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -71,5 +71,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: translation-${{ matrix.lang }}
-          path: '*.json'
+          path: ${{ matrix.lang }}.json
           retention-days: 1
