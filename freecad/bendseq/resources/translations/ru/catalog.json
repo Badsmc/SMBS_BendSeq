@@ -1229,5 +1229,6 @@
   "manufacturing_warning_do_not_show_again": "Больше не показывать это предупреждение",
   "manual_order_entry_collapsed": "Ввод порядком ▸",
   "manual_order_entry_expanded": "Ввод порядком ▾",
-  "manual_order_entry_hint": "Введите порядок или выберите линии гиба. Проверка коллизий не выполняется."
+  "manual_order_entry_hint": "Введите порядок или выберите линии гиба. Проверка коллизий не выполняется.",
+  "manual_sequence_incomplete": "Назначено только {0}/{1} линий гиба. Выберите оставшиеся линии: {2}."
 }
