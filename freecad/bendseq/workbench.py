@@ -162,18 +162,15 @@ def _show_manufacturing_disclaimer() -> None:
         if app is None:
             return
         if interface_language() == "ru":
-            title = "SMBS BendSeq — предупреждение"
-            message = (
-                "SMBS BendSeq является вспомогательным инструментом для "
-                "предварительной инженерной оценки, а не сертифицированной "
-                "системой подготовки производства.\n\n"
-                "До начала изготовления квалифицированный инженер и/или "
-                "опытный оператор обязан независимо проверить геометрию, "
-                "последовательность гибки, оснастку, зазоры и настройки станка.\n\n"
-                "Результаты могут содержать ошибки. Отсутствие обнаруженных "
-                "коллизий не гарантирует безопасность или возможность изготовления. "
-                "Программа предоставляется «КАК ЕСТЬ» (AS IS)."
+            # Keep all translated text in locale assets, not Python sources.
+            import json
+            from freecad.bendseq.paths import TRANSLATIONS
+            warning = json.loads(
+                (TRANSLATIONS / "ru" / "manufacturing_warning.json").read_text(
+                    encoding="utf-8"
+                )
             )
+            title, message = warning["title"], warning["message"]
         else:
             title = "SMBS BendSeq — Manufacturing Warning"
             message = (
