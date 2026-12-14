@@ -3992,9 +3992,16 @@ class _PreviewPanel:
                 if not force_open and activate_task_dialog(self, "auto_tool_selection"):
                     return
                 if force_open or fallback_reason is not None or self._apply_typed_manual_order():
-                    show_auto_tool_selection(self, _qt, embed_task_dialog, ToolKind,
-                        seed_candidates=seed_candidates, fallback_reason=fallback_reason,
-                        ignore_segments=ignore_segments, on_applied=on_applied)
+                    options = dict(
+                        seed_candidates=seed_candidates,
+                        fallback_reason=fallback_reason,
+                        ignore_segments=ignore_segments,
+                    )
+                    if on_applied is not None:
+                        options["on_applied"] = on_applied
+                    show_auto_tool_selection(
+                        self, _qt, embed_task_dialog, ToolKind, **options
+                    )
 
 
             def _show_manual_tooling_assembly(self):
@@ -7890,7 +7897,7 @@ class _PreviewPanel:
                     # Present one completion decision after the complete report
                     # has been stored. PDF export consumes this exact Mesh evidence.
                     box = QtWidgets.QMessageBox(self)
-                    box.setWindowTitle(tr("Mesh 3D"))
+                    box.setWindowTitle(tr("mesh_3d"))
                     box.setText(summary)
                     box.setInformativeText(details)
                     pdf_button = box.addButton(
