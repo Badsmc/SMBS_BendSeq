@@ -8871,8 +8871,12 @@ class _PreviewPanel:
                         self._draw_flat_pattern(reset_camera=False)
                         return True
                     return False
-                from freecad.bendseq.ui.flat_sequence_order import operation_numbers
-                steps = tuple(self.session.controller.operation_steps)
+                from freecad.bendseq.ui.flat_sequence_order import displayed_operations, operation_numbers
+                steps = displayed_operations(
+                    self.session.controller,
+                    manual_prefix=self._manual_sequence_prefix,
+                    editing=False,
+                )
                 names = {
                     "PREBEND": tr("prebend_a2eedeaa"),
                     "FINISH": tr("finish_bend_34eca2bf"),
@@ -8895,7 +8899,7 @@ class _PreviewPanel:
                     active = bend_id == active_step.bend_id
                     color = "#e67e22" if active else ("#219653" if chosen else "#2864ac")
                     tooltip = (
-                        "\\n".join(labels.get(bend_id, ())) if self.session.controller.has_stages
+                        "\n".join(labels.get(bend_id, ())) if self.session.controller.has_stages
                         else "{}{} {:+.1f}°".format(
                             (" / ".join(labels[bend_id]) + ". ") if chosen else "",
                             bend_id, connection.angle_deg,
@@ -8908,7 +8912,7 @@ class _PreviewPanel:
                     entry["line"].setToolTip(tooltip)
                     entry["hit"].setToolTip(tooltip)
                     number = (
-                        "\\n".join(labels[bend_id]) if chosen
+                        "\n".join(labels[bend_id]) if chosen
                         else "{} {:+.0f}°".format(bend_id, connection.angle_deg)
                     )
                     entry["label"].setText(number)
