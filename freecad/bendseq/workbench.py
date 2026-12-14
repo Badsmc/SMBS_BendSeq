@@ -74,14 +74,14 @@ class _DeferredCommand:
         resources = {
             "SMBS_PressBrake2D": ("btn_simulation.svg", "simulation", "open_the_coin3d_simulation_and_freecad_tasks_panel"),
             "SMBS_DxfManual": ("btn_dxf.svg", "dxf_manual", "dxf_manual"),
-            "SMBS_LoadPart": ("btn_detail.svg", "detail", "detail"),
-            "SMBS_ToolingTab": ("btn_tooling.svg", "tooling", "tooling"),
-            "SMBS_SequenceCatalog": ("btn_catalog.svg", "sequence_catalog", "sequence_catalog"),
-            "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "backgauge"),
-            "SMBS_Manual": ("btn_manual.svg", "manual", "manual"),
+            "SMBS_LoadPart": ("btn_part.svg", "part", "load_the_selected_sheetmetal_unfold"),
+            "SMBS_ToolingTab": ("btn_tooling.svg", "tooling_ab652d22", "open_simulator_tooling"),
+            "SMBS_SequenceCatalog": ("btn_sequences.svg", "sequences", "open_bend_sequences_saved_as_json"),
+            "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "preview_the_fcstd_backgauge_position_against_the_flat_outline"),
+            "SMBS_Manual": ("btn_sequence_checks.svg", "sequence_and_checks", "set_the_bend_order_manually_simulate_or_check_collisions"),
             "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
             "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
-            "SMBS_BendInformation": ("btn_information.svg", "bend_information", "bend_information"),
+            "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
             "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
             "SMBS_MeshCheck": ("btn_mesh.svg", "Mesh 3D", "Mesh 3D"),
             "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
@@ -101,7 +101,7 @@ class _DeferredCommand:
         # are active. Only commands needing an already loaded workspace are
         # inactive before it exists; avoid loading the simulator to decide.
         if self._command in {
-            "SMBS_ToolingTab", "SMBS_SequenceCatalog",
+            "SMBS_SequenceCatalog",
             "SMBS_Backgauge", "SMBS_Manual", "SMBS_Settings",
             "SMBS_FastSearch", "SMBS_BendInformation",
             "SMBS_BendInstructionsPdf", "SMBS_MeshCheck",
