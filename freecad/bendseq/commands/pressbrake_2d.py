@@ -7735,6 +7735,20 @@ class _PreviewPanel:
                     # to silently omit the remaining operations from collision
                     # verification.
                     operations = self.session.controller.operation_steps
+                    mesh_order = tuple(step.bend_id for step in operations)
+                    live_pose = cycle.current_workpiece_placement_3d()
+                    _desktop_debug_event(
+                        "MESH_SEQUENCE_STARTED",
+                        order=list(mesh_order),
+                        operations=[step.operation_id for step in operations],
+                        active_bend=cycle.active_bend_id,
+                        execution_mode=getattr(
+                            getattr(cycle, "execution_mode", None), "value",
+                            str(getattr(cycle, "execution_mode", "UNKNOWN")),
+                        ),
+                        live_pose_rotation=live_pose.rotation,
+                        live_pose_translation=live_pose.translation,
+                    )
 
                     def progress(index, count, operation):
                         if auto_tool_run_id:
@@ -7810,6 +7824,9 @@ class _PreviewPanel:
                             budget_seconds=default_budget,
                             min_overlap_mm3=default_overlap,
                             progress=progress, on_collision=capture_collision,
+                            trace=lambda event, **data: _desktop_debug_event(
+                                "MESH_" + event, **data
+                            ),
                         )
                     self._latest_mesh_collision = latest_collision
                     assignment_book = getattr(self.session, "tool_assignments", None)
