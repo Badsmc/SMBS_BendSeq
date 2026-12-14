@@ -78,3 +78,26 @@ class FlatSequenceOrderTest(unittest.TestCase):
         self.assertIn("_draw_flat_pattern",calls)
         self.assertNotIn("_update_3d_preview",calls)
         self.assertNotIn("_ensure_press_cycle_controller",calls)
+
+    def test_manual_commit_uses_incremental_ui_refresh_only(self):
+        root=Path(__file__).resolve().parents[1]
+        tree=ast.parse((root/"freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8"))
+        commit=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=="_commit_manual_sequence")
+        calls=[n.func.attr for n in ast.walk(commit) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
+        self.assertIn("_reorder_operation_rows_lightweight",calls)
+        self.assertIn("_refresh_flat_sequence_overlay",calls)
+        for forbidden in ("_populate_operations","_draw_flat_pattern",
+                          "_update_tooling_status_label","_ensure_press_cycle_controller",
+                          "_configure_for_active_bend","_update_3d_preview"):
+            self.assertNotIn(forbidden,calls)
+
+    def test_mesh_and_simulation_use_the_same_press_cycle_pose_provider(self):
+        root=Path(__file__).resolve().parents[1]
+        command=ast.parse((root/"freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8"))
+        mesh=ast.parse((root/"freecad/bendseq/core/kinematics2d/mesh_sequence_screen.py").read_text(encoding="utf-8"))
+        preview=next(n for n in ast.walk(command) if isinstance(n,ast.FunctionDef) and n.name=="_current_preview_machine_placement")
+        preview_calls=[n.func.attr for n in ast.walk(preview) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
+        mesh_calls=[n.func.attr for n in ast.walk(mesh) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
+        self.assertIn("current_workpiece_placement_3d",preview_calls)
+        self.assertIn("current_workpiece_placement_3d",mesh_calls)
+        self.assertNotIn("compute_machine_pose",mesh_calls)
