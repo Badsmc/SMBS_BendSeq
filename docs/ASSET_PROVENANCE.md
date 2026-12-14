@@ -14,7 +14,10 @@ The previously pending authorship review for these files is resolved by this con
 - `freecad/bendseq/resources/default_toollibrary/Clamp/Clamp.FCStd`
 - `freecad/bendseq/resources/default_toollibrary/machine_frame/machine_frame.FCStd`
 - `freecad/bendseq/resources/default_toollibrary/presses/cncbender.FCStd`
-The following original demo parts are optional documentation downloads; they are not shipped with the installed addon. Their names below refer to the [archived demo library](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts).\n\n- [`demo/parts/angle-135.FCStd`](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts/angle-135.FCStd)
+
+The following original demo parts are optional documentation downloads; they are not shipped with the installed addon. Their names below refer to the [archived demo library](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts).
+
+- [`demo/parts/angle-135.FCStd`](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts/angle-135.FCStd)
 - `demo/parts/box-100-inward-50-outward-expected-blocked.FCStd`
 - `demo/parts/box-100-outward-50-inward.FCStd`
 - `demo/parts/four-bend-sequence.FCStd`
