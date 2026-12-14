@@ -8742,11 +8742,27 @@ class _PreviewPanel:
                 ):
                     self.status.setText(tr("invalid_manual_bend_order"))
                     return False
-                remainder = tuple(
-                    bend_id for bend_id in self.session.canonical_order
-                    if bend_id not in prefix
-                )
-                order = prefix + remainder
+                canonical = tuple(self.session.canonical_order)
+                missing = tuple(bend_id for bend_id in canonical if bend_id not in prefix)
+                if missing:
+                    _desktop_debug_event(
+                        "MANUAL_SEQUENCE_INCOMPLETE",
+                        selected=list(prefix),
+                        missing=list(missing),
+                        selected_count=len(prefix),
+                        required_count=len(canonical),
+                        committed=False,
+                    )
+                    self.status.setText(
+                        tr("manual_sequence_incomplete").format(
+                            len(prefix), len(canonical), ", ".join(missing)
+                        )
+                    )
+                    return False
+                # Every physical bend must be selected explicitly. Never append
+                # untouched lines in canonical order: that silently presents an
+                # incomplete manual assignment as a complete sequence.
+                order = prefix
                 try:
                     self.session.set_bend_order(order)
                 except SequenceError as exc:
