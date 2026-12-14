@@ -8970,9 +8970,9 @@ class _PreviewPanel:
                 self._flat_scene = scene
                 scene.clear()
                 self._flat_drawn_operation_ids = ()
+                fold_state = getattr(self.session, "fold_state", None)
                 view.set_valid_bend_ids(
-                    getattr(self.session, "fold_state", None).bends
-                    if self.session is not None else ()
+                    getattr(fold_state, "bends", ()) if fold_state is not None else ()
                 )
                 if self.session is None:
                     scene.addSimpleText(tr("flat_pattern_not_loaded"))
