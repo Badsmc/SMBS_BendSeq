@@ -1,6 +1,6 @@
 """Operator reference table for the English bend instruction PDF."""
 from html import escape
-from math import isfinite, radians, tan
+from math import dist, isfinite, radians, tan
 from colorsys import hls_to_rgb
 
 from freecad.bendseq.core.kinematics2d.gauge_preview import local_flange_boundaries
@@ -81,6 +81,58 @@ def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
     return f'<img src="{name}" width="{width}" height="{round(width*145/220)}"><br>{label}'
 
 
+def _stock_parts(setup, kind, axis):
+    """Use nominal stock, never the stretched display spans or an unconfirmed proposal."""
+    tool = getattr(setup, kind, None)
+    if tool is None:
+        return ()
+    selected = getattr(setup, "virtual_segments", ())
+    if getattr(setup, "match_active_bend_length", bool(selected)):
+        if selected:
+            return selected[0 if kind == "punch" else 1]
+        from freecad.bendseq.core.kinematics2d.virtual_segments import layout
+        try:
+            return layout(tool, dist(*axis), punch=kind == "punch")
+        except (OSError, ValueError, TypeError):
+            return ()
+    spans = getattr(setup, kind + "_section_spans_xm", ())
+    return tuple((round(right-left, 6), "", 0) for left, right in sorted(spans))
+
+
+def _segment_rows(session, operations, manual, assigned, options):
+    """Keep shades stable across all strips and distinguish handed end pieces."""
+    kinds = [k for k in ("punch", "die") if options.shows(k)]
+    if not kinds or not options.includes("segment_text"):
+        return [], []
+    shades = {}
+    fills = []
+    values = {k: [] for k in kinds}
+    for op in operations:
+        setup = assigned.get(op.operation_id, manual)
+        axis = session.fold_state.bends[op.bend_id].axis_xyz
+        key = []
+        for kind in kinds:
+            parts = _stock_parts(setup, kind, axis)
+            text = " + ".join(f"{size:g}" for size, _, _ in parts)
+            values[kind].append(text or "—")
+            tool = getattr(setup, kind, None)
+            key.append((getattr(tool, "tool_id", getattr(tool, "name", "")), tuple(parts)))
+        if not any(parts for _, parts in key):
+            fills.append(None)
+            continue
+        signature = tuple(key)
+        if signature not in shades:
+            hue = (.58 + len(shades)*.61803398875) % 1
+            rgb = hls_to_rgb(hue, .89, .78)
+            shades[signature] = "#%02x%02x%02x" % tuple(round(c*255) for c in rgb)
+        fills.append(shades[signature])
+    if not shades:
+        return [], []
+    if len(kinds) == 2 and values["punch"] == values["die"]:
+        return [("Segments, mm", values["punch"])], fills
+    return [(kind.title() + "<br>segments, mm", values[kind]) for kind in kinds], fills
+
+
 def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams, options,
                 core, gui, colors, direction):
     thickness = getattr(session.unfold_data, "thickness_mm", None)
@@ -94,6 +146,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
     cell_pct = (100-label_pct)/capacity
     width = min(100, int(text_width*cell_pct/100)-15)
     inks = bend_colors(operations)
+    segments, fills = _segment_rows(session, operations, manual, assigned, options)
     for start in range(0, len(operations), capacity):
         ops = operations[start:start+capacity]
         numbers = range(start+1, start+1+len(ops))
@@ -110,6 +163,8 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
                 rows.append((kind.title(), [
                     _profile(assigned.get(op.operation_id, manual), kind, n, diagrams, options,
                              core, gui, colors, width) for n, op in zip(numbers, ops)]))
+        segment_start = len(rows)
+        rows.extend((title, cells[start:start+len(ops)]) for title, cells in segments)
         html = ""
         if not start:
             html = ('<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#e6effc"><tr>'
@@ -119,8 +174,10 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         for i, (title, cells) in enumerate(rows):
             bg = "#dceafb" if not i else "#f0f4f9" if i%2 else "#f9fafc"
             html += f'<tr bgcolor="{bg}"><td width="{label_pct:.3f}%" valign="middle"><b>{title}</b></td>'
-            for cell in cells:
-                html += f'<td width="{cell_pct:.3f}%" align="center" valign="middle">{cell}</td>'
+            for index, cell in enumerate(cells, start):
+                shade = fills[index] if fills and (i == 0 or i >= segment_start) else None
+                fill = f' bgcolor="{shade}"' if shade else ""
+                html += f'<td{fill} width="{cell_pct:.3f}%" align="center" valign="middle">{cell}</td>'
             if len(ops) < capacity:
                 html += f'<td bgcolor="#ffffff" width="{(capacity-len(ops))*cell_pct:.3f}%"></td>'
             html += "</tr>"

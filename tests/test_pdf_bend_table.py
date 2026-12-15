@@ -58,3 +58,32 @@ class BendTableTest(unittest.TestCase):
                     self.assertEqual(len(blocks), (count+limit-1)//limit)
                     for i in range(1, count+1):
                         self.assertIn(f">OP{i}</td>", blocks[(i-1)//limit])
+
+    def test_segment_shades_and_nominal_lengths(self):
+        from freecad.bendseq.ui.pdf_bend_table import _segment_rows
+        ops = [NS(operation_id=str(i), bend_id="A") for i in range(16)]
+        opts = PdfOptions()
+        parts = ((25, "left", 5), (25, "", 0))
+        other = ((25, "", 0), (25, "right", 5))
+        die = ((25, "", 0), (25, "", 0))
+        def setup(punch):
+            return NS(punch=NS(name="P"), die=NS(name="D"), match_active_bend_length=True,
+                      virtual_segments=(punch, die))
+        rows, shades = _segment_rows(self.session, ops, setup(parts), {"1":setup(other)}, opts)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][1][0], "25 + 25")
+        self.assertEqual(shades[0], shades[15])
+        self.assertNotEqual(shades[0], shades[1])
+        opts.content["segment_text"] = False
+        self.assertEqual(_segment_rows(self.session, ops, setup(parts), {}, opts), ([], []))
+
+    def test_applied_spans_follow_machine_order(self):
+        from freecad.bendseq.ui.pdf_bend_table import _segment_rows
+        ops = [NS(operation_id="1", bend_id="A")]
+        setup = NS(punch=NS(name="P"), die=NS(name="D"), match_active_bend_length=False,
+                   punch_section_spans_xm=((0, 40), (-10.5, 0)), die_section_spans_xm=((-25, 25),))
+        rows, _ = _segment_rows(self.session, ops, setup, {}, PdfOptions())
+        self.assertEqual([cells for _, cells in rows], [["10.5 + 40"], ["50"]])
+        setup.die_section_spans_xm = ()
+        rows, _ = _segment_rows(self.session, ops, setup, {}, PdfOptions())
+        self.assertEqual(rows[1][1], ["—"])

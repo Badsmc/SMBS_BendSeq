@@ -165,7 +165,8 @@ def show_pdf_export_task(workspace, embed):
             widget.setEnabled(cards)
         details = cards or content["reference"].isChecked()
         content["tool_details"].setEnabled(details)
-        content["segment_text"].setEnabled(content["overview"].isChecked() or
+        content["segment_text"].setEnabled(content["reference"].isChecked() or
+                                           content["overview"].isChecked() or
                                            (cards and content["tool_details"].isChecked()))
         content["gauge_text"].setEnabled(details or content["schedule"].isChecked())
         export.setEnabled(values().has_content())
