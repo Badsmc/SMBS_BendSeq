@@ -102,6 +102,8 @@ class _DeferredCommand:
         }
 
     def IsActive(self):
+        if self._command == CMD_FAST and not is_fast_search_enabled():
+            return False
         # Polling this method must not import the large solver or UI modules.
         if self._instance is not None:
             return self._instance.IsActive()
@@ -200,6 +202,20 @@ def _show_manufacturing_disclaimer() -> None:
             pass
 
 
+def _sync_fast_actions():
+    """FreeCAD can restore QAction instances after building the workbench."""
+    if FreeCADGui is None or not hasattr(FreeCADGui, "getMainWindow"):
+        return
+    from PySide import QtCore
+    window = FreeCADGui.getMainWindow()
+    if window is None:
+        return
+    enabled = is_fast_search_enabled()
+    for action in window.findChildren(QtCore.QObject, CMD_FAST):
+        if action.inherits("QAction"):
+            action.setVisible(enabled)
+
+
 class SMBSWorkbench(Workbench):
     MenuText = "PressBrakeSim"
     ToolTip = "SheetMetal press-brake bending preview and tooling"
@@ -237,6 +253,9 @@ class SMBSWorkbench(Workbench):
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
             return
+        from PySide import QtCore
+        _sync_fast_actions()
+        QtCore.QTimer.singleShot(0, _sync_fast_actions)
         # On switching to SMBS, restore the active saved document even when
         # it was originally opened using a different FreeCAD workbench.
         import FreeCAD as App

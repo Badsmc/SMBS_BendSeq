@@ -26,3 +26,15 @@ class NavigationTest(unittest.TestCase):
                 for command in commands:
                     self.assertIn(command, wb.COMMANDS_MAP)
                     self.assertIn(command, wb._COMMAND_RESOURCES)
+
+    def test_restored_fast_action_follows_switch(self):
+        import sys
+        gui, qt, action = Mock(), Mock(), Mock()
+        window = gui.getMainWindow()
+        window.findChildren.return_value = [action]
+        with patch.object(wb, "FreeCADGui", gui), patch.dict(sys.modules, {"PySide": qt}):
+            for enabled in (False, True):
+                with patch.object(wb, "is_fast_search_enabled", return_value=enabled):
+                    wb._sync_fast_actions()
+                    window.findChildren.assert_called_with(qt.QtCore.QObject, wb.CMD_FAST)
+                    action.setVisible.assert_called_with(enabled)

@@ -8,8 +8,9 @@ from pathlib import Path
 def is_fast_search_enabled():
     config = ConfigParser(interpolation=None)
     try:
-        config.read(Path(__file__).resolve().parents[2] / "settings.ini", encoding="utf-8")
-        return config.getboolean("Features", "fast-search", fallback=False)
+        config.read(Path(__file__).resolve().parents[2] / "settings.ini", encoding="utf-8-sig")
+        section = next((s for s in config.sections() if s.casefold() == "features"), "Features")
+        return config.getboolean(section, "fast-search", fallback=False)
     except (OSError, ValueError, UnicodeError):
         return False
     except Exception:
