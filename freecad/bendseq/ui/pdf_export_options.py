@@ -10,6 +10,7 @@ SECTIONS = ("flat_pattern", "schedule", "overview", "reference", "cards")
 CONTENT = SECTIONS + ("tool_details", "segment_text",
            "before", "after", "part_inset", "bend_axis", "gauge_text")
 DEFAULT_CONTENT = dict.fromkeys(CONTENT, True)
+DEFAULT_CONTENT["schedule"] = False
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ class PdfOptions:
                 raise ValueError("Invalid PDF layout flag")
 
     @classmethod
-    def from_saved(cls, data):
+    def from_saved(cls, data, *, legacy=False):
         """Preserve the previous overview dependencies when opening v2 settings."""
         if not isinstance(data, dict) or not isinstance(data.get("content"), dict):
             raise ValueError("Invalid saved PDF settings")
@@ -54,6 +55,8 @@ class PdfOptions:
                 content[key] = overview and content[key]
             content["overview"] = overview and content["tool_details"]
             content.update(cards=True, reference=content["schedule"])
+        if legacy and content["reference"]:
+            content["schedule"] = False
         return cls(**dict(data, content=content))
 
     def has_tool_summary(self):

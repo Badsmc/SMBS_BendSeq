@@ -20,8 +20,9 @@ def show_pdf_export_task(workspace, embed):
     core, gui, qt = _qt()
     prefs = NativePreferences(core)
     try:
-        stored = prefs.value("pdf/options_v2","",type=str)
-        saved = (PdfOptions.from_saved(json.loads(stored)) if stored else
+        current = prefs.value("pdf/options_v3","",type=str)
+        stored = current or prefs.value("pdf/options_v2","",type=str)
+        saved = (PdfOptions.from_saved(json.loads(stored), legacy=not current) if stored else
                  PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",1,type=int))),
                             large_first=prefs.value("pdf/large_first",False,type=bool)))
     except (ValueError, TypeError, KeyError):
@@ -204,7 +205,7 @@ def show_pdf_export_task(workspace, embed):
                     document=getattr(workspace, "_smbs_document_name", None),
                     options=asdict(options))
         try:
-            prefs.setValue("pdf/options_v2",json.dumps(asdict(options)))
+            prefs.setValue("pdf/options_v3",json.dumps(asdict(options)))
             export_bend_instructions_pdf(workspace,str(destination),core,gui,bend_rows(workspace),options=options)
             size = destination.stat().st_size
             if not size:

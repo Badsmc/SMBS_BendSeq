@@ -1,9 +1,34 @@
 """Operator reference table for the English bend instruction PDF."""
 from html import escape
-from math import isfinite, radians, tan
+from math import ceil, isfinite, radians, sqrt, tan
+from colorsys import hls_to_rgb
 
 from freecad.bendseq.core.kinematics2d.gauge_preview import local_flange_boundaries
 from freecad.bendseq.ui.tool_section_preview import draw_tool_section
+
+
+def bend_colors(operations):
+    """Stable colors by first use. Multiple stages on a line share its color."""
+    palette = ("#1261bd", "#b44109", "#007557", "#8536b2", "#ac245d", "#006e86",
+               "#865b00", "#4149ac", "#57720b", "#a42c2c")
+    colors = {}
+    for op in operations:
+        if op.bend_id in colors:
+            continue
+        i = len(colors)
+        if i < len(palette):
+            ink = palette[i]
+        else:
+            rgb = hls_to_rgb((i * 0.61803398875) % 1, .31, .75)
+            ink = "#%02x%02x%02x" % tuple(round(c*255) for c in rgb)
+        colors[op.bend_id] = ink
+    return colors
+
+
+def reference_columns(count, landscape):
+    # Balance the last row and grow both dimensions for very long sequences.
+    limit = max(9 if landscape else 6, ceil(sqrt(count * (6 if landscape else 3))))
+    return ceil(count / ceil(count / limit))
 
 
 def _outside_correction(bend):
@@ -60,13 +85,14 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         zone = getattr(session.fold_state.bends[operations[0].bend_id], "bend_zone", None)
         thickness = getattr(zone, "thickness_mm", None)
     metal = f"{thickness:.2f} mm" if thickness and isfinite(thickness) and thickness > 0 else "—"
-    capacity = 6 if options.landscape else 4
+    capacity = reference_columns(len(operations), options.landscape)
+    inks = bend_colors(operations)
     for start in range(0, len(operations), capacity):
         ops = operations[start:start+capacity]
         numbers = range(start+1, start+1+len(ops))
-        width = min(165, (700 if options.landscape else 420)//len(ops)-12)
+        width = max(38, min(100, (700 if options.landscape else 465)//capacity-10))
         rows = [
-            ("Bend no.", [f"<b>{n:02d}</b><br>{escape(op.operation_id)}" for n, op in zip(numbers, ops)]),
+            ("Bend no.", [f'<b style="color:{inks[op.bend_id]}">{n:02d}</b><br>{escape(op.operation_id)}' for n, op in zip(numbers, ops)]),
             ("Direction", [escape(direction(op.target_angle_deg)) for op in ops]),
             ("Bend angle", [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
@@ -78,11 +104,12 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
                 rows.append((kind.title(), [
                     _profile(assigned.get(op.operation_id, manual), kind, n, diagrams, options,
                              core, gui, colors, width) for n, op in zip(numbers, ops)]))
-        html = (f'<h1>Bend reference · {start+1}–{start+len(ops)} of {len(operations)}</h1>'
-                '<table width="100%" cellspacing="0" cellpadding="9" bgcolor="#e6effc"><tr>'
-                f'<td width="65%">Drawing<br><b style="font-size:18px">{escape(drawing)}</b></td>'
-                f'<td>Sheet thickness<br><b style="font-size:18px">{metal}</b></td></tr></table>'
-                '<table width="100%" cellspacing="2" cellpadding="6">')
+        html = ""
+        if not start:
+            html = ('<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#e6effc"><tr>'
+                    f'<td width="65%">Drawing<br><b style="font-size:18px">{escape(drawing)}</b></td>'
+                    f'<td>Sheet thickness<br><b style="font-size:18px">{metal}</b></td></tr></table>')
+        html += '<table width="100%" cellspacing="2" cellpadding="4">'
         for i, (title, cells) in enumerate(rows):
             bg = "#dceafb" if not i else "#f0f4f9" if i%2 else "#f9fafc"
             html += f'<tr bgcolor="{bg}"><td width="26%" valign="middle"><b>{title}</b></td>'
@@ -90,7 +117,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
                 html += f'<td width="{74/len(ops):.2f}%" align="center" valign="middle">{cell}</td>'
             html += "</tr>"
         html += "</table>"
-        if options.includes("gauge_text"):
+        if start+capacity >= len(operations) and options.includes("gauge_text"):
             html += ('<p class="muted">Outside flange uses the shortest local flat span and the final '
                      'outside corner intersections. Check against the drawing. A dash means unavailable.</p>')
         yield html

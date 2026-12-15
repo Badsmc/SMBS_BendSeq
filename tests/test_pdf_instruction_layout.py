@@ -27,6 +27,7 @@ class InstructionLayoutTest(unittest.TestCase):
         self.assertNotIn("Mesh ·", html)
 
     def test_overview_retains_sequence_numbers(self):
+        self.options.content["schedule"] = True
         setup = NS(punch=NS(name="P", tool_id="P"), die=None)
         html = _overview_html(NS(), [self.op]*10, [[""]*6]*10, setup, None, None, [],
                               self.options, {"B<7": setup}, offset=8, limit=10)

@@ -21,19 +21,26 @@ class BendTableTest(unittest.TestCase):
         self.assertEqual(outside_flange(self.session, "B"), "—")
 
     def test_pages_assignments_and_visibility(self):
-        ops = [NS(operation_id=str(i), bend_id="A", target_angle_deg=-47) for i in range(5)]
+        ops = [NS(operation_id=str(i), bend_id="A", target_angle_deg=-47) for i in range(10)]
         options = PdfOptions()
-        args = (self.session, "A&B", ops, ["23.65"]*5, NS(punch=NS(name="P1")),
-                {"4":NS(punch=NS(name="P2"))}, [], options, None, None, {}, lambda a:"Down")
+        args = (self.session, "A&B", ops, ["23.65"]*len(ops), NS(punch=NS(name="P1")),
+                {"9":NS(punch=NS(name="P2"))}, [], options, None, None, {}, lambda a:"Down")
         first, last = bend_tables(*args)
         self.assertIn("A&amp;B", first)
         self.assertIn("1.50 mm", first)
-        self.assertEqual(first.count("P1"), 4)
+        self.assertEqual(first.count("P1"), 5)
         self.assertIn("P2", last)
         self.assertIn("47.00°", last)
-        self.assertIn("05", last)
+        self.assertIn("10", last)
         options.visible["punch"] = False
         options.content["gauge_text"] = False
         html = next(bend_tables(*args))
         self.assertNotIn("Punch", html)
         self.assertNotIn("23.65", html)
+
+    def test_flat_line_colors_follow_first_use(self):
+        from freecad.bendseq.ui.pdf_bend_table import bend_colors
+        ops = [NS(bend_id=str(i)) for i in range(60)]
+        colors = bend_colors(ops + [ops[1]])
+        self.assertEqual(len(set(colors.values())), 60)
+        self.assertEqual(colors["1"], bend_colors(ops[:2])["1"])

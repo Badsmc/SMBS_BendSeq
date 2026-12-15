@@ -71,3 +71,13 @@ class PdfSectionsTest(unittest.TestCase):
             self.assertFalse(migrated.includes(key))
         self.assertEqual(migrated.positions_per_page, 3)
         self.assertTrue(migrated.landscape)
+
+    def test_legacy_duplicate_schedule_only_disabled_once(self):
+        from dataclasses import asdict
+        opts = PdfOptions()
+        self.assertFalse(opts.includes("schedule"))
+        opts.content["schedule"] = True
+        self.assertFalse(PdfOptions.from_saved(asdict(opts), legacy=True).includes("schedule"))
+        self.assertTrue(PdfOptions.from_saved(asdict(opts)).includes("schedule"))
+        opts.content["reference"] = False
+        self.assertTrue(PdfOptions.from_saved(asdict(opts), legacy=True).includes("schedule"))

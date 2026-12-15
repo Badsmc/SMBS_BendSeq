@@ -5,6 +5,7 @@ from math import dist
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from freecad.bendseq.ui.pdf_bend_table import bend_colors, bend_tables, reference_columns
 from freecad.bendseq.ui.pdf_export_options import (
     PdfOptions, face_layer, visible_faces, current_collision_hits, collision_box_faces,
 )
@@ -270,48 +271,72 @@ def _flat_pattern_image(session, operations, core, gui):
     axes = {op.bend_id: session.fold_state.bends[op.bend_id].axis_xyz for op in operations}
     points = [p for ring in rings for p in ring]
     points.extend((p[0], p[1]) for axis in axes.values() for p in axis)
-    height = max(620, ((len(operations) + 1) // 2) * 38 + 40)
+    height = max(610, len(operations)*54 + 50)
     image = gui.QImage(1400, height, gui.QImage.Format_RGB32)
     image.fill(gui.QColor("white"))
     if not points:
         return image
     xs, ys = zip(*points)
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    scale = min(640 / max(1, max(xs) - min(xs)), (height - 100) / max(1, max(ys) - min(ys)))
+    scale = min(900 / max(1, max(xs) - min(xs)), (height - 110) / max(1, max(ys) - min(ys)))
+
     def point(p):
-        return core.QPointF(700 + (p[0] - cx) * scale, height / 2 - (p[1] - cy) * scale)
+        return core.QPointF(510 + (p[0] - cx)*scale, height/2 - (p[1] - cy)*scale)
+
+    colors = bend_colors(operations)
     painter = gui.QPainter(image)
     try:
         painter.setRenderHint(gui.QPainter.Antialiasing)
-        painter.setPen(gui.QPen(gui.QColor("#172b44"), 2))
+        painter.setPen(gui.QPen(gui.QColor("#24374b"), 3))
         for ring in rings:
             painter.drawPolyline(gui.QPolygonF([point(p) for p in ring]))
-        painter.setPen(gui.QPen(gui.QColor("#bb5a20"), 2, core.Qt.DashLine))
-        for axis in axes.values():
+        for bid, axis in axes.items():
+            painter.setPen(gui.QPen(gui.QColor(colors[bid]), 4, core.Qt.DashLine))
             painter.drawLine(point(axis[0]), point(axis[1]))
+        painter.setPen(gui.QPen(gui.QColor("#d6e0ec"), 2))
+        painter.drawLine(1020, 20, 1020, height-20)
         font = painter.font()
-        font.setPixelSize(19)
+        font.setPixelSize(25)
+        font.setBold(True)
         painter.setFont(font)
-        labels = [[], []]
-        for index, op in enumerate(operations, 1):
-            axis = axes[op.bend_id]
-            anchor = point(tuple((a + b) / 2 for a, b in zip(*axis)))
-            side = 0 if index % 2 else 1
-            labels[side].append((anchor, index, op))
-        for side, items in enumerate(labels):
-            items.sort(key=lambda item: item[0].y())
-            for row, (anchor, index, op) in enumerate(items):
-                text = f"{index}. {op.bend_id}  {op.target_angle_deg:+.2f}°  {_bend_direction(op.target_angle_deg)}"
-                rect = core.QRectF(8 if side == 0 else 1052,
-                                   20 + row * (height - 40) / max(1, len(items)), 340, 30)
-                painter.setPen(gui.QPen(gui.QColor("#914418"), 1))
-                endpoint = core.QPointF(rect.right() if side == 0 else rect.left(), rect.center().y())
-                painter.drawLine(anchor, endpoint)
-                painter.drawEllipse(anchor, 3, 3)
-                painter.drawText(rect, core.Qt.AlignCenter, text)
+        placed = []
+        for number, op in enumerate(operations, 1):
+            ink = gui.QColor(colors[op.bend_id])
+            a, b = map(point, axes[op.bend_id])
+            # Try several locations along each axis before moving a badge off it.
+            candidates = [a + (b-a)*t for t in (.5, .25, .75, .1, .9, .35, .65)]
+            def available(pos):
+                return all((pos.x()-q.x())**2 + (pos.y()-q.y())**2 >= 52**2 for q in placed)
+            pos = next((q for q in candidates if available(q)), None)
+            if pos is None:
+                anchor = candidates[0]
+                pos = min((core.QPointF(x, y) for x in range(30, 995, 54)
+                           for y in range(30, height-25, 54) if available(core.QPointF(x, y))),
+                          key=lambda q: (q.x()-anchor.x())**2 + (q.y()-anchor.y())**2,
+                          default=anchor)
+                painter.setPen(gui.QPen(ink, 2))
+                painter.drawLine(anchor, pos)
+            placed.append(pos)
+            y = 52 + (number-1)*54
+            for center in (pos, core.QPointF(1064, y)):
+                painter.setPen(gui.QPen(gui.QColor("white"), 3))
+                painter.setBrush(ink)
+                painter.drawEllipse(center, 25, 25)
+                painter.drawText(core.QRectF(center.x()-25, center.y()-25, 50, 50),
+                                 core.Qt.AlignCenter, str(number))
+            painter.setPen(ink)
+            painter.drawText(core.QRectF(1100, y-24, 292, 48), core.Qt.AlignVCenter | core.Qt.AlignLeft,
+                             f"{op.bend_id}   {op.target_angle_deg:+.2f}°   {_bend_direction(op.target_angle_deg)}")
     finally:
         painter.end()
     return image
+
+
+def _flat_html(session, operations, core, gui, diagrams):
+    image = _flat_pattern_image(session, operations, core, gui)
+    diagrams.append(("smbs-flat.png", image))
+    return (f'<h1>Flat pattern · {len(operations)} operations</h1>'
+            f'<p><img width="650" height="{image.height()*650/image.width():.0f}" src="smbs-flat.png"></p>')
 
 
 _PDF_STYLE = """
@@ -385,10 +410,8 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
 def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options, assigned=None, *, offset=0, limit=None):
     from freecad.bendseq.ui.tool_section_preview import draw_tool_section
     html = '<h1>Setup overview</h1>'
-    if not offset and options.includes("flat_pattern"):
-        diagrams.append(("smbs-flat.png", _flat_pattern_image(session, operations, core, gui)))
-        html += (f'<p><img width="650" height="{diagrams[-1][1].height()*650/diagrams[-1][1].width():.0f}" src="smbs-flat.png"></p>'
-                 f'<p>{escape(tr("numbers_indicate_operation_order_indicate_the_signed_flat_pattern"))}</p>')
+    if not offset and options.includes("flat_pattern") and not options.includes("reference"):
+        html = _flat_html(session, operations, core, gui, diagrams)
     operations, rows = operations[offset:limit], rows[offset:limit]
     if options.includes("schedule"):
         html += ('<h2>Bending sequence</h2><table cellspacing="0" cellpadding="5" width="100%">'
@@ -727,7 +750,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     overview = []
     show_tools = options.has_tool_summary()
     show_rows = options.includes("schedule") or show_tools
-    if options.includes("flat_pattern") or show_rows:
+    if show_rows or (options.includes("flat_pattern") and not options.includes("reference")):
         chunk = 8 if options.includes("schedule") or (show_tools and (assigned or options.includes("segment_text"))) else len(operations)
         for start in range(0, len(operations), chunk):
             end = min(start + chunk, len(operations))
@@ -877,8 +900,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run Mesh to obtain current sampled evidence.</p>')
 
     reference = []
+    flat = ""
     if options.includes("reference"):
-        from freecad.bendseq.ui.pdf_bend_table import bend_tables
+        if options.includes("flat_pattern"):
+            flat = _flat_html(session, operations, qt_core, gui, diagrams)
         drawing = Path(suggested_pdf_path(workspace)).stem
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
                                     diagrams, options, qt_core, gui, _COLORS, _bend_direction))
@@ -894,8 +919,25 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         writer.setPageLayout(layout)
         writer.setTitle(tr("bend_instructions") + " · " + session.part_label)
         full = (0, 0, available_width, available_height)
-        sheets = [[(html, full, 670)] for html in overview]
-        sheets.extend([(html, full, 960 if options.landscape else 670)] for html in reference)
+        sheets = []
+        if reference:
+            cols = reference_columns(len(operations), options.landscape)
+            text_width = max(960 if options.landscape else 670, cols*100)
+            table = "".join(reference)
+            if flat and len(reference) == 1 and (not options.landscape or cols <= 4):
+                if options.landscape:
+                    split = available_width * .43
+                    sheets.append([(flat, (0, 0, split, available_height), 670),
+                                   (table, (split, 0, available_width-split, available_height), text_width)])
+                else:
+                    half = available_height / 2
+                    sheets.append([(flat, (0, 0, available_width, half), 670),
+                                   (table, (0, half, available_width, half), text_width)])
+            else:
+                if flat:
+                    sheets.append([(flat, full, 670)])
+                sheets.append([(table, full, text_width)])
+        sheets.extend([(html, full, 670)] for html in overview)
         sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
         sheets.extend([(html, full, 670)] for html in collision_pages)
         painter = gui.QPainter(writer)
