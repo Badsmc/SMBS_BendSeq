@@ -32,7 +32,7 @@ class AutoToolingTest(unittest.TestCase):
                         conditional_findings=[])
 
         chosen, blocked, errors = self.select(check)
-        self.assertEqual(calls, [("B02", 0, "P1"), ("B02", 0, "P2"), ("B01", 1, "P2")])
+        self.assertEqual(calls, [("B02", 0, "P1"), ("B02", 0, "P2"), ("B01", 1, "P2"), ("B01", 1, "P1")])
         self.assertEqual(list(chosen), ["B02", "B01"])
         self.assertFalse(blocked or errors)
         self.assertIsNone(self.cycle.tooling.punch)
@@ -65,6 +65,64 @@ class AutoToolingTest(unittest.TestCase):
         self.assertEqual(tools.punch.tool_id, "P2")
         self.assertFalse(hits[0].get("conditional"))
         self.assertEqual(hits[0]["operation"], "B01")
+
+    def test_other_punch_is_screened_even_when_first_passes(self):
+        rejected, alternatives = {}, {}
+
+        def check(session, cycle, order, operation_tools, **kw):
+            op, = order
+            punch = operation_tools[op].punch.tool_id
+            return dict(pending=[], unresolved=[], samples=15, conditional_findings=[],
+                        findings=[{"operation": op}] if op == "B02" and punch == "P2" else [])
+
+        with patch.object(auto, "screen_mesh_sequence", side_effect=check) as screen:
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps, self.tools, 30, 0.001,
+                lambda *args: None, rejected=rejected, alternatives=alternatives)
+        self.assertEqual(screen.call_count, 4)
+        self.assertFalse(errors or blocked)
+        self.assertEqual(chosen["B02"].punch.tool_id, "P1")
+        self.assertEqual(rejected["B02"][0].punch.tool_id, "P2")
+        self.assertEqual([t.tool_id for t in alternatives["B01"]], ["P1", "P2"])
+
+    def test_cycle_switches_die_before_calculating_sheet_and_punch_heights(self):
+        from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
+        from freecad.bendseq.core.kinematics2d.staged_bends import StagedBendSequenceController
+        from freecad.bendseq.core.kinematics2d.press_cycle import PressCycleController
+
+        zone = NS(thickness_mm=1.5, inner_radius_mm=1.0, outer_radius_mm=2.5,
+                  axis_xy=((0, 0), (50, 0)))
+        bends = [NS(bend_id=bid, bend_zone=zone, angle_deg=90.) for bid in ("B02", "B01")]
+        state = FoldState(NS(rooted=lambda _: bends, panels={}), "P0")
+        seq = StagedBendSequenceController(state)
+
+        def setup(width):
+            die = NS(die_datums=NS(v_opening_mm=width, shoulder_radius_mm=1.,
+                                   die_angle_deg=85., v_depth_mm=20.),
+                     validation_status=auto.ValidationStatus.GEOMETRY_VERIFIED,
+                     working_datum=(0, 0))
+            pair = ToolingSetup2D(die=die)
+            pair.reset_position()
+            return pair
+
+        manual, narrow, wide = map(setup, (16., 12., 25.))
+        cycle = PressCycleController(seq, manual)
+        cycle.bind_operation_tools({"B02": narrow, "B01": wide})
+        for index, expected in [(0, narrow), (1, wide), (0, narrow)]:
+            cycle.select_operation(index)
+            state.angles[cycle.active_bend_id] = 60.
+            cycle.preview_punch_at_current_angle()
+            width = expected.die.die_datums.v_opening_mm
+            self.assertIs(cycle.tooling, expected)
+            self.assertEqual(cycle.coupled_kinematics.die_opening_v_mm, width)
+            self.assertAlmostEqual(cycle.contact_z_mm, 1.5)
+            import math
+            stroke = width / 2 * math.tan(math.pi/6) - 3.5 * (1/math.cos(math.pi/6) - 1)
+            self.assertAlmostEqual(cycle.preview_workpiece_support_zm(), 2.5 - stroke)
+            self.assertAlmostEqual(expected.ram_z_mm, 1.5 - stroke)
+        cycle.bind_operation_tools({})
+        self.assertIs(cycle.tooling, manual)
+        self.assertEqual(cycle.coupled_kinematics.die_opening_v_mm, 16.)
 
     def test_empty_library(self):
         self.tools.clear()

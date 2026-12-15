@@ -260,7 +260,8 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         sequence.fold_state.set_angle(previous.bend_id, previous.target_angle_deg)
     if start_index:
         sequence.select_operation(start_index)
-    tooling = copy(operation_tools.get(order[0], preview_cycle.tooling) if order else preview_cycle.tooling)
+    fallback = getattr(preview_cycle, "manual_tooling", preview_cycle.tooling)
+    tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
     tool_cache = {}
     finished, findings, unresolved = [], [], []
     unconfirmed_crossings = 0
@@ -283,7 +284,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                 raise ValueError("Mesh sequence does not match the simulation order")
             if progress is not None:
                 progress(index, len(order), operation_id)
-            source = operation_tools.get(operation_id, preview_cycle.tooling)
+            source = operation_tools.get(operation_id, fallback)
             if operation_tools:
                 cycle.tooling = tooling = copy(source)
             cycle._sync_bounds_and_orientation_for_active_bend()

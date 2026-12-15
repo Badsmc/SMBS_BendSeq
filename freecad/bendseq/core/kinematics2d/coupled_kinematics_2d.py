@@ -336,7 +336,9 @@ class CoupledAirBendingKinematics:
                 die_angle = float(dd.die_angle_deg)
             if isinstance(dd.v_depth_mm, (int, float)) and dd.v_depth_mm > 0.0:
                 v_depth = float(dd.v_depth_mm)
-            die_top_z = float(getattr(tooling_setup, "sheet_bottom_z_mm", 0.0))
+            # An unaligned setup contains a parking offset, not a CAD datum.
+            if getattr(tooling_setup, "aligned", True):
+                die_top_z = float(getattr(tooling_setup, "sheet_bottom_z_mm", 0.0))
             die_verified = True
 
         # 3. Punch parameters

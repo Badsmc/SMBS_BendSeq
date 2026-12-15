@@ -3268,12 +3268,16 @@ class _PreviewPanel:
                     )
                     frame = make_frame_record(
                         session=self.session, press_cycle=pc, execution_mode=self.execution_mode,
-                        section=section, pose=WorkpiecePose2D(), tooling=self.tooling_setup,
+                        section=section, pose=WorkpiecePose2D(), tooling=pc.tooling if pc else self.tooling_setup,
                         dt_s=self._trace_frame_dt, view="Coin3D",
                     )
                     frame["rendered_machine_rotation"] = placement.rotation
                     frame["rendered_machine_translation_mm"] = placement.translation
                     frame["rendered_ram_z_mm"] = ram_z
+                    if pc is not None:
+                        frame["punch_id"] = getattr(pc.tooling.punch, "tool_id", None)
+                        frame["die_id"] = getattr(pc.tooling.die, "tool_id", None)
+                        frame["die_opening_mm"] = getattr(pc.coupled_kinematics, "die_opening_v_mm", None)
                     if gauge_contact is not None:
                         frame["rendered_backgauge"] = {
                             "stations_xm_mm": gauge_stations, "stop_face_sz_mm": gauge_contact,
@@ -3442,7 +3446,7 @@ class _PreviewPanel:
                     else:
                         fold_state = self.session.fold_state
                         placement = self._current_preview_machine_placement()
-                        ram_z = float(self.tooling_setup.ram_z_mm)
+                        ram_z = float(self.press_cycle.ram_z_mm)
                         current_verdict = self._manual_3d_verdicts.get(bend_id)
                         message = (
                             "OCC: {} (SAMPLED)".format(current_verdict) if current_verdict
@@ -3465,7 +3469,7 @@ class _PreviewPanel:
                     selected = None if inspection or show_proposal else self._operation_tools().get(op)
                     if mesh_hit and op in self._collision_preview_tools:
                         selected = self._collision_preview_tools[op]
-                        message = tr("auto_tooling") + " · " + message
+                        message = tr("auto_tooling") + " · " + tr("rejected") + " · " + message
                     tooling = selected or self.tooling_setup
                     if selected:
                         message += f" · {selected.punch.name} / {selected.die.name}"
@@ -3497,7 +3501,7 @@ class _PreviewPanel:
                         transparency=self._mesh_tool_transparency/100 if mesh_hit else 0.0,
                     )
                     viewer.set_collision_boxes(bounds)
-                    status = " · ".join(filter(None, (message, *messages, gauge_note, self._flange_die_warning(bend_id))))
+                    status = " · ".join(filter(None, (message, *messages, gauge_note, self._flange_die_warning(bend_id, tooling))))
                     if self._coin_frame_status.text() != status:
                         self._coin_frame_status.setText(status)
                     previous = self._last_3d_frame_at
@@ -5708,6 +5712,7 @@ class _PreviewPanel:
                             self.backgauge_model.initial_feed_preview_mm
                             if self.backgauge_model is not None else 0.0
                         )
+                        self.press_cycle.bind_operation_tools(self._operation_tools())
                         return self.press_cycle
                 ctrl = getattr(self.session, "controller", None)
                 if ctrl is None:
@@ -5730,6 +5735,7 @@ class _PreviewPanel:
                     self.backgauge_model.initial_feed_preview_mm
                     if self.backgauge_model is not None else 0.0
                 )
+                self.press_cycle.bind_operation_tools(self._operation_tools())
                 self.press_cycle.set_execution_mode(self.execution_mode)
                 return self.press_cycle
 
@@ -7356,7 +7362,10 @@ class _PreviewPanel:
                 self._mesh_collision_hits = tuple(hits)
                 self._collision_preview_tools = preview_tools or {}
                 self._mesh_collision_identity = self._mesh_preview_identity()
-                self.mesh_show_collision_btn.setText(tr("show_collision_in_3d"))
+                caption = tr("show_collision_in_3d")
+                if preview_tools:
+                    caption += " · " + tr("rejected")
+                self.mesh_show_collision_btn.setText(caption)
                 self.mesh_show_collision_btn.setVisible(
                     bool(hits) and self._native_task_panel is not None
                 )
@@ -9870,9 +9879,11 @@ class _PreviewPanel:
                           .format(bend_id, reason))
                 return values
 
-            def _flange_die_warning(self, bend_id):
+            def _flange_die_warning(self, bend_id, setup=None):
                 from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
-                check = assess_flanges(self.session, self.tooling_setup.die)
+                if setup is None:
+                    setup = self._operation_tools().get(bend_id, self.tooling_setup)
+                check = assess_flanges(self.session, setup.die)
                 for bid, flange in check["short_bends"]:
                     if bid == bend_id:
                         return tr("flange_below_die_opening", bend=bid, flange=flange,

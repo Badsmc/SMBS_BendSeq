@@ -6,6 +6,7 @@ from ..core.kinematics2d.flange_die_check import assess_flanges
 from ..core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
+from ..core.kinematics2d.developer_debug_log import debug_event
 from ..ui.localization import tr, tr_message
 
 
@@ -34,13 +35,16 @@ def candidate_setup(base, punch, die, length, clamps=None):
     return setup
 
 
-def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None):
+def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None):
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
     short = {d.tool_id: dict(assess_flanges(session, d)["short_bends"]) for d in dies}
     chosen, blocked, incomplete = {}, [], {}
-    preferred = cycle.tooling
+    base = getattr(cycle, "manual_tooling", cycle.tooling)
+    preferred = base
+    debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
+                dies=[d.tool_id for d in dies])
     for index, step in enumerate(steps):
         op = step.operation_id
         length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
@@ -49,22 +53,29 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
         punches.sort(key=lambda p: p.tool_id != getattr(preferred.punch, "tool_id", None))
         error = None
         example = None
+        def record(punch, die, result, detail=""):
+            debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
+                        die=die.tool_id, result=result, detail=detail)
+
         for die in dies:
             if step.bend_id in short[die.tool_id]:
+                debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
                 continue
             for punch in punches:
                 progress(index, op, punch, die)
                 try:
-                    setup = candidate_setup(cycle.tooling, punch, die, length, clamps)
+                    setup = candidate_setup(base, punch, die, length, clamps)
                     if setup is None:
+                        record(punch, die, "LENGTH_OR_STOCK")
                         continue
                     report = screen_mesh_sequence(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap)
                 except Exception as exc:
                     error = tr_message(exc) or type(exc).__name__
+                    record(punch, die, "ERROR", error)
                     continue
-                if previews is not None:
+                if previews is not None or rejected is not None:
                     # Keep one coherent tool pose per operation, preferring
                     # confirmed interference to conditional end-zone overlap.
                     hits = tuple(report["findings"]) + tuple(
@@ -75,14 +86,27 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                 if report["pending"] or report["unresolved"] or not report["samples"]:
                     error = (tr("auto_tooling_timeout") if report["reason"] == "TIME_BUDGET"
                              else tr_message(report["reason"]) or tr("the_check_is_incomplete"))
+                    record(punch, die, "INCOMPLETE", error)
                     continue
-                if not report["findings"] and not report["conditional_findings"]:
+                if report["findings"] or report["conditional_findings"]:
+                    record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL")
+                    continue
+                record(punch, die, "CLEAR")
+                if alternatives is not None:
+                    alternatives.setdefault(op, []).append(punch)
+                if op not in chosen:
                     chosen[op] = preferred = setup
-                    break
+                # Check every punch for this die, but keep the first suitable
+                # pair to avoid unnecessary changes between operations.
             if op in chosen:
                 break
-        if op not in chosen:
-            if example is not None:
+        if example is not None and rejected is not None:
+            rejected[op] = example
+        if op in chosen:
+            debug_event("AUTO_TOOLING_SELECTED", operation=op, punch=preferred.punch.tool_id,
+                        die=preferred.die.tool_id)
+        else:
+            if example is not None and previews is not None:
                 previews[op] = example
             if error:
                 incomplete[op] = error
@@ -111,14 +135,16 @@ def run(panel, QtCore, QtWidgets):
     try:
         cycle = panel._ensure_press_cycle_controller()
         key = panel._tool_plan_key()
-        previews = {}
+        previews, alternatives = {}, {}
         chosen, blocked, incomplete = select_tools(
             panel.session, cycle, steps, panel.tool_library.list_tools(), *mesh_defaults(), progress,
             None if cycle.tooling.match_active_bend_length else panel._current_clamp_config(),
-            previews=previews)
+            rejected=previews, alternatives=alternatives)
         if key != panel._tool_plan_key():
             raise ValueError(tr("part_sequence_or_tooling_has_changed"))
         panel._auto_plan = (key, chosen)
+        cycle.bind_operation_tools(chosen)
+        panel._backgauge_preview_cache.clear()
         panel._latest_mesh_collision = None
         panel._set_collision_views(
             tuple(hit for _, hits in previews.values() for hit in hits),
@@ -138,11 +164,33 @@ def run(panel, QtCore, QtWidgets):
         else:
             lines.append(tr("auto_tooling_fallback"))
         panel.status.setText(lines[0])
-        lines.extend(f"{op} · {s.punch.name} / {s.die.name}" for op, s in chosen.items())
+        summary_count = len(lines)
+        for op, setup in chosen.items():
+            lines.append(f"{op} · {setup.punch.name} / {setup.die.name}")
+            options = alternatives[op]
+            if len(options) > 1:
+                lines.append("    " + tr("punches", count=len(options)) + " · " +
+                             ", ".join(p.name for p in options))
+        view = None
+        dialog = box(panel)
+        dialog.setWindowTitle(title)
+        dialog.setIcon(box.Information if success else box.Warning)
+        dialog.setStandardButtons(box.Ok)
         if previews:
-            lines.append("\n" + tr("show_collision_in_3d"))
+            lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
+            view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
             lines.extend(f"{op} · {s.punch.name} / {s.die.name}" for op, (s, _) in previews.items())
-        (box.information if success else box.warning)(panel, title, "\n".join(lines))
+        dialog.setTextFormat(QtCore.Qt.PlainText)
+        dialog.setText(lines[0])
+        if len(lines) > 15 or any(len(line) > 110 for line in lines[summary_count:]):
+            dialog.setDetailedText("\n".join(lines[summary_count:]))
+            lines = lines[:summary_count]
+            if previews:
+                lines.append(tr("mesh_collisions") + " · " + tr("rejected"))
+        dialog.setInformativeText("\n".join(lines[1:]))
+        (getattr(dialog, "exec", None) or dialog.exec_)()
+        if view is not None and dialog.clickedButton() is view:
+            panel._show_next_mesh_collision()
     except Exception as exc:
         box.warning(panel, title, tr_message(exc))
     finally:
