@@ -127,6 +127,17 @@ class AutoToolingTest(unittest.TestCase):
         self.assertIs(cycle.tooling, manual)
         self.assertEqual(cycle.coupled_kinematics.die_opening_v_mm, 16.)
 
+    def test_rejected_preview_never_assigns_tools_or_overrides_success(self):
+        pair = ToolingSetup2D(punch=self.tools[0], die=self.tools[2], visible=False)
+        plan = auto.operation_plan(self.steps, {"B02": pair}, self.cycle.tooling)
+        playback = auto.playback_plan(plan, {op: (pair, [{}]) for op in plan})
+        self.assertIs(playback["B02"], pair)
+        self.assertTrue(playback["B01"].visible)
+        self.assertIs(playback["B01"].die, pair.die)
+        self.assertIsNone(plan["B01"].die)
+        self.assertFalse(pair.visible)
+        self.assertIsNone(auto.playback_plan(plan, {})["B01"].die)
+
     def test_empty_library(self):
         self.tools.clear()
         self.assertEqual(self.select(None), ({}, ["B02", "B01"], {}))

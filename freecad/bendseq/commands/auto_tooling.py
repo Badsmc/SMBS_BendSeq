@@ -127,6 +127,17 @@ def operation_plan(steps, chosen, manual):
     return plan
 
 
+def playback_plan(plan, previews):
+    """Use rejected geometry only for animation of otherwise empty steps."""
+    playback = dict(plan)
+    for op, (setup, hits) in previews.items():
+        if op in plan and plan[op].die is None and hits:
+            playback[op] = replace(setup, visible=True)
+            debug_event("AUTO_TOOLING_REJECTED_PREVIEW", operation=op,
+                        punch=setup.punch.tool_id, die=setup.die.tool_id)
+    return playback
+
+
 def run(panel, QtCore, QtWidgets):
     if panel._task_progress_busy or panel.timer.isActive():
         return
@@ -155,8 +166,9 @@ def run(panel, QtCore, QtWidgets):
         if key != panel._tool_plan_key():
             raise ValueError(tr("part_sequence_or_tooling_has_changed"))
         plan = operation_plan(steps, chosen, cycle.manual_tooling)
-        panel._auto_plan = (key, plan)
-        cycle.bind_operation_tools(plan)
+        playback = playback_plan(plan, previews)
+        panel._auto_plan = (key, plan, playback)
+        cycle.bind_operation_tools(playback)
         panel._backgauge_preview_cache.clear()
         panel._latest_mesh_collision = None
         panel._set_collision_views(

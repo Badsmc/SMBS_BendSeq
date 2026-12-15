@@ -3467,6 +3467,12 @@ class _PreviewPanel:
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
                     op = mesh_hit["operation"] if mesh_hit else self.session.controller.active_operation_id
                     selected = None if inspection or show_proposal else self._operation_tools().get(op)
+                    rejected_preview = False
+                    if not mesh_hit and selected and selected.die is None:
+                        selected = self._operation_tools(playback=True).get(op, selected)
+                        rejected_preview = selected.die is not None
+                        if rejected_preview:
+                            message = f"⚠ {op} · " + tr("mesh_collisions") + " · " + tr("rejected")
                     if mesh_hit and op in self._collision_preview_tools:
                         selected = self._collision_preview_tools[op]
                         message = tr("auto_tooling") + " · " + tr("rejected") + " · " + message
@@ -3500,7 +3506,7 @@ class _PreviewPanel:
                             else math.dist(*fold_state.bends[bend_id].axis_xyz)
                         ),
                         section_preview=section_preview,
-                        transparency=self._mesh_tool_transparency/100 if mesh_hit else 0.0,
+                        transparency=self._mesh_tool_transparency/100 if mesh_hit else (0.45 if rejected_preview else 0.0),
                     )
                     viewer.set_collision_boxes(bounds)
                     status = " · ".join(filter(None, (message, *messages, gauge_note, self._flange_die_warning(bend_id, tooling))))
@@ -5714,7 +5720,7 @@ class _PreviewPanel:
                             self.backgauge_model.initial_feed_preview_mm
                             if self.backgauge_model is not None else 0.0
                         )
-                        self.press_cycle.bind_operation_tools(self._operation_tools())
+                        self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
                         return self.press_cycle
                 ctrl = getattr(self.session, "controller", None)
                 if ctrl is None:
@@ -5737,7 +5743,7 @@ class _PreviewPanel:
                     self.backgauge_model.initial_feed_preview_mm
                     if self.backgauge_model is not None else 0.0
                 )
-                self.press_cycle.bind_operation_tools(self._operation_tools())
+                self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
                 self.press_cycle.set_execution_mode(self.execution_mode)
                 return self.press_cycle
 
@@ -7343,11 +7349,11 @@ class _PreviewPanel:
             def _tool_plan_key(self):
                 return (id(self.session), tuple(self._manual_sequence_prefix), self._mesh_preview_identity())
 
-            def _operation_tools(self):
+            def _operation_tools(self, *, playback=False):
                 plan = getattr(self, "_auto_plan", None)
                 if plan is not None and plan[0] != self._tool_plan_key():
                     self._auto_plan = plan = None
-                return plan[1] if plan else {}
+                return plan[2 if playback else 1] if plan else {}
 
             def _mesh_preview_identity(self):
                 return (
