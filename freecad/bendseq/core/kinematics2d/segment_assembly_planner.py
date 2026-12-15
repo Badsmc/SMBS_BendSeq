@@ -56,7 +56,28 @@ def validate_inventory(rows):
     return sorted(result, key=lambda item: -item["length_mm"])
 
 
-def read_inventory(fcstd_path):
+def _position_rows(rows):
+    if not isinstance(rows, (list, tuple)):
+        raise AssemblyPlanningError("segments must be a list")
+    result = []
+    for row in rows:
+        valid = validate_inventory([row])
+        if not valid:
+            continue
+        entry = valid[0]
+        if "cutout_side" in row:
+            side = row["cutout_side"]
+            width = row.get("cutout_mm")
+            if (side not in ("left", "right") or isinstance(width, bool)
+                    or not isinstance(width, (int, float))
+                    or not 0 < width < entry["length_mm"]):
+                raise AssemblyPlanningError("Invalid punch cutout size or side")
+            entry.update(cutout_side=side, cutout_mm=float(width))
+        result.append(entry)
+    return sorted(result, key=lambda item: -item["length_mm"])
+
+
+def read_positions(fcstd_path):
     """Read only inventory metadata, without modifying other FCStd datums."""
     fcstd_path = Path(fcstd_path)
     sidecar = fcstd_path.with_suffix(".tooling.json")
@@ -66,14 +87,51 @@ def read_inventory(fcstd_path):
     metadata = data.get("metadata") if isinstance(data, dict) else None
     if metadata is not None and not isinstance(metadata, dict):
         raise AssemblyPlanningError("metadata must be an object")
-    return validate_inventory((metadata or {}).get("segments", []))
+    return _position_rows((metadata or {}).get("segments", []))
+
+
+def read_inventory(fcstd_path):
+    # The physical planner counts lengths, the editor preserves handedness.
+    totals = {}
+    for row in read_positions(fcstd_path):
+        size = row["length_mm"]
+        totals[size] = totals.get(size, 0) + row["quantity"]
+    return validate_inventory([dict(length_mm=k, quantity=v) for k, v in totals.items()])
+
+
+def punch_cutouts(tooling):
+    """Machine X widths for this profile only. No implicit mirror."""
+    from ...user_data_migration import relocated_path
+    source = getattr(getattr(tooling, "punch", None), "source_file", None)
+    if not source or not str(source).lower().endswith(".fcstd"):
+        return None
+    try:
+        rows = read_positions(relocated_path(source))
+    except (OSError, ValueError, TypeError):
+        return None
+    widths = {"left": 0.0, "right": 0.0}
+    spans = sorted(getattr(tooling, "punch_section_spans_xm", ()))
+    for row in rows:
+        side = row.get("cutout_side")
+        if side and spans:
+            # An explicit assembly can only use a matching outside segment.
+            low, high = spans[0 if side == "left" else -1]
+            if abs(high - low - row["length_mm"]) > 1e-5:
+                continue
+        if side:
+            widths[side] = max(widths[side], row["cutout_mm"])
+    if not any(widths.values()):
+        return None
+    if len(spans) == 1 and all(widths.values()):
+        return None  # One physical section cannot provide two handed ends.
+    return widths["left"], widths["right"]
 
 
 def write_inventory(fcstd_path, rows):
     fcstd_path = Path(fcstd_path)
     if not fcstd_path.is_file():
         raise AssemblyPlanningError("FCStd source missing")
-    rows = validate_inventory(rows)
+    rows = _position_rows(rows)
     sidecar = fcstd_path.with_suffix(".tooling.json")
     if sidecar.is_file():
         data = json.loads(sidecar.read_text(encoding="utf-8"))

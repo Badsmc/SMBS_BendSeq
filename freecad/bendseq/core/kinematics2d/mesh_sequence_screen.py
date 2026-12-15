@@ -255,6 +255,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     sequence = copy(preview_cycle.sequence)
     sequence.fold_state = copy(sequence.fold_state)
     sequence.reset()
+    from .segment_assembly_planner import punch_cutouts
     operation_tools = operation_tools or {}
     for previous in sequence.operation_steps[:start_index] if start_index else ():
         sequence.fold_state.set_angle(previous.bend_id, previous.target_angle_deg)
@@ -302,6 +303,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             if cache_key not in tool_cache:
                 tool_cache[cache_key] = _native_tool_trees(tooling, virtual_length, check_budget)
             tools = tool_cache[cache_key]
+            cutouts = punch_cutouts(tooling)
             start_angle = cycle.current_angle_deg
             target = cycle.target_angle_deg
             fractions = (0., .25, .5, .75, 1.)
@@ -363,11 +365,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                                         session, sequence.fold_state, component, placement,
                                         tool_shapes[kind], panel_prisms, check_budget,
                                         min_overlap_mm3=min_overlap_mm3,
-                                        end_zone_length=(
-                                            tooling.end_zone_length_mm
-                                            if kind == "punch" and tooling.allow_end_zone_collision
-                                            else None
-                                        ),
+                                        end_zone_length=cutouts if kind == "punch" else None,
                                     )
                                     check_budget()
                                 volume, bounds, conditional, component_shape, tool_shape, common = confirmed[key]

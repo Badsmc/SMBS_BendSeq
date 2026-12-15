@@ -847,11 +847,11 @@ class ToolingPanel:
                         )
                         return
                     from freecad.bendseq.core.kinematics2d.segment_assembly_planner import (
-                        read_inventory, write_inventory,
+                        read_positions, write_inventory,
                     )
                     workspace = self._workspace
                     try:
-                        existing = read_inventory(desc.fcstd_path)
+                        existing = read_positions(desc.fcstd_path)
                     except (ValueError, OSError) as exc:
                         QtWidgets.QMessageBox.warning(
                             self, tr("segments"), tr_message(exc)
@@ -859,22 +859,24 @@ class ToolingPanel:
                         return
                     dialog = QtWidgets.QDialog(self)
                     dialog.setWindowTitle(tr("segments_49b4ad52") + desc.tool_id)
-                    dialog.resize(470, 400)
+                    punch = desc.kind == "punch"
+                    dialog.resize(780 if punch else 470, 400)
                     layout = QtWidgets.QVBoxLayout(dialog)
                     explanation = QtWidgets.QLabel(
                         tr("available_stock_for_the_selected_tool_specify_segment_length")
                     )
                     explanation.setWordWrap(True)
                     layout.addWidget(explanation)
-                    table = QtWidgets.QTableWidget(0, 2, dialog)
+                    table = QtWidgets.QTableWidget(0, 5 if punch else 2, dialog)
                     table.setObjectName("SMBS_SegmentStock")
                     table.setHorizontalHeaderLabels(
-                        [tr("segment_length_mm"), tr("quantity")]
+                        [tr("segment_length_mm"), tr("quantity")] + (
+                            [tr("conditional"), "← / →", tr("punch_end_zone_mm")] if punch else [])
                     )
                     table.horizontalHeader().setStretchLastSection(True)
                     layout.addWidget(table)
 
-                    def add_row(length=100.0, count=1):
+                    def add_row(length=100.0, count=1, segment=None):
                         row = table.rowCount()
                         table.insertRow(row)
                         spin_length = QtWidgets.QDoubleSpinBox(table)
@@ -886,9 +888,26 @@ class ToolingPanel:
                         spin_count.setValue(int(count))
                         table.setCellWidget(row, 0, spin_length)
                         table.setCellWidget(row, 1, spin_count)
+                        if punch:
+                            segment = segment or {}
+                            enabled = QtWidgets.QCheckBox(table)
+                            side = QtWidgets.QComboBox(table)
+                            side.addItem(tr("left"), "left")
+                            side.addItem(tr("right"), "right")
+                            side.setCurrentIndex(int(segment.get("cutout_side") == "right"))
+                            size = QtWidgets.QDoubleSpinBox(table)
+                            size.setDecimals(3)
+                            size.setRange(0.001, 9999.999)
+                            size.setValue(segment.get("cutout_mm", min(10., length / 2)))
+                            enabled.setChecked("cutout_side" in segment)
+                            for control in (side, size):
+                                control.setEnabled(enabled.isChecked())
+                                enabled.toggled.connect(control.setEnabled)
+                            for column, control in enumerate((enabled, side, size), 2):
+                                table.setCellWidget(row, column, control)
 
                     for segment in existing:
-                        add_row(segment["length_mm"], segment["quantity"])
+                        add_row(segment["length_mm"], segment["quantity"], segment)
                     controls = QtWidgets.QHBoxLayout()
                     add_button = QtWidgets.QPushButton(tr("add"))
                     set_action_icon(add_button, "btn_segment_add_row.svg")
@@ -915,15 +934,18 @@ class ToolingPanel:
                     layout.addWidget(error)
 
                     def save():
-                        quantities = {}
+                        rows = []
                         for i in range(table.rowCount()):
                             length, count = (table.cellWidget(i, col) for col in (0, 1))
                             length.interpretText()
                             count.interpretText()
-                            size = length.value()
-                            quantities[size] = quantities.get(size, 0) + count.value()
-                        rows = [{"length_mm": size, "quantity": count}
-                                for size, count in quantities.items()]
+                            item = dict(length_mm=length.value(), quantity=count.value())
+                            if punch and table.cellWidget(i, 2).isChecked():
+                                size = table.cellWidget(i, 4)
+                                size.interpretText()
+                                item.update(cutout_side=table.cellWidget(i, 3).currentData(),
+                                            cutout_mm=size.value())
+                            rows.append(item)
                         try:
                             saved = write_inventory(desc.fcstd_path, rows)
                         except (ValueError, OSError) as exc:

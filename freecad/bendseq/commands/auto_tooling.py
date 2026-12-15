@@ -58,6 +58,7 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
         dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))
         punches.sort(key=lambda p: p.tool_id != getattr(preferred.punch, "tool_id", None))
         error = None
+        conditional_example = None
         example = None
         def record(punch, die, result, detail=""):
             debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
@@ -98,6 +99,9 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                     record(punch, die, "INCOMPLETE", error)
                     continue
                 if report["findings"] or report["conditional_findings"]:
+                    if (not report["findings"] and rejected is not None
+                            and conditional_example is None):
+                        conditional_example = (setup, hits)
                     record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL")
                     continue
                 record(punch, die, "CLEAR")
@@ -109,6 +113,8 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                 # pair to avoid unnecessary changes between operations.
             if op in chosen:
                 break
+        if op not in chosen and conditional_example is not None:
+            example = conditional_example
         if example is not None and rejected is not None:
             rejected[op] = example
         if op in chosen:
@@ -192,6 +198,10 @@ def run(panel, QtCore, QtWidgets):
         if incomplete:
             lines.append(tr("the_check_is_incomplete") + " " +
                          ", ".join(f"{op} ({reason})" for op, reason in incomplete.items()))
+        conditional_ops = [op for op, (_, hits) in previews.items()
+                           if op not in chosen and hits and all(h.get("conditional") for h in hits)]
+        if conditional_ops:
+            lines.append(tr("conditional") + " · " + ", ".join(conditional_ops))
         success = not lines
         if success:
             lines.append(tr("auto_tooling_ok"))
@@ -213,12 +223,6 @@ def run(panel, QtCore, QtWidgets):
         dialog.setWindowTitle(title)
         dialog.setIcon(box.Information if success else box.Warning)
         dialog.setStandardButtons(box.Ok)
-        retry = None
-        if missing and not cycle.manual_tooling.tool_assembly:
-            from ..core.kinematics2d.tooling_assembly import has_native_sections
-            if not has_native_sections(cycle.manual_tooling):
-                retry = dialog.addButton(tr("virtual_tool_length_equals_bend_length"), box.ActionRole)
-                dialog.setDefaultButton(box.Ok)
         if previews:
             lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
             view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
@@ -232,11 +236,7 @@ def run(panel, QtCore, QtWidgets):
                 lines.append(tr("mesh_collisions") + " · " + tr("rejected"))
         dialog.setInformativeText("\n".join(lines[1:]))
         (getattr(dialog, "exec", None) or dialog.exec_)()
-        if retry is not None and dialog.clickedButton() is retry:
-            panel.virtual_tool_len_checkbox.setChecked(True)
-            if cycle.manual_tooling.match_active_bend_length:
-                QtCore.QTimer.singleShot(0, panel._run_auto_tooling)
-        elif view is not None and dialog.clickedButton() is view:
+        if view is not None and dialog.clickedButton() is view:
             panel._show_next_mesh_collision()
     except Exception as exc:
         box.warning(panel, title, tr_message(exc))

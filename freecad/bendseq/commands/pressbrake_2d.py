@@ -1680,7 +1680,7 @@ class _PreviewPanel:
                 super().__init__()
                 self.session: LoadedPartSession | None = None
                 self.tool_library = ToolLibrary25D(library_root=library_root)
-                self.tooling_setup = ToolingSetup2D()
+                self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
                 self.cycle_config = CycleConfig()
                 # Machine cycle is the primary simulation; legacy Bend Only remains selectable.
                 self.execution_mode = CycleExecutionMode.FULL_CYCLE
@@ -1840,40 +1840,6 @@ class _PreviewPanel:
                 self.select_die_combo.currentIndexChanged.connect(self._on_die_combo_changed)
                 t_row3.addWidget(self.select_die_combo, 1)
                 t_layout.addLayout(t_row3)
-
-                # Development virtual tool length & controlled punch end-zone policy
-                self.virtual_tool_len_checkbox = QtWidgets.QCheckBox(
-                    tr("virtual_tool_length_equals_bend_length")
-                )
-                self.virtual_tool_len_checkbox.setChecked(False)
-                self.virtual_tool_len_checkbox.setToolTip(
-                    tr("sets_the_virtual_punch_and_die_length_to_the")
-                )
-                self.virtual_tool_len_checkbox.toggled.connect(self._on_virtual_tool_length_toggled)
-                t_layout.addWidget(self.virtual_tool_len_checkbox)
-
-                ez_row = QtWidgets.QHBoxLayout()
-                ez_row.addWidget(QtWidgets.QLabel(tr("punch_end_zone_mm")))
-                self.end_zone_len_spin = QtWidgets.QDoubleSpinBox()
-                self.end_zone_len_spin.setRange(0.0, 200.0)
-                self.end_zone_len_spin.setDecimals(1)
-                self.end_zone_len_spin.setSingleStep(1.0)
-                self.end_zone_len_spin.setValue(10.0)
-                self.end_zone_len_spin.valueChanged.connect(self._on_end_zone_length_changed)
-                ez_row.addWidget(self.end_zone_len_spin)
-                t_layout.addLayout(ez_row)
-
-                self.allow_end_zone_checkbox = QtWidgets.QCheckBox(
-                    tr("conditional_punch_end_zone_allowance")
-                )
-                self.allow_end_zone_checkbox.setChecked(False)
-                self.allow_end_zone_checkbox.setToolTip(
-                    tr("allows_conditional_overlap_within_the_specified_regions_at_the")
-                )
-                self.allow_end_zone_checkbox.toggled.connect(self._on_allow_end_zone_toggled)
-                t_layout.addWidget(self.allow_end_zone_checkbox)
-                self.tooling_setup.end_zone_length_mm = float(self.end_zone_len_spin.value())
-                self.tooling_setup.allow_end_zone_collision = bool(self.allow_end_zone_checkbox.isChecked())
 
                 self.tooling_status = QtWidgets.QLabel(_tooling_status_text(self.tooling_setup))
                 self.tooling_status.setWordWrap(True)
@@ -2759,22 +2725,6 @@ class _PreviewPanel:
                 self.retract_warning_checkbox.hide()
                 settings_layout.addWidget(cycle_card)
 
-                tool_opts_card, tool_opts_layout = card(tr("tooling_settings"))
-                tool_opts_layout.addWidget(self.virtual_tool_len_checkbox)
-                zone_row = QtWidgets.QGridLayout()
-                zone_row.setHorizontalSpacing(SECTION_GAP)
-                end_zone_caption = QtWidgets.QLabel(
-                    tr("punch_end_zone_mm")
-                )
-                end_zone_caption.setWordWrap(True)
-                zone_row.addWidget(end_zone_caption, 0, 0)
-                zone_row.addWidget(self.end_zone_len_spin, 0, 1)
-                zone_row.setColumnStretch(0, 1)
-                zone_row.setColumnStretch(1, 0)
-                tool_opts_layout.addLayout(zone_row)
-                tool_opts_layout.addWidget(self.allow_end_zone_checkbox)
-                advanced_layout.addWidget(tool_opts_card)
-
                 from freecad.bendseq.core.kinematics2d.operation_cost import OperationWeights
                 preferences = NativePreferences(QtCore)
                 self._operation_weights = {
@@ -3500,7 +3450,8 @@ class _PreviewPanel:
                         message = tr("segment_layout_preview", bend=bend_id)
                         if not tooling.visible:
                             tooling = replace(tooling, visible=True)
-                    if section_preview is None and not inspection and not mesh_hit and not selected:
+                    if (section_preview is None and not inspection and not mesh_hit and not selected
+                            and not tooling.match_active_bend_length):
                         from freecad.bendseq.ui.tool_segment_display import suggested_sections
                         section_preview = suggested_sections(self, math.dist(*fold_state.bends[bend_id].axis_xyz))
                         if section_preview:
@@ -3682,10 +3633,9 @@ class _PreviewPanel:
                     self.pause()
                 if assembly is not None:
                     self.tooling_setup.set_match_active_bend_length(False)
-                    blocked = self.virtual_tool_len_checkbox.blockSignals(True)
-                    self.virtual_tool_len_checkbox.setChecked(False)
-                    self.virtual_tool_len_checkbox.blockSignals(blocked)
                 self.tooling_setup.set_tool_assembly(assembly)
+                if assembly is None:
+                    self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
                 self._machine_pose_fault = None
                 self._last_manual_sequence_report = None
                 self._manual_3d_verdicts.clear()
@@ -3760,6 +3710,11 @@ class _PreviewPanel:
 
             def _on_tool_inventory_changed(self, kind=None, tool_id=None):
                 self._auto_plan = None
+                self._latest_mesh_collision = None
+                self._clear_manual_check_feedback()
+                if self.session is not None:
+                    self._set_collision_views(())
+                    self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
                 self._simulation_layout_key = None
                 if kind is not None:
                     key = str(getattr(kind, "value", kind)).lower()
@@ -4017,39 +3972,6 @@ class _PreviewPanel:
                 except Exception:
                     pass
                 return 0.0
-
-            def _on_virtual_tool_length_toggled(self, enabled: bool):
-                if enabled and self.tooling_setup.tool_assembly is not None:
-                    self._close_tool_assembly_report()
-                    self._apply_tool_assembly(None)
-                self._manual_3d_verdicts.clear()
-                self._manual_retract_verdicts.clear()
-                self._clear_manual_check_feedback()
-                bend_len = self._active_bend_length_mm()
-                if hasattr(self.tooling_setup, "set_match_active_bend_length"):
-                    self.tooling_setup.set_match_active_bend_length(bool(enabled), bend_len)
-                if self.press_cycle is not None and hasattr(self.press_cycle, "set_match_active_bend_length"):
-                    self.press_cycle.set_match_active_bend_length(bool(enabled))
-                self._update_tooling_status_label()
-                self.draw()
-
-            def _on_end_zone_length_changed(self, val: float):
-                self._manual_3d_verdicts.clear()
-                self._manual_retract_verdicts.clear()
-                self._clear_manual_check_feedback()
-                try:
-                    fval = max(0.0, float(val))
-                except (TypeError, ValueError):
-                    return
-                self.tooling_setup.end_zone_length_mm = fval
-                self._update_tooling_status_label()
-
-            def _on_allow_end_zone_toggled(self, enabled: bool):
-                self._manual_3d_verdicts.clear()
-                self._manual_retract_verdicts.clear()
-                self._clear_manual_check_feedback()
-                self.tooling_setup.allow_end_zone_collision = bool(enabled)
-                self._update_tooling_status_label()
 
             def _prompt_end_zone_conditional_dialog(self, bend_id: str, ez_analysis) -> bool:
                 """Confirm an END_ZONE_ONLY punch collision in the selected UI language.
@@ -5907,6 +5829,8 @@ class _PreviewPanel:
                 self._clear_manual_check_feedback()
                 try:
                     self.tooling_setup.select_punch(punch)
+                    if self.tooling_setup.tool_assembly is None:
+                        self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
                 except ToolingError as exc:
                     self.status.setText(str(exc))
                     return
@@ -5935,6 +5859,8 @@ class _PreviewPanel:
                 self._clear_manual_check_feedback()
                 try:
                     self.tooling_setup.select_die(die)
+                    if self.tooling_setup.tool_assembly is None:
+                        self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
                 except ToolingError as exc:
                     self.status.setText(str(exc))
                     return
@@ -6227,6 +6153,7 @@ class _PreviewPanel:
                 self._machine_pose_fault = None
                 self._last_3d_frame_at = -1.0
                 self.tooling_setup.set_tool_assembly(None)
+                self.tooling_setup.set_match_active_bend_length(True)
                 self._close_tool_assembly_report()
                 self._simulation_source = None
                 if prepared_session is None:
@@ -7239,17 +7166,7 @@ class _PreviewPanel:
                 opts = payload["tooling"]
                 try:
                     self.tooling_setup.set_match_active_bend_length(
-                        bool(opts["match_active_bend_length"]),
-                        self._active_bend_length_mm(),
-                    )
-                    self.virtual_tool_len_checkbox.setChecked(
-                        bool(opts["match_active_bend_length"])
-                    )
-                    self.end_zone_len_spin.setValue(
-                        float(opts["end_zone_length_mm"])
-                    )
-                    self.allow_end_zone_checkbox.setChecked(
-                        bool(opts["allow_end_zone_collision"])
+                        True, self._active_bend_length_mm(),
                     )
                     self.retract_warning_checkbox.setChecked(
                         bool(payload["simulation"]["retract_warning"])
@@ -7261,6 +7178,7 @@ class _PreviewPanel:
                     try:
                         assembly = self._calculate_common_tool_assembly(prefix or order)
                         self._verify_tool_assembly_geometry(assembly)
+                        self.tooling_setup.set_match_active_bend_length(False)
                         self.tooling_setup.set_tool_assembly(assembly)
                     except Exception as exc:
                         warnings.append(tr("tool_section_assembly_could_not_be_restored") + str(exc))
@@ -7677,8 +7595,6 @@ class _PreviewPanel:
                     self.manual_simulate_btn, self.manual_order_input,
                     self.saved_sequences_btn, self.add_part_btn,
                     self.select_punch_combo, self.select_die_combo,
-                    self.virtual_tool_len_checkbox,
-                    self.allow_end_zone_checkbox, self.end_zone_len_spin,
                     self.tool_library_btn, self.move_up_btn,
                     self.move_down_btn, self.restore_order_btn,
                     self.manual_undo_btn, self.manual_clear_btn,
