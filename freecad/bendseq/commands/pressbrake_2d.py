@@ -3471,7 +3471,9 @@ class _PreviewPanel:
                         selected = self._collision_preview_tools[op]
                         message = tr("auto_tooling") + " · " + tr("rejected") + " · " + message
                     tooling = selected or self.tooling_setup
-                    if selected:
+                    if selected and selected.die is None:
+                        message = tr("auto_tooling_failed") + " " + op
+                    elif selected:
                         message += f" · {selected.punch.name} / {selected.die.name}"
                     stations, contact, gauge_note = self._coin_backgauge_positions(
                         self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
@@ -7598,6 +7600,8 @@ class _PreviewPanel:
                     if report["pending"]:
                         details += "\n" + tr("remaining", order=", ".join(report["pending"]))
                         reason = report["reason"]
+                        if reason == "UNASSIGNED_TOOLING":
+                            reason = tr("auto_tooling_failed") + " " + ", ".join(report["unassigned"])
                         details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
                     self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
                     self._mesh_task_result_identity = self._mesh_collision_identity

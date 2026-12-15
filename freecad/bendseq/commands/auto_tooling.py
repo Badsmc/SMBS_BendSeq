@@ -4,7 +4,7 @@ from math import dist
 
 from ..core.kinematics2d.flange_die_check import assess_flanges
 from ..core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
-from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
+from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event
 from ..ui.localization import tr, tr_message
@@ -115,6 +115,18 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
     return chosen, blocked, incomplete
 
 
+def operation_plan(steps, chosen, manual):
+    # Missing keys mean manual mode. Explicit empty setups keep failed
+    # operations distinct, including when the entire search failed.
+    plan = dict(chosen)
+    for step in steps:
+        if step.operation_id not in chosen:
+            plan[step.operation_id] = ToolingSetup2D(
+                visible=False, match_active_bend_length=manual.match_active_bend_length)
+            debug_event("AUTO_TOOLING_UNASSIGNED", operation=step.operation_id)
+    return plan
+
+
 def run(panel, QtCore, QtWidgets):
     if panel._task_progress_busy or panel.timer.isActive():
         return
@@ -142,8 +154,9 @@ def run(panel, QtCore, QtWidgets):
             rejected=previews, alternatives=alternatives)
         if key != panel._tool_plan_key():
             raise ValueError(tr("part_sequence_or_tooling_has_changed"))
-        panel._auto_plan = (key, chosen)
-        cycle.bind_operation_tools(chosen)
+        plan = operation_plan(steps, chosen, cycle.manual_tooling)
+        panel._auto_plan = (key, plan)
+        cycle.bind_operation_tools(plan)
         panel._backgauge_preview_cache.clear()
         panel._latest_mesh_collision = None
         panel._set_collision_views(
@@ -162,7 +175,7 @@ def run(panel, QtCore, QtWidgets):
         if success:
             lines.append(tr("auto_tooling_ok"))
         else:
-            lines.append(tr("auto_tooling_fallback"))
+            lines.append("Mesh · " + tr("the_check_is_incomplete"))
         panel.status.setText(lines[0])
         summary_count = len(lines)
         for op, setup in chosen.items():

@@ -264,6 +264,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
     tool_cache = {}
     finished, findings, unresolved = [], [], []
+    unassigned = []
     unconfirmed_crossings = 0
     forming_contact_slivers = []
     conditional_findings = []
@@ -285,6 +286,11 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             if progress is not None:
                 progress(index, len(order), operation_id)
             source = operation_tools.get(operation_id, fallback)
+            if operation_id in operation_tools and source.die is None:
+                unassigned.append(operation_id)
+                step = sequence.operation_steps[start_index + index]
+                sequence.fold_state.set_angle(step.bend_id, step.target_angle_deg)
+                continue
             if operation_tools:
                 cycle.tooling = tooling = copy(source)
             cycle._sync_bounds_and_orientation_for_active_bend()
@@ -406,11 +412,12 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     except Exception as exc:
         reason = f"{type(exc).__name__}: {exc}"
     return {
-        "completed": finished, "pending": list(order[len(finished):]),
+        "completed": finished, "pending": [op for op in order if op not in finished],
+        "unassigned": unassigned,
         "findings": findings, "unresolved": unresolved,
         "forming_contact_slivers": forming_contact_slivers,
         "conditional_findings": conditional_findings,
         "mesh_crossings_without_occ_penetration": unconfirmed_crossings,
-        "samples": samples, "reason": reason,
+        "samples": samples, "reason": reason or ("UNASSIGNED_TOOLING" if unassigned else ""),
         "elapsed_seconds": perf_counter()-start,
     }

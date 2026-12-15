@@ -120,6 +120,9 @@ class AutoToolingTest(unittest.TestCase):
             stroke = width / 2 * math.tan(math.pi/6) - 3.5 * (1/math.cos(math.pi/6) - 1)
             self.assertAlmostEqual(cycle.preview_workpiece_support_zm(), 2.5 - stroke)
             self.assertAlmostEqual(expected.ram_z_mm, 1.5 - stroke)
+        cycle.bind_operation_tools(auto.operation_plan(self.steps, {}, manual))
+        self.assertIsNone(cycle.tooling.die)
+        self.assertIsNone(cycle.tooling.punch)
         cycle.bind_operation_tools({})
         self.assertIs(cycle.tooling, manual)
         self.assertEqual(cycle.coupled_kinematics.die_opening_v_mm, 16.)
@@ -169,7 +172,7 @@ class AutoToolingTest(unittest.TestCase):
         poses, loaded = [], []
         preview = NS(sequence=Sequence(), tooling=self.cycle.tooling, config=None,
                      loading_orientation_by_bend={}, assisted_retract_preview_bends=set())
-        plan = {op: NS(match_active_bend_length=True, name=name)
+        plan = {op: NS(match_active_bend_length=True, name=name, die="V12")
                 for op, name in (("B02", "P1"), ("B01", "P2"))}
 
         def trees(tooling, length, check):
@@ -178,6 +181,17 @@ class AutoToolingTest(unittest.TestCase):
 
         with patch.multiple(mesh, PressCycleController=Cycle, _native_tool_trees=trees,
                             _sheet_triangles=lambda *args: [("panel", ())]):
+            partial = auto.operation_plan(self.steps, {"B01": plan["B01"]}, preview.tooling)
+            self.assertIsNone(partial["B02"].die)
+            self.assertFalse(partial["B02"].visible)
+            result = mesh.screen_mesh_sequence(self.session, preview, tuple(plan), operation_tools=partial)
+            self.assertEqual(result["pending"], ["B02"], result)
+            self.assertEqual(result["completed"], ["B01"], result)
+            self.assertEqual(result["reason"], "UNASSIGNED_TOOLING")
+            self.assertEqual(loaded, [("P2", 50)])
+            self.assertEqual(poses, [("B01", {"B02": 90})])
+            poses.clear()
+            loaded.clear()
             full = mesh.screen_mesh_sequence(self.session, preview, tuple(plan), operation_tools=plan)
             single = mesh.screen_mesh_sequence(self.session, preview, ("B01",),
                                                operation_tools=plan, start_index=1)
