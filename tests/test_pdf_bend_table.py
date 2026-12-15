@@ -21,17 +21,17 @@ class BendTableTest(unittest.TestCase):
         self.assertEqual(outside_flange(self.session, "B"), "—")
 
     def test_pages_assignments_and_visibility(self):
-        ops = [NS(operation_id=str(i), bend_id="A", target_angle_deg=-47) for i in range(10)]
+        ops = [NS(operation_id=str(i), bend_id="A", target_angle_deg=-47) for i in range(16)]
         options = PdfOptions()
         args = (self.session, "A&B", ops, ["23.65"]*len(ops), NS(punch=NS(name="P1")),
-                {"9":NS(punch=NS(name="P2"))}, [], options, None, None, {}, lambda a:"Down")
+                {"15":NS(punch=NS(name="P2"))}, [], options, None, None, {}, lambda a:"Down")
         first, last = bend_tables(*args)
         self.assertIn("A&amp;B", first)
         self.assertIn("1.50 mm", first)
-        self.assertEqual(first.count("P1"), 5)
+        self.assertEqual(first.count("P1"), 15)
         self.assertIn("P2", last)
         self.assertIn("47.00°", last)
-        self.assertIn("10", last)
+        self.assertIn(">16</b>", last)
         options.visible["punch"] = False
         options.content["gauge_text"] = False
         html = next(bend_tables(*args))
@@ -44,3 +44,17 @@ class BendTableTest(unittest.TestCase):
         colors = bend_colors(ops + [ops[1]])
         self.assertEqual(len(set(colors.values())), 60)
         self.assertEqual(colors["1"], bend_colors(ops[:2])["1"])
+
+    def test_fill_columns_before_continuing(self):
+        for landscape, limit in ((False, 15), (True, 20)):
+            for count in (4, 10, limit, limit+1, 2*limit+3):
+                with self.subTest(landscape=landscape, count=count):
+                    ops = [NS(operation_id=f"OP{i}", bend_id="A", target_angle_deg=90)
+                           for i in range(1, count+1)]
+                    opts = PdfOptions(landscape=landscape)
+                    opts.content.update(gauge_text=False, tool_details=False)
+                    blocks = list(bend_tables(self.session, "Demo", ops, [], None, {}, [], opts,
+                                              None, None, {}, lambda _: "Up"))
+                    self.assertEqual(len(blocks), (count+limit-1)//limit)
+                    for i in range(1, count+1):
+                        self.assertIn(f">OP{i}</td>", blocks[(i-1)//limit])

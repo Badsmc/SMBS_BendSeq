@@ -5,7 +5,7 @@ from math import dist
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from freecad.bendseq.ui.pdf_bend_table import bend_colors, bend_tables, reference_columns
+from freecad.bendseq.ui.pdf_bend_table import bend_colors, bend_tables, reference_columns, reference_width
 from freecad.bendseq.ui.pdf_export_options import (
     PdfOptions, face_layer, visible_faces, current_collision_hits, collision_box_faces,
 )
@@ -922,7 +922,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         sheets = []
         if reference:
             cols = reference_columns(len(operations), options.landscape)
-            text_width = max(960 if options.landscape else 670, cols*100)
+            text_width = reference_width(cols, options.landscape)
             table = "".join(reference)
             if flat and len(reference) == 1 and (not options.landscape or cols <= 4):
                 if options.landscape:

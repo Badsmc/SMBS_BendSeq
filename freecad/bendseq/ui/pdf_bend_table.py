@@ -1,6 +1,6 @@
 """Operator reference table for the English bend instruction PDF."""
 from html import escape
-from math import ceil, isfinite, radians, sqrt, tan
+from math import isfinite, radians, tan
 from colorsys import hls_to_rgb
 
 from freecad.bendseq.core.kinematics2d.gauge_preview import local_flange_boundaries
@@ -26,9 +26,12 @@ def bend_colors(operations):
 
 
 def reference_columns(count, landscape):
-    # Balance the last row and grow both dimensions for very long sequences.
-    limit = max(9 if landscape else 6, ceil(sqrt(count * (6 if landscape else 3))))
-    return ceil(count / ceil(count / limit))
+    """Fill the current strip before starting another on the same sheet."""
+    return min(count, 20 if landscape else 15)
+
+
+def reference_width(columns, landscape):
+    return max(960 if landscape else 670, 155 + 76*columns)
 
 
 def _outside_correction(bend):
@@ -86,11 +89,14 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         thickness = getattr(zone, "thickness_mm", None)
     metal = f"{thickness:.2f} mm" if thickness and isfinite(thickness) and thickness > 0 else "—"
     capacity = reference_columns(len(operations), options.landscape)
+    text_width = reference_width(capacity, options.landscape)
+    label_pct = min(26, 15000/text_width)
+    cell_pct = (100-label_pct)/capacity
+    width = min(100, int(text_width*cell_pct/100)-15)
     inks = bend_colors(operations)
     for start in range(0, len(operations), capacity):
         ops = operations[start:start+capacity]
         numbers = range(start+1, start+1+len(ops))
-        width = max(38, min(100, (700 if options.landscape else 465)//capacity-10))
         rows = [
             ("Bend no.", [f'<b style="color:{inks[op.bend_id]}">{n:02d}</b><br>{escape(op.operation_id)}' for n, op in zip(numbers, ops)]),
             ("Direction", [escape(direction(op.target_angle_deg)) for op in ops]),
@@ -112,9 +118,11 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         html += '<table width="100%" cellspacing="2" cellpadding="4">'
         for i, (title, cells) in enumerate(rows):
             bg = "#dceafb" if not i else "#f0f4f9" if i%2 else "#f9fafc"
-            html += f'<tr bgcolor="{bg}"><td width="26%" valign="middle"><b>{title}</b></td>'
+            html += f'<tr bgcolor="{bg}"><td width="{label_pct:.3f}%" valign="middle"><b>{title}</b></td>'
             for cell in cells:
-                html += f'<td width="{74/len(ops):.2f}%" align="center" valign="middle">{cell}</td>'
+                html += f'<td width="{cell_pct:.3f}%" align="center" valign="middle">{cell}</td>'
+            if len(ops) < capacity:
+                html += f'<td bgcolor="#ffffff" width="{(capacity-len(ops))*cell_pct:.3f}%"></td>'
             html += "</tr>"
         html += "</table>"
         if start+capacity >= len(operations) and options.includes("gauge_text"):
