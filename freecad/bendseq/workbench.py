@@ -210,12 +210,12 @@ class SMBSWorkbench(Workbench):
         # Commands have a single home. The toolbar follows the operator's
         # workflow, while the menu contains the less frequent utilities.
         toolbar = [
-            CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
+            CMD_DXF_MANUAL, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
             "Separator", CMD_SETTINGS,
         ]
-        menu = [CMD_DXF_MANUAL, CMD_SEQUENCE_CATALOG, "Separator",
+        menu = [CMD_SEQUENCE_CATALOG, "Separator",
                 "SMBS_ToolLayout", CMD_INFORMATION]
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)

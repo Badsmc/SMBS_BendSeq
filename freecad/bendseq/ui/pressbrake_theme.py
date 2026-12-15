@@ -23,7 +23,7 @@ def section_card(QtCore, QtWidgets, title: str):
     frame = QtWidgets.QFrame()
     frame.setObjectName("SMBS_SectionCard")
     frame.setStyleSheet(
-        "QFrame#SMBS_SectionCard { background-color: palette(base);"
+        "QFrame#SMBS_SectionCard { border: 1px solid palette(mid);"
         " border-radius: 10px; }"
     )
     layout = QtWidgets.QVBoxLayout(frame)
@@ -42,19 +42,12 @@ def style_action(button, primary=False, compact=False):
     button.setProperty("bendseqAction", True)
     height = button.fontMetrics().height() + (10 if compact else 14)
     button.setMinimumHeight(height)
-    # Select by property because several controls also have stable automation IDs.
-    selector = '*[bendseqAction="true"]'
-    accent = primary and not hasattr(button, "setToolButtonStyle")
-    fill = "palette(highlight)" if accent else "palette(button)"
-    ink = "palette(highlighted-text)" if accent else "palette(button-text)"
-    button.setStyleSheet(
-        f"{selector} {{border-radius: {CORNER_RADIUS}px; border: 1px solid transparent;"
-        f"padding: 2px {3 if compact else 8}px; background-color: {fill}; color: {ink};}}"
-        f"{selector}:hover:enabled, {selector}:focus {{border-color: palette(highlight);}}"
-        f"{selector}:pressed, {selector}:checked {{background-color: palette(midlight);"
-        "color: palette(button-text); border-color: palette(highlight);}"
-        f"{selector}:disabled {{background-color: transparent; color: palette(mid);}}"
-    )
+    # FreeCAD stylesheets can override the application palette. Leave all
+    # foreground/background pairs and disabled states to the host style.
+    if primary:
+        font = button.font()
+        font.setBold(True)
+        button.setFont(font)
     if not button.toolTip():
         button.setToolTip(button.text())
     return button
@@ -65,14 +58,7 @@ def style_tabs(tabs):
     bar = tabs.tabBar()
     bar.setExpanding(False)
     bar.setUsesScrollButtons(True)
-    bar.setStyleSheet(
-        "QTabBar::tab {padding: 6px 12px; margin: 2px; border-radius: 7px;"
-        " border: 1px solid transparent; color: palette(window-text);}"
-        "QTabBar::tab:selected {background-color: palette(base); color: palette(text);"
-        " border-color: palette(mid);}"
-        "QTabBar::tab:hover:!selected {background-color: palette(button);}"
-        "QTabBar::tab:focus {border-color: palette(highlight);}"
-    )
+    bar.setDrawBase(False)
 
 
 def classify_status(message: str) -> tuple[str, str]:

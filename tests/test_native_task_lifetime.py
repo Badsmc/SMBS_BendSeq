@@ -60,7 +60,7 @@ class TaskLifecycleTest(unittest.TestCase):
         self.form=Widget()
         self.children=[]
         for name in ("_task_stack","status","task_progress","_task_status_chip",
-                     "_task_progress_caption","_task_result_icons","show_task_panel_btn"):
+                     "_task_progress_caption","_task_result_icons","mesh_show_collision_btn","show_task_panel_btn"):
             w=Widget()
             w.parent=self.form
             setattr(self.ws,name,w)

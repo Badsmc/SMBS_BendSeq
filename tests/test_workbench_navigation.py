@@ -21,6 +21,7 @@ class NavigationTest(unittest.TestCase):
                 self.assertEqual(wb.CMD_FAST in commands, fast)
                 self.assertLess(bar.index(wb.CMD_AUTO_TOOLING), bar.index(wb.CMD_MESH))
                 self.assertLess(bar.index(wb.CMD_MESH), bar.index(wb.CMD_BEND_INSTRUCTIONS_PDF))
+                self.assertEqual(bar[0], wb.CMD_DXF_MANUAL)
                 self.assertIn("SMBS_ToolLayout", menu)
                 for command in commands:
                     self.assertIn(command, wb.COMMANDS_MAP)

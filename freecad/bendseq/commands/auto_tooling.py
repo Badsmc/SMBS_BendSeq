@@ -34,7 +34,7 @@ def candidate_setup(base, punch, die, length, clamps=None):
     return setup
 
 
-def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None):
+def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None):
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
@@ -48,6 +48,7 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
         dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))
         punches.sort(key=lambda p: p.tool_id != getattr(preferred.punch, "tool_id", None))
         error = None
+        example = None
         for die in dies:
             if step.bend_id in short[die.tool_id]:
                 continue
@@ -63,6 +64,14 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                 except Exception as exc:
                     error = tr_message(exc) or type(exc).__name__
                     continue
+                if previews is not None:
+                    # Keep one coherent tool pose per operation, preferring
+                    # confirmed interference to conditional end-zone overlap.
+                    hits = tuple(report["findings"]) + tuple(
+                        dict(hit, conditional=True) for hit in report["conditional_findings"])
+                    if hits and (example is None or
+                                 (example[1][0].get("conditional") and report["findings"])):
+                        example = (setup, hits)
                 if report["pending"] or report["unresolved"] or not report["samples"]:
                     error = (tr("auto_tooling_timeout") if report["reason"] == "TIME_BUDGET"
                              else tr_message(report["reason"]) or tr("the_check_is_incomplete"))
@@ -73,6 +82,8 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
             if op in chosen:
                 break
         if op not in chosen:
+            if example is not None:
+                previews[op] = example
             if error:
                 incomplete[op] = error
             else:
@@ -100,15 +111,19 @@ def run(panel, QtCore, QtWidgets):
     try:
         cycle = panel._ensure_press_cycle_controller()
         key = panel._tool_plan_key()
+        previews = {}
         chosen, blocked, incomplete = select_tools(
             panel.session, cycle, steps, panel.tool_library.list_tools(), *mesh_defaults(), progress,
-            None if cycle.tooling.match_active_bend_length else panel._current_clamp_config())
+            None if cycle.tooling.match_active_bend_length else panel._current_clamp_config(),
+            previews=previews)
         if key != panel._tool_plan_key():
             raise ValueError(tr("part_sequence_or_tooling_has_changed"))
         panel._auto_plan = (key, chosen)
-        panel._mesh_collision_hits = ()
-        panel._mesh_collision_index = panel._latest_mesh_collision = None
-        panel.mesh_show_collision_btn.hide()
+        panel._latest_mesh_collision = None
+        panel._set_collision_views(
+            tuple(hit for _, hits in previews.values() for hit in hits),
+            {op: setup for op, (setup, _) in previews.items()},
+        )
         panel._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
         panel._update_3d_preview(force=True)
         lines = []
@@ -124,6 +139,9 @@ def run(panel, QtCore, QtWidgets):
             lines.append(tr("auto_tooling_fallback"))
         panel.status.setText(lines[0])
         lines.extend(f"{op} · {s.punch.name} / {s.die.name}" for op, s in chosen.items())
+        if previews:
+            lines.append("\n" + tr("show_collision_in_3d"))
+            lines.extend(f"{op} · {s.punch.name} / {s.die.name}" for op, (s, _) in previews.items())
         (box.information if success else box.warning)(panel, title, "\n".join(lines))
     except Exception as exc:
         box.warning(panel, title, tr_message(exc))

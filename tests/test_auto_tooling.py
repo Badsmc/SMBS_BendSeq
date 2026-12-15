@@ -43,6 +43,29 @@ class AutoToolingTest(unittest.TestCase):
                         conditional_findings=[{}], reason="TIME_BUDGET")
         self.assertEqual(self.select(check), ({}, ["B02"], {"B01": auto.tr("auto_tooling_timeout")}))
 
+    def test_only_unsolved_operations_retain_a_collision_example(self):
+        def check(session, cycle, order, operation_tools, **kw):
+            op, = order
+            first = operation_tools[op].punch.tool_id == "P1"
+            hit = {"operation": op, "sampled_machine_pose": {"ram_z_mm": 4}}
+            return dict(pending=[], unresolved=[], samples=15,
+                        findings=[hit] if op == "B01" and not first else [],
+                        conditional_findings=[hit] if first else [])
+
+        previews = {}
+        with patch.object(auto, "screen_mesh_sequence", side_effect=check):
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps, self.tools, 30, 0.001,
+                lambda *args: None, previews=previews)
+        self.assertEqual(list(chosen), ["B02"])
+        self.assertEqual(blocked, ["B01"])
+        self.assertFalse(errors)
+        self.assertEqual(list(previews), ["B01"])
+        tools, hits = previews["B01"]
+        self.assertEqual(tools.punch.tool_id, "P2")
+        self.assertFalse(hits[0].get("conditional"))
+        self.assertEqual(hits[0]["operation"], "B01")
+
     def test_empty_library(self):
         self.tools.clear()
         self.assertEqual(self.select(None), ({}, ["B02", "B01"], {}))

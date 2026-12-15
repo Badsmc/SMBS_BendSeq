@@ -742,6 +742,7 @@ class _SMBSNativeTaskPanel:
             workspace._task_stack, workspace.status,
             workspace.task_progress, workspace._task_status_chip,
             workspace._task_progress_caption, workspace._task_result_icons,
+            workspace.mesh_show_collision_btn,
         ):
             if not workspace._qt_is_valid(child):
                 continue
@@ -935,6 +936,11 @@ def show_workspace_controls(workspace, tab=None):
     row.addWidget(workspace._task_progress_caption)
     footer_layout.addLayout(row)
     footer_layout.addWidget(workspace.task_progress)
+    footer_layout.addWidget(workspace.mesh_show_collision_btn)
+    workspace.mesh_show_collision_btn.setVisible(bool(
+        workspace.session is not None and workspace._mesh_collision_hits
+        and workspace._mesh_collision_identity == workspace._mesh_preview_identity()
+    ))
     workspace.status.setObjectName("SMBS_StatusLabel")
     workspace.status.setWordWrap(True)
     workspace.status.setMaximumHeight(16777215)
@@ -1702,6 +1708,7 @@ class _PreviewPanel:
                 self._fast_advisory_orientation_keys: set[str] = set()
                 self._last_manual_sequence_report = None
                 self._latest_mesh_collision = None
+                self._collision_preview_tools = {}
                 self._mesh_collision_hits = ()
                 self._mesh_collision_index = None
                 self._mesh_collision_identity = None
@@ -2225,9 +2232,8 @@ class _PreviewPanel:
                 self._task_status_chip.setProperty("state", "ready")
                 self._task_status_chip.setStyleSheet(
                     "QLabel#SMBS_StatusChip {padding: 3px 7px; border-radius: 6px;"
-                    "background: palette(base); color: palette(text);}"
-                    'QLabel#SMBS_StatusChip[state="running"] {background: palette(highlight);'
-                    'color: palette(highlighted-text);}'
+                    "border: 1px solid palette(mid);}"
+                    'QLabel#SMBS_StatusChip[state="running"] {border: 1px solid palette(highlight);}'
                     'QLabel#SMBS_StatusChip[state="warning"], QLabel#SMBS_StatusChip[state="unverified"]'
                     ' {border: 1px solid #d99014;}'
                     'QLabel#SMBS_StatusChip[state="error"] {border: 1px solid #e45449;}'
@@ -2440,8 +2446,7 @@ class _PreviewPanel:
                     "QTreeWidget#SMBS_Operations {border: 1px solid palette(mid); border-radius: 8px;}"
                     "QTreeWidget#SMBS_Operations::item {padding: 4px 2px;}"
                     "QHeaderView::section {padding: 4px; border: none;"
-                    " border-bottom: 1px solid palette(mid); background-color: palette(window);"
-                    " color: palette(window-text);}"
+                    " border-bottom: 1px solid palette(mid);}"
                 )
                 self.operations.setMaximumHeight(16777215)
                 self.operations.setSizePolicy(
@@ -2666,7 +2671,7 @@ class _PreviewPanel:
                 cancel_edit.clicked.connect(lambda: finish_sequence(cancel=True))
                 # One shared collision navigator follows the Mesh result across pages.
                 self.mesh_show_collision_btn = style_action(
-                    QtWidgets.QToolButton(), compact=True,
+                    QtWidgets.QPushButton(tr("show_collision_in_3d"), self), compact=True,
                 )
                 self.mesh_show_collision_btn.setToolTip(
                     tr("show_the_next_confirmed_collision_return_to_the_standard")
@@ -2674,8 +2679,6 @@ class _PreviewPanel:
                 self.mesh_show_collision_btn.clicked.connect(self._show_next_mesh_collision)
                 self.mesh_show_collision_btn.hide()
                 self.mesh_show_collision_btn.setAccessibleName(tr("mesh_next_view"))
-                self.mesh_show_collision_btn.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
-                self._task_result_icons.layout().addWidget(self.mesh_show_collision_btn)
 
                 # RETRACT warning belongs to Settings, not Simulation.
                 self.retract_warning_checkbox = QtWidgets.QCheckBox(
@@ -3460,6 +3463,9 @@ class _PreviewPanel:
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
                     op = mesh_hit["operation"] if mesh_hit else self.session.controller.active_operation_id
                     selected = None if inspection or show_proposal else self._operation_tools().get(op)
+                    if mesh_hit and op in self._collision_preview_tools:
+                        selected = self._collision_preview_tools[op]
+                        message = tr("auto_tooling") + " · " + message
                     tooling = selected or self.tooling_setup
                     if selected:
                         message += f" · {selected.punch.name} / {selected.die.name}"
@@ -3726,6 +3732,7 @@ class _PreviewPanel:
                 self._manual_retract_verdicts.clear()
                 self._conditional_bends_status.clear()
                 self._latest_mesh_collision = None
+                self._collision_preview_tools = {}
                 self._mesh_collision_hits = ()
                 self._mesh_collision_index = None
                 self._mesh_collision_identity = None
@@ -7321,6 +7328,8 @@ class _PreviewPanel:
 
             def _run_auto_tooling(self):
                 from .auto_tooling import run
+                if self._native_task_panel is None:
+                    show_workspace_controls(self, tab=1)
                 run(self, QtCore, QtWidgets)
 
             def _tool_plan_key(self):
@@ -7338,6 +7347,18 @@ class _PreviewPanel:
                     tuple(self.session.controller.operation_steps),
                     self._effective_operation_orientation_map(),
                     frozenset(self._fast_advisory_orientation_keys), interface_language(),
+                )
+
+            def _set_collision_views(self, hits, preview_tools=None):
+                if self._mesh_collision_index is not None or hits:
+                    self._collision_display_active = False
+                self._mesh_collision_index = None
+                self._mesh_collision_hits = tuple(hits)
+                self._collision_preview_tools = preview_tools or {}
+                self._mesh_collision_identity = self._mesh_preview_identity()
+                self.mesh_show_collision_btn.setText(tr("show_collision_in_3d"))
+                self.mesh_show_collision_btn.setVisible(
+                    bool(hits) and self._native_task_panel is not None
                 )
 
             def _mesh_view_groups(self):
@@ -7359,6 +7380,9 @@ class _PreviewPanel:
                 index = 0 if index is None else index + 1
                 self._collision_display_active = index < len(self._mesh_view_groups())
                 self._mesh_collision_index = index if self._collision_display_active else None
+                self.mesh_show_collision_btn.setText(
+                    tr("mesh_next_view") if self._collision_display_active else tr("show_collision_in_3d")
+                )
                 self._open_coin_preview()
 
             def _open_mesh_menu(self):
@@ -7522,15 +7546,10 @@ class _PreviewPanel:
                     )
                     self._latest_mesh_collision = latest_collision
                     _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
-                    if self._mesh_collision_index is not None:
-                        self._collision_display_active = False
-                    self._mesh_collision_index = None
-                    self._mesh_collision_hits = (
+                    self._set_collision_views(
                         tuple(report["findings"])
                         + tuple({**hit, "conditional": True} for hit in report["conditional_findings"])
                     )
-                    self._mesh_collision_identity = self._mesh_preview_identity()
-                    self.mesh_show_collision_btn.setVisible(bool(self._mesh_collision_hits))
                     if self._mesh_collision_hits:
                         self._collision_display_active = False
                         self._show_next_mesh_collision()
@@ -8469,7 +8488,7 @@ class _PreviewPanel:
                 scene.clear()
                 self._flat_drawn_operation_ids = ()
                 if self.session is None:
-                    scene.addSimpleText(tr("flat_pattern_not_loaded"))
+                    scene.addSimpleText(tr("flat_pattern_not_loaded")).setBrush(view.palette().text())
                     return
                 polygon_pen = QtGui.QPen(QtGui.QColor("#738194"))
                 polygon_pen.setWidthF(0.35)
@@ -8517,7 +8536,7 @@ class _PreviewPanel:
                         if staged or not self._manual_selection_enabled
                         else bool(steps) and steps[-1].bend_id == bend_id
                     )
-                    color = "#e67e22" if active else ("#219653" if chosen else "#2864ac")
+                    color = "#a54400" if active else ("#12633b" if chosen else "#204e89")
                     pen = QtGui.QPen(QtGui.QColor(color))
                     pen.setWidthF(2.3 if active else 1.4)
                     pen.setCosmetic(True)

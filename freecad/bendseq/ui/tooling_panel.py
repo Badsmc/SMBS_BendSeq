@@ -90,7 +90,7 @@ class ToolingPanel:
                     self.info_group = QtWidgets.QFrame()
                     self.info_group.setObjectName("SMBS_SectionCard")
                     self.info_group.setStyleSheet(
-                        "QFrame#SMBS_SectionCard {background: palette(base); border-radius: 10px;}"
+                        "QFrame#SMBS_SectionCard {border: 1px solid palette(mid); border-radius: 10px;}"
                     )
                     info_layout = QtWidgets.QVBoxLayout(self.info_group)
                     info_layout.setContentsMargins(
