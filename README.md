@@ -111,7 +111,7 @@ FAST proposes bend sequences. Mesh checks sampled positions of the part against 
 
 For a session linked to a SheetMetal unfold, saving the document in FreeCAD with **Ctrl+S** embeds SMBS session data in the `.FCStd`. Keep the external tooling files available when moving the project to another installation. See [FCStd save and restore](docs/FCSTD_NATIVE_AUTOSAVE.md) for details.
 
-To investigate an error, enable **Log SMBS activity and FreeCAD crashes** in SMBS settings and reproduce the problem. The desktop log is named `SMBS_debug_log.json`. Include the FreeCAD version, the SMBS version and commit, and the steps to reproduce the issue when reporting it. [Report an issue](https://github.com/Badsmc/SMBS_BendSeq/issues).
+To investigate an error, set `debug=true` under `[Features]` in the installed add-on’s `settings.ini`, restart FreeCAD and activate PressBrakeSim. Reproduce the problem, then restore `debug=false` and restart. This switch overrides saved GUI preferences. Existing logs are preserved and may contain document paths and geometry. The desktop log is named `SMBS_debug_log.json`. Include the FreeCAD version, the SMBS version and commit, and the steps to reproduce the issue when reporting it. [Report an issue](https://github.com/Badsmc/SMBS_BendSeq/issues).
 
 See the [tooling library notes](freecad/bendseq/resources/default_toollibrary/README.md) for local tooling setup.
 

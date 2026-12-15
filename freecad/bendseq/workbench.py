@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from freecad.bendseq.feature_flags import is_fast_search_enabled
+from freecad.bendseq.feature_flags import is_fast_search_enabled, is_debug_enabled
 
 try:
     import FreeCADGui
@@ -237,18 +237,17 @@ class SMBSWorkbench(Workbench):
         self.appendToolbar(self.MenuText, toolbar)
 
     def Activated(self) -> None:
-        from freecad.bendseq.ui.native_preferences import NativePreferences
-        from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-        preferences = NativePreferences()
-        set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
-        # Restore optional probes only for an already loaded workspace.
-        import sys
-        command_module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
-        if command_module is not None:
-            from freecad.bendseq.ui.lifecycle_debug import install
-            if command_module.get_workspace_widget() is not None:
-                core, _, widgets = command_module._qt()
-                install(core, widgets)
+        if is_debug_enabled():
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
+            set_debug_log_enabled(True)
+            # Restore optional probes only for an already loaded workspace.
+            import sys
+            command_module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
+            if command_module is not None:
+                from freecad.bendseq.ui.lifecycle_debug import install
+                if command_module.get_workspace_widget() is not None:
+                    core, _, widgets = command_module._qt()
+                    install(core, widgets)
         _show_manufacturing_disclaimer()
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
@@ -315,6 +314,9 @@ class SMBSWorkbench(Workbench):
                 )
 
     def Deactivated(self) -> None:
+        if is_debug_enabled():
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
+            set_debug_log_enabled(False)
         # Never leave QApplication-wide hooks in other FreeCAD workbenches.
         import sys
         lifecycle = sys.modules.get("freecad.bendseq.ui.lifecycle_debug")

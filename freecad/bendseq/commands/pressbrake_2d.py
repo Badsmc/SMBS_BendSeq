@@ -28,7 +28,7 @@ from freecad.bendseq.icon_theme import set_action_icon
 
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
     debug_event as _desktop_debug_event,
-    desktop_directory as _debug_desktop_directory,
+    is_debug_log_enabled,
 )
 from freecad.bendseq.core.kinematics2d.fold_sequence import (
     BendSequenceController,
@@ -1175,7 +1175,6 @@ class PressBrake2DCommand:
         main = Gui.getMainWindow()
         # Lifetime instrumentation is strictly optional and only runs when
         # the user's explicit Debug Log preference is enabled.
-        from freecad.bendseq.core.kinematics2d.developer_debug_log import is_debug_log_enabled
         if is_debug_log_enabled():
             from freecad.bendseq.ui.lifecycle_debug import install
             install(QtCore, QtWidgets)
@@ -1265,7 +1264,7 @@ class PressBrake2DCommand:
                     _desktop_debug_event(
                         "WORKSPACE_UNEXPECTED_DELETE_BLOCKED",
                         object_name=watched.objectName(),
-                        stack=traceback.format_stack(limit=24),
+                        stack=traceback.format_stack(limit=24) if is_debug_log_enabled() else None,
                     )
                     return True
                 return False
@@ -1692,7 +1691,7 @@ class _PreviewPanel:
                 self._trace_directory = (
                     _pressbrake_user_data_directory() / "pressbrake_traces"
                 )
-                self.runtime_git_info = get_runtime_git_info()
+                self.runtime_git_info = get_runtime_git_info() if is_debug_log_enabled() else {}
                 self._saved_full_sequences = []
                 self._preview_only_planar_order = None
                 self._partial_preview_limit = None
@@ -1766,24 +1765,25 @@ class _PreviewPanel:
                 self._highlighted_end_zone_info: dict | None = None
                 self._staged_dnd_pending = False
                 self._staged_dnd_in_progress = False
-                _log(
-                    "PressBrakeSim startup: module={} | branch={} | commit={}".format(
-                        self.runtime_git_info["module_file"],
-                        self.runtime_git_info["git_branch"],
-                        self.runtime_git_info["git_commit"],
+                if is_debug_log_enabled():
+                    _log(
+                        "PressBrakeSim startup: module={} | branch={} | commit={}".format(
+                            self.runtime_git_info["module_file"],
+                            self.runtime_git_info["git_branch"],
+                            self.runtime_git_info["git_commit"],
+                        )
                     )
-                )
-                _desktop_debug_event(
-                    "SMBS_RUNTIME_READY",
-                    runtime=self.runtime_git_info,
-                    qt_version=QtCore.qVersion(),
-                    qt_binding=QtCore.__name__,
-                    cycle_config={
-                        "initial_clearance_mm":
-                            self.cycle_config.initial_clearance_mm,
-                        "mode": self.execution_mode.value,
-                    },
-                )
+                    _desktop_debug_event(
+                        "SMBS_RUNTIME_READY",
+                        runtime=self.runtime_git_info,
+                        qt_version=QtCore.qVersion(),
+                        qt_binding=QtCore.__name__,
+                        cycle_config={
+                            "initial_clearance_mm":
+                                self.cycle_config.initial_clearance_mm,
+                            "mode": self.execution_mode.value,
+                        },
+                    )
                 self.angle = 0.0
                 self.playing = False
                 self._last_tick_monotonic: float | None = None
@@ -2093,6 +2093,8 @@ class _PreviewPanel:
 
             def _debug_session_context(self):
                 """Snapshot actual operator state, without Qt or OCC objects."""
+                if not is_debug_log_enabled():
+                    return {}
                 session = self.session
                 tooling = self.tooling_setup
                 return {
@@ -2122,6 +2124,8 @@ class _PreviewPanel:
                 }
 
             def _debug_ui_action(self, widget, action, value=None):
+                if not is_debug_log_enabled():
+                    return
                 try:
                     widget_name = str(widget.objectName() or "")
                     caption = (
@@ -2148,6 +2152,8 @@ class _PreviewPanel:
                 the MDI; newly embedded specialist settings are wired too.
                 No keyboard passwords or arbitrary document text is collected.
                 """
+                if not is_debug_log_enabled():
+                    return
                 for widget in (root or self).findChildren(QtWidgets.QWidget):
                     if widget.property("_smbs_debug_wired"):
                         continue
@@ -2783,25 +2789,11 @@ class _PreviewPanel:
                 insert(diagnostics_body, entries[9])
                 advanced_layout.addWidget(diagnostics_card)
 
-                from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-                debug_log = QtWidgets.QCheckBox(tr("log_smbs_activity_and_freecad_crashes"))
-                debug_log.setToolTip(str(_debug_desktop_directory() / "SMBS_debug_log.json"))
-                debug_log.setChecked(preferences.value("debug_log/enabled", False, type=bool))
-
-                def toggle_debug_log(enabled):
-                    preferences.setValue("debug_log/enabled", enabled)
-                    if not set_debug_log_enabled(enabled):
-                        self.status.setText(tr("could_not_create_the_desktop_log"))
-                    elif enabled:
-                        from freecad.bendseq.ui.lifecycle_debug import install
-                        install(QtCore, QtWidgets)
-
-                debug_log.toggled.connect(toggle_debug_log)
-                diagnostics_body.addWidget(debug_log)
-                self.trace_checkbox = QtWidgets.QCheckBox(self)
-                self.trace_checkbox.hide()
-                self.trace_status = QtWidgets.QLabel(self)
-                self.trace_status.hide()
+                if is_debug_log_enabled():
+                    self.trace_checkbox = QtWidgets.QCheckBox(self)
+                    self.trace_checkbox.hide()
+                    self.trace_status = QtWidgets.QLabel(self)
+                    self.trace_status.hide()
 
                 advanced_toggle = style_action(
                     QtWidgets.QPushButton(tr("advanced")), compact=True
@@ -3015,6 +3007,8 @@ class _PreviewPanel:
                         widget.setAccessibleName(widget.toolTip() or widget.text())
 
             def _on_trace_checkbox_toggled(self, enabled):
+                if not is_debug_log_enabled():
+                    return
                 if enabled:
                     if self.session is not None:
                         self._start_motion_trace(manual=True)
@@ -3026,6 +3020,8 @@ class _PreviewPanel:
                     self._finish_motion_trace("RECORDING_DISABLED")
 
             def _choose_trace_directory(self):
+                if not is_debug_log_enabled():
+                    return
                 if self.motion_trace is not None and self.motion_trace.is_open:
                     self.trace_status.setText(
                         tr("finish_the_current_recording_before_changing_folders")
@@ -3052,6 +3048,8 @@ class _PreviewPanel:
                     )
 
             def _open_trace_directory(self):
+                if not is_debug_log_enabled():
+                    return
                 try:
                     self._trace_directory.mkdir(parents=True, exist_ok=True)
                     target = QtCore.QUrl.fromLocalFile(
@@ -3067,13 +3065,15 @@ class _PreviewPanel:
                     _warn(message)
 
             def _start_motion_trace(self, manual=False):
+                if not is_debug_log_enabled():
+                    return
                 if self.session is None:
                     if manual:
                         self.trace_status.setText(
                             tr("load_a_part_before_starting_the_recording")
                         )
                     return
-                if not manual and not self.trace_checkbox.isChecked():
+                if not hasattr(self, "trace_checkbox") or (not manual and not self.trace_checkbox.isChecked()):
                     return
                 if self.motion_trace is not None and self.motion_trace.is_open:
                     self.trace_status.setText(
@@ -3187,6 +3187,8 @@ class _PreviewPanel:
                     self.motion_trace = None
 
             def _finish_motion_trace(self, reason="MANUAL_STOP"):
+                if not is_debug_log_enabled() and self.motion_trace is None:
+                    return
                 # Reset is a state change, not a request to discard logs.
                 # Enforce the recording contract at the finalization boundary,
                 # even if another controller/GUI path requests reason=RESET.
@@ -3235,7 +3237,8 @@ class _PreviewPanel:
                     self.status.setText(message)
 
             def _trace_event(self, name, **fields):
-                # Always-on Desktop JSON, independent of optional JSONL.
+                if not is_debug_log_enabled():
+                    return
                 _desktop_debug_event(str(name), **fields)
                 if self.motion_trace is not None and self.motion_trace.is_open:
                     try:
@@ -3245,6 +3248,8 @@ class _PreviewPanel:
 
             def _trace_drawn_frame(self, placement, ram_z, gauge_stations=(), gauge_contact=None):
                 """Sample diagnostics from the same placement sent to Coin3D."""
+                if not is_debug_log_enabled():
+                    return
                 if not self._playback_alive():
                     return
                 trace = self.motion_trace
@@ -3520,7 +3525,7 @@ class _PreviewPanel:
                         return False
                     if not inspection and not mesh_hit and not show_proposal:
                         self._trace_drawn_frame(placement, ram_z, stations, contact)
-                    if self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
+                    if is_debug_log_enabled() and self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
                         self._last_3d_debug_at = now
                         _desktop_debug_event(
                             "COIN3D_FRAME", bend_id=bend_id, face_count=len(faces),
@@ -6229,30 +6234,31 @@ class _PreviewPanel:
                 self._preview_3d.clear_preview()
                 self._coin_fold_mesh_key = None
                 self._coin_fold_mesh_faces = ()
-                _desktop_debug_event(
-                    "PART_GEOMETRY_LOADED",
-                    document_name=str(doc.Name),
-                    document_path=str(getattr(doc, "FileName", "") or ""),
-                    part_label=new_session.part_label,
-                    fixed_panel=new_session.fixed_panel,
-                    panel_vertices=new_session.panel_vertices_xy,
-                    bends=[
-                        {
-                            "id": bend.bend_id,
-                            "angle_deg": bend.angle_deg,
-                            "fixed_panel": bend.fixed_panel,
-                            "moving_panel": bend.moving_panel,
-                            "axis_xyz": bend.axis_xyz,
-                            "thickness_mm": bend.bend_zone.thickness_mm
-                            if bend.bend_zone else None,
-                            "inner_radius_mm": bend.bend_zone.inner_radius_mm
-                            if bend.bend_zone else None,
-                            "bend_allowance_mm": bend.bend_zone.bend_allowance_mm
-                            if bend.bend_zone else None,
-                        }
-                        for bend in new_session.ordered_bends
-                    ],
-                )
+                if is_debug_log_enabled():
+                    _desktop_debug_event(
+                        "PART_GEOMETRY_LOADED",
+                        document_name=str(doc.Name),
+                        document_path=str(getattr(doc, "FileName", "") or ""),
+                        part_label=new_session.part_label,
+                        fixed_panel=new_session.fixed_panel,
+                        panel_vertices=new_session.panel_vertices_xy,
+                        bends=[
+                            {
+                                "id": bend.bend_id,
+                                "angle_deg": bend.angle_deg,
+                                "fixed_panel": bend.fixed_panel,
+                                "moving_panel": bend.moving_panel,
+                                "axis_xyz": bend.axis_xyz,
+                                "thickness_mm": bend.bend_zone.thickness_mm
+                                if bend.bend_zone else None,
+                                "inner_radius_mm": bend.bend_zone.inner_radius_mm
+                                if bend.bend_zone else None,
+                                "bend_allowance_mm": bend.bend_zone.bend_allowance_mm
+                                if bend.bend_zone else None,
+                            }
+                            for bend in new_session.ordered_bends
+                        ],
+                    )
                 self._smbs_document_name = str(doc.Name)
                 panel = getattr(self, "_native_task_panel", None)
                 if panel is not None and panel.owns_active_dialog(Gui.Control):
@@ -8379,6 +8385,8 @@ class _PreviewPanel:
                 )
 
             def _qt_debug_state(self):
+                if not is_debug_log_enabled():
+                    return {}
                 objects = ("timer", "_flat_view", "_flat_scene", "_viewer_tabs", "play_btn")
                 return {
                     "closing": self._closing,
@@ -9799,8 +9807,9 @@ class _PreviewPanel:
                 self._closing = True
                 # Global diagnostics must not survive the workspace that
                 # installed them; they are reinstalled on explicit reopening.
-                from freecad.bendseq.ui.lifecycle_debug import uninstall
-                uninstall()
+                if is_debug_log_enabled():
+                    from freecad.bendseq.ui.lifecycle_debug import uninstall
+                    uninstall()
                 # A user may close the simulator first and press Ctrl+S in
                 # FreeCAD afterwards. Stage the final live JSON before losing
                 # this workspace's observer; the CAD file still requires a
