@@ -22,6 +22,11 @@ def local_bend_dimension_mm(axis_xy, outline_xy, other_bend_axes=()):
     This is a flat-pattern nominal dimension (not an inside/outside formed
     flange length or a verified backgauge position). No contact is checked.
     """
+    return local_flange_boundaries(axis_xy, outline_xy, other_bend_axes)[0]
+
+
+def local_flange_boundaries(axis_xy, outline_xy, other_bend_axes=()):
+    """Return shortest pitch and all tied boundary indices (None for a free edge)."""
     if len(axis_xy) != 2 or len(outline_xy) < 3:
         raise ValueError("incomplete local bend geometry")
     (x0, y0), (x1, y1) = ((float(x), float(y)) for x, y in axis_xy)
@@ -50,8 +55,8 @@ def local_bend_dimension_mm(axis_xy, outline_xy, other_bend_axes=()):
             return distance
         return None
 
-    segments = list(zip(outline, outline[1:] + outline[:1]))
-    for other in other_bend_axes:
+    segments = [(a, b, None) for a, b in zip(outline, outline[1:] + outline[:1])]
+    for index, other in enumerate(other_bend_axes):
         if len(other) != 2:
             raise ValueError("invalid neighbouring bend axis")
         a, b = ((float(x), float(y)) for x, y in other)
@@ -64,18 +69,19 @@ def local_bend_dimension_mm(axis_xy, outline_xy, other_bend_axes=()):
         # should not appear as a zero-length flange boundary.
         parallel_cos = abs((dx * ox + dy * oy) / (length * other_length))
         if parallel_cos >= 0.995:
-            segments.append((a, b))
+            segments.append((a, b, index))
 
     hits = [
-        value
+        (value, index)
         for sign in (-1.0, 1.0)
-        for a, b in segments
+        for a, b, index in segments
         for value in (ray_segment_distance(sign, a, b),)
         if value is not None
     ]
     if not hits:
         raise ValueError("no local flange boundary at bend midpoint")
-    return min(hits)
+    pitch = min(value for value, _ in hits)
+    return pitch, tuple(index for value, index in hits if abs(value-pitch) < 1e-6)
 
 
 def gauge_rear_envelope_from_faces(faces, station_xm_mm):

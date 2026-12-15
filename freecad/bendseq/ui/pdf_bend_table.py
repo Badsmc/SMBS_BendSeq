@@ -1,0 +1,96 @@
+"""Operator reference table for the English bend instruction PDF."""
+from html import escape
+from math import isfinite, radians, tan
+
+from freecad.bendseq.core.kinematics2d.gauge_preview import local_flange_boundaries
+from freecad.bendseq.ui.tool_section_preview import draw_tool_section
+
+
+def _outside_correction(bend):
+    zone = bend.bend_zone
+    angle = abs(zone.fold_angle_deg)
+    if not (0 < angle < 180 and zone.outer_radius_mm > 0 and zone.bend_allowance_mm > 0):
+        raise ValueError("Incomplete bend zone")
+    return zone.outer_radius_mm * tan(radians(angle) / 2) - zone.bend_allowance_mm / 2
+
+
+def outside_flange(session, bid):
+    """Shortest local flat pitch converted to virtual outside sharp corners."""
+    try:
+        bends = session.fold_state.bends
+        others = [bend for key, bend in bends.items() if key != bid]
+        def axis(bend):
+            return tuple((x, y) for x, y, _ in bend.axis_xyz)
+        pitch, boundaries = local_flange_boundaries(
+            axis(bends[bid]), session.panel_build.outline_vertices_xy, map(axis, others))
+        length = pitch + _outside_correction(bends[bid])
+        results = {round(length + (0 if i is None else _outside_correction(others[i])), 2)
+                   for i in boundaries}
+        if len(results) == 1:
+            value = results.pop()
+            if isfinite(value) and value > 0:
+                return f"{value:.2f}"
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError):
+        pass
+    return "—"
+
+
+def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
+    tool = getattr(setup, kind, None)
+    if tool is None:
+        return "—"
+    label = escape(str(tool.name or tool.tool_id))
+    try:
+        outer, holes = getattr(setup, kind + "_polygons_machine")()
+        if not outer:
+            return label
+        image = draw_tool_section((outer, *holes), gui.QColor(colors[kind]), core, gui,
+                                  opacity=options.alpha(kind))
+    except (AttributeError, TypeError, ValueError, RuntimeError):
+        return label
+    name = f"schedule-{number}-{kind}.png"
+    diagrams.append((name, image.toImage()))
+    return f'<img src="{name}" width="{width}" height="{round(width*145/220)}"><br>{label}'
+
+
+def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams, options,
+                core, gui, colors, direction):
+    thickness = getattr(session.unfold_data, "thickness_mm", None)
+    if not thickness:
+        zone = getattr(session.fold_state.bends[operations[0].bend_id], "bend_zone", None)
+        thickness = getattr(zone, "thickness_mm", None)
+    metal = f"{thickness:.2f} mm" if thickness and isfinite(thickness) and thickness > 0 else "—"
+    capacity = 6 if options.landscape else 4
+    for start in range(0, len(operations), capacity):
+        ops = operations[start:start+capacity]
+        numbers = range(start+1, start+1+len(ops))
+        width = min(165, (700 if options.landscape else 420)//len(ops)-12)
+        rows = [
+            ("Bend no.", [f"<b>{n:02d}</b><br>{escape(op.operation_id)}" for n, op in zip(numbers, ops)]),
+            ("Direction", [escape(direction(op.target_angle_deg)) for op in ops]),
+            ("Bend angle", [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
+        ]
+        if options.includes("gauge_text"):
+            rows.append(("Bend line to stop<br>S, mm", [escape(gauges[n-1]) for n in numbers]))
+            rows.append(("Outside flange<br>Nominal, mm", [outside_flange(session, op.bend_id) for op in ops]))
+        for kind in ("punch", "die"):
+            if options.includes("tool_details") and options.shows(kind):
+                rows.append((kind.title(), [
+                    _profile(assigned.get(op.operation_id, manual), kind, n, diagrams, options,
+                             core, gui, colors, width) for n, op in zip(numbers, ops)]))
+        html = (f'<h1>Bend reference · {start+1}–{start+len(ops)} of {len(operations)}</h1>'
+                '<table width="100%" cellspacing="0" cellpadding="9" bgcolor="#e6effc"><tr>'
+                f'<td width="65%">Drawing<br><b style="font-size:18px">{escape(drawing)}</b></td>'
+                f'<td>Sheet thickness<br><b style="font-size:18px">{metal}</b></td></tr></table>'
+                '<table width="100%" cellspacing="2" cellpadding="6">')
+        for i, (title, cells) in enumerate(rows):
+            bg = "#dceafb" if not i else "#f0f4f9" if i%2 else "#f9fafc"
+            html += f'<tr bgcolor="{bg}"><td width="26%" valign="middle"><b>{title}</b></td>'
+            for cell in cells:
+                html += f'<td width="{74/len(ops):.2f}%" align="center" valign="middle">{cell}</td>'
+            html += "</tr>"
+        html += "</table>"
+        if options.includes("gauge_text"):
+            html += ('<p class="muted">Outside flange uses the shortest local flat span and the final '
+                     'outside corner intersections. Check against the drawing. A dash means unavailable.</p>')
+        yield html

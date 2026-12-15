@@ -721,6 +721,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if options.shows("collision"):
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
+    gauges = []
     overview = []
     show_tools = options.includes("tool_details") and (options.shows("punch") or options.shows("die"))
     show_rows = options.includes("schedule") or show_tools
@@ -821,6 +822,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                              sheet_faces=sheet, active_bend=bid, options=options,
                                              section=section)))
 
+        gauges.append(f"{stop.s_mm:.2f}" if stop is not None else row[4])
         gauge_text = "—" if stop is None else (
             f"S = {stop.s_mm:.2f} mm · Z = {stop.z_mm:+.2f} mm"
             + (" · X = " + ", ".join(f"{x:+.2f}" for x in stations) + " mm" if stations else "")
@@ -865,6 +867,13 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if not collision_pages:
             collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run Mesh to obtain current sampled evidence.</p>')
 
+    reference = []
+    if options.includes("overview") and options.includes("schedule"):
+        from freecad.bendseq.ui.pdf_bend_table import bend_tables
+        drawing = Path(suggested_pdf_path(workspace)).stem
+        reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
+                                    diagrams, options, qt_core, gui, _COLORS, _bend_direction))
+
     document.setHtml("<html><body></body></html>")
     for name, image in diagrams:
         document.addResource(gui.QTextDocument.ImageResource, qt_core.QUrl(name), image)
@@ -877,6 +886,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         writer.setTitle(tr("bend_instructions") + " · " + session.part_label)
         full = (0, 0, available_width, available_height)
         sheets = [[(html, full, 670)] for html in overview]
+        sheets.extend([(html, full, 960 if options.landscape else 670)] for html in reference)
         sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
         sheets.extend([(html, full, 670)] for html in collision_pages)
         painter = gui.QPainter(writer)

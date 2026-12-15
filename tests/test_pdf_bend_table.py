@@ -1,0 +1,39 @@
+from types import SimpleNamespace as NS
+import unittest
+
+from freecad.bendseq.ui.pdf_bend_table import bend_tables, outside_flange
+from freecad.bendseq.ui.pdf_export_options import PdfOptions
+
+
+class BendTableTest(unittest.TestCase):
+    def setUp(self):
+        def bend(x):
+            zone = NS(fold_angle_deg=-90, outer_radius_mm=3, bend_allowance_mm=3.3)
+            return NS(axis_xyz=((x,0,0),(x,50,0)), bend_zone=zone)
+        self.bends = dict(A=bend(23.65), B=bend(70.95))
+        self.session = NS(fold_state=NS(bends=self.bends), unfold_data=NS(thickness_mm=1.5),
+                          panel_build=NS(outline_vertices_xy=((0,0),(150,0),(150,50),(0,50))))
+
+    def test_outside_edge_and_between_bends(self):
+        self.assertEqual(outside_flange(self.session, "A"), "25.00")
+        self.assertEqual(outside_flange(self.session, "B"), "50.00")
+        self.bends["A"].bend_zone = None
+        self.assertEqual(outside_flange(self.session, "B"), "—")
+
+    def test_pages_assignments_and_visibility(self):
+        ops = [NS(operation_id=str(i), bend_id="A", target_angle_deg=-47) for i in range(5)]
+        options = PdfOptions()
+        args = (self.session, "A&B", ops, ["23.65"]*5, NS(punch=NS(name="P1")),
+                {"4":NS(punch=NS(name="P2"))}, [], options, None, None, {}, lambda a:"Down")
+        first, last = bend_tables(*args)
+        self.assertIn("A&amp;B", first)
+        self.assertIn("1.50 mm", first)
+        self.assertEqual(first.count("P1"), 4)
+        self.assertIn("P2", last)
+        self.assertIn("47.00°", last)
+        self.assertIn("05", last)
+        options.visible["punch"] = False
+        options.content["gauge_text"] = False
+        html = next(bend_tables(*args))
+        self.assertNotIn("Punch", html)
+        self.assertNotIn("23.65", html)
