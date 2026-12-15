@@ -210,3 +210,28 @@ class AutoToolingTest(unittest.TestCase):
         self.assertEqual(single["completed"], ["B01"], single)
         self.assertEqual(loaded, [("P1", 50), ("P2", 50), ("P2", 50)])
         self.assertEqual(poses, [("B02", {}), ("B01", {"B02": 90}), ("B01", {"B02": 90})])
+
+    def test_auto_requires_full_coverage_before_ranking_stock(self):
+        from freecad.bendseq.core.kinematics2d.segment_assembly_planner import (
+            ClampConfig, plan_pair_for_bend,
+        )
+        config = ClampConfig.from_defaults((-100, 100))
+        stock = [dict(length_mm=x, quantity=1) for x in (190, 200)]
+        plan = plan_pair_for_bend(stock, stock, 195, config, full_coverage=True)
+        self.assertEqual(plan["punch_total_mm"], 200)
+        self.assertEqual(plan["die_total_mm"], 200)
+        short = plan_pair_for_bend(stock[:1], stock, 195, config, full_coverage=True)
+        self.assertEqual(short["status"], "NO_INVENTORY_COMBINATION")
+
+    def test_short_native_tools_explain_failure_before_mesh(self):
+        self.cycle.tooling.match_active_bend_length = False
+        spans = NS(punch_span_xm=(-25, 25), die_span_xm=(-20, 20))
+        failures = {}
+        with patch.object(auto, "verified_fixed_tool_spans", return_value=spans), \
+                patch.object(auto, "debug_event") as log, patch.object(auto, "screen_mesh_sequence") as mesh:
+            result = auto.select_tools(self.session, self.cycle, self.steps, self.tools,
+                                       30, 0.001, lambda *args: None, stock_failures=failures)
+        self.assertEqual(result[1], ["B02", "B01"])
+        self.assertEqual(failures, {"B02": 50, "B01": 50})
+        self.assertEqual(log.call_args.kwargs["result"], "DIE_COVERAGE")
+        mesh.assert_not_called()

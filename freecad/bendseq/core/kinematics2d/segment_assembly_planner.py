@@ -307,13 +307,13 @@ def _place_punch(lengths, bend_length_mm, config, zones, max_clamp_gap):
 
 
 def plan_punch_for_bend(punch_inventory, bend_length_mm,
-                        clamps: ClampConfig, allowance_mm=15.0):
+                        clamps: ClampConfig, allowance_mm=15.0, *, full_coverage=False):
     """Find the best supported punch chain independently of the die stock."""
     if not isinstance(clamps, ClampConfig):
         raise AssemblyPlanningError("clamp configuration required")
     p_solutions, p_limited = _segment_combinations(
         punch_inventory, bend_length_mm, allowance_mm,
-        shortfall_mm=min(MAX_PUNCH_SHORTFALL_MM, allowance_mm),
+        shortfall_mm=0.0 if full_coverage else min(MAX_PUNCH_SHORTFALL_MM, allowance_mm),
     )
 
     def fit(total):
@@ -381,10 +381,11 @@ def plan_punch_for_bend(punch_inventory, bend_length_mm,
 
 
 def plan_pair_for_bend(punch_inventory, die_inventory, bend_length_mm,
-                       clamps: ClampConfig, allowance_mm=15.0):
+                       clamps: ClampConfig, allowance_mm=15.0, *, full_coverage=False):
     """Find a supported punch chain and a die covering the centred line."""
     d_solutions, d_limited = _segment_combinations(die_inventory, bend_length_mm, allowance_mm)
-    punch = plan_punch_for_bend(punch_inventory, bend_length_mm, clamps, allowance_mm)
+    punch = plan_punch_for_bend(punch_inventory, bend_length_mm, clamps, allowance_mm,
+                                full_coverage=full_coverage)
     if not d_solutions:
         status = ("NO_INVENTORY_COMBINATION"
                   if not d_limited or punch["status"] == "NO_INVENTORY_COMBINATION"

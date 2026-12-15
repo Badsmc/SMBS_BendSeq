@@ -10,7 +10,7 @@ from ..core.kinematics2d.developer_debug_log import debug_event
 from ..ui.localization import tr, tr_message
 
 
-def candidate_setup(base, punch, die, length, clamps=None):
+def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
     same = all(getattr(base, kind) == tool for kind, tool in
                (("punch", punch), ("die", die)))
     setup = replace(base, punch=punch, die=die, active_bend_length_mm=length)
@@ -24,18 +24,24 @@ def candidate_setup(base, punch, die, length, clamps=None):
             from ..user_data_migration import relocated_path
             stock = [read_inventory(relocated_path(t.source_file)) for t in (punch, die)]
             if all(stock):
-                plan = plan_pair_for_bend(*stock, length, clamps)
-                if plan["status"] == "NO_INVENTORY_COMBINATION":
+                plan = plan_pair_for_bend(*stock, length, clamps, full_coverage=True)
+                if plan["status"] != "ASSEMBLY_CANDIDATE_UNVERIFIED":
+                    if plan["status"] == "ASSEMBLY_SEARCH_LIMIT":
+                        raise ValueError(plan["status"])
+                    if failure is not None:
+                        failure.update(reason=plan["status"], stock=stock)
                     return None
                 setup.set_tool_assembly(ToolAssembly.from_plan(plan))
         spans = verified_fixed_tool_spans(setup)
-        for low, high in (spans.punch_span_xm, spans.die_span_xm):
+        for kind, (low, high) in (("PUNCH", spans.punch_span_xm), ("DIE", spans.die_span_xm)):
             if low > -length / 2 + 1e-6 or high < length / 2 - 1e-6:
+                if failure is not None:
+                    failure.update(reason=kind + "_COVERAGE", span_mm=(low, high))
                 return None
     return setup
 
 
-def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None):
+def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None):
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
@@ -64,9 +70,12 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
             for punch in punches:
                 progress(index, op, punch, die)
                 try:
-                    setup = candidate_setup(base, punch, die, length, clamps)
+                    failure = {"required_mm": length}
+                    setup = candidate_setup(base, punch, die, length, clamps, failure=failure)
                     if setup is None:
-                        record(punch, die, "LENGTH_OR_STOCK")
+                        record(punch, die, failure["reason"], failure)
+                        if stock_failures is not None:
+                            stock_failures[op] = length
                         continue
                     report = screen_mesh_sequence(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
@@ -158,11 +167,11 @@ def run(panel, QtCore, QtWidgets):
     try:
         cycle = panel._ensure_press_cycle_controller()
         key = panel._tool_plan_key()
-        previews, alternatives = {}, {}
+        previews, alternatives, stock_failures = {}, {}, {}
         chosen, blocked, incomplete = select_tools(
             panel.session, cycle, steps, panel.tool_library.list_tools(), *mesh_defaults(), progress,
-            None if cycle.tooling.match_active_bend_length else panel._current_clamp_config(),
-            rejected=previews, alternatives=alternatives)
+            None if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
+            rejected=previews, alternatives=alternatives, stock_failures=stock_failures)
         if key != panel._tool_plan_key():
             raise ValueError(tr("part_sequence_or_tooling_has_changed"))
         plan = operation_plan(steps, chosen, cycle.manual_tooling)
@@ -188,6 +197,9 @@ def run(panel, QtCore, QtWidgets):
             lines.append(tr("auto_tooling_ok"))
         else:
             lines.append("Mesh · " + tr("the_check_is_incomplete"))
+        missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]
+        if missing:
+            lines.append(tr("segments") + " · " + ", ".join(missing))
         panel.status.setText(lines[0])
         summary_count = len(lines)
         for op, setup in chosen.items():
@@ -201,6 +213,12 @@ def run(panel, QtCore, QtWidgets):
         dialog.setWindowTitle(title)
         dialog.setIcon(box.Information if success else box.Warning)
         dialog.setStandardButtons(box.Ok)
+        retry = None
+        if missing and not cycle.manual_tooling.tool_assembly:
+            from ..core.kinematics2d.tooling_assembly import has_native_sections
+            if not has_native_sections(cycle.manual_tooling):
+                retry = dialog.addButton(tr("virtual_tool_length_equals_bend_length"), box.ActionRole)
+                dialog.setDefaultButton(box.Ok)
         if previews:
             lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
             view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
@@ -214,7 +232,11 @@ def run(panel, QtCore, QtWidgets):
                 lines.append(tr("mesh_collisions") + " · " + tr("rejected"))
         dialog.setInformativeText("\n".join(lines[1:]))
         (getattr(dialog, "exec", None) or dialog.exec_)()
-        if view is not None and dialog.clickedButton() is view:
+        if retry is not None and dialog.clickedButton() is retry:
+            panel.virtual_tool_len_checkbox.setChecked(True)
+            if cycle.manual_tooling.match_active_bend_length:
+                QtCore.QTimer.singleShot(0, panel._run_auto_tooling)
+        elif view is not None and dialog.clickedButton() is view:
             panel._show_next_mesh_collision()
     except Exception as exc:
         box.warning(panel, title, tr_message(exc))
