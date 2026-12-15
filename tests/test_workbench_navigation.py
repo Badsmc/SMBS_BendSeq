@@ -18,7 +18,8 @@ class NavigationTest(unittest.TestCase):
                 menu = surface.appendMenu.call_args.args[1]
                 commands = [c for c in bar + menu if c != "Separator"]
                 self.assertEqual(len(commands), len(set(commands)))
-                self.assertNotIn(wb.CMD_FAST, commands)
+                self.assertEqual(bar.count(wb.CMD_FAST), int(fast))
+                self.assertNotIn(wb.CMD_FAST, menu)
                 self.assertLess(bar.index(wb.CMD_AUTO_TOOLING), bar.index(wb.CMD_MESH))
                 self.assertLess(bar.index(wb.CMD_MESH), bar.index(wb.CMD_BEND_INSTRUCTIONS_PDF))
                 self.assertEqual(bar[0], wb.CMD_DXF_MANUAL)
@@ -41,6 +42,7 @@ class NavigationTest(unittest.TestCase):
         menu.actions.return_value = [unnamed, other]
         gui.getMainWindow().findChildren.side_effect = [[bar], [menu], []]
         with patch.object(wb, "FreeCADGui", gui), patch.dict(sys.modules, {"PySide": qt}):
-            wb._sync_fast_actions()
+            with patch.object(wb, "is_fast_search_enabled", return_value=False):
+                wb._sync_fast_actions()
         bar.removeAction.assert_called_once_with(named)
         menu.removeAction.assert_called_once_with(unnamed)

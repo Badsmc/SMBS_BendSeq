@@ -202,8 +202,8 @@ def _show_manufacturing_disclaimer() -> None:
             pass
 
 
-def _remove_nxt_fast(layouts):
-    """Remove only our obsolete command from Nxt's saved strips and groups."""
+def _sync_nxt_layouts(layouts, enabled):
+    """Keep one FAST next to Auto Tooling or let Nxt use the live toolbar."""
     from dataclasses import replace
     changed = False
     for name in ("SMBSWorkbench", getattr(layouts, "SHARED", "*")):
@@ -223,10 +223,15 @@ def _remove_nxt_fast(layouts):
                     token = dict(token, members=members)
                 kept.append(token)
             areas[area] = kept
-        if areas != layout.areas:
-            removed = list(layout.removed)
-            if CMD_FAST not in removed:
-                removed.append(CMD_FAST)
+        removed = [key for key in layout.removed if key != CMD_FAST]
+        if enabled and name == "SMBSWorkbench":
+            for tokens in areas.values():
+                if CMD_AUTO_TOOLING in tokens:
+                    tokens.insert(tokens.index(CMD_AUTO_TOOLING), CMD_FAST)
+                    break
+        if not enabled and (areas != layout.areas or CMD_FAST in layout.removed):
+            removed.append(CMD_FAST)
+        if areas != layout.areas or removed != layout.removed:
             layouts.save(name, replace(layout, areas=areas, removed=removed))
             changed = True
     return changed
@@ -240,7 +245,7 @@ def _sync_nxt_fast():
         if layouts is None:
             continue
         try:
-            if _remove_nxt_fast(layouts):
+            if _sync_nxt_layouts(layouts, is_fast_search_enabled()):
                 services = sys.modules.get(prefix + ".app.services")
                 strip = getattr(services.instance(), "_tool_strip", None) if services else None
                 if strip is not None:
@@ -269,12 +274,26 @@ def _sync_fast_actions():
     }
     # Restored actions may belong to a command group outside the window
     # and have no objectName. Detach them from their actual containers.
+    enabled = is_fast_search_enabled()
+    candidates = []
     for kind in (QtWidgets.QToolBar, QtWidgets.QMenu, QtWidgets.QMenuBar):
         for container in window.findChildren(kind):
             for action in container.actions():
                 label = action.text().split("\t", 1)[0].replace("&", "").strip()
                 if action.objectName() == CMD_FAST or label in captions:
-                    container.removeAction(action)
+                    if enabled and kind == QtWidgets.QToolBar:
+                        candidates.append((container, action))
+                    else:
+                        container.removeAction(action)
+    if candidates:
+        # Prefer the registered action on the actual simulator toolbar.
+        candidates.sort(key=lambda pair: (
+            pair[1].objectName() == CMD_FAST,
+            any(a.objectName() == CMD_AUTO_TOOLING for a in pair[0].actions()),
+        ), reverse=True)
+        candidates[0][1].setVisible(True)
+        for container, action in candidates[1:]:
+            container.removeAction(action)
 
 
 class SMBSWorkbench(Workbench):
@@ -288,6 +307,7 @@ class SMBSWorkbench(Workbench):
         # workflow, while the menu contains the less frequent utilities.
         toolbar = [
             CMD_DXF_MANUAL, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
+            *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
             "Separator", CMD_SETTINGS,
         ]

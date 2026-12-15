@@ -22,12 +22,22 @@ class NxtAndGaugeTest(unittest.TestCase):
             "Part": Layout({"top": ["Part"]}, []),
         }
         api = SimpleNamespace(load=saved.get, save=Mock(side_effect=saved.__setitem__), SHARED="*")
-        self.assertTrue(wb._remove_nxt_fast(api))
-        self.assertFalse(wb._remove_nxt_fast(api))
+        self.assertTrue(wb._sync_nxt_layouts(api, False))
+        self.assertFalse(wb._sync_nxt_layouts(api, False))
         self.assertEqual(api.save.call_count, 2)
         self.assertEqual(saved["SMBSWorkbench"].areas, {"top": ["DXF", "Mesh"], "left": ["A"]})
         self.assertEqual(saved["SMBSWorkbench"].removed, ["B", fast])
         self.assertEqual(saved["*"].areas["top"][0]["members"], ["PDF"])
+
+        saved["SMBSWorkbench"].areas["top"].insert(1, wb.CMD_AUTO_TOOLING)
+        for enabled in (True, False, True):
+            self.assertTrue(wb._sync_nxt_layouts(api, enabled))
+            self.assertFalse(wb._sync_nxt_layouts(api, enabled))
+            own = saved["SMBSWorkbench"]
+            self.assertEqual(own.areas["top"].count(fast), int(enabled))
+            self.assertEqual(fast in own.removed, not enabled)
+            if enabled:
+                self.assertNotIn(fast, saved["*"].removed)
 
     def test_spacing_keeps_rear_edge_center(self):
         faces = [SimpleNamespace(vertices=[(15, -66.8, 0), (15, 106.8, 0), (0, 0, 0)])]
