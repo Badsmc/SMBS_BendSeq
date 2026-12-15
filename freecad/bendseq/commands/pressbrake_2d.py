@@ -3451,6 +3451,7 @@ class _PreviewPanel:
                         if not tooling.visible:
                             tooling = replace(tooling, visible=True)
                     virtual_spans = None
+                    parts = None
                     if (section_preview is None and not inspection
                             and tooling.match_active_bend_length and tooling.visible):
                         from ..core.kinematics2d.virtual_segments import layout, preview_spans
@@ -3480,12 +3481,24 @@ class _PreviewPanel:
                         section_preview = suggested_sections(self, math.dist(*fold_state.bends[bend_id].axis_xyz))
                         if section_preview:
                             message += " · " + tr("suggested_segment_layout_visual_only")
+                    marks = None
+                    if not show_proposal and tooling.visible and tooling.punch is not None:
+                        from ..ui.tool_segment_display import punch_marks, mark_label
+                        mark_key = (id(tooling.punch), tooling.punch_section_spans_xm, parts, bend_id,
+                                    tooling.match_active_bend_length)
+                        if getattr(self, "_mark_key", None) != mark_key:
+                            self._marks = punch_marks(tooling, math.dist(*fold_state.bends[bend_id].axis_xyz),
+                                                      parts[0] if parts else None)
+                            self._mark_key = mark_key
+                        marks = self._marks
+                        if marks:
+                            message += " · " + mark_label(marks, tr)
                     viewer.update_tools(
                         tooling, ram_z, active_bend_length_mm=(
                             inspected_length if inspected_length is not None
                             else math.dist(*fold_state.bends[bend_id].axis_xyz)
                         ),
-                        section_preview=section_preview, virtual_spans=virtual_spans,
+                        section_preview=section_preview, virtual_spans=virtual_spans, marks=marks,
                         transparency=self._mesh_tool_transparency/100 if mesh_hit else (0.45 if rejected_preview else 0.0),
                     )
                     viewer.set_collision_boxes(bounds)
@@ -3736,6 +3749,7 @@ class _PreviewPanel:
                 from ..core.kinematics2d.virtual_segments import clear_cache
                 clear_cache()
                 self._virtual_stock_key = None
+                self._mark_key = None
                 self._auto_plan = None
                 self._latest_mesh_collision = None
                 self._clear_manual_check_feedback()

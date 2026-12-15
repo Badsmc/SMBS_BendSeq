@@ -9,7 +9,7 @@ from freecad.bendseq.ui.pdf_export_options import (
     PdfOptions, face_layer, visible_faces, current_collision_hits, collision_box_faces,
 )
 from freecad.bendseq.ui.pdf_cross_section import draw_section, section_x
-from freecad.bendseq.ui.tool_segment_display import native_display_sections, segment_color, suggested_sections
+from freecad.bendseq.ui.tool_segment_display import profile_faces, marked_sections, mark_label, punch_marks, segment_color, suggested_sections
 from freecad.bendseq.ui.coin3d_machine import CLAMP_HEIGHT_MM, load_frame_meshes, load_gauge_mesh
 from freecad.bendseq.ui.localization import tr as _translate, tr_message
 from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValidatorError, load_clamp_config
@@ -134,10 +134,16 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
                 if face.kind == "collision_conditional":
                     color = "#ef8c32"
                 fill = gui.QColor("#ee9850" if highlighted and layer != "collision" else color or "#bdd2ea")
-                fill.setAlpha(options.alpha(layer))
+                if face.kind == "punch_conditional":
+                    fill = gui.QColor("#ef990c")
+                    fill.setAlpha(round(options.alpha(layer) * 0.28))
+                else:
+                    fill.setAlpha(options.alpha(layer))
                 painter.setBrush(fill)
                 ink = gui.QColor(("#b96510" if face.kind == "collision_conditional" else "#bb1111") if layer == "collision" else "#283748" if color else "#476389")
-                ink.setAlpha(options.alpha(layer))
+                if face.kind == "punch_conditional":
+                    ink = gui.QColor("#bd7908")
+                ink.setAlpha(round(options.alpha(layer) * (0.32 if face.kind == "punch_conditional" else 1)))
                 outline = (layer in ("part", "collision") or
                            layer in ("punch", "die") and getattr(options, layer + "_segments"))
                 painter.setPen(gui.QPen(ink, 1.2 if layer == "collision" else 0.6)
@@ -168,17 +174,34 @@ def _mesh_faces(mesh, kind, offset):
     ) for i in range(0, len(indices), 4))
 
 
+def _cached_meshes(cache, tooling, length):
+    virtual = length if tooling.match_active_bend_length else None
+    key = (id(tooling.punch), id(tooling.die), tooling.punch_section_spans_xm,
+           tooling.die_section_spans_xm, virtual)
+    if key not in cache:
+        cache[key] = ()
+        if _source_path(tooling.punch) is not None and _source_path(tooling.die) is not None:
+            try:
+                cache[key] = tuple(native_tool_meshes(tooling, virtual))
+            except _CAD_ERRORS:
+                pass
+    return cache[key]
+
+
 def _tools_for_diagram(tooling, length, ram_z, native_meshes):
     if native_meshes:
+        marks = punch_marks(tooling, length)
+        from ..core.kinematics2d.virtual_segments import preview_spans
+        parts = getattr(tooling, "virtual_segments", ())
+        spans = {kind: preview_spans(rows, length) for kind, rows in zip(("punch", "die"), parts) if rows}
         return tuple(PreviewFace3D(
             tuple((-y, x, z + (ram_z if kind == "punch" else 0)) for x, y, z in triangle),
-            kind + "_side", kind, section_index=section_index,
+            "punch_conditional" if marked else kind + "_side", kind, section_index=section_index,
         ) for kind, tool, triangles in native_meshes
-            for section_index, _, facets in native_display_sections(tool, triangles)
+            for section_index, _, facets, marked in marked_sections(
+                tool, triangles, spans.get(kind), marks if kind == "punch" else None)
             for triangle in facets)
-    return build_tool_preview_faces(
-        tooling, active_bend_length_mm=length, punch_ram_z_mm=ram_z,
-    )
+    return profile_faces(tooling, length, punch_marks(tooling, length), ram_z=ram_z)
 
 
 def _tooling_positions(tooling, state, bid, angle, clearance):
@@ -196,6 +219,10 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     if not segment_text:
         return title
     spans = getattr(setup, f"{kind}_section_spans_xm")
+    selected = getattr(setup, "virtual_segments", ())
+    if selected:
+        parts = selected[0 if kind == "punch" else 1]
+        segments = " + ".join(f"{size:g} mm" for size, _, _ in parts) or tr("virtual")
     status = tr("applied_layout") if spans else tr("suggested_segments")
     return f"{title} · {status} — {tr(segments)}"
 
@@ -287,7 +314,7 @@ def _flat_pattern_image(session, operations, core, gui):
     return image
 
 
-def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options):
+def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options, assigned=None):
     from freecad.bendseq.ui.tool_section_preview import draw_tool_section
     html = f'<h1>{escape(tr("flat_pattern_and_tooling"))}</h1><h2>{escape(session.part_label)}</h2>'
     if options.includes("flat_pattern"):
@@ -317,7 +344,12 @@ def _overview_html(session, operations, rows, tooling, core, gui, diagrams, opti
         for kind in kinds:
             tool = getattr(tooling,kind)
             html += f'<td width="{100//len(kinds)}%"><h2>{escape(tr(kind))}</h2>'
-            if tool is not None:
+            if assigned:
+                for number, op in enumerate(operations, 1):
+                    setup = assigned.get(op.operation_id, tooling)
+                    line = _tool_line(setup, kind, "", segment_text=False)
+                    html += f'<p>{number} · {escape(line)}</p>'
+            elif tool is not None:
                 outer,holes = getattr(tooling,kind+"_polygons_machine")()
                 if outer:
                     image = draw_tool_section((outer,*holes),gui.QColor(_COLORS[kind]),core,gui,
@@ -394,8 +426,7 @@ def _collision_sample_scene(workspace, hit, tooling, options,
     length = dist(*state.bends[bid].axis_xyz)
     axis = ((0,-length/2,0),(0,length/2,0))
     ram_z = float(hit["ram_z_mm"])
-    virtual_length = length if tooling.match_active_bend_length else None
-    meshes = native_by_length.get(virtual_length, ())
+    meshes = _cached_meshes(native_by_length, tooling, length)
     tools = _tools_for_diagram(tooling,length,ram_z,meshes)
     beam_z = ram_z+punch_top+clamp_height if punch_outline else bed_z+rest_z
     mounts = _mesh_faces(beam,"frame",(0,0,beam_z)) if beam else ()
@@ -459,6 +490,11 @@ def _collision_page(workspace, hit, tooling, options, core, gui, diagrams, index
     name = f"smbs-collision-{index}.png"
     diagrams.append((name,_diagram(core,gui,faces,_scene_extent((faces,),(sheet,),axis,options),
                                    _extent(sheet,axis),axis,sheet_faces=sheet,active_bend=bid,options=options,section=section)))
+    marks = punch_marks(tooling, dist(*session.fold_state.bends[bid].axis_xyz)) if options.shows("punch") else None
+    if marks:
+        overlap_label += " · " + mark_label(marks, tr)
+    if hit["operation"] in getattr(workspace, "_collision_preview_tools", {}):
+        overlap_label += " · Rejected tooling"
     status = "Conditional finding" if hit.get("conditional") else "Confirmed sampled collision"
     if options.group_collisions and group:
         confirmed = sum(not h.get("conditional") for h in group)
@@ -534,11 +570,17 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     except (OSError, ValueError, ClampValidatorError):
         if options.shows("clamps"):
             warnings.append("Clamp configuration unavailable.")
-    die_outline, _ = tooling.die_polygons_machine() if tooling.die is not None else ((), ())
-    punch_outline, _ = tooling.punch_polygons_machine() if tooling.punch is not None else ((), ())
-    bed_z = min((z for _, z in die_outline), default=0.0)
-    punch_top = max((z for _, z in punch_outline), default=0.0) - tooling.ram_z_mm
-    bed_faces = _mesh_faces(frame, "frame", (0, 0, bed_z)) if frame else ()
+    manual = tooling
+    assigned = getattr(workspace, "_operation_tools", lambda: {})()
+    rejected = getattr(workspace, "_collision_preview_tools", {})
+    def machine_for(tooling):
+        die_outline, _ = tooling.die_polygons_machine() if tooling.die is not None else ((), ())
+        punch_outline, _ = tooling.punch_polygons_machine() if tooling.punch is not None else ((), ())
+        bed_z = min((z for _, z in die_outline), default=0.0)
+        punch_top = max((z for _, z in punch_outline), default=0.0) - tooling.ram_z_mm
+        bed_faces = _mesh_faces(frame, "frame", (0, 0, bed_z)) if frame else ()
+        return bed_faces, bed_z, punch_outline, punch_top
+
     native_by_length = {}
     pages = []
     diagrams = []
@@ -548,9 +590,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
     overview = (_overview_html(session, operations, rows[:len(operations)], tooling,
-                              qt_core, gui, diagrams, options) if options.includes("overview") else "")
+                              qt_core, gui, diagrams, options, assigned) if options.includes("overview") else "")
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
         bid = operation.bend_id
+        tooling = replace(assigned.get(operation.operation_id, manual), visible=True)
+        bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
         length = dist(*state.bends[bid].axis_xyz)
         reverse = reverse_axis_for_operation(orientations, bid, operation.operation_id)
         rear_frame = workspace._rear_frame_for_preview(session.bend_order.index(bid))
@@ -582,16 +626,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 stop, note = visual_gauge_target(model, bid, (), translate=tr)
 
         note = " · ".join(tr_message(part, language="en") for part in note.split(" · "))
-        virtual_length = length if tooling.match_active_bend_length else None
-        if virtual_length not in native_by_length:
-            native_by_length[virtual_length] = ()
-            if _source_path(tooling.punch) is not None and _source_path(tooling.die) is not None:
-                try:
-                    native_by_length[virtual_length] = tuple(native_tool_meshes(tooling, virtual_length))
-                except _CAD_ERRORS:
-                    pass  # Use the same profile preview as for non-native tooling.
-        meshes = native_by_length[virtual_length]
-        section_preview = suggested_sections(workspace, length)
+        meshes = _cached_meshes(native_by_length, tooling, length)
+        marks = punch_marks(tooling, length) if options.shows("punch") else None
+        section_preview = suggested_sections(workspace, length) if not assigned and not marks and not tooling.match_active_bend_length else None
         gauge_faces = tuple(face for x in stations
                             for face in _mesh_faces(gauge, "gauge", (stop.s_mm, x, stop.z_mm))
                             ) if gauge and stop is not None else ()
@@ -617,7 +654,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             hit = representative_hit(operation_hits)
             try:
                 sample_sheet, _, sample_machine, box, _ = _collision_sample_scene(
-                    workspace, hit, tooling, options, bed_faces=bed_faces, beam=beam,
+                    workspace, hit, rejected.get(operation.operation_id, tooling), options, bed_faces=bed_faces, beam=beam,
                     bed_z=bed_z, rest_z=rest_z, punch_outline=punch_outline, punch_top=punch_top,
                     clamp_spans=clamp_spans, clamp_height=clamp_height, clamp_depth=clamp_depth,
                     native_by_length=native_by_length)
@@ -652,6 +689,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 f'<h2>{escape(session.part_label)} · {escape(operation.operation_id)} · {escape(_stage_name(operation))}</h2>'
                 f'<p>{escape(tr("bend_angle"))} <b>{initial_angle:+.2f}° → {operation.target_angle_deg:+.2f}°</b>'
                 f' · {escape(tr("part_rotation"))} <b>{180 if reverse else 0}°</b></p>')
+        if marks:
+            html += f'<p style="color:#915500"><b>{escape(mark_label(marks, tr))}</b> · translucent amber</p>'
         if options.includes("tool_details"):
             for kind,column in (("punch",-2),("die",-1)):
                 if options.shows(kind):
@@ -675,6 +714,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         groups = collision_groups(hits,grouped=options.group_collisions,operation_order=selected_ids)
         for index, group in enumerate(groups):
             hit = representative_hit(group)
+            op = hit["operation"]
+            tooling = replace(rejected.get(op) or assigned.get(op, manual), visible=True)
+            bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
             try:
                 collision_pages.append(_collision_page(workspace,hit,tooling,options,qt_core,gui,diagrams,index,
                     bed_faces=bed_faces,beam=beam,bed_z=bed_z,rest_z=rest_z,

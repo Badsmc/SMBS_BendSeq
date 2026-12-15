@@ -109,3 +109,80 @@ def virtual_display_sections(triangles, spans):
                 facets.append((polygon[0], polygon[i], polygon[i+1]))
         if facets:
             yield index, (left, right), facets
+
+
+def punch_marks(tooling, length, parts=None):
+    """Match Mesh's machine-X convention. These are allowances, not CAD cuts."""
+    if tooling.punch is None:
+        return None
+    if tooling.match_active_bend_length:
+        from ..core.kinematics2d.virtual_segments import layout, cutouts
+        if parts is None:
+            saved = getattr(tooling, "virtual_segments", ())
+            parts = saved[0] if saved else layout(tooling.punch, length, punch=True)
+        widths = cutouts(parts)
+    else:
+        from ..core.kinematics2d.segment_assembly_planner import punch_cutouts
+        widths = punch_cutouts(tooling)
+        spans = tooling.punch_section_spans_xm
+        length = spans[-1][1] - spans[0][0] if spans else tooling.punch.length_mm
+    if widths and isinstance(length, (int, float)) and sum(widths) < length - 1e-6:
+        return widths
+    return None
+
+
+def mark_label(widths, translate):
+    return " · ".join([translate("conditional")] + [
+        f"{translate(side)} {size:g} mm"
+        for side, size in zip(("left", "right"), widths) if size])
+
+
+def marked_sections(tool, triangles, spans, widths):
+    """Split only display facets, retaining the segment index on both sides."""
+    groups = (virtual_display_sections(triangles, spans) if spans
+              else native_display_sections(tool, triangles))
+    low, high = tool.span_xm
+    left, right = widths or (0, 0)
+    for index, (a, b), facets in groups:
+        if not widths or left + right >= high - low - 1e-6:
+            yield index, (a, b), facets, False
+            continue
+        limits = [a, *(x for x in (low + left, high - right) if a < x < b), b]
+        for _, span, piece in virtual_display_sections(facets, tuple(zip(limits, limits[1:]))):
+            marked = span[1] <= low + left or span[0] >= high - right
+            yield index, span, piece, marked
+
+
+def profile_faces(tooling, length, marks, sections=None, ram_z=None):
+    """Apply the same display bands when native CAD meshes are unavailable."""
+    from dataclasses import replace
+    from ..core.kinematics2d.preview_mesh_3d import build_tool_preview_faces
+    sections = dict(sections or {})
+    marked = set()
+    indices = []
+    if marks:
+        spans = sections.get("punch") or tooling.punch_section_spans_xm
+        if not spans:
+            size = length if tooling.match_active_bend_length else tooling.punch.length_mm
+            spans = ((-size / 2, size / 2),)
+        low, high = spans[0][0] + marks[0], spans[-1][1] - marks[1]
+        divided = []
+        for i, (a, b) in enumerate(spans):
+            limits = [a, *(x for x in (low, high) if a < x < b), b]
+            for start, end in zip(limits, limits[1:]):
+                if end <= low or start >= high:
+                    marked.add(len(divided))
+                indices.append(i)
+                divided.append((start, end))
+        sections["punch"] = tuple(divided)
+    faces = build_tool_preview_faces(tooling, active_bend_length_mm=length,
+                                    punch_ram_z_mm=ram_z, section_preview=sections or None)
+    if not marks:
+        return faces
+    result = []
+    for face in faces:
+        if face.kind.startswith("punch_") and not face.kind.endswith("_seam"):
+            kind = "punch_conditional" if face.section_index in marked else face.kind
+            face = replace(face, kind=kind, section_index=indices[face.section_index])
+        result.append(face)
+    return tuple(result)

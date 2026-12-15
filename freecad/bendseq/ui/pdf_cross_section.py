@@ -97,7 +97,7 @@ def section_contours(faces, x, options):
         layer = face_layer(face)
         if face.kind.endswith("_seam"):
             continue
-        conditional = face.kind == "collision_conditional"
+        conditional = face.kind in ("collision_conditional", "punch_conditional")
         group = (layer,face.identifier,face.section_index if layer in ("punch","die") else 0,conditional)
         groups[group].extend(face_segments(face,x))
     return tuple((key,contours(segments)) for key,segments in groups.items() if segments)
@@ -137,9 +137,10 @@ def draw_section(painter, core, gui, faces, x, caption, evidence, *, options, le
         for (layer,_,_,conditional),paths in sorted(groups,key=lambda g:g[0][0]=="collision"):
             color = gui.QColor("#e89127" if conditional else _COLORS[layer])
             ink = gui.QColor(color)
-            ink.setAlpha(options.alpha(layer))
+            opacity = round(options.alpha(layer)*0.28) if conditional and layer == "punch" else options.alpha(layer)
+            ink.setAlpha(opacity)
             fill = gui.QColor(color)
-            fill.setAlpha(round(options.alpha(layer)*0.45) if layer!="collision" else options.alpha(layer))
+            fill.setAlpha(round(opacity*0.45) if layer!="collision" else options.alpha(layer))
             painter.setPen(gui.QPen(ink,2.1 if layer=="collision" else 1.25))
             closed = gui.QPainterPath()
             closed.setFillRule(core.Qt.OddEvenFill)

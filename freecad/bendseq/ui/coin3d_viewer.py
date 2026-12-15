@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.ui.tool_segment_display import (
-    native_display_sections, segment_color, section_boundary_edges, virtual_display_sections,
+    profile_faces, marked_sections, segment_color, section_boundary_edges,
 )
 
 
@@ -421,10 +421,7 @@ def create_coin_viewer(parent=None):
                 self.reset_camera()
                 self._initial_fit_done = True
 
-        def update_tools(self, tooling, ram_z, *, active_bend_length_mm=None, section_preview=None, transparency=0.0, virtual_spans=None):
-            from freecad.bendseq.core.kinematics2d.preview_mesh_3d import (
-                build_tool_preview_faces,
-            )
+        def update_tools(self, tooling, ram_z, *, active_bend_length_mm=None, section_preview=None, transparency=0.0, virtual_spans=None, marks=None):
             punch = tooling.punch
             die = tooling.die
             # Never use the variable punch Z as part of the cache key.
@@ -442,7 +439,7 @@ def create_coin_viewer(parent=None):
                 tooling.punch_section_spans_xm,
                 tooling.die_section_spans_xm,
                 tuple((section_preview or {}).items()),
-                tuple((virtual_spans or {}).items()),
+                tuple((virtual_spans or {}).items()), marks,
                 round(float(punch_transform.tx), 5),
                 tuple(die_transform.to_matrix_tuple()),
             )
@@ -461,11 +458,8 @@ def create_coin_viewer(parent=None):
                     native_meshes = tuple(native_tool_meshes(tooling, virtual_length))
                     base_ram_z = 0.0
                 elif tooling.visible:
-                    tool_faces = build_tool_preview_faces(
-                        tooling,
-                        active_bend_length_mm=active_bend_length_mm,
-                        section_preview=section_preview or virtual_spans,
-                    )
+                    tool_faces = profile_faces(tooling, active_bend_length_mm, marks,
+                                               section_preview or virtual_spans)
                 self._tool_root.removeAllChildren()
                 lighting = coin.SoLightModel()
                 lighting.model = coin.SoLightModel.BASE_COLOR
@@ -478,13 +472,14 @@ def create_coin_viewer(parent=None):
                 for kind, tool, triangles in native_meshes:
                     root = punch_root if kind == "punch" else die_root
                     spans = (virtual_spans or {}).get(kind)
-                    groups = (virtual_display_sections(triangles, spans) if spans
-                              else native_display_sections(tool, triangles))
-                    for section_index, span, facets in groups:
+                    groups = marked_sections(tool, triangles, spans, marks if kind == "punch" else None)
+                    for section_index, span, facets, marked in groups:
                         group = coin.SoSeparator()
                         material = coin.SoMaterial()
-                        material.diffuseColor.setValue(*segment_color(kind, section_index))
-                        material.transparency.setValue(float(transparency))
+                        color = (1.0, 0.62, 0.08) if marked else segment_color(kind, section_index)
+                        material.diffuseColor.setValue(*color)
+                        opacity = (1.0 - float(transparency)) * (0.28 if marked else 1.0)
+                        material.transparency.setValue(1.0 - opacity)
                         coordinates = coin.SoCoordinate3()
                         points = [(-y, x, z) for triangle in facets for x, y, z in triangle]
                         coordinates.point.setValues(0, len(points), points)
@@ -521,7 +516,11 @@ def create_coin_viewer(parent=None):
                     node = _face_node(coin, face)
                     if node is None:
                         continue
-                    node.material.transparency.setValue(float(transparency))
+                    if face.kind == "punch_conditional":
+                        node.material.diffuseColor.setValue(1.0, 0.62, 0.08)
+                        node.material.transparency.setValue(1 - (1 - float(transparency)) * 0.28)
+                    else:
+                        node.material.transparency.setValue(float(transparency))
                     if face.kind.startswith("punch"):
                         punch_root.addChild(node.root)
                     else:
