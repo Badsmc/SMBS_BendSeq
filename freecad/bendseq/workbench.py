@@ -202,6 +202,54 @@ def _show_manufacturing_disclaimer() -> None:
             pass
 
 
+def _remove_nxt_fast(layouts):
+    """Remove only our obsolete command from Nxt's saved strips and groups."""
+    from dataclasses import replace
+    changed = False
+    for name in ("SMBSWorkbench", getattr(layouts, "SHARED", "*")):
+        layout = layouts.load(name)
+        if layout is None:
+            continue
+        areas = {}
+        for area, tokens in layout.areas.items():
+            kept = []
+            for token in tokens:
+                if token == CMD_FAST:
+                    continue
+                if isinstance(token, dict) and CMD_FAST in token.get("members", ()):
+                    members = [key for key in token["members"] if key != CMD_FAST]
+                    if not members:
+                        continue
+                    token = dict(token, members=members)
+                kept.append(token)
+            areas[area] = kept
+        if areas != layout.areas:
+            removed = list(layout.removed)
+            if CMD_FAST not in removed:
+                removed.append(CMD_FAST)
+            layouts.save(name, replace(layout, areas=areas, removed=removed))
+            changed = True
+    return changed
+
+
+def _sync_nxt_fast():
+    # Nxt is optional. Only interact with an already loaded toolbar service.
+    import sys
+    for prefix in ("freecad.nxt", "nxt"):
+        layouts = sys.modules.get(prefix + ".toolbars.layouts")
+        if layouts is None:
+            continue
+        try:
+            if _remove_nxt_fast(layouts):
+                services = sys.modules.get(prefix + ".app.services")
+                strip = getattr(services.instance(), "_tool_strip", None) if services else None
+                if strip is not None:
+                    strip.bridge.schedule()
+        except (AttributeError, TypeError, ValueError, RuntimeError, OSError):
+            # Incompatible Nxt versions must not prevent workbench activation.
+            continue
+
+
 def _sync_fast_actions():
     """FreeCAD can restore QAction instances after building the workbench."""
     if FreeCADGui is None or not hasattr(FreeCADGui, "getMainWindow"):
@@ -213,6 +261,7 @@ def _sync_fast_actions():
     window = FreeCADGui.getMainWindow()
     if window is None:
         return
+    _sync_nxt_fast()
     captions = {
         tr("fast_find_sequences_up_to_30_s"),
         tr("fast_find_sequences_up_to_30_s", language="ru"),

@@ -99,7 +99,7 @@ def gauge_rear_envelope_from_faces(faces, station_xm_mm):
     return rear_s, (min(z_at_edge) + max(z_at_edge)) / 2.0
 
 
-def centered_gauge_stations(faces, count):
+def centered_gauge_stations(faces, count, spacing_mm=0.0):
     """Place finger centers at the midpoints of equal parts of the rear edge."""
     faces = tuple(faces)
     rear_s = max((s for face in faces for s, _, _ in face.vertices), default=0.0)
@@ -124,12 +124,15 @@ def centered_gauge_stations(faces, count):
     if not merged:
         return ()
     left, right = max(merged, key=lambda span: span[1] - span[0])
+    if count == 2 and spacing_mm > 0:
+        center = (left + right) / 2
+        return center - spacing_mm / 2, center + spacing_mm / 2
     return tuple(left + (index + 0.5) * (right - left) / count
                  for index in range(count))
 
 
 def sequenced_gauge_envelopes(session, *, finger_count,
-                              reverse_axis_by_bend, rear_frame_bend_ids=()):
+                              reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0):
     """Calculate automatic stations and their rear envelopes for each bend."""
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
@@ -162,7 +165,7 @@ def sequenced_gauge_envelopes(session, *, finger_count,
                 state, session.panel_vertices_xy, bend_id, None,
                 machine_placement=placement,
             )
-            stations = centered_gauge_stations(faces, finger_count)
+            stations = centered_gauge_stations(faces, finger_count, spacing_mm)
             targets[bend_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))

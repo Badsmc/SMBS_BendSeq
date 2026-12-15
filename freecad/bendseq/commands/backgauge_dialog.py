@@ -123,8 +123,18 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
     dims.addRow(second_enabled)
     dims.addRow(tr("second_backgauge_on_x"), second_station)
 
+    spacing = W.QDoubleSpinBox()
+    spacing.setObjectName("SMBS_BackgaugeSpacing")
+    spacing.setRange(0.0, 20000.0)
+    spacing.setDecimals(2)
+    spacing.setSuffix(tr("mm_bd8bf092"))
+    spacing.setSpecialValueText("Auto")
+    spacing.setValue(model.fixed_spacing_mm if model else 0.0)
+    dims.addRow(tr("backgauge") + " · X₁ ↔ X₂", spacing)
+
     def update_station_controls():
         manual = cad_mode.isChecked() and not auto.isChecked()
+        spacing.setEnabled(auto.isChecked() and second_enabled.isChecked())
         station.setEnabled(manual)
         second_enabled.setEnabled(cad_mode.isChecked())
         second_station.setEnabled(manual and second_enabled.isChecked())
@@ -228,6 +238,7 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
                 edge_clearance_mm=float(clearance.value()),
                 initial_feed_preview_mm=float(feed.value()),
                 cad_geometry_enabled=cad_mode.isChecked(),
+                fixed_spacing_mm=spacing.value(),
                 cad_station_xm_mm=float(station.value()),
                 cad_second_station_xm_mm=(
                     second_x

@@ -5581,7 +5581,8 @@ class _PreviewPanel:
                 finger_count = len(self._backgauge_stations()) if (
                     model is not None and model.automatic and model.cad_geometry_enabled
                 ) else 0
-                key = (id(self.session), id(self.session.fold_state), order, finger_count)
+                key = (id(self.session), id(self.session.fold_state), order, finger_count,
+                       model.fixed_spacing_mm if finger_count else 0.0)
                 if key == self._ergonomic_loading_cache_key:
                     self._ergonomic_loading_status = self._ergonomic_loading_cache_status
                     return self._ergonomic_loading_cache
@@ -5595,6 +5596,7 @@ class _PreviewPanel:
                         order,
                         deadband_mm=0.0,
                         centered_finger_count=finger_count,
+                        spacing_mm=model.fixed_spacing_mm if finger_count else 0.0,
                     )
                     choices = {
                         item.bend_id: item.reverse_axis
@@ -9878,7 +9880,7 @@ class _PreviewPanel:
                         not model.cad_geometry_enabled):
                     return {}
                 finger_count = len(self._backgauge_stations())
-                key = (id(session), tuple(session.bend_order), finger_count,
+                key = (id(session), tuple(session.bend_order), finger_count, model.fixed_spacing_mm,
                        tuple(sorted(orientations.items())),
                        frozenset(self._fast_advisory_orientation_keys))
                 cached = self._machine_gauge_envelope_cache
@@ -9888,7 +9890,7 @@ class _PreviewPanel:
                     sequenced_gauge_envelopes,
                 )
                 values, errors = sequenced_gauge_envelopes(
-                    session, finger_count=finger_count,
+                    session, finger_count=finger_count, spacing_mm=model.fixed_spacing_mm,
                     reverse_axis_by_bend=orientations,
                     rear_frame_bend_ids=self._fast_advisory_orientation_keys,
                 )

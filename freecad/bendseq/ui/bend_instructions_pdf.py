@@ -574,7 +574,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                     stop, note = target
                     stations = workspace._gauge_stations_for_index(index)
             elif model.automatic:
-                stations = centered_gauge_stations(before, len(workspace._backgauge_stations()))
+                stations = centered_gauge_stations(before, len(workspace._backgauge_stations()), model.fixed_spacing_mm)
                 envelopes = tuple(gauge_rear_envelope_from_faces(before, x) for x in stations)
                 stop, note = visual_gauge_target(model, bid, envelopes, translate=tr)
             elif not model.part_label or model.part_label == session.part_label:
