@@ -6,7 +6,8 @@ LAYERS = ("part", "punch", "die", "frame", "clamps", "gauge", "collision")
 DEFAULT_TRANSPARENCY = dict(part=0, punch=0, die=0, frame=65, clamps=0, gauge=0, collision=30)
 DEFAULT_VISIBLE = dict.fromkeys(LAYERS, True)
 DEFAULT_VISIBLE["collision"] = False
-CONTENT = ("overview", "flat_pattern", "schedule", "tool_details", "segment_text",
+SECTIONS = ("flat_pattern", "schedule", "overview", "reference", "cards")
+CONTENT = SECTIONS + ("tool_details", "segment_text",
            "before", "after", "part_inset", "bend_axis", "gauge_text")
 DEFAULT_CONTENT = dict.fromkeys(CONTENT, True)
 
@@ -40,6 +41,27 @@ class PdfOptions:
         for key in ("large_first", "punch_segments", "die_segments", "fit_machine", "landscape", "group_collisions"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError("Invalid PDF layout flag")
+
+    @classmethod
+    def from_saved(cls, data):
+        """Preserve the previous overview dependencies when opening v2 settings."""
+        if not isinstance(data, dict) or not isinstance(data.get("content"), dict):
+            raise ValueError("Invalid saved PDF settings")
+        content = data["content"].copy()
+        if "cards" not in content and "reference" not in content:
+            overview = content["overview"]
+            for key in ("flat_pattern", "schedule"):
+                content[key] = overview and content[key]
+            content["overview"] = overview and content["tool_details"]
+            content.update(cards=True, reference=content["schedule"])
+        return cls(**dict(data, content=content))
+
+    def has_tool_summary(self):
+        return self.includes("overview") and (self.shows("punch") or self.shows("die"))
+
+    def has_content(self):
+        return (self.has_tool_summary() or self.shows("collision") or
+                any(self.includes(k) for k in ("flat_pattern", "schedule", "reference", "cards")))
 
     def shows(self, layer):
         return self.visible[layer] and self.transparency[layer] < 100

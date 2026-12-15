@@ -407,7 +407,7 @@ def _overview_html(session, operations, rows, tooling, core, gui, diagrams, opti
                 html += f'<td>{escape(row[4])}</td><td>{escape(row[5])}</td>'
             html += '</tr>'
         html += '</table>'
-    if options.includes("tool_details"):
+    if options.has_tool_summary():
         kinds = [kind for kind in ("punch","die") if options.shows(kind)]
         if kinds:
             html += '<table width="100%" cellspacing="4" cellpadding="6" bgcolor="#f2f5f9"><tr>'
@@ -648,6 +648,8 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
 def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positions_per_page=1, large_first=False, options=None):
     """Export one setup page per operation without modifying the active document."""
     options = options or PdfOptions(positions_per_page=positions_per_page,large_first=large_first)
+    if not options.has_content():
+        raise ValueError("Select at least one PDF section.")
     positions_per_page,large_first = options.positions_per_page,options.large_first
     if isinstance(positions_per_page, bool) or not isinstance(positions_per_page, int) or not 1 <= positions_per_page <= 10:
         raise ValueError("positions_per_page must be an integer from 1 to 10")
@@ -723,9 +725,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
     gauges = []
     overview = []
-    show_tools = options.includes("tool_details") and (options.shows("punch") or options.shows("die"))
+    show_tools = options.has_tool_summary()
     show_rows = options.includes("schedule") or show_tools
-    if options.includes("overview") and (options.includes("flat_pattern") or show_rows):
+    if options.includes("flat_pattern") or show_rows:
         chunk = 8 if options.includes("schedule") or (show_tools and (assigned or options.includes("segment_text"))) else len(operations)
         for start in range(0, len(operations), chunk):
             end = min(start + chunk, len(operations))
@@ -733,6 +735,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 rows[:len(operations)], tooling, qt_core, gui, diagrams, options, assigned,
                 offset=start, limit=end))
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
+        if not options.includes("cards"):
+            if not (options.includes("reference") and options.includes("gauge_text")
+                    and session.controller.has_stages and model is not None and model.cad_geometry_enabled):
+                gauges.append(row[4])
+                continue
         bid = operation.bend_id
         tooling = replace(assigned.get(operation.operation_id, manual), visible=True)
         bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
@@ -766,6 +773,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 stations = workspace._backgauge_stations()
                 stop, note = visual_gauge_target(model, bid, (), translate=tr)
 
+        gauges.append(f"{stop.s_mm:.2f}" if stop is not None else row[4])
+        if not options.includes("cards"):
+            continue
         note = " · ".join(tr_message(part, language="en") for part in note.split(" · "))
         meshes = _cached_meshes(native_by_length, tooling, length)
         marks = punch_marks(tooling, length) if options.shows("punch") else None
@@ -822,7 +832,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                              sheet_faces=sheet, active_bend=bid, options=options,
                                              section=section)))
 
-        gauges.append(f"{stop.s_mm:.2f}" if stop is not None else row[4])
         gauge_text = "—" if stop is None else (
             f"S = {stop.s_mm:.2f} mm · Z = {stop.z_mm:+.2f} mm"
             + (" · X = " + ", ".join(f"{x:+.2f}" for x in stations) + " mm" if stations else "")
@@ -868,7 +877,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run Mesh to obtain current sampled evidence.</p>')
 
     reference = []
-    if options.includes("overview") and options.includes("schedule"):
+    if options.includes("reference"):
         from freecad.bendseq.ui.pdf_bend_table import bend_tables
         drawing = Path(suggested_pdf_path(workspace)).stem
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
