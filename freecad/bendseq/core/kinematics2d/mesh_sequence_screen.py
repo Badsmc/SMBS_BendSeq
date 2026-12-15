@@ -303,7 +303,13 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             if cache_key not in tool_cache:
                 tool_cache[cache_key] = _native_tool_trees(tooling, virtual_length, check_budget)
             tools = tool_cache[cache_key]
-            cutouts = punch_cutouts(tooling)
+            if virtual_length is not None:
+                from .virtual_segments import cutouts as selected_cutouts, layout
+                saved = getattr(tooling, "virtual_segments", ())
+                parts = saved[0] if saved else layout(getattr(tooling, "punch", None), length, punch=True)
+                cutouts = selected_cutouts(parts)
+            else:
+                cutouts = punch_cutouts(tooling)
             start_angle = cycle.current_angle_deg
             target = cycle.target_angle_deg
             fractions = (0., .25, .5, .75, 1.)

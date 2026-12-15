@@ -2383,6 +2383,7 @@ class ToolingSetup2D:
     punch_section_offsets_xm: Tuple[float, ...] = ()
     die_section_offsets_xm: Tuple[float, ...] = ()
     tool_assembly: ToolAssembly | None = None
+    virtual_segments: tuple = ()
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:

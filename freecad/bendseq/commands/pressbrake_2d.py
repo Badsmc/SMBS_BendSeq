@@ -3450,6 +3450,30 @@ class _PreviewPanel:
                         message = tr("segment_layout_preview", bend=bend_id)
                         if not tooling.visible:
                             tooling = replace(tooling, visible=True)
+                    virtual_spans = None
+                    if (section_preview is None and not inspection
+                            and tooling.match_active_bend_length and tooling.visible):
+                        from ..core.kinematics2d.virtual_segments import layout, preview_spans
+                        length = math.dist(*fold_state.bends[bend_id].axis_xyz)
+                        parts = tooling.virtual_segments
+                        if not parts:
+                            cache_key = (id(tooling.punch), id(tooling.die), length)
+                            if getattr(self, "_virtual_stock_key", None) != cache_key:
+                                try:
+                                    self._virtual_stock = (layout(tooling.punch, length, punch=True),
+                                                           layout(tooling.die, length, punch=False))
+                                except (OSError, ValueError, TypeError) as exc:
+                                    _warn(str(exc))
+                                    self._virtual_stock = ((), ())
+                                self._virtual_stock_key = cache_key
+                            parts = self._virtual_stock
+                        virtual_spans = {kind: preview_spans(rows, length)
+                                           for kind, rows in zip(("punch", "die"), parts)
+                                           if len(rows) > 1} or None
+                        if any(parts):
+                            from .auto_tooling import segment_summary
+                            message += " · " + segment_summary(replace(
+                                tooling, virtual_segments=parts, active_bend_length_mm=length))
                     if (section_preview is None and not inspection and not mesh_hit and not selected
                             and not tooling.match_active_bend_length):
                         from freecad.bendseq.ui.tool_segment_display import suggested_sections
@@ -3461,7 +3485,7 @@ class _PreviewPanel:
                             inspected_length if inspected_length is not None
                             else math.dist(*fold_state.bends[bend_id].axis_xyz)
                         ),
-                        section_preview=section_preview,
+                        section_preview=section_preview, virtual_spans=virtual_spans,
                         transparency=self._mesh_tool_transparency/100 if mesh_hit else (0.45 if rejected_preview else 0.0),
                     )
                     viewer.set_collision_boxes(bounds)
@@ -3709,6 +3733,7 @@ class _PreviewPanel:
                 self.draw()
 
             def _on_tool_inventory_changed(self, kind=None, tool_id=None):
+                self._virtual_stock_key = None
                 self._auto_plan = None
                 self._latest_mesh_collision = None
                 self._clear_manual_check_feedback()

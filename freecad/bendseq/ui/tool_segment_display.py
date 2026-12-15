@@ -85,3 +85,27 @@ def suggested_sections(workspace, bend_length):
         except (OSError, ValueError, RuntimeError, ClampValidatorError):
             plans[bend_length] = None
     return plans[bend_length]
+
+
+def virtual_display_sections(triangles, spans):
+    """Split display triangles at stock seams without changing native surfaces."""
+    def clip(vertices, edge, sign):
+        out = []
+        for a, b in zip(vertices, vertices[1:] + vertices[:1]):
+            if sign * (a[0] - edge) >= 0:
+                out.append(a)
+            if (a[0] - edge) * (b[0] - edge) < 0:
+                t = (edge - a[0]) / (b[0] - a[0])
+                out.append((edge, a[1] + t*(b[1]-a[1]), a[2] + t*(b[2]-a[2])))
+        return out
+
+    for index, (left, right) in enumerate(spans):
+        facets = []
+        for tri in triangles:
+            polygon = clip(tri, left, 1) if index else tri
+            if index + 1 < len(spans):
+                polygon = clip(polygon, right, -1)
+            for i in range(1, len(polygon)-1):
+                facets.append((polygon[0], polygon[i], polygon[i+1]))
+        if facets:
+            yield index, (left, right), facets

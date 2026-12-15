@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.ui.tool_segment_display import (
-    native_display_sections, segment_color, section_boundary_edges,
+    native_display_sections, segment_color, section_boundary_edges, virtual_display_sections,
 )
 
 
@@ -421,7 +421,7 @@ def create_coin_viewer(parent=None):
                 self.reset_camera()
                 self._initial_fit_done = True
 
-        def update_tools(self, tooling, ram_z, *, active_bend_length_mm=None, section_preview=None, transparency=0.0):
+        def update_tools(self, tooling, ram_z, *, active_bend_length_mm=None, section_preview=None, transparency=0.0, virtual_spans=None):
             from freecad.bendseq.core.kinematics2d.preview_mesh_3d import (
                 build_tool_preview_faces,
             )
@@ -442,6 +442,7 @@ def create_coin_viewer(parent=None):
                 tooling.punch_section_spans_xm,
                 tooling.die_section_spans_xm,
                 tuple((section_preview or {}).items()),
+                tuple((virtual_spans or {}).items()),
                 round(float(punch_transform.tx), 5),
                 tuple(die_transform.to_matrix_tuple()),
             )
@@ -463,7 +464,7 @@ def create_coin_viewer(parent=None):
                     tool_faces = build_tool_preview_faces(
                         tooling,
                         active_bend_length_mm=active_bend_length_mm,
-                        section_preview=section_preview,
+                        section_preview=section_preview or virtual_spans,
                     )
                 self._tool_root.removeAllChildren()
                 lighting = coin.SoLightModel()
@@ -476,7 +477,10 @@ def create_coin_viewer(parent=None):
                 die_root = coin.SoSeparator()
                 for kind, tool, triangles in native_meshes:
                     root = punch_root if kind == "punch" else die_root
-                    for section_index, span, facets in native_display_sections(tool, triangles):
+                    spans = (virtual_spans or {}).get(kind)
+                    groups = (virtual_display_sections(triangles, spans) if spans
+                              else native_display_sections(tool, triangles))
+                    for section_index, span, facets in groups:
                         group = coin.SoSeparator()
                         material = coin.SoMaterial()
                         material.diffuseColor.setValue(*segment_color(kind, section_index))

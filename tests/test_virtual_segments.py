@@ -1,0 +1,79 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace as NS
+
+from freecad.bendseq.commands.auto_tooling import candidate_setup, segment_summary
+from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D
+from freecad.bendseq.core.kinematics2d.segment_assembly_planner import write_inventory
+from freecad.bendseq.core.kinematics2d.virtual_segments import cutouts, preview_spans
+from freecad.bendseq.ui.tool_segment_display import virtual_display_sections
+
+
+class VirtualSegmentsTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = ToolingSetup2D(match_active_bend_length=True)
+        self.punch, self.die = [
+            NS(source_file=Path(tmp.name)/kind/"model.FCStd") for kind in ("punch", "die")]
+        for tool in (self.punch, self.die):
+            tool.source_file.parent.mkdir()
+            tool.source_file.touch()
+        write_inventory(self.punch.source_file, [
+            dict(length_mm=100, quantity=1, cutout_mm=10, cutout_side="left"),
+            dict(length_mm=100, quantity=1, cutout_mm=15, cutout_side="right")])
+
+    def test_virtual_stock_is_per_operation_and_independent(self):
+        pair = candidate_setup(self.base, self.punch, self.die, 195)
+        top, bottom = pair.virtual_segments
+        self.assertEqual(cutouts(top), (10, 15))
+        self.assertEqual(bottom, ())
+        self.assertEqual(preview_spans(top, 195), ((-97.5, 0), (0, 97.5)))
+        self.assertIn("100", segment_summary(pair))
+        self.assertFalse(self.base.virtual_segments)
+        write_inventory(self.die.source_file, [dict(length_mm=65, quantity=3)])
+        second = candidate_setup(self.base, self.punch, self.die, 195)
+        self.assertEqual(len(second.virtual_segments[1]), 3)
+        self.assertTrue(second.match_active_bend_length)
+        self.assertIsNone(second.tool_assembly)
+
+    def test_inventory_quantity_and_cutout_limits(self):
+        pair = candidate_setup(self.base, self.punch, self.die, 95)
+        self.assertEqual(len(pair.virtual_segments[0]), 1)
+        self.assertEqual(cutouts(pair.virtual_segments[0]), (0, 15))
+        missing = candidate_setup(self.base, self.punch, self.die, 201)
+        self.assertEqual(missing.virtual_segments, ((), ()))
+
+    def test_colored_pieces_preserve_native_surface(self):
+        triangles = [((-5,0,0), (5,0,0), (5,10,0))]
+        pieces = list(virtual_display_sections(triangles, [(-5,-1), (-1,2), (2,5)]))
+        self.assertEqual(len(pieces), 3)
+        area = 0
+        for _, (lo, hi), facets in pieces:
+            for a,b,c in facets:
+                self.assertTrue(all(lo <= p[0] <= hi for p in (a,b,c)))
+                area += abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/2
+        self.assertAlmostEqual(area, 50)
+
+    def test_autopick_prefers_stocked_clear_pair_and_lists_its_punches(self):
+        from unittest.mock import patch
+        from freecad.bendseq.commands import auto_tooling as auto
+        write_inventory(self.die.source_file, [dict(length_mm=100, quantity=2)])
+        tools = [NS(), self.punch, NS(), self.die]
+        for i, t in enumerate(tools):
+            t.kind = auto.ToolKind.PUNCH if i < 2 else auto.ToolKind.DIE
+            t.tool_id = str(i)
+            t.validation_status = auto.ValidationStatus.GEOMETRY_VERIFIED
+        session = NS(fold_state=NS(bends={"B": NS(axis_xyz=((0,0,0),(195,0,0)))}))
+        steps = [NS(operation_id="B", bend_id="B")]
+        options = {}
+        clear = dict(pending=[], unresolved=[], samples=15, findings=[], conditional_findings=[])
+        with patch.object(auto, "screen_mesh_sequence", return_value=clear):
+            chosen, blocked, errors = auto.select_tools(
+                session, NS(tooling=self.base), steps, tools, 30, 0.001,
+                lambda *args: None, alternatives=options)
+        self.assertFalse(blocked or errors)
+        self.assertIs(chosen["B"].punch, self.punch)
+        self.assertIs(chosen["B"].die, self.die)
+        self.assertEqual(len(options["B"]), 2)

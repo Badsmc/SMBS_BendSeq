@@ -17,7 +17,10 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
     if not same:
         setup.tool_assembly = None
         setup.punch_section_offsets_xm = setup.die_section_offsets_xm = ()
-    if not setup.match_active_bend_length:
+    if setup.match_active_bend_length:
+        from ..core.kinematics2d.virtual_segments import layout
+        setup.virtual_segments = (layout(punch, length, punch=True), layout(die, length, punch=False))
+    else:
         if clamps is not None and clamps.centres_mm and not setup.tool_assembly:
             from ..core.kinematics2d.segment_assembly_planner import read_inventory, plan_pair_for_bend
             from ..core.kinematics2d.tooling_assembly import ToolAssembly
@@ -58,6 +61,7 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
         dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))
         punches.sort(key=lambda p: p.tool_id != getattr(preferred.punch, "tool_id", None))
         error = None
+        chosen_options = []
         conditional_example = None
         example = None
         def record(punch, die, result, detail=""):
@@ -68,6 +72,7 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
             if step.bend_id in short[die.tool_id]:
                 debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
                 continue
+            die_options = []
             for punch in punches:
                 progress(index, op, punch, die)
                 try:
@@ -78,6 +83,8 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                         if stock_failures is not None:
                             stock_failures[op] = length
                         continue
+                    debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
+                                punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
                     report = screen_mesh_sequence(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap)
@@ -105,14 +112,17 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                     record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL")
                     continue
                 record(punch, die, "CLEAR")
-                if alternatives is not None:
-                    alternatives.setdefault(op, []).append(punch)
-                if op not in chosen:
+                die_options.append(punch)
+                # Rank only clear pairs. Keep the preferred die on ties.
+                if (op not in chosen or
+                        sum(map(bool, setup.virtual_segments)) >
+                        sum(map(bool, chosen[op].virtual_segments))):
                     chosen[op] = preferred = setup
-                # Check every punch for this die, but keep the first suitable
-                # pair to avoid unnecessary changes between operations.
-            if op in chosen:
+                    chosen_options = die_options
+            if op in chosen and (not preferred.virtual_segments or all(preferred.virtual_segments)):
                 break
+        if alternatives is not None and chosen_options:
+            alternatives[op] = chosen_options
         if op not in chosen and conditional_example is not None:
             example = conditional_example
         if example is not None and rejected is not None:
@@ -151,6 +161,19 @@ def playback_plan(plan, previews):
             debug_event("AUTO_TOOLING_REJECTED_PREVIEW", operation=op,
                         punch=setup.punch.tool_id, die=setup.die.tool_id)
     return playback
+
+
+def segment_summary(setup):
+    if not setup.virtual_segments:
+        return ""
+    def describe(parts):
+        if not parts:
+            return "— (" + tr("virtual") + ")"
+        return " + ".join(f"{size:g}" + (f" ({tr(side)} {width:g})" if side else "")
+                          for size, side, width in parts)
+    punch, die = setup.virtual_segments
+    return (f"{tr('virtual')} {setup.active_bend_length_mm:g} mm · "
+            f"{tr('punch_segments')}: {describe(punch)} / {tr('die_segments')}: {describe(die)}")
 
 
 def run(panel, QtCore, QtWidgets):
@@ -210,10 +233,14 @@ def run(panel, QtCore, QtWidgets):
         missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]
         if missing:
             lines.append(tr("segments") + " · " + ", ".join(missing))
+        if any(s.virtual_segments for s in chosen.values()):
+            lines.append(tr("suggested_segment_layout_visual_only"))
         panel.status.setText(lines[0])
         summary_count = len(lines)
         for op, setup in chosen.items():
             lines.append(f"{op} · {setup.punch.name} / {setup.die.name}")
+            if setup.virtual_segments:
+                lines.append(segment_summary(setup))
             options = alternatives[op]
             if len(options) > 1:
                 lines.append("    " + tr("punches", count=len(options)) + " · " +
@@ -226,7 +253,10 @@ def run(panel, QtCore, QtWidgets):
         if previews:
             lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
             view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
-            lines.extend(f"{op} · {s.punch.name} / {s.die.name}" for op, (s, _) in previews.items())
+            for op, (s, _) in previews.items():
+                lines.append(f"{op} · {s.punch.name} / {s.die.name}")
+                if s.virtual_segments:
+                    lines.append(segment_summary(s))
         dialog.setTextFormat(QtCore.Qt.PlainText)
         dialog.setText(lines[0])
         if len(lines) > 15 or any(len(line) > 110 for line in lines[summary_count:]):
