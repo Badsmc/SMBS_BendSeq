@@ -314,23 +314,93 @@ def _flat_pattern_image(session, operations, core, gui):
     return image
 
 
-def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options, assigned=None):
+_PDF_STYLE = """
+body, td, th { font-family: sans-serif; font-size: 14px; color: #192633; }
+h1 { font-size: 25px; margin: 0 0 10px 0; }
+h2 { font-size: 17px; margin: 10px 0 4px 0; color: #155da5; }
+p { margin: 4px 0; }
+.muted { color: #485e72; font-size: 13px; }
+th { background-color: #e5eef9; color: #174e82; }
+"""
+
+
+def _notice(message, *, confirmed=False):
+    bg, ink = ("#ffebe8", "#a12419") if confirmed else ("#fff2d6", "#804500")
+    return (f'<table width="100%" cellspacing="0" cellpadding="6" bgcolor="{bg}">'
+            f'<tr><td style="color:{ink}"><b>{escape(message)}</b></td></tr></table>')
+
+
+def _operation_html(index, total, operation, initial_angle, reverse, details, options,
+                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False):
+    target = operation.target_angle_deg
+    html = (f'<table width="100%" cellspacing="0" cellpadding="8"><tr>'
+            f'<td bgcolor="#105fb7" width="22%" align="center" style="color:white;font-size:21px">'
+            f'<b style="font-size:21px">{index+1:02d} / {total:02d}</b></td>'
+            f'<td bgcolor="#eaf3ff" style="font-size:21px"><b style="font-size:21px">{escape(operation.operation_id)}</b>'
+            f' · {escape(_stage_name(operation))}</td></tr></table>')
+    metrics = ((tr("bend_angle"), f"{initial_angle:+.2f}° → {target:+.2f}°", 46),
+               (tr("bend_direction"), _bend_direction(target), 26),
+               (tr("part_rotation"), "180°" if reverse else "0°", 28))
+    html += '<table width="100%" cellpadding="7" cellspacing="0"><tr>'
+    for title, value, width in metrics:
+        html += (f'<td width="{width}%"><span class="muted">{escape(title)}</span><br>'
+                 f'<b style="font-size:20px">{escape(value)}</b></td>')
+    html += '</tr></table>'
+    if details:
+        html += '<table width="100%" cellspacing="0" cellpadding="5">'
+        for i, (label, value) in enumerate(details):
+            color = "#f1f5f9" if i % 2 == 0 else "#fafbfd"
+            html += (f'<tr bgcolor="{color}"><td width="20%"><b>{escape(label)}</b></td>'
+                     f'<td>{escape(value)}</td></tr>')
+        html += '</table>'
+    if conditional:
+        html += _notice(conditional + " · translucent amber cutout")
+    if hits:
+        count = sum(not hit.get("conditional") for hit in hits)
+        source = "Mesh · Rejected tooling" if rejected_tool else "Mesh"
+        html += _notice(f"{source} · Confirmed: {count} · Conditional: {len(hits)-count}"
+                        " · See collision evidence", confirmed=bool(count))
+    if warnings:
+        html += _notice(" ".join(warnings))
+    views = [(key, tr(title)) for key, title in (("before", "setup_before_bending"),
+                                                 ("after", "shape_after_bending")) if options.includes(key)]
+    paired = wide and len(views) == 2
+    width = 480 if paired else 640
+    if paired:
+        html += '<table width="100%" cellspacing="6" cellpadding="0"><tr>'
+    for key, title in views:
+        if paired:
+            html += '<td width="50%">'
+        html += (f'<h2>{escape(title)}</h2><p align="center"><img width="{width}" '
+                 f'height="{width*9//20}" src="smbs-{index}-{key}.png"></p>')
+        if paired:
+            html += '</td>'
+    if paired:
+        html += '</tr></table>'
+    if section_note:
+        html += f'<p class="muted">{escape(section_note)}</p>'
+    return html + f'<p class="muted">{escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))}</p>'
+
+
+def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options, assigned=None, *, offset=0, limit=None):
     from freecad.bendseq.ui.tool_section_preview import draw_tool_section
-    html = f'<h1>{escape(tr("flat_pattern_and_tooling"))}</h1><h2>{escape(session.part_label)}</h2>'
-    if options.includes("flat_pattern"):
+    html = '<h1>Setup overview</h1>'
+    if not offset and options.includes("flat_pattern"):
         diagrams.append(("smbs-flat.png", _flat_pattern_image(session, operations, core, gui)))
         html += (f'<p><img width="650" height="{diagrams[-1][1].height()*650/diagrams[-1][1].width():.0f}" src="smbs-flat.png"></p>'
                  f'<p>{escape(tr("numbers_indicate_operation_order_indicate_the_signed_flat_pattern"))}</p>')
+    operations, rows = operations[offset:limit], rows[offset:limit]
     if options.includes("schedule"):
-        html += ('<table border="1" cellspacing="0" cellpadding="4" width="100%">'
+        html += ('<h2>Bending sequence</h2><table cellspacing="0" cellpadding="5" width="100%">'
                  f'<tr><th>{escape(tr("operation_no"))}</th><th>{escape(tr("line"))}</th>'
                  f'<th>{escape(tr("stage"))}</th><th>{escape(tr("bend_angle"))}</th>'
                  f'<th>{escape(tr("bend_direction"))}</th>')
         if options.includes("gauge_text"):
-            html += '<th>Backgauge S, mm</th><th>Flat flange, mm</th>'
+            html += '<th>S, mm</th><th>Flat flange, mm</th>'
         html += '</tr>'
-        for index,(op,row) in enumerate(zip(operations,rows,strict=True),1):
-            html += (f'<tr><td>{index}</td><td>{escape(op.bend_id)}</td>'
+        for index,(op,row) in enumerate(zip(operations,rows,strict=True),offset+1):
+            color = "#f2f5f9" if index % 2 else "#ffffff"
+            html += (f'<tr bgcolor="{color}"><td><b>{index:02d}</b></td><td>{escape(op.bend_id)}</td>'
                      f'<td>{escape(_stage_name(op))}</td><td>{op.target_angle_deg:+.2f}°</td>'
                      f'<td>{escape(_bend_direction(op.target_angle_deg))}</td>')
             if options.includes("gauge_text"):
@@ -340,15 +410,18 @@ def _overview_html(session, operations, rows, tooling, core, gui, diagrams, opti
     if options.includes("tool_details"):
         kinds = [kind for kind in ("punch","die") if options.shows(kind)]
         if kinds:
-            html += '<table width="100%"><tr>'
+            html += '<table width="100%" cellspacing="4" cellpadding="6" bgcolor="#f2f5f9"><tr>'
         for kind in kinds:
             tool = getattr(tooling,kind)
             html += f'<td width="{100//len(kinds)}%"><h2>{escape(tr(kind))}</h2>'
             if assigned:
-                for number, op in enumerate(operations, 1):
+                grouped = {}
+                for number, op in enumerate(operations, offset+1):
                     setup = assigned.get(op.operation_id, tooling)
                     line = _tool_line(setup, kind, "", segment_text=False)
-                    html += f'<p>{number} · {escape(line)}</p>'
+                    grouped.setdefault(line, []).append(str(number))
+                for line, numbers in grouped.items():
+                    html += f'<p><b>{", ".join(numbers)}</b> · {escape(line)}</p>'
             elif tool is not None:
                 outer,holes = getattr(tooling,kind+"_polygons_machine")()
                 if outer:
@@ -360,7 +433,7 @@ def _overview_html(session, operations, rows, tooling, core, gui, diagrams, opti
                 column = -2 if kind=="punch" else -1
                 if options.includes("segment_text"):
                     for segments in dict.fromkeys(row[column] for row in rows):
-                        numbers = ", ".join(str(i) for i,row in enumerate(rows,1) if row[column]==segments)
+                        numbers = ", ".join(str(i) for i,row in enumerate(rows,offset+1) if row[column]==segments)
                         html += f'<p>{escape(tr("operation_no"))}: {numbers}<br>{escape(_tool_line(tooling,kind,segments))}</p>'
                 else:
                     html += f'<p>{escape(_tool_line(tooling,kind,"",segment_text=False))}</p>'
@@ -453,7 +526,7 @@ def _collision_sample_scene(workspace, hit, tooling, options,
     return sheet, axis, (*bed_faces, *mounts, *clamps, *tools), box, overlap_label
 
 
-def _collision_page(workspace, hit, tooling, options, core, gui, diagrams, index,
+def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, index,
                     *, bed_faces, beam, bed_z, rest_z, punch_outline, punch_top,
                     clamp_spans, clamp_height, clamp_depth, native_by_length, group=()):
     from freecad.bendseq.core.kinematics2d.collision_groups import projected_zones, component_colors, BOX_FACES
@@ -497,24 +570,79 @@ def _collision_page(workspace, hit, tooling, options, core, gui, diagrams, index
         overlap_label += " · Rejected tooling"
     status = "Conditional finding" if hit.get("conditional") else "Confirmed sampled collision"
     if options.group_collisions and group:
-        confirmed = sum(not h.get("conditional") for h in group)
-        entries = "".join(f'<tr><td>{i+1}</td><td>{escape(str(h["phase"]))}</td><td>{escape(str(h["tool"]))}</td>'
-                          f'<td>{escape(str(h["component"]))}</td><td>{"Conditional" if h.get("conditional") else "Confirmed"}</td>'
-                          f'<td>{float(h["occ_overlap_volume_mm3"]):.6g}</td></tr>' for i,h in enumerate(group))
-        return (f'<h1>Collision map · {escape(str(hit["operation"]))}</h1>'
-                f'<p>Confirmed: {confirmed} · Conditional: {len(group)-confirmed} · Reference: {escape(str(hit["phase"]))}, {float(hit["angle_deg"]):.2f}°</p>'
-                f'<p><img width="600" height="270" src="{name}"></p>'
-                '<table border="1" cellspacing="0" cellpadding="3" width="100%"><tr><th>No.</th><th>Phase</th><th>Tool</th><th>Component</th><th>Finding</th><th>mm³</th></tr>'
-                + entries + '</table><p>'+escape(overlap_label)+'</p>'
-                '<p>Backgauge omitted: exact sample position not recorded. Not a continuous clearance verdict.</p>')
-    return (f'<h1>{escape(status)} · {escape(str(hit["operation"]))}</h1>'
+        return _finding_tables(group, hit, name, overlap_label)
+    return [f'<h1>Collision evidence · {escape(str(hit["operation"]))}</h1>'
+            + _notice(status, confirmed=not hit.get("conditional")) +
             f'<p>{escape(str(hit["phase"]))} · {escape(str(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
             f'<p>Overlap volume: {float(hit["occ_overlap_volume_mm3"]):.6g} mm³ · Ram Z: {float(hit["ram_z_mm"]):.3f} mm</p>'
             f'<p><img width="600" height="270" src="{name}"></p>'
             f'<p>{escape(overlap_label)} Sheet pose is the recorded Mesh sample; '
             'tooling uses the available native mesh or profile preview. '
             'Backgauge omitted: its exact sample pose is not recorded. '
-            'Sampled findings do not certify continuous collision clearance.</p>')
+            'Sampled findings do not certify continuous collision clearance.</p>']
+
+
+def _finding_tables(group, hit, name, overlap_label):
+    """Repeat the combined map and distinguish totals from each page's findings."""
+    count = sum(not h.get("conditional") for h in group)
+    summary = _notice(f"All samples · Confirmed: {count} · Conditional: {len(group)-count}",
+                      confirmed=bool(count))
+    sheets = []
+    for start in range(0, len(group), 10):
+        end = min(start+10, len(group))
+        html = (f'<h1>Collision map · {escape(str(hit["operation"]))}</h1>' + summary +
+                f'<p>Reference pose · {escape(str(hit["phase"]))} · {float(hit["angle_deg"]):.2f}°</p>'
+                f'<p align="center"><img width="640" height="288" src="{name}"></p>'
+                f'<p class="muted">{escape(overlap_label)}</p>'
+                f'<h2>Findings {start+1}–{end} of {len(group)}</h2>'
+                '<table cellspacing="0" cellpadding="5" width="100%"><tr><th>No.</th><th>Phase</th>'
+                '<th>Tool</th><th>Component</th><th>Finding</th><th>mm³</th></tr>')
+        for i, sample in enumerate(group[start:end], start+1):
+            color = "#f2f5f9" if i % 2 else "#ffffff"
+            finding, ink = ("Conditional", "#804500") if sample.get("conditional") else ("Confirmed", "#a12419")
+            html += (f'<tr bgcolor="{color}"><td>{i}</td><td>{escape(str(sample["phase"]))}</td>'
+                     f'<td>{escape(str(sample["tool"]))}</td><td>{escape(str(sample["component"]))}</td>'
+                     f'<td style="color:{ink}"><b>{finding}</b></td>'
+                     f'<td>{float(sample["occ_overlap_volume_mm3"]):.6g}</td></tr>')
+        sheets.append(html + '</table><p class="muted">Backgauge omitted because its position was not recorded. '
+                      'Sampled findings do not certify continuous clearance.</p>')
+    return sheets
+
+
+def _draw_sheet(painter, document, sheet, part, number, total, width, height, core, gui):
+    painter.save()
+    try:
+        font = gui.QFont("sans-serif")
+        font.setPixelSize(17)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(gui.QColor("#172638"))
+        painter.drawText(4, 20, painter.fontMetrics().elidedText(part, core.Qt.ElideMiddle, width-160))
+        font.setPixelSize(13)
+        painter.setFont(font)
+        painter.setPen(gui.QColor("#105fb7"))
+        painter.drawText(width-134, 20, "PressBrakeSim")
+        painter.setPen(gui.QColor("#ced9e5"))
+        painter.drawLine(4, 30, width-4, 30)
+        painter.drawLine(4, height+42, width-4, height+42)
+        painter.setPen(gui.QColor("#485e72"))
+        painter.drawText(4, height+60, tr("bend_instructions"))
+        painter.drawText(width-115, height+60, f"Page {number} / {total}")
+        painter.translate(0, 36)
+        for html, (x, y, w, h), text_width in sheet:
+            document.setTextWidth(text_width)
+            document.setHtml("<html><body>" + html + "</body></html>")
+            size = document.size()
+            scale = min((w-10)/size.width(), (h-10)/size.height())
+            painter.save()
+            try:
+                painter.translate(x + (w-size.width()*scale)/2, y + 4)
+                painter.scale(scale, scale)
+                document.drawContents(painter)
+            finally:
+                painter.restore()
+    finally:
+        painter.restore()
 
 
 def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positions_per_page=1, large_first=False, options=None):
@@ -534,11 +662,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     orientations = workspace._effective_operation_orientation_map()
     state = FoldState(session.graph, session.fixed_panel)
     document = gui.QTextDocument()
-    document.setDefaultStyleSheet(
-        "body {font-family: sans-serif; color: #172b44;} "
-        "h1 {font-size: 23pt;} h2 {font-size: 12pt;} p {font-size: 10pt;} "
-        ".muted {color: #435570;}"
-    )
+    document.setDefaultStyleSheet(_PDF_STYLE)
+    text_options = document.defaultTextOption()
+    text_options.setWrapMode(gui.QTextOption.WrapAtWordBoundaryOrAnywhere)
+    document.setDefaultTextOption(text_options)
     tooling = replace(workspace.tooling_setup, visible=True)
     library = workspace.tool_library.library_root
     warnings = []
@@ -582,6 +709,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         return bed_faces, bed_z, punch_outline, punch_top
 
     native_by_length = {}
+    layout = gui.QPageLayout(
+        gui.QPageSize(gui.QPageSize.A4), gui.QPageLayout.Landscape if options.landscape else gui.QPageLayout.Portrait,
+        qt_core.QMarginsF(12, 12, 12, 12), gui.QPageLayout.Millimeter)
+    available = layout.paintRectPixels(96)
+    available_width, available_height = available.width(), available.height() - 66
     pages = []
     diagrams = []
     from freecad.bendseq.core.kinematics2d.collision_groups import representative_hit
@@ -589,8 +721,16 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if options.shows("collision"):
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
-    overview = (_overview_html(session, operations, rows[:len(operations)], tooling,
-                              qt_core, gui, diagrams, options, assigned) if options.includes("overview") else "")
+    overview = []
+    show_tools = options.includes("tool_details") and (options.shows("punch") or options.shows("die"))
+    show_rows = options.includes("schedule") or show_tools
+    if options.includes("overview") and (options.includes("flat_pattern") or show_rows):
+        chunk = 8 if options.includes("schedule") or (show_tools and (assigned or options.includes("segment_text"))) else len(operations)
+        for start in range(0, len(operations), chunk):
+            end = min(start + chunk, len(operations))
+            overview.append(_overview_html(session, operations,
+                rows[:len(operations)], tooling, qt_core, gui, diagrams, options, assigned,
+                offset=start, limit=end))
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
         bid = operation.bend_id
         tooling = replace(assigned.get(operation.operation_id, manual), visible=True)
@@ -685,27 +825,24 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             f"S = {stop.s_mm:.2f} mm · Z = {stop.z_mm:+.2f} mm"
             + (" · X = " + ", ".join(f"{x:+.2f}" for x in stations) + " mm" if stations else "")
         )
-        html = (f'<h1>{escape(tr("bend_instructions"))} · {index+1}/{len(operations)}</h1>'
-                f'<h2>{escape(session.part_label)} · {escape(operation.operation_id)} · {escape(_stage_name(operation))}</h2>'
-                f'<p>{escape(tr("bend_angle"))} <b>{initial_angle:+.2f}° → {operation.target_angle_deg:+.2f}°</b>'
-                f' · {escape(tr("part_rotation"))} <b>{180 if reverse else 0}°</b></p>')
-        if marks:
-            html += f'<p style="color:#915500"><b>{escape(mark_label(marks, tr))}</b> · translucent amber</p>'
+        details = []
         if options.includes("tool_details"):
-            for kind,column in (("punch",-2),("die",-1)):
+            for kind, column in (("punch", -2), ("die", -1)):
                 if options.shows(kind):
-                    html += f'<p><b>{escape(tr(kind))}</b> {escape(_tool_line(tooling,kind,row[column],segment_text=options.includes("segment_text")))}</p>'
+                    details.append((tr(kind), _tool_line(tooling, kind, row[column],
+                                                        segment_text=options.includes("segment_text"))))
         if options.includes("gauge_text"):
-            html += f'<p><b>{escape(tr("backgauge"))}</b> {escape(gauge_text)} {escape(tr(note))}</p>'
-        for label,title in (("before","setup_before_bending"),("after","shape_after_bending")):
-            if options.includes(label):
-                html += f'<h2>{escape(tr(title))}</h2><p><img width="600" height="270" src="smbs-{index}-{label}.png"></p>'
-        if section_note:
-            html += f'<p class="muted">{escape(section_note)}</p>'
-        if warnings:
-            html += f'<p class="muted">{escape(" ".join(warnings))}</p>'
-        html += f'<p class="muted">{escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))}</p>'
-        pages.append(html)
+            details.append((tr("backgauge"), f"{gauge_text} {tr(note)}".strip()))
+        start = index - index % positions_per_page
+        slots = operation_page_slots(min(positions_per_page, len(operations)-start),
+                                     available_width, available_height, large_first=large_first)
+        x, y, width, height = slots[index-start]
+        wide = width > height and options.includes("before") and options.includes("after")
+        html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, options,
+                               conditional=mark_label(marks, tr) if marks else "", hits=operation_hits,
+                               rejected_tool=operation.operation_id in rejected,
+                               section_note=section_note, warnings=warnings, wide=wide)
+        pages.append((html, (x, y, width, height), 1000 if wide else 670))
     collision_pages = []
     if options.shows("collision"):
         from freecad.bendseq.core.kinematics2d.collision_groups import collision_groups, representative_hit
@@ -718,7 +855,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             tooling = replace(rejected.get(op) or assigned.get(op, manual), visible=True)
             bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
             try:
-                collision_pages.append(_collision_page(workspace,hit,tooling,options,qt_core,gui,diagrams,index,
+                collision_pages.extend(_collision_sheets(workspace,hit,tooling,options,qt_core,gui,diagrams,index,
                     bed_faces=bed_faces,beam=beam,bed_z=bed_z,rest_z=rest_z,
                     punch_outline=punch_outline,punch_top=punch_top,clamp_spans=clamp_spans,
                     clamp_height=clamp_height,clamp_depth=clamp_depth,native_by_length=native_by_length,group=group))
@@ -736,58 +873,21 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         output = Path(tmp) / "bend-instructions.pdf"
         writer = gui.QPdfWriter(str(output))
         writer.setResolution(96)
-        writer.setPageLayout(gui.QPageLayout(
-            gui.QPageSize(gui.QPageSize.A4), gui.QPageLayout.Landscape if options.landscape else gui.QPageLayout.Portrait,
-            qt_core.QMarginsF(12, 12, 12, 12),
-        ))
+        writer.setPageLayout(layout)
         writer.setTitle(tr("bend_instructions") + " · " + session.part_label)
-        document.setTextWidth(700)
+        full = (0, 0, available_width, available_height)
+        sheets = [[(html, full, 670)] for html in overview]
+        sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
+        sheets.extend([(html, full, 670)] for html in collision_pages)
         painter = gui.QPainter(writer)
         if not painter.isActive():
             raise OSError(tr("could_not_save_the_pdf"))
         try:
-            available = writer.pageLayout().paintRectPixels(writer.resolution())
-            if overview:
-                document.setHtml("<html><body>" + overview + "</body></html>")
-                size = document.size()
-                scale = min((available.width() - 8) / size.width(),
-                            (available.height() - 8) / size.height())
-                painter.save()
-                painter.scale(scale, scale)
-                document.drawContents(painter)
-                painter.restore()
-                if not writer.newPage():
+            for number, sheet in enumerate(sheets, 1):
+                if number > 1 and not writer.newPage():
                     raise OSError(tr("could_not_save_the_pdf"))
-            for index, html in enumerate(pages):
-                slot = index % positions_per_page
-                if index and slot == 0 and not writer.newPage():
-                    raise OSError(tr("could_not_save_the_pdf"))
-                start = index - slot
-                page_count = min(positions_per_page, len(pages) - start)
-                slots = operation_page_slots(
-                    page_count, available.width(), available.height(), large_first=large_first,
-                )
-                x, y, slot_width, slot_height = slots[slot]
-                document.setHtml("<html><body>" + html + "</body></html>")
-                size = document.size()
-                scale = min((slot_width - 8) / size.width(),
-                            (slot_height - 8) / size.height())
-                painter.save()
-                painter.translate(x + (slot_width - size.width() * scale) / 2,
-                                  y + (slot_height - size.height() * scale) / 2)
-                painter.scale(scale, scale)
-                document.drawContents(painter)
-                painter.restore()
-            for html in collision_pages:
-                if not writer.newPage():
-                    raise OSError(tr("could_not_save_the_pdf"))
-                document.setHtml("<html><body>"+html+"</body></html>")
-                size = document.size()
-                scale = min((available.width()-8)/size.width(),(available.height()-8)/size.height())
-                painter.save()
-                painter.scale(scale,scale)
-                document.drawContents(painter)
-                painter.restore()
+                _draw_sheet(painter, document, sheet, session.part_label, number, len(sheets),
+                            available_width, available_height, qt_core, gui)
         finally:
             painter.end()
         del writer
