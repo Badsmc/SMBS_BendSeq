@@ -18,7 +18,7 @@ class NavigationTest(unittest.TestCase):
                 menu = surface.appendMenu.call_args.args[1]
                 commands = [c for c in bar + menu if c != "Separator"]
                 self.assertEqual(len(commands), len(set(commands)))
-                self.assertEqual(wb.CMD_FAST in commands, fast)
+                self.assertNotIn(wb.CMD_FAST, commands)
                 self.assertLess(bar.index(wb.CMD_AUTO_TOOLING), bar.index(wb.CMD_MESH))
                 self.assertLess(bar.index(wb.CMD_MESH), bar.index(wb.CMD_BEND_INSTRUCTIONS_PDF))
                 self.assertEqual(bar[0], wb.CMD_DXF_MANUAL)
@@ -27,14 +27,20 @@ class NavigationTest(unittest.TestCase):
                     self.assertIn(command, wb.COMMANDS_MAP)
                     self.assertIn(command, wb._COMMAND_RESOURCES)
 
-    def test_restored_fast_action_follows_switch(self):
+    def test_restored_fast_actions_are_removed_by_id_or_caption(self):
         import sys
-        gui, qt, action = Mock(), Mock(), Mock()
-        window = gui.getMainWindow()
-        window.findChildren.return_value = [action]
+        gui, qt = Mock(), Mock()
+        bar, menu, other = Mock(), Mock(), Mock()
+        named, unnamed = Mock(), Mock()
+        named.objectName.return_value = wb.CMD_FAST
+        named.text.return_value = "FAST"
+        unnamed.objectName.return_value = ""
+        unnamed.text.return_value = "&FAST · найти последовательности (до 30 с)"
+        other.text.return_value = "Mesh"
+        bar.actions.return_value = [named, other]
+        menu.actions.return_value = [unnamed, other]
+        gui.getMainWindow().findChildren.side_effect = [[bar], [menu], []]
         with patch.object(wb, "FreeCADGui", gui), patch.dict(sys.modules, {"PySide": qt}):
-            for enabled in (False, True):
-                with patch.object(wb, "is_fast_search_enabled", return_value=enabled):
-                    wb._sync_fast_actions()
-                    window.findChildren.assert_called_with(qt.QtCore.QObject, wb.CMD_FAST)
-                    action.setVisible.assert_called_with(enabled)
+            wb._sync_fast_actions()
+        bar.removeAction.assert_called_once_with(named)
+        menu.removeAction.assert_called_once_with(unnamed)

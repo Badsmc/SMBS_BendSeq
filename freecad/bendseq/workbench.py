@@ -206,14 +206,26 @@ def _sync_fast_actions():
     """FreeCAD can restore QAction instances after building the workbench."""
     if FreeCADGui is None or not hasattr(FreeCADGui, "getMainWindow"):
         return
-    from PySide import QtCore
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        from PySide import QtGui as QtWidgets
     window = FreeCADGui.getMainWindow()
     if window is None:
         return
-    enabled = is_fast_search_enabled()
-    for action in window.findChildren(QtCore.QObject, CMD_FAST):
-        if action.inherits("QAction"):
-            action.setVisible(enabled)
+    captions = {
+        tr("fast_find_sequences_up_to_30_s"),
+        tr("fast_find_sequences_up_to_30_s", language="ru"),
+        tr("fast_find_sequences_up_to_30_s", language="en"),
+    }
+    # Restored actions may belong to a command group outside the window
+    # and have no objectName. Detach them from their actual containers.
+    for kind in (QtWidgets.QToolBar, QtWidgets.QMenu, QtWidgets.QMenuBar):
+        for container in window.findChildren(kind):
+            for action in container.actions():
+                label = action.text().split("\t", 1)[0].replace("&", "").strip()
+                if action.objectName() == CMD_FAST or label in captions:
+                    container.removeAction(action)
 
 
 class SMBSWorkbench(Workbench):
@@ -227,7 +239,6 @@ class SMBSWorkbench(Workbench):
         # workflow, while the menu contains the less frequent utilities.
         toolbar = [
             CMD_DXF_MANUAL, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
-            *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
             "Separator", CMD_SETTINGS,
         ]
