@@ -77,3 +77,40 @@ class VirtualSegmentsTest(unittest.TestCase):
         self.assertIs(chosen["B"].punch, self.punch)
         self.assertIs(chosen["B"].die, self.die)
         self.assertEqual(len(options["B"]), 2)
+
+    def test_copied_profile_uses_stock_beside_active_library_model(self):
+        from freecad.bendseq.core.kinematics2d.parametric_tool import (
+            build_contour, dxf_text, starter_recipes,
+        )
+        from freecad.bendseq.core.kinematics2d.tooling_25d import (
+            ToolLibrary25D, import_tool_from_dxf,
+        )
+        from freecad.bendseq.core.kinematics2d.virtual_segments import inventory
+        with TemporaryDirectory() as tmp:
+            lib = ToolLibrary25D(Path(tmp) / "v26-3" / "BendSeq" / "toollibrary")
+            old = Path(tmp) / "v1-1" / "BendSeq" / "toollibrary" / "punch"
+            old.mkdir(parents=True)
+            recipe = next(r for r in starter_recipes() if r.kind == "punch")
+            dxf = old / "profile.dxf"
+            dxf.write_text(dxf_text(build_contour(recipe)), encoding="ascii")
+            tid = "AP_1017_88°_H104,65_R0,8"
+            profile = import_tool_from_dxf(dxf, "punch", tool_id=tid, length_mm=100)
+            previous = old / (tid + ".FCStd")
+            local = lib.punch_dir / previous.name
+            previous.write_bytes(b"same model")
+            local.write_bytes(previous.read_bytes())
+            profile.source_file = str(previous)
+            profile.source_format = "FCSTD"
+            profile.punch_reversed = True
+            lib.save_tool(profile)
+            write_inventory(previous, [])
+            write_inventory(local, [dict(length_mm=100, quantity=2)])
+            for reader in (lib, ToolLibrary25D(lib.library_root)):
+                punch, = reader.list_tools("punch")
+                self.assertEqual(Path(punch.source_file), local)
+                self.assertTrue(punch.punch_reversed)
+                self.assertEqual(inventory(punch)[0], "LOADED")
+                pair = candidate_setup(self.base, punch, self.die, 173.6)
+                self.assertEqual(len(pair.virtual_segments[0]), 2)
+                self.assertEqual(preview_spans(pair.virtual_segments[0], 173.6),
+                                 ((-86.8, 0), (0, 86.8)))

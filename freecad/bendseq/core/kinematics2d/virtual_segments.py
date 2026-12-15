@@ -5,6 +5,27 @@ from pathlib import Path
 from .segment_assembly_planner import _segment_combinations, read_positions
 
 
+def inventory(profile):
+    """Report the exact sidecar and rows used by the virtual planner."""
+    from ...user_data_migration import relocated_path
+    source = getattr(profile, "source_file", None)
+    if not source or not str(source).lower().endswith(".fcstd"):
+        return "NO_CAD", "", []
+    path = Path(relocated_path(source)).expanduser()
+    sidecar = path.with_suffix(".tooling.json")
+    if not sidecar.is_file():
+        return "NO_SIDECAR", str(sidecar), []
+    try:
+        rows = read_positions(path)
+    except (ValueError, TypeError, OSError):
+        return "INVALID", str(sidecar), []
+    return "LOADED" if rows else "EMPTY", str(sidecar), rows
+
+
+def clear_cache():
+    _plan.cache_clear()
+
+
 def layout(profile, length, *, punch):
     from ...user_data_migration import relocated_path
     source = getattr(profile, "source_file", None)

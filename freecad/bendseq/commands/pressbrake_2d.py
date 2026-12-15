@@ -3733,6 +3733,8 @@ class _PreviewPanel:
                 self.draw()
 
             def _on_tool_inventory_changed(self, kind=None, tool_id=None):
+                from ..core.kinematics2d.virtual_segments import clear_cache
+                clear_cache()
                 self._virtual_stock_key = None
                 self._auto_plan = None
                 self._latest_mesh_collision = None
@@ -3750,8 +3752,8 @@ class _PreviewPanel:
                 if self.tooling_setup.tool_assembly is not None:
                     self._apply_tool_assembly(None)
                     self.status.setText(tr("stock_or_clamps_changed_calculate_the_layout_again"))
-                elif kind is None:
-                    self.draw()
+                elif self.session is not None:
+                    self._update_3d_preview(force=True)
 
             def _on_clamp_config_changed(self):
                 """Invalidate layout proposals and refresh the visible machine immediately."""

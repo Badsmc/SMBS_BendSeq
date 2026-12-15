@@ -197,8 +197,22 @@ def run(panel, QtCore, QtWidgets):
         cycle = panel._ensure_press_cycle_controller()
         key = panel._tool_plan_key()
         previews, alternatives, stock_failures = {}, {}, {}
+        from ..core.kinematics2d.virtual_segments import inventory
+        tools = tuple(panel.tool_library.list_tools())
+        stock_lines = []
+        for tool in tools:
+            state, path, rows = inventory(tool)
+            debug_event("AUTO_TOOLING_INVENTORY", tool=tool.tool_id, state=state,
+                        sidecar=path, rows=rows)
+            sizes = " + ".join(f"{r['quantity']} × {r['length_mm']:g}" for r in rows)
+            total = sum(r["quantity"] * r["length_mm"] for r in rows)
+            info = f"{sizes} = {total:g} mm" if sizes else {
+                "EMPTY": "0 mm", "INVALID": tr("invalid_configuration"),
+                "NO_SIDECAR": "— .tooling.json", "NO_CAD": "— FCStd",
+            }.get(state, "—")
+            stock_lines.append(f"{tool.name} · {info}")
         chosen, blocked, incomplete = select_tools(
-            panel.session, cycle, steps, panel.tool_library.list_tools(), *mesh_defaults(), progress,
+            panel.session, cycle, steps, tools, *mesh_defaults(), progress,
             None if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
             rejected=previews, alternatives=alternatives, stock_failures=stock_failures)
         if key != panel._tool_plan_key():
@@ -236,6 +250,10 @@ def run(panel, QtCore, QtWidgets):
         if any(s.virtual_segments for s in chosen.values()):
             lines.append(tr("suggested_segment_layout_visual_only"))
         panel.status.setText(lines[0])
+        if stock_lines and any(s.virtual_segments and not all(s.virtual_segments)
+                               for s in (*chosen.values(), *(v[0] for v in previews.values()))):
+            lines.extend([tr("segments"), *stock_lines])
+            stock_lines = []
         summary_count = len(lines)
         for op, setup in chosen.items():
             lines.append(f"{op} · {setup.punch.name} / {setup.die.name}")
@@ -257,6 +275,8 @@ def run(panel, QtCore, QtWidgets):
                 lines.append(f"{op} · {s.punch.name} / {s.die.name}")
                 if s.virtual_segments:
                     lines.append(segment_summary(s))
+        if stock_lines:
+            lines.extend(["", tr("segments"), *stock_lines])
         dialog.setTextFormat(QtCore.Qt.PlainText)
         dialog.setText(lines[0])
         if len(lines) > 15 or any(len(line) > 110 for line in lines[summary_count:]):
