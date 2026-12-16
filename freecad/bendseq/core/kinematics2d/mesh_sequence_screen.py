@@ -270,9 +270,11 @@ class SheetSamples:
         self.poses = {}
         self.remaining = 24000
         self.hits = 0
-        self.clear_dies = set()
-        self.die_volumes = {}
-        self.die_skips = self.occ_hits = self.occ_calls = 0
+        self.clear_tools = {"punch": set(), "die": set()}
+        self.volumes = {"punch": {}, "die": {}}
+        self.skips = {"punch": 0, "die": 0}
+        self.occ_hits = {"punch": 0, "die": 0}
+        self.occ_calls = 0
         self.occ_seconds = 0.0
 
     def get(self, key):
@@ -565,11 +567,16 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
             # modify their inputs, so never share their shapes across tools.
             pose_shapes = {} if sheet_samples is not None and on_collision is None else None
             last_pose = last_triangles = None
-            # A native generation identifies the exact loaded die, including
-            # section layout. Collision callbacks need fresh OCC shapes.
-            die_generation = None
-            if sheet_samples is not None and on_collision is None and "die" in tools:
-                die_generation = getattr(tools["die"][0], "mesh_generation", None)
+            # Generations change on native reload, section or mounting changes.
+            # Callbacks always receive freshly computed OCC geometry.
+            generations = {}
+            if sheet_samples is not None and on_collision is None:
+                for kind, (tool, _) in tools.items():
+                    generation = getattr(tool, "mesh_generation", None)
+                    if generation is not None:
+                        generations[kind] = (generation, getattr(tool, "punch_reversed", False),
+                                             getattr(tool, "ram_z_mm", 0.0))
+            all_trees = tuple((kind, tree) for kind, (_, tree) in tools.items())
             for phase in (CyclePhase.APPROACH, CyclePhase.BENDING, CyclePhase.RETRACT):
                 for fraction in fractions:
                     check_budget()
@@ -610,23 +617,28 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                                 sheet_samples.remember(pose, sample)
                         last_pose, last_triangles = pose, sample
                     # Never pass live OCC shapes, Qt callbacks or the session to a worker.
-                    trees = tuple((kind, tree) for kind, (_, tree) in tools.items())
-                    die_key = (die_generation, pose)
-                    skip_die = die_generation is not None and die_key in sheet_samples.clear_dies
-                    if skip_die:
-                        trees = tuple(entry for entry in trees if entry[0] != "die")
-                        sheet_samples.die_skips += 1
+                    keys = {kind: (generation, pose, cycle.ram_z_mm if kind == "punch" else 0.)
+                            for kind, generation in generations.items()}
+                    skip = {kind for kind, key in keys.items() if key in sheet_samples.clear_tools[kind]}
+                    for kind in skip:
+                        sheet_samples.skips[kind] += 1
+                    trees = tuple(t for t in all_trees if t[0] not in skip) if skip else all_trees
+                    if skip and not trees:
+                        # Both tools were already screened at this exact pose.
+                        samples += 1
+                        continue
                     pairs = yield partial(
-                        _crossing_pairs, tuple(last_triangles), trees, frozenset(reported),
+                        _crossing_pairs, last_triangles, trees, frozenset(reported),
                         cycle.ram_z_mm, start + budget_seconds,
                     )
                     check_budget()
-                    # A filtered scan cannot establish that the entire die is clear.
-                    if (die_generation is not None and not skip_die
-                            and len(sheet_samples.clear_dies) < 128
-                            and not any(k == "die" for k, _ in reported)
-                            and not any(k == "die" for k, _ in pairs)):
-                        sheet_samples.clear_dies.add(die_key)
+                    # A filtered scan cannot establish that the entire tool is clear.
+                    for kind, key in keys.items():
+                        clear = sheet_samples.clear_tools[kind]
+                        if (kind not in skip and len(clear) < 128
+                                and not any(k == kind for k, _ in reported)
+                                and not any(k == kind for k, _ in pairs)):
+                            clear.add(key)
                     if profile:
                         profile.switch("confirmation")
                     tool_shapes = {}
@@ -644,13 +656,14 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                             "ram_z_mm": cycle.ram_z_mm, "angle_deg": cycle.current_angle_deg,
                         }
                         try:
-                            reuse_die = kind == "die" and die_generation is not None
-                            volume_key = (die_key, component, min_overlap_mm3)
-                            if key not in confirmed and reuse_die and volume_key in sheet_samples.die_volumes:
-                                volume, bounds = sheet_samples.die_volumes[volume_key]
+                            volumes = sheet_samples.volumes[kind] if kind in keys else None
+                            volume_key = (keys.get(kind), component, min_overlap_mm3,
+                                          cutouts if kind == "punch" else None)
+                            if key not in confirmed and volumes is not None and volume_key in volumes:
+                                volume, bounds, conditional = volumes[volume_key]
                                 confirmed[key] = (volume, dict(bounds) if bounds is not None else None,
-                                                  False, None, None, None)
-                                sheet_samples.occ_hits += 1
+                                                  conditional, None, None, None)
+                                sheet_samples.occ_hits[kind] += 1
                             if key not in confirmed:
                                 if kind not in tool_shapes:
                                     from .native_tool_loader import set_punch_ram_z
@@ -673,10 +686,10 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                                 if sheet_samples is not None:
                                     sheet_samples.occ_calls += 1
                                     sheet_samples.occ_seconds += perf_counter() - occ_start
-                                if reuse_die and len(sheet_samples.die_volumes) < 256:
-                                    volume, bounds = confirmed[key][:2]
-                                    sheet_samples.die_volumes[volume_key] = (
-                                        volume, dict(bounds) if bounds is not None else None)
+                                if volumes is not None and len(volumes) < 256:
+                                    volume, bounds, conditional = confirmed[key][:3]
+                                    volumes[volume_key] = (
+                                        volume, dict(bounds) if bounds is not None else None, conditional)
                             volume, bounds, conditional, component_shape, tool_shape, common = confirmed[key]
                         except MeshBudgetExpired:
                             raise

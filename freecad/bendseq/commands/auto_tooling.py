@@ -166,8 +166,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                 punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
                     screen = mesh_steps if background else screen_mesh_sequence
                     previous_hits = sheet_samples.hits
-                    previous_skips = sheet_samples.die_skips
-                    previous_occ = sheet_samples.occ_calls, sheet_samples.occ_hits, sheet_samples.occ_seconds
+                    previous_skips = sheet_samples.skips.copy()
+                    previous_occ = sheet_samples.occ_calls, sheet_samples.occ_hits.copy(), sheet_samples.occ_seconds
                     report = screen(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
@@ -186,9 +186,11 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                 die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
                                 rejected_early=rejected_early,
                                 reused_sheet_poses=sheet_samples.hits - previous_hits,
-                                reused_clear_die_samples=sheet_samples.die_skips - previous_skips,
+                                reused_clear_die_samples=sheet_samples.skips["die"] - previous_skips["die"],
+                                reused_clear_punch_samples=sheet_samples.skips["punch"] - previous_skips["punch"],
                                 occ_calls=sheet_samples.occ_calls - previous_occ[0],
-                                reused_die_volumes=sheet_samples.occ_hits - previous_occ[1],
+                                reused_die_volumes=sheet_samples.occ_hits["die"] - previous_occ[1]["die"],
+                                reused_punch_volumes=sheet_samples.occ_hits["punch"] - previous_occ[1]["punch"],
                                 occ_seconds=sheet_samples.occ_seconds - previous_occ[2],
                                 reason=report.get("reason"), unresolved=report["unresolved"],
                                 findings=report["findings"],

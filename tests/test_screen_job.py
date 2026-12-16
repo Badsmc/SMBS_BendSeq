@@ -241,8 +241,8 @@ class QtJobTests(unittest.TestCase):
 
             self.assertEqual(candidate(), inline["findings"])
             self.assertEqual(candidate(), inline["findings"])
-            self.assertEqual((cache.occ_calls, cache.occ_hits), (2, 2))
-            self.assertFalse(cache.clear_dies)  # reported pairs were filtered
+            self.assertEqual((cache.occ_calls, cache.occ_hits["die"]), (2, 2))
+            self.assertFalse(cache.clear_tools["die"])  # reported pairs were filtered
             callback = Mock()
             self.assertEqual(candidate(on_collision=callback, stop_on_collision=True), inline["findings"])
             self.assertEqual(callback.call_count, 2)
@@ -251,9 +251,9 @@ class QtJobTests(unittest.TestCase):
             far = ((0,0,50), (10,0,50), (0,10,50))
             die_tree = mesh._tree([(mesh._bounds(far), far)], lambda: None)
             self.assertEqual(candidate(), [])
-            skips = cache.die_skips
+            skips = cache.skips["die"]
             self.assertEqual(candidate(), [])
-            self.assertEqual(cache.die_skips - skips, 15)
+            self.assertEqual(cache.skips["die"] - skips, 15)
             die.mesh_generation = object()
             die_tree = trees[1][1]
             self.assertEqual(candidate(), inline["findings"])
