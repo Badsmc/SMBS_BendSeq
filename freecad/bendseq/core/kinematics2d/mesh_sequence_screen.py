@@ -165,7 +165,37 @@ def _native_tool_trees(tooling, virtual_length, check_budget):
     }
 
 
-def _panel_meshes(session, state, check_budget):
+class PanelGeometry:
+    """One selection run only. Never cache poses, bend zones or findings."""
+
+    def __init__(self):
+        self._key = None
+        self._sources = ()
+        self._data = None
+
+    def prepare(self, session, state, check_budget):
+        check_budget()
+        build = getattr(session, "panel_build", None)
+        faces = tuple(getattr(build, "panel_faces", ()) or ())
+        panels = tuple(getattr(build, "panels", ()) or ())
+        if not faces or not panels:
+            return {}, {}
+        ids = tuple(panel.panel_id for panel in panels)
+        thickness = state.ordered_bends[0].bend_zone.thickness_mm
+        key = (ids, thickness, tuple(map(id, faces)), frozenset(state.graph.panels))
+        if self._key != key or self._sources[0] is not build:
+            # Publish only a complete, validated build. Hold face references
+            # while using their identities, even if the session replaces them.
+            prisms = {}
+            meshes = _panel_meshes(session, state, check_budget, prisms)
+            check_budget()
+            self._sources = (build, faces)
+            self._data = meshes, prisms
+            self._key = key
+        return self._data
+
+
+def _panel_meshes(session, state, check_budget, prisms=None):
     """Tessellate rigid CAD panels once, preserving their through holes."""
     panel_build = getattr(session, "panel_build", None)
     faces = getattr(panel_build, "panel_faces", ())
@@ -179,7 +209,7 @@ def _panel_meshes(session, state, check_budget):
     meshes = {}
     for panel, face in zip(panels, faces):
         check_budget()
-        solid = _source_panel_prism(panel.panel_id, face, thickness, App)
+        solid = _source_panel_prism(panel.panel_id, face, thickness, App, prisms)
         vertices, facets = solid.tessellate(0.1)
         check_budget()
         if not facets:
@@ -282,7 +312,8 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
 
 
 def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
-                         progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None):
+                         progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
+                         panel_geometry=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     start = perf_counter()
 
@@ -307,7 +338,8 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     unconfirmed_crossings = 0
     forming_contact_slivers = []
     conditional_findings = []
-    panel_prisms = {}
+    if panel_geometry is None:
+        panel_geometry = PanelGeometry()
     samples = 0
     reason = ""
     try:
@@ -315,7 +347,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         cycle.loading_orientation_by_bend = preview_cycle.loading_orientation_by_bend
         cycle.loading_rear_frame_for_step = getattr(preview_cycle, "loading_rear_frame_for_step", None)
         cycle.assisted_retract_preview_bends = set(preview_cycle.assisted_retract_preview_bends)
-        panel_meshes = _panel_meshes(session, sequence.fold_state, check_budget)
+        panel_meshes, panel_prisms = panel_geometry.prepare(session, sequence.fold_state, check_budget)
         for index, operation_id in enumerate(order):
             check_budget()
             sequence.select_operation(start_index + index)
