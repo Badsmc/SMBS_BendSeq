@@ -409,27 +409,10 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
 
 def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options, assigned=None, *, offset=0, limit=None):
     from freecad.bendseq.ui.tool_section_preview import draw_tool_section
-    html = '<h1>Setup overview</h1>'
+    html = '<h1>Tooling</h1>'
     if not offset and options.includes("flat_pattern") and not options.includes("reference"):
         html = _flat_html(session, operations, core, gui, diagrams)
     operations, rows = operations[offset:limit], rows[offset:limit]
-    if options.includes("schedule"):
-        html += ('<h2>Bending sequence</h2><table cellspacing="0" cellpadding="5" width="100%">'
-                 f'<tr><th>{escape(tr("operation_no"))}</th><th>{escape(tr("line"))}</th>'
-                 f'<th>{escape(tr("stage"))}</th><th>{escape(tr("bend_angle"))}</th>'
-                 f'<th>{escape(tr("bend_direction"))}</th>')
-        if options.includes("gauge_text"):
-            html += '<th>S, mm</th><th>Flat flange, mm</th>'
-        html += '</tr>'
-        for index,(op,row) in enumerate(zip(operations,rows,strict=True),offset+1):
-            color = "#f2f5f9" if index % 2 else "#ffffff"
-            html += (f'<tr bgcolor="{color}"><td><b>{index:02d}</b></td><td>{escape(op.bend_id)}</td>'
-                     f'<td>{escape(_stage_name(op))}</td><td>{op.target_angle_deg:+.2f}°</td>'
-                     f'<td>{escape(_bend_direction(op.target_angle_deg))}</td>')
-            if options.includes("gauge_text"):
-                html += f'<td>{escape(row[4])}</td><td>{escape(row[5])}</td>'
-            html += '</tr>'
-        html += '</table>'
     if options.has_tool_summary():
         kinds = [kind for kind in ("punch","die") if options.shows(kind)]
         if kinds:
@@ -749,9 +732,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     gauges = []
     overview = []
     show_tools = options.has_tool_summary()
-    show_rows = options.includes("schedule") or show_tools
-    if show_rows or (options.includes("flat_pattern") and not options.includes("reference")):
-        chunk = 8 if options.includes("schedule") or (show_tools and (assigned or options.includes("segment_text"))) else len(operations)
+    if show_tools or (options.includes("flat_pattern") and not options.includes("reference")):
+        chunk = 8 if show_tools and (assigned or options.includes("segment_text")) else len(operations)
         for start in range(0, len(operations), chunk):
             end = min(start + chunk, len(operations))
             overview.append(_overview_html(session, operations,

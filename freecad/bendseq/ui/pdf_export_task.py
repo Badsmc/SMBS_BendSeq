@@ -22,7 +22,7 @@ def show_pdf_export_task(workspace, embed):
     try:
         current = prefs.value("pdf/options_v3","",type=str)
         stored = current or prefs.value("pdf/options_v2","",type=str)
-        saved = (PdfOptions.from_saved(json.loads(stored), legacy=not current) if stored else
+        saved = (PdfOptions.from_saved(json.loads(stored)) if stored else
                  PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",1,type=int))),
                             large_first=prefs.value("pdf/large_first",False,type=bool)))
     except (ValueError, TypeError, KeyError):
@@ -47,7 +47,6 @@ def show_pdf_export_task(workspace, embed):
     modes = qt.QVBoxLayout(sections)
     labels = {
         "flat_pattern": tr("pdf_content_flat_pattern"),
-        "schedule": tr("bend_sequence"),
         "overview": tr("pdf_content_overview") + " · " + tr("punch") + " / " + tr("die"),
         "reference": tr("pdf_content_schedule") + " · " + tr("backgauge") + " / " + tr("punch") + " / " + tr("die"),
         "cards": tr("bend_instructions") + " · " + tr("pdf_content_before") + " / " + tr("pdf_content_after"),
@@ -168,7 +167,7 @@ def show_pdf_export_task(workspace, embed):
         content["segment_text"].setEnabled(content["reference"].isChecked() or
                                            content["overview"].isChecked() or
                                            (cards and content["tool_details"].isChecked()))
-        content["gauge_text"].setEnabled(details or content["schedule"].isChecked())
+        content["gauge_text"].setEnabled(details)
         export.setEnabled(values().has_content())
         content["part_inset"].setEnabled(checks["part"].isChecked() or right_view.currentData()=="section")
 

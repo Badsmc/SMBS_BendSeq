@@ -60,24 +60,27 @@ class PdfSectionsTest(unittest.TestCase):
     def test_saved_settings(self):
         from dataclasses import asdict
         opts = PdfOptions(landscape=True, positions_per_page=3)
-        opts.content.update(reference=True, cards=False, overview=False, schedule=False)
+        opts.content.update(reference=True, cards=False, overview=False)
         self.assertEqual(PdfOptions.from_saved(asdict(opts)), opts)
         old = asdict(opts)
         del old["content"]["cards"], old["content"]["reference"]
         old["content"]["schedule"] = True
         migrated = PdfOptions.from_saved(old)
         self.assertTrue(migrated.includes("cards"))
-        for key in ("flat_pattern", "schedule", "reference"):
+        for key in ("flat_pattern", "reference"):
             self.assertFalse(migrated.includes(key))
         self.assertEqual(migrated.positions_per_page, 3)
         self.assertTrue(migrated.landscape)
 
-    def test_legacy_duplicate_schedule_only_disabled_once(self):
+    def test_removed_table_preset(self):
         from dataclasses import asdict
-        opts = PdfOptions()
-        self.assertFalse(opts.includes("schedule"))
-        opts.content["schedule"] = True
-        self.assertFalse(PdfOptions.from_saved(asdict(opts), legacy=True).includes("schedule"))
-        self.assertTrue(PdfOptions.from_saved(asdict(opts)).includes("schedule"))
-        opts.content["reference"] = False
-        self.assertTrue(PdfOptions.from_saved(asdict(opts), legacy=True).includes("schedule"))
+        from freecad.bendseq.ui.pdf_export_options import SECTIONS
+        self.assertNotIn("schedule", SECTIONS)
+        old = asdict(PdfOptions(landscape=True))
+        old["content"].update(dict.fromkeys(SECTIONS, False), schedule=True)
+        migrated = PdfOptions.from_saved(old)
+        self.assertNotIn("schedule", migrated.content)
+        self.assertTrue(migrated.includes("reference"))
+        self.assertTrue(migrated.landscape)
+        old["content"]["cards"] = True
+        self.assertFalse(PdfOptions.from_saved(old).includes("reference"))
