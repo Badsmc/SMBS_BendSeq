@@ -54,7 +54,7 @@ from freecad.bendseq.core.kinematics2d.press_cycle import (
 )
 from freecad.bendseq.core.kinematics2d.motion_trace import MotionTraceRecorder, make_frame_record
 from freecad.bendseq.core.kinematics2d.preview_mesh_3d import (
-    build_sheet_preview_faces, transform_preview_faces, IDENTITY_PLACEMENT, PreviewMeshError,
+    build_sheet_preview_faces, IDENTITY_PLACEMENT, PreviewMeshError,
 )
 from freecad.bendseq.core.kinematics2d.machine_section_3d import compute_machine_cutting_plane_section
 from freecad.bendseq.core.kinematics2d.tooling_assembly import has_native_sections
@@ -3418,8 +3418,8 @@ class _PreviewPanel:
                             panel_meshes=getattr(self.session.unfold_data, "panel_meshes", None),
                         )
                         self._coin_fold_mesh_key = fold_signature
-                    faces = transform_preview_faces(self._coin_fold_mesh_faces, placement)
-                    viewer.set_sheet_faces(faces, highlighted=highlighted,
+                    faces = self._coin_fold_mesh_faces
+                    viewer.set_sheet_faces(faces, placement=placement, highlighted=highlighted,
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
                     op = mesh_hit["operation"] if mesh_hit else self.session.controller.active_operation_id
                     selected = None if inspection or show_proposal else self._operation_tools().get(op)
