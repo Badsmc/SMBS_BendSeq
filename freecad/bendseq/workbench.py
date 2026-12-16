@@ -1,7 +1,6 @@
 """FreeCAD workbench for manual bend orders, tooling, and Coin3D simulation."""
 from __future__ import annotations
 
-from pathlib import Path
 from freecad.bendseq.feature_flags import is_fast_search_enabled, is_debug_enabled
 
 try:
