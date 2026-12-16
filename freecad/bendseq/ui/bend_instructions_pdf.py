@@ -2,6 +2,7 @@
 from dataclasses import replace
 from html import escape
 from .operator_view import project as _project, depth
+from .pdf_surfaces import flat_surfaces
 from math import dist
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -90,7 +91,7 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
     image = gui.QImage(600, 270, gui.QImage.Format_RGB32)
     image.fill(gui.QColor("#f3f6fa"))
     painter = gui.QPainter(image)
-    ordered = sorted(visible_faces(faces, options), key=lambda f: sum(
+    ordered = sorted(flat_surfaces(visible_faces(faces, options)), key=lambda f: sum(
         depth(v) for v in f.vertices
     ) / len(f.vertices))
     try:
@@ -99,7 +100,7 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
         inset = options.includes("part_inset") and options.shows("part") and bool(sheet_faces)
         views = [(0, 350 if section_inset else 420 if inset else 600, extent, ordered)]
         if inset and not section_inset:
-            views.append((428, 172, part_extent, sorted(visible_faces(sheet_faces, options), key=lambda f: sum(
+            views.append((428, 172, part_extent, sorted(flat_surfaces(visible_faces(sheet_faces, options)), key=lambda f: sum(
                 depth(v) for v in f.vertices
             ) / len(f.vertices))))
         for offset, width, bounds, visible in views:
