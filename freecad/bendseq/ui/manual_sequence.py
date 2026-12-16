@@ -128,13 +128,23 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
             started = time.perf_counter()
             stage = "set_bend_order"
 
+            stage_ms = {}
+            log_seconds = 0.0
+
             def checkpoint(next_stage):
-                nonlocal stage
+                nonlocal stage, last, log_seconds
+                now = time.perf_counter()
+                stage_ms[stage] = round((now - last) * 1000, 3)
                 stage = next_stage
                 _desktop_debug_event("MANUAL_ORDER_STAGE", stage=stage, prefix=prefix)
+                last = time.perf_counter()
+                log_seconds += last - now
 
-            _desktop_debug_event("MANUAL_ORDER_STARTED", prefix=prefix,
-                                 qt_state=self._qt_debug_state())
+            qt_state = self._qt_debug_state()
+            before_log = time.perf_counter()
+            _desktop_debug_event("MANUAL_ORDER_STARTED", prefix=prefix, qt_state=qt_state)
+            last = time.perf_counter()
+            log_seconds += last - before_log
             try:
                 applied = self._apply_manual_order_steps(prefix, checkpoint)
             except Exception as exc:
@@ -142,9 +152,12 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
                                      qt_state=self._qt_debug_state(), error=str(exc),
                                      traceback=traceback.format_exc())
                 raise
+            finished = time.perf_counter()
+            stage_ms[stage] = round((finished - last) * 1000, 3)
             _desktop_debug_event("MANUAL_ORDER_COMPLETED" if applied else
                                  "MANUAL_ORDER_REJECTED", stage=stage, prefix=prefix,
-                                 elapsed_ms=round((time.perf_counter() - started) * 1000, 2))
+                                 elapsed_ms=round((finished - started) * 1000, 2),
+                                 stage_ms=stage_ms, checkpoint_log_ms=round(log_seconds * 1000, 3))
             return applied
 
         def _apply_manual_order_steps(self, prefix, checkpoint):

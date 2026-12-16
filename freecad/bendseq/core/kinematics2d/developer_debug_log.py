@@ -31,7 +31,7 @@ def get_debug_journal():
     with _LOCK:
         if _JOURNAL is None:
             from .debug_journal import DesktopDebugJournal
-            _JOURNAL = DesktopDebugJournal()
+            _JOURNAL = DesktopDebugJournal(keep_open=True)
         return _JOURNAL
 
 
@@ -62,6 +62,8 @@ def set_debug_log_enabled(enabled):
                 faulthandler.disable()
                 _NATIVE_FAULT_STREAM.close()
                 _NATIVE_FAULT_STREAM = None
+            if _JOURNAL is not None:
+                _JOURNAL.close()
             _JOURNAL = None
             return not enabled
 

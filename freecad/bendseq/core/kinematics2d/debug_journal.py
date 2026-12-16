@@ -144,7 +144,7 @@ def _recover_events(raw):
 class DesktopDebugJournal:
     """Single writer for one valid JSON file; no background tasks or uploads."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, *, keep_open=False):
         self._lock = threading.RLock()
         self.session_id = str(uuid.uuid4())
         if path is not None:
@@ -154,6 +154,10 @@ class DesktopDebugJournal:
             folder = Path(isolated).expanduser() if isolated else desktop_directory()
             stamp = _datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
             self.path = folder / f"SMBS_debug_log({stamp})_{os.getpid()}_{self.session_id[:8]}.json"
+        self._keep_open = keep_open
+        self._stream = None
+        self._closed = False
+        self._has_events = False
         self._next = 1
         self.last_error = None
         self._init()
@@ -184,6 +188,7 @@ class DesktopDebugJournal:
                  if isinstance(x, dict)),
                 default=0,
             ) + 1
+            self._has_events = bool(events)
             if not raw.endswith(_TAIL):
                 # Restore expected compact append suffix on legacy formatting.
                 self._rewrite(events)
@@ -206,6 +211,7 @@ class DesktopDebugJournal:
                 },
             })
             self._next += 1
+            self._has_events = True
             self._rewrite(events)
 
     def _rewrite(self, events):
@@ -232,8 +238,21 @@ class DesktopDebugJournal:
             except OSError:
                 pass
 
+    def _release_stream(self):
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            stream.close()
+
+    def close(self):
+        """Stop the writer without leaving a handle on the desktop file."""
+        with self._lock:
+            self._closed = True
+            self._release_stream()
+
     def emit(self, event, **details):
         with self._lock:
+            if self._closed:
+                return False
             record = {
                 "sequence": self._next,
                 "utc": _utc(),
@@ -246,28 +265,40 @@ class DesktopDebugJournal:
                 record, ensure_ascii=False, separators=(",", ":"),
             ).encode("utf-8")
             try:
-                with self.path.open("r+b") as fh:
-                    fh.seek(-len(_TAIL), os.SEEK_END)
-                    # A newline before the closing array is always present.
-                    # Find previous event without re-parsing entire history.
-                    position = fh.tell()
-                    fh.seek(max(0, position-2))
-                    previous = fh.read(2)
-                    separator = b",\n" if previous.rstrip().endswith(b"}") else b""
+                if self._stream is None:
+                    self._stream = self.path.open("r+b", buffering=0)
+                fh = self._stream
+                # One writer owns the file. Overwrite just the JSON suffix
+                # with one larger record, including the new closing suffix.
+                position = fh.seek(-len(_TAIL), os.SEEK_END)
+                chunk = (b",\n" if self._has_events else b"") + payload + _TAIL
+                try:
+                    if fh.write(chunk) != len(chunk):
+                        raise OSError("Incomplete journal write")
+                except OSError:
+                    # Restore the last complete array after a short write.
                     fh.seek(position)
-                    fh.write(separator + payload + _TAIL)
+                    if fh.write(_TAIL) != len(_TAIL):
+                        raise OSError("Could not restore journal suffix")
                     fh.truncate()
-                    fh.flush()
-                    # Flush critical errors and per-bend verdicts to disk.
-                    if (str(event).endswith(("ERROR", "COLLISION", "COMPLETED"))
-                            or "EXCEPTION" in str(event)):
-                        os.fsync(fh.fileno())
+                    raise
+                self._has_events = True
                 self._next += 1
+                # Routine clicks are immediately readable without a disk barrier.
+                name = record["event"]
+                critical = name.endswith(("ERROR", "COLLISION")) or "EXCEPTION" in name
+                completed = name.endswith("COMPLETED") and name != "MANUAL_ORDER_COMPLETED"
+                if critical or completed or name in ("MESH_SEQUENCE_RESULT", "QT_ABOUT_TO_QUIT"):
+                    os.fsync(fh.fileno())
                 self.last_error = None
                 return True
             except OSError as exc:
                 self.last_error = str(exc)
+                self._release_stream()
                 return False
+            finally:
+                if not self._keep_open:
+                    self._release_stream()
 
 
 def summarize_native_trajectory(result):
