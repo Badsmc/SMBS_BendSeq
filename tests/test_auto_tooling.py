@@ -92,6 +92,49 @@ class AutoToolingTest(unittest.TestCase):
         self.assertTrue(checked.punch.punch_reversed)
         self.assertEqual(checked.length_override_mm, 37.5)
 
+    def test_manual_rotation_without_complete_pair_never_substitutes_stock(self):
+        from freecad.bendseq.commands.loading_orientation import _pin_current_pair
+        from freecad.bendseq.commands.operation_storage import capture, restore
+        panel = NS(session=self.session, tooling_setup=self.cycle.tooling, _operation_overrides={},
+                   _operation_tools=lambda: panel._operation_overrides)
+        self.session.controller = NS(operation_steps=self.steps[:1])
+        _pin_current_pair(panel, "B02", "B02")
+        rows = capture(panel)
+        self.assertTrue(rows["B02"]["pinned"])
+        restore(panel, rows, [])
+        with patch.object(auto, "screen_mesh_sequence") as screen:
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps[:1], self.tools, 30, .001,
+                lambda *args: None, pinned=panel._operation_overrides)
+        screen.assert_not_called()
+        self.assertFalse(chosen or blocked)
+        self.assertIn("B02", errors)
+
+    def test_successful_retry_does_not_show_rejected_pose_in_workspace(self):
+        from unittest.mock import Mock, MagicMock
+        punch, _, die = self.tools
+        punch.punch_reversed = False
+        punch.name, die.name = "punch", "die"
+        panel = MagicMock()
+        panel.tool_library.list_tools.return_value = [punch, die]
+        panel._operation_overrides = {}
+        panel._virtual_clamps.return_value = None
+        panel._tool_plan_key.return_value = "plan"
+        panel.session = self.session
+        panel._ensure_press_cycle_controller.return_value = NS(
+            tooling=self.cycle.tooling, manual_tooling=self.cycle.tooling, bind_operation_tools=Mock())
+        def check(*args, operation_tools, **kw):
+            yield None
+            flipped = operation_tools["B02"].punch.punch_reversed
+            return dict(pending=[], unresolved=[], samples=15, findings=[],
+                        conditional_findings=[] if flipped else [{"operation": "B02"}])
+        with patch.object(auto, "mesh_steps", side_effect=check), \
+                patch("freecad.bendseq.ui.mesh_preferences.mesh_defaults", return_value=(30,.001)):
+            auto.run_inline(auto._run_selection(panel, MagicMock(), MagicMock(), "Auto", self.steps[:1], Mock()))
+        self.assertTrue(panel._auto_plan[1]["B02"].punch.punch_reversed)
+        self.assertIs(panel._auto_plan[1]["B02"], panel._auto_plan[2]["B02"])
+        panel._set_collision_views.assert_called_once_with((), {})
+
     def test_retry_then_reuse_in_manual_order(self):
         calls = []
 

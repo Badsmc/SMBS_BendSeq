@@ -111,6 +111,11 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         elapsed_seconds=elapsed, **extra)
 
         fixed = (pinned or {}).get(op)
+        if fixed is not None and (fixed.punch is None or fixed.die is None):
+            debug_event("AUTO_TOOLING_SCOPE", operation=op, pinned=True,
+                        candidate_pairs=0, reason="MANUAL_TOOLING_UNAVAILABLE")
+            incomplete[op] = tr("select_a_punch_and_die_first")
+            continue
         debug_event("AUTO_TOOLING_SCOPE", operation=op, pinned=bool(fixed),
                     candidate_pairs=1 if fixed else len(dies)*len(punches))
         for die in ((fixed.die,) if fixed else dies):
@@ -326,6 +331,9 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     job.before_commit()
     if key != panel._tool_plan_key():
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))
+    # A rejected orientation is useful in the trial log, but it does not
+    # describe the mounted tool after a successful 180-degree retry.
+    previews = {op: example for op, example in previews.items() if op not in chosen}
     plan = operation_plan(steps, {**chosen, **panel._operation_overrides}, cycle.manual_tooling)
     playback = playback_plan(plan, previews)
     for op in panel._operation_overrides:
@@ -345,7 +353,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     lines = []
     for step in steps:
         fixed = panel._operation_overrides.get(step.operation_id)
-        if fixed is not None:
+        if fixed is not None and fixed.die is not None:
             warning = panel._flange_die_warning(step.bend_id, fixed)
             if warning:
                 lines.append(warning)

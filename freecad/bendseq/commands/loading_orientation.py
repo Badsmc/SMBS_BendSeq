@@ -26,6 +26,9 @@ def _pin_current_pair(panel, operation_id, bend_id):
         return
     setup = panel._operation_tools().get(operation_id, panel.tooling_setup)
     if setup.punch is None or setup.die is None:
+        from .operation_storage import UnavailablePair
+        panel._operation_overrides[operation_id] = UnavailablePair(
+            match_active_bend_length=setup.match_active_bend_length)
         return
     length = dist(*panel.session.fold_state.bends[bend_id].axis_xyz)
     panel._operation_overrides[operation_id] = replace(

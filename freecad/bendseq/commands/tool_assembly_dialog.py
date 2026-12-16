@@ -120,13 +120,25 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
             self._mark_key = None
             # A changed stock list must not leave pinned layouts pointing at removed pieces.
             from ..ui.operation_tooling import operation_setup
+            from .operation_storage import UnavailablePair, assignment_row
             for op, setup in list(self._operation_overrides.items()):
+                if isinstance(setup, UnavailablePair):
+                    continue
+                if kind is not None:
+                    changed = getattr(setup, str(getattr(kind, "value", kind)).lower(), None)
+                    if changed is not None and changed.tool_id != tool_id:
+                        continue
                 try:
+                    if not setup.match_active_bend_length:
+                        if setup.tool_assembly is not None:
+                            self._operation_overrides[op] = UnavailablePair(saved_row=assignment_row(setup, True))
+                        continue
                     self._operation_overrides[op] = operation_setup(
                         setup, setup.punch, setup.die, setup.active_bend_length_mm, setup.length_override_mm,
                         self._virtual_clamps())
                 except (OSError, ValueError, TypeError):
-                    self._operation_overrides.pop(op)
+                    self._operation_overrides[op] = UnavailablePair(
+                        saved_row=assignment_row(setup, True), match_active_bend_length=True)
             self._auto_plan = None
             self._latest_mesh_collision = None
             self._clear_manual_check_feedback()

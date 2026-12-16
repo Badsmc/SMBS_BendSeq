@@ -196,7 +196,11 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     tool_btn.setToolTip(label)
                     tool_btn.setAccessibleName(label)
                     tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-                    tool_btn.setText(("✓ " if fixed else "") + angle)
+                    if fixed and (fixed.punch is None or fixed.die is None):
+                        tool_btn.setText("⚠")
+                        tool_btn.setToolTip(tr("select_a_punch_and_die_first"))
+                    else:
+                        tool_btn.setText(("✓ " if fixed else "") + angle)
                     if self.operations.itemWidget(item, 9) is None:
                         if op.kind == "PREBEND":
                             # Quick action next to Edit, plus the prominent

@@ -1,10 +1,27 @@
 """Per-operation assignments for the native FCStd session attachment."""
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from math import dist
 
 from ..core.kinematics2d.punch_orientation import oriented_punch
-from ..core.kinematics2d.tooling_25d import ToolKind, ToolingError, ValidationStatus
+from ..core.kinematics2d.tooling_25d import ToolKind, ToolingError, ToolingSetup2D, ValidationStatus
 from ..integration.fcstd_session_store import tool_reference, matches_tool_reference
+
+
+@dataclass
+class UnavailablePair(ToolingSetup2D):
+    """Keep the original references for a later reload, never draw a substitute."""
+    saved_row: dict | None = None
+    visible: bool = False
+
+
+def assignment_row(setup, pinned):
+    if isinstance(setup, UnavailablePair) and setup.saved_row is not None:
+        return dict(setup.saved_row)
+    return dict(pinned=pinned,
+                punch_reversed=bool(getattr(setup.punch, "punch_reversed", False)),
+                punch=tool_reference(setup.punch), die=tool_reference(setup.die),
+                virtual=bool(setup.match_active_bend_length),
+                length_mm=setup.length_override_mm)
 
 
 def capture(panel):
@@ -12,14 +29,8 @@ def capture(panel):
     rows = {}
     for step in panel.session.controller.operation_steps:
         op = step.operation_id
-        if op not in tools:
-            continue
-        setup = tools[op]
-        rows[op] = dict(pinned=op in panel._operation_overrides,
-                        punch_reversed=bool(getattr(setup.punch, "punch_reversed", False)),
-                        punch=tool_reference(setup.punch), die=tool_reference(setup.die),
-                        virtual=bool(setup.match_active_bend_length),
-                        length_mm=setup.length_override_mm)
+        if op in tools:
+            rows[op] = assignment_row(tools[op], op in panel._operation_overrides)
     return rows
 
 
@@ -51,7 +62,10 @@ def restore(panel, rows, warnings):
         # An empty or unavailable pair must not inherit the global defaults.
         empty = type(base)(visible=False, match_active_bend_length=row["virtual"])
         if row["punch"] is None:
-            automatic[op] = empty
+            if row["pinned"]:
+                manual[op] = UnavailablePair(saved_row=row, match_active_bend_length=row["virtual"])
+            else:
+                automatic[op] = empty
             continue
         try:
             punch = load(row["punch"], ToolKind.PUNCH, row.get("punch_reversed"))
@@ -68,6 +82,9 @@ def restore(panel, rows, warnings):
             (manual if row["pinned"] else automatic)[op] = setup
         except (ToolingError, OSError, ValueError, TypeError, KeyError) as exc:
             warnings.append(f"{op}: {exc}")
-            automatic[op] = empty
+            if row["pinned"]:
+                manual[op] = UnavailablePair(saved_row=row, match_active_bend_length=row["virtual"])
+            else:
+                automatic[op] = empty
     panel._operation_overrides = manual
     panel._auto_plan = (panel._tool_plan_key(), automatic, dict(automatic)) if automatic else None

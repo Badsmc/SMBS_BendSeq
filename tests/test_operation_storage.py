@@ -71,8 +71,14 @@ class ProjectPlan(TestCase):
         self.profiles["P"].to_dict = lambda: {"id": "changed"}
         restore(self.panel, rows, warnings)
         self.assertTrue(warnings)
-        self.assertFalse(self.panel._operation_overrides)
-        self.assertIsNone(self.panel._auto_plan[1]["B02.1"].punch)
+        locked = self.panel._operation_overrides["B02.1"]
+        self.assertIsNone(locked.punch)
+        self.assertFalse(locked.visible)
+        self.panel._operation_tools = lambda: self.panel._operation_overrides
+        self.assertEqual(capture(self.panel)["B02.1"], rows["B02.1"])
+        self.profiles["P"].to_dict = lambda: {"id": "P"}
+        restore(self.panel, capture(self.panel), [])
+        self.assertEqual(self.panel._operation_overrides["B02.1"].punch.tool_id, "P")
 
     @skipUnless(App, "FreeCAD required")
     def test_native_save_reopen(self):

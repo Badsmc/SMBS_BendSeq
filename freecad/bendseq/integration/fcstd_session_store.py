@@ -565,7 +565,7 @@ def decode_snapshot(raw):
         if length is not None and (type(length) not in (float, int)
                                    or not math.isfinite(length) or length <= 0):
             raise EmbeddedSessionError("Invalid operation length")
-        if row["punch"] is None and row["die"] is None and not row["pinned"]:
+        if row["punch"] is None and row["die"] is None:
             continue
         for ref in (row["punch"], row["die"]):
             if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str)
