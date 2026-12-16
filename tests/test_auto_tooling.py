@@ -21,6 +21,31 @@ class AutoToolingTest(unittest.TestCase):
             return auto.select_tools(self.session, self.cycle, self.steps, self.tools,
                                      30, 0.001, lambda *args: None)
 
+    def test_manual_pair_survives_search_and_uses_its_own_length(self):
+        from freecad.bendseq.ui.operation_tooling import operation_setup
+        base = self.cycle.tooling
+        pinned = operation_setup(base, self.tools[1], self.tools[2], 50, 37.5)
+        self.assertEqual(pinned.effective_punch_length_mm(50), 37.5)
+        self.assertEqual(pinned.effective_die_length_mm(50), 37.5)
+        self.assertIsNone(base.punch)
+        self.assertIsNone(base.length_override_mm)
+        calls = []
+        def check(session, cycle, order, operation_tools, **kw):
+            op, = order
+            calls.append((op, operation_tools[op]))
+            return dict(pending=[], unresolved=[], samples=15, findings=[], conditional_findings=[])
+        with patch.object(auto, "screen_mesh_sequence", side_effect=check):
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps, self.tools, 30, .001,
+                lambda *args: None, pinned={"B02": pinned})
+        self.assertEqual([setup for op, setup in calls if op == "B02"], [pinned])
+        self.assertIs(chosen["B02"], pinned)
+        self.assertEqual(chosen["B01"].active_bend_length_mm, 50)
+        self.assertFalse(blocked or errors)
+        for value in (0, -1, float("nan")):
+            with self.assertRaises(ValueError):
+                operation_setup(base, self.tools[1], self.tools[2], 50, value)
+
     def test_retry_then_reuse_in_manual_order(self):
         calls = []
 
@@ -203,12 +228,13 @@ class AutoToolingTest(unittest.TestCase):
             self.assertEqual(poses, [("B01", {"B02": 90})])
             poses.clear()
             loaded.clear()
+            plan["B02"].length_override_mm = 37.5
             full = mesh.screen_mesh_sequence(self.session, preview, tuple(plan), operation_tools=plan)
             single = mesh.screen_mesh_sequence(self.session, preview, ("B01",),
                                                operation_tools=plan, start_index=1)
         self.assertEqual(full["completed"], list(plan), full)
         self.assertEqual(single["completed"], ["B01"], single)
-        self.assertEqual(loaded, [("P1", 50), ("P2", 50), ("P2", 50)])
+        self.assertEqual(loaded, [("P1", 37.5), ("P2", 50), ("P2", 50)])
         self.assertEqual(poses, [("B02", {}), ("B01", {"B02": 90}), ("B01", {"B02": 90})])
 
     def test_auto_requires_full_coverage_before_ranking_stock(self):

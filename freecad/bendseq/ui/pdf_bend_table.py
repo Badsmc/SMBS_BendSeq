@@ -146,6 +146,8 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
     cell_pct = (100-label_pct)/capacity
     width = min(100, int(text_width*cell_pct/100)-15)
     inks = bend_colors(operations)
+    lengths = [getattr(assigned.get(op.operation_id, manual), "length_override_mm", None)
+               for op in operations]
     segments, fills = _segment_rows(session, operations, manual, assigned, options)
     for start in range(0, len(operations), capacity):
         ops = operations[start:start+capacity]
@@ -158,6 +160,9 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         if options.includes("gauge_text"):
             rows.append(("Bend line to stop<br>S, mm", [escape(gauges[n-1]) for n in numbers]))
             rows.append(("Outside flange<br>Nominal, mm", [outside_flange(session, op.bend_id) for op in ops]))
+        if options.includes("tool_details") and any(lengths):
+            rows.append(("Manual tool<br>length, mm", [
+                f"{value:g}" if value else "—" for value in lengths[start:start+capacity]]))
         for kind in ("punch", "die"):
             if options.includes("tool_details") and options.shows(kind):
                 rows.append((kind.title(), [

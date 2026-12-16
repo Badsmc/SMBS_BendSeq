@@ -44,7 +44,7 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
     return setup
 
 
-def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None):
+def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None):
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
@@ -68,16 +68,17 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
             debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
                         die=die.tool_id, result=result, detail=detail)
 
-        for die in dies:
-            if step.bend_id in short[die.tool_id]:
+        fixed = (pinned or {}).get(op)
+        for die in ((fixed.die,) if fixed else dies):
+            if die.tool_id not in short or step.bend_id in short[die.tool_id]:
                 debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
                 continue
             die_options = []
-            for punch in punches:
+            for punch in ((fixed.punch,) if fixed else punches):
                 progress(index, op, punch, die)
                 try:
                     failure = {"required_mm": length}
-                    setup = candidate_setup(base, punch, die, length, clamps, failure=failure)
+                    setup = fixed or candidate_setup(base, punch, die, length, clamps, failure=failure)
                     if setup is None:
                         record(punch, die, failure["reason"], failure)
                         if stock_failures is not None:
@@ -214,13 +215,17 @@ def run(panel, QtCore, QtWidgets):
         chosen, blocked, incomplete = select_tools(
             panel.session, cycle, steps, tools, *mesh_defaults(), progress,
             None if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
-            rejected=previews, alternatives=alternatives, stock_failures=stock_failures)
+            rejected=previews, alternatives=alternatives, stock_failures=stock_failures,
+            pinned=panel._operation_overrides)
         if key != panel._tool_plan_key():
             raise ValueError(tr("part_sequence_or_tooling_has_changed"))
         plan = operation_plan(steps, chosen, cycle.manual_tooling)
         playback = playback_plan(plan, previews)
+        for op in panel._operation_overrides:
+            plan.pop(op, None)
+            playback.pop(op, None)
         panel._auto_plan = (key, plan, playback)
-        cycle.bind_operation_tools(playback)
+        cycle.bind_operation_tools(panel._operation_tools(playback=True))
         panel._backgauge_preview_cache.clear()
         panel._latest_mesh_collision = None
         panel._set_collision_views(

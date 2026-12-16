@@ -1,0 +1,124 @@
+"""Per-operation tooling editor in the existing FreeCAD task stack."""
+from dataclasses import replace
+from math import dist, isfinite
+
+from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
+from ..core.kinematics2d.virtual_segments import layout
+from .localization import tr, tr_message
+from .tool_section_preview import draw_tool_section
+
+
+def operation_setup(base, punch, die, bend_length, manual_length=None):
+    """Build a private virtual setup. Never mutate the library or the global assembly."""
+    length = bend_length if manual_length is None else manual_length
+    if not isfinite(length) or length <= 0:
+        raise ValueError(tr("invalid_configuration"))
+    if punch is None or die is None:
+        raise ValueError(tr("select_a_punch_and_die_first"))
+    parts = (layout(punch, length, punch=True), layout(die, length, punch=False))
+    return replace(base, punch=punch, die=die, visible=True, aligned=False,
+                   aligned_bend_id=None, tool_assembly=None, punch_section_offsets_xm=(),
+                   die_section_offsets_xm=(), match_active_bend_length=True,
+                   active_bend_length_mm=length, length_override_mm=manual_length,
+                   virtual_segments=parts)
+
+
+def show_editor(panel, step, core, gui, qt, embed):
+    session = panel.session
+    op = step.operation_id
+    length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
+    current = panel._operation_tools().get(op, panel.tooling_setup)
+    title = f"{tr('bend')} {op} · {tr('punch')} / {tr('die')}"
+    dialog = qt.QDialog(panel)
+    box = qt.QVBoxLayout(dialog)
+    box.addWidget(qt.QLabel(f"{tr('bend')} {op}  ·  {length:g} mm"))
+    pickers = []
+    for kind, key, color in ((ToolKind.PUNCH, "punch", "#bf7253"), (ToolKind.DIE, "die", "#428b90")):
+        selected = getattr(current, key) or getattr(panel.tooling_setup, key)
+        tools = [t for t in panel.tool_library.list_tools(kind)
+                 if t.validation_status != ValidationStatus.INVALID]
+        if selected is not None and selected.validation_status != ValidationStatus.INVALID:
+            tools = [selected] + [t for t in tools if t.tool_id != selected.tool_id]
+        box.addWidget(qt.QLabel(tr(key)))
+        view = qt.QListWidget()
+        view.setObjectName("SMBS_Operation_" + key)
+        view.setViewMode(qt.QListView.IconMode)
+        view.setMovement(qt.QListView.Static)
+        view.setResizeMode(qt.QListView.Adjust)
+        view.setStyleSheet("QListWidget::item {border: 2px solid transparent; border-radius: 6px;}"
+                           "QListWidget::item:selected {border-color: palette(highlight); background: palette(alternate-base); color: palette(text);}")
+        view.setVerticalScrollMode(qt.QAbstractItemView.ScrollPerPixel)
+        view.setIconSize(core.QSize(86, 66))
+        view.setGridSize(core.QSize(95, 96))
+        view.setMinimumHeight(108)
+        view.setSelectionMode(qt.QAbstractItemView.SingleSelection)
+        for tool in tools:
+            item = qt.QListWidgetItem(str(tool.tool_id))
+            item.setToolTip(f"{tool.name} · {tool.tool_id}")
+            try:
+                outer, holes = tool.local_polygons()
+                image = draw_tool_section((outer, *holes), gui.QColor(color), core, gui, opacity=210)
+                item.setIcon(gui.QIcon(image))
+            except (TypeError, ValueError, RuntimeError, AttributeError, OSError):
+                item.setText(tool.name)
+            view.addItem(item)
+        if tools and selected is tools[0]:
+            view.setCurrentRow(0)
+        box.addWidget(view)
+        pickers.append((view, tools))
+    follow = qt.QCheckBox(tr("virtual_tool_length_equals_bend_length"))
+    spin = qt.QDoubleSpinBox()
+    spin.setObjectName("SMBS_OperationLength")
+    spin.setDecimals(2)
+    spin.setRange(.01, max(100000., length))
+    spin.setSuffix(" mm")
+    override = current.length_override_mm
+    spin.setValue(override or length)
+    follow.setChecked(override is None)
+    spin.setEnabled(not follow.isChecked())
+    follow.toggled.connect(spin.setDisabled)
+    follow.toggled.connect(lambda checked: spin.setValue(length) if checked else None)
+    box.addWidget(follow)
+    box.addWidget(spin)
+    feedback = qt.QLabel()
+    feedback.setWordWrap(True)
+    box.addWidget(feedback)
+    buttons = qt.QHBoxLayout()
+    apply = qt.QPushButton(tr("apply"))
+    reset = qt.QPushButton(tr("reset"))
+    cancel = qt.QPushButton(tr("cancel"))
+    reset.setEnabled(op in panel._operation_overrides)
+    for button in (apply, reset, cancel):
+        buttons.addWidget(button)
+    box.addLayout(buttons)
+
+    def update(*_):
+        ready = all(view.currentRow() >= 0 for view, _ in pickers)
+        apply.setEnabled(ready)
+        feedback.setText(tr("run_mesh_again_for_the_current_part_and_tooling") if ready
+                         else tr("select_a_punch_and_die_first"))
+
+    def commit(clear):
+        if (panel.session is not session or panel.timer.isActive() or panel._task_progress_busy
+                or step not in session.controller.operation_steps):
+            feedback.setText(tr("part_sequence_or_tooling_has_changed"))
+            return
+        try:
+            setup = None
+            if not clear:
+                punch, die = (tools[view.currentRow()] for view, tools in pickers)
+                setup = operation_setup(panel.tooling_setup, punch, die, length,
+                                        None if follow.isChecked() else spin.value())
+            panel._set_operation_tooling(op, setup)
+        except (ValueError, RuntimeError, TypeError, OSError) as exc:
+            feedback.setText(tr_message(exc))
+            return
+        dialog.accept()
+
+    for view, _ in pickers:
+        view.currentRowChanged.connect(update)
+    update()
+    apply.clicked.connect(lambda: commit(False))
+    reset.clicked.connect(lambda: commit(True))
+    cancel.clicked.connect(dialog.reject)
+    embed(panel, dialog, title, "operation_tooling", add_close_button=False)

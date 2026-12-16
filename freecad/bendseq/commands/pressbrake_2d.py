@@ -998,7 +998,7 @@ def activate_task_dialog(workspace, key):
 # These pages contain data or callbacks tied to a particular source part.
 _PART_TASK_KEYS = (
     "fast_results", "bend_information", "pdf_export", "mesh",
-    "tool_assembly", "backgauge", "cycle_config", "catalog", "prebend",
+    "tool_assembly", "backgauge", "cycle_config", "catalog", "prebend", "operation_tooling",
 )
 
 
@@ -1680,6 +1680,7 @@ class _PreviewPanel:
                 super().__init__()
                 self.session: LoadedPartSession | None = None
                 self.tool_library = ToolLibrary25D(library_root=library_root)
+                self._operation_overrides = {}
                 self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
                 self.cycle_config = CycleConfig()
                 # Machine cycle is the primary simulation; legacy Bend Only remains selectable.
@@ -2002,7 +2003,7 @@ class _PreviewPanel:
                 self.operations.stage_drop_owner = self
                 self.operations.setHeaderLabels([
                     tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
-                    tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"),
+                    tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"), tr("punch") + " / " + tr("die"),
                 ])
                 self.operations.setDragDropMode(QtWidgets.QAbstractItemView.InternalMove)
                 self.operations.setDefaultDropAction(QtCore.Qt.MoveAction)
@@ -3432,6 +3433,8 @@ class _PreviewPanel:
                         selected = self._collision_preview_tools[op]
                         message = tr("auto_tooling") + " · " + tr("rejected") + " · " + message
                     tooling = selected or self.tooling_setup
+                    tool_length = (tooling.length_override_mm or inspected_length
+                                   or math.dist(*fold_state.bends[bend_id].axis_xyz))
                     if selected and selected.die is None:
                         message = tr("auto_tooling_failed") + " " + op
                     elif selected:
@@ -3455,7 +3458,7 @@ class _PreviewPanel:
                     if (section_preview is None and not inspection
                             and tooling.match_active_bend_length and tooling.visible):
                         from ..core.kinematics2d.virtual_segments import layout, preview_spans
-                        length = math.dist(*fold_state.bends[bend_id].axis_xyz)
+                        length = tool_length
                         parts = tooling.virtual_segments
                         if not parts:
                             cache_key = (id(tooling.punch), id(tooling.die), length)
@@ -3484,20 +3487,17 @@ class _PreviewPanel:
                     marks = None
                     if not show_proposal and tooling.visible and tooling.punch is not None:
                         from ..ui.tool_segment_display import punch_marks, mark_label
-                        mark_key = (id(tooling.punch), tooling.punch_section_spans_xm, parts, bend_id,
+                        mark_key = (id(tooling.punch), tooling.punch_section_spans_xm, parts, bend_id, tool_length,
                                     tooling.match_active_bend_length)
                         if getattr(self, "_mark_key", None) != mark_key:
-                            self._marks = punch_marks(tooling, math.dist(*fold_state.bends[bend_id].axis_xyz),
+                            self._marks = punch_marks(tooling, tool_length,
                                                       parts[0] if parts else None)
                             self._mark_key = mark_key
                         marks = self._marks
                         if marks:
                             message += " · " + mark_label(marks, tr)
                     viewer.update_tools(
-                        tooling, ram_z, active_bend_length_mm=(
-                            inspected_length if inspected_length is not None
-                            else math.dist(*fold_state.bends[bend_id].axis_xyz)
-                        ),
+                        tooling, ram_z, active_bend_length_mm=tool_length,
                         section_preview=section_preview, virtual_spans=virtual_spans, marks=marks,
                         transparency=self._mesh_tool_transparency/100 if mesh_hit else (0.45 if rejected_preview else 0.0),
                     )
@@ -3750,6 +3750,14 @@ class _PreviewPanel:
                 clear_cache()
                 self._virtual_stock_key = None
                 self._mark_key = None
+                # A changed stock list must not leave pinned layouts pointing at removed pieces.
+                from ..ui.operation_tooling import operation_setup
+                for op, setup in list(self._operation_overrides.items()):
+                    try:
+                        self._operation_overrides[op] = operation_setup(
+                            setup, setup.punch, setup.die, setup.active_bend_length_mm, setup.length_override_mm)
+                    except (OSError, ValueError, TypeError):
+                        self._operation_overrides.pop(op)
                 self._auto_plan = None
                 self._latest_mesh_collision = None
                 self._clear_manual_check_feedback()
@@ -6200,6 +6208,7 @@ class _PreviewPanel:
                 if prepared_session is None:
                     unfold = resolve_selected_unfold(doc, selection)
                     self._simulation_source = (doc.Name, unfold)
+                self._operation_overrides.clear()
                 self.session = new_session
                 self._preview_3d.clear_preview()
                 self._coin_fold_mesh_key = None
@@ -7320,7 +7329,41 @@ class _PreviewPanel:
                 plan = getattr(self, "_auto_plan", None)
                 if plan is not None and plan[0] != self._tool_plan_key():
                     self._auto_plan = plan = None
-                return plan[2 if playback else 1] if plan else {}
+                auto = plan[2 if playback else 1] if plan else {}
+                return {**auto, **self._operation_overrides} if self._operation_overrides else auto
+
+            def _operation_tool_button_clicked(self, _checked=False):
+                self._edit_operation_tooling(self.sender().property("operationId"))
+
+            def _edit_operation_tooling(self, op):
+                if self.session is None or self.timer.isActive() or self._task_progress_busy:
+                    self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
+                    return
+                step = next((s for s in self.session.controller.operation_steps if s.operation_id == op), None)
+                if step is None:
+                    return
+                previous = getattr(self, "_task_dialogs", {}).get("operation_tooling")
+                if previous is not None:
+                    previous.reject()
+                from ..ui.operation_tooling import show_editor
+                show_editor(self, step, QtCore, QtGui, QtWidgets, embed_task_dialog)
+
+            def _set_operation_tooling(self, op, setup):
+                if setup is None:
+                    self._operation_overrides.pop(op, None)
+                else:
+                    self._operation_overrides[op] = setup
+                self._manual_3d_verdicts.clear()
+                self._manual_retract_verdicts.clear()
+                self._clear_manual_check_feedback()
+                self._backgauge_preview_cache.clear()
+                self._latest_mesh_collision = None
+                self._set_collision_views(())
+                self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
+                self._ensure_press_cycle_controller()
+                self._update_operations_visual_state()
+                self._update_3d_preview(force=True)
+                self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
 
             def _mesh_preview_identity(self):
                 return (
@@ -8584,7 +8627,9 @@ class _PreviewPanel:
                     "NOT_EVALUATED": tr("not_run"),
                     "UNVERIFIED": tr("not_checked"),
                 }.get(retract_status, "—")
-                flange_warning = self._flange_die_warning(b.bend_id)
+                op = self.session.controller.operation_at(idx - 1)
+                flange_warning = self._flange_die_warning(
+                    b.bend_id, self._operation_tools().get(op.operation_id, self.tooling_setup))
                 flat_mm = self.session.local_bend_dimensions_mm.get(b.bend_id)
                 gauge = (
                     None if (
@@ -8595,7 +8640,6 @@ class _PreviewPanel:
                     else self._backgauge_preview_position(idx - 1)
                 )
                 face_s = gauge[0].s_mm if gauge is not None and gauge[0] is not None else None
-                op = self.session.controller.operation_at(idx - 1)
                 if self.session.controller.has_stages:
                     done = (idx <= self.session.controller.completed_step_count)
                     status_str = (
@@ -9169,6 +9213,22 @@ class _PreviewPanel:
                                 for col, label in enumerate(cols) if label
                             ),
                         )
+                        tool_btn = self.operations.itemWidget(item, 10)
+                        if tool_btn is None:
+                            tool_btn = QtWidgets.QToolButton(self.operations)
+                            tool_btn.setObjectName("SMBS_OperationTooling")
+                            set_action_icon(tool_btn, "btn_tool_layout.svg", compact=True)
+                            tool_btn.clicked.connect(self._operation_tool_button_clicked)
+                            self.operations.setItemWidget(item, 10, tool_btn)
+                        tool_btn.setProperty("operationId", op.operation_id)
+                        fixed = self._operation_overrides.get(op.operation_id)
+                        label = f"{op.operation_id} · {tr('punch')} / {tr('die')}"
+                        if fixed:
+                            label += f" · {fixed.punch.name} / {fixed.die.name} · {fixed.active_bend_length_mm:g} mm"
+                        tool_btn.setToolTip(label)
+                        tool_btn.setAccessibleName(label)
+                        tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+                        tool_btn.setText("✓" if fixed else "")
                         if self.operations.itemWidget(item, 9) is None:
                             if op.kind == "PREBEND":
                                 # Quick action next to Edit, plus the prominent

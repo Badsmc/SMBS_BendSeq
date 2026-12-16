@@ -508,6 +508,7 @@ def _collision_sample_scene(workspace, hit, tooling, options,
         machine_placement=placement,panel_meshes=getattr(session.unfold_data,"panel_meshes",None))
     length = dist(*state.bends[bid].axis_xyz)
     axis = ((0,-length/2,0),(0,length/2,0))
+    length = tooling.length_override_mm or length
     ram_z = float(hit["ram_z_mm"])
     meshes = _cached_meshes(native_by_length, tooling, length)
     tools = _tools_for_diagram(tooling,length,ram_z,meshes)
@@ -573,7 +574,7 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
     name = f"smbs-collision-{index}.png"
     diagrams.append((name,_diagram(core,gui,faces,_scene_extent((faces,),(sheet,),axis,options),
                                    _extent(sheet,axis),axis,sheet_faces=sheet,active_bend=bid,options=options,section=section)))
-    marks = punch_marks(tooling, dist(*session.fold_state.bends[bid].axis_xyz)) if options.shows("punch") else None
+    marks = punch_marks(tooling, tooling.length_override_mm or dist(*session.fold_state.bends[bid].axis_xyz)) if options.shows("punch") else None
     if marks:
         overlap_label += " · " + mark_label(marks, tr)
     if hit["operation"] in getattr(workspace, "_collision_preview_tools", {}):
@@ -800,6 +801,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             continue
         note = " · ".join(tr_message(part, language="en") for part in note.split(" · ") if part.strip())
         axis = ((0, -length / 2, 0), (0, length / 2, 0))
+        length = tooling.length_override_mm or length
         if not paired:
             scenes = (before, after)
             marks = None
@@ -874,6 +876,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         )
         details = []
         if options.includes("tool_details"):
+            if tooling.length_override_mm is not None:
+                details.append(("Tool length", f"{tooling.length_override_mm:g} mm · virtual"))
             for kind, column in (("punch", -2), ("die", -1)):
                 if options.shows(kind):
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],

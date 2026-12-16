@@ -2384,6 +2384,8 @@ class ToolingSetup2D:
     die_section_offsets_xm: Tuple[float, ...] = ()
     tool_assembly: ToolAssembly | None = None
     virtual_segments: tuple = ()
+    # Explicit virtual working span, independent of the sheet axis and its alignment.
+    length_override_mm: Optional[float] = None
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:
@@ -2441,6 +2443,8 @@ class ToolingSetup2D:
         if self.tool_assembly is not None:
             return sum(hi - lo for lo, hi in self.tool_assembly.punch_spans_xm)
         if self.match_active_bend_length:
+            if self.length_override_mm is not None:
+                return self.length_override_mm
             if fallback_bend_length_mm is not None and math.isfinite(float(fallback_bend_length_mm)) and float(fallback_bend_length_mm) > 0.0:
                 return float(fallback_bend_length_mm)
             if self.active_bend_length_mm is not None and math.isfinite(float(self.active_bend_length_mm)) and float(self.active_bend_length_mm) > 0.0:
@@ -2455,6 +2459,8 @@ class ToolingSetup2D:
         if self.tool_assembly is not None:
             return sum(hi - lo for lo, hi in self.tool_assembly.die_spans_xm)
         if self.match_active_bend_length:
+            if self.length_override_mm is not None:
+                return self.length_override_mm
             if fallback_bend_length_mm is not None and math.isfinite(float(fallback_bend_length_mm)) and float(fallback_bend_length_mm) > 0.0:
                 return float(fallback_bend_length_mm)
             if self.active_bend_length_mm is not None and math.isfinite(float(self.active_bend_length_mm)) and float(self.active_bend_length_mm) > 0.0:
@@ -2609,12 +2615,12 @@ class ToolingSetup2D:
             if len(ax) == 2:
                 blen = _dist(ax[0], ax[1])
                 if math.isfinite(blen) and blen > 0.0:
-                    self.active_bend_length_mm = float(blen)
+                    self.active_bend_length_mm = self.length_override_mm or float(blen)
         elif cross_section is not None and cross_section.get("bend_length_mm") is not None:
             try:
                 blen = float(cross_section["bend_length_mm"])
                 if math.isfinite(blen) and blen > 0.0:
-                    self.active_bend_length_mm = blen
+                    self.active_bend_length_mm = self.length_override_mm or blen
             except (TypeError, ValueError):
                 pass
 

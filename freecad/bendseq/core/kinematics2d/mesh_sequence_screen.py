@@ -298,6 +298,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             bend = sequence.fold_state.bends[bend_id]
             points = bend.axis_xyz
             length = sum((a-b)**2 for a,b in zip(*points))**0.5
+            length = getattr(tooling, "length_override_mm", None) or length
             virtual_length = length if tooling.match_active_bend_length else None
             cache_key = (id(source), virtual_length)
             if cache_key not in tool_cache:
