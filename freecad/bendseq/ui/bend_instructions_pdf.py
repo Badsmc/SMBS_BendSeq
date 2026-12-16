@@ -227,6 +227,8 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     if tool is None:
         return "—"
     title = tool.name if tool.name == tool.tool_id else f"{tool.name} ({tool.tool_id})"
+    if kind == "punch" and getattr(tool, "punch_reversed", False):
+        title += " · 180°"
     if not segment_text or (segments in ("", "—") and not getattr(setup, "virtual_segments", ())):
         return title
     spans = getattr(setup, f"{kind}_section_spans_xm")

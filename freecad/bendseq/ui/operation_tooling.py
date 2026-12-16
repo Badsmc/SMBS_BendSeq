@@ -2,6 +2,7 @@
 from dataclasses import replace
 from math import dist, isfinite
 
+from ..core.kinematics2d.punch_orientation import oriented_punch
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
 from ..core.kinematics2d.virtual_segments import layout
 from .localization import tr, tr_message
@@ -69,6 +70,34 @@ def show_editor(panel, step, core, gui, qt, embed):
             view.setCurrentRow(0)
         box.addWidget(view)
         pickers.append((view, tools))
+    reverse = qt.QCheckBox(f"{tr('punch')} · 180°")
+    reverse.setObjectName("SMBS_OperationPunchReverse")
+    punch_view, punches = pickers[0]
+
+    original_icons = [punch_view.item(i).icon() for i in range(len(punches))]
+
+    def preview_mount(checked):
+        row = punch_view.currentRow()
+        if row < 0:
+            return
+        profile = oriented_punch(punches[row], checked)
+        try:
+            outer, holes = profile.local_polygons()
+            image = draw_tool_section((outer, *holes), gui.QColor("#bf7253"), core, gui, opacity=210)
+            punch_view.item(row).setIcon(gui.QIcon(image))
+        except (TypeError, ValueError, RuntimeError, AttributeError, OSError):
+            punch_view.item(row).setIcon(original_icons[row])
+
+    def show_mount(row):
+        for i, icon in enumerate(original_icons):
+            if i != row:
+                punch_view.item(i).setIcon(icon)
+        reverse.setChecked(row >= 0 and bool(getattr(punches[row], "punch_reversed", False)))
+
+    reverse.toggled.connect(preview_mount)
+    punch_view.currentRowChanged.connect(show_mount)
+    show_mount(punch_view.currentRow())
+    box.addWidget(reverse)
     follow = qt.QCheckBox(tr("virtual_tool_length_equals_bend_length"))
     spin = qt.QDoubleSpinBox()
     spin.setObjectName("SMBS_OperationLength")
@@ -122,6 +151,7 @@ def show_editor(panel, step, core, gui, qt, embed):
             setup = None
             if not clear:
                 punch, die = (tools[view.currentRow()] for view, tools in pickers)
+                punch = oriented_punch(punch, reverse.isChecked())
                 setup = operation_setup(panel.tooling_setup, punch, die, length,
                                         None if follow.isChecked() else spin.value(), panel._virtual_clamps())
             panel._set_operation_tooling(op, setup)
@@ -137,3 +167,4 @@ def show_editor(panel, step, core, gui, qt, embed):
     reset.clicked.connect(lambda: commit(True))
     cancel.clicked.connect(dialog.reject)
     embed(panel, dialog, title, "operation_tooling", add_close_button=False)
+

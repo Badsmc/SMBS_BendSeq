@@ -185,12 +185,18 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     tool_btn.setProperty("operationId", op.operation_id)
                     fixed = self._operation_overrides.get(op.operation_id)
                     label = f"{op.operation_id} · {tr('punch')} / {tr('die')}"
-                    if fixed:
-                        label += f" · {fixed.punch.name} / {fixed.die.name} · {fixed.active_bend_length_mm:g} mm"
+                    assigned = operation_tools.get(op.operation_id)
+                    angle = ""
+                    if assigned and assigned.punch and assigned.die:
+                        from ..core.kinematics2d.punch_orientation import punch_label, punch_angle
+                        label += f" · {punch_label(assigned.punch)} / {assigned.die.name}"
+                        if assigned.active_bend_length_mm is not None:
+                            label += f" · {assigned.active_bend_length_mm:g} mm"
+                        angle = "180°" if punch_angle(assigned.punch) else ""
                     tool_btn.setToolTip(label)
                     tool_btn.setAccessibleName(label)
                     tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-                    tool_btn.setText("✓" if fixed else "")
+                    tool_btn.setText(("✓ " if fixed else "") + angle)
                     if self.operations.itemWidget(item, 9) is None:
                         if op.kind == "PREBEND":
                             # Quick action next to Edit, plus the prominent

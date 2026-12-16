@@ -42,6 +42,23 @@ class ProjectPlan(TestCase):
             _virtual_clamps=lambda: None,
             tool_library=NS(load_tool=lambda key, *a, **kw: self.profiles[key]))
 
+    def test_opposite_mounts_for_one_punch_round_trip_independently(self):
+        from dataclasses import replace
+        from freecad.bendseq.core.kinematics2d.punch_orientation import oriented_punch
+        profile = self.profiles["P"]
+        profile.punch_reversed = False
+        pair = self.panel._operation_overrides["B02.1"]
+        turned = replace(pair, punch=oriented_punch(profile, True))
+        self.panel._operation_tools = lambda: {"B02.1": turned, "B02.2": pair}
+        rows = json.loads(json.dumps(capture(self.panel)))
+        rows["B02.2"].pop("punch_reversed")  # older attachment
+        warnings = []
+        restore(self.panel, rows, warnings)
+        self.assertFalse(warnings)
+        self.assertTrue(self.panel._operation_overrides["B02.1"].punch.punch_reversed)
+        self.assertFalse(self.panel._auto_plan[1]["B02.2"].punch.punch_reversed)
+        self.assertFalse(profile.punch_reversed)
+
     def test_assignment_modes_and_lengths(self):
         rows = json.loads(json.dumps(capture(self.panel)))
         warnings = []

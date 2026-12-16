@@ -2,6 +2,7 @@
 from dataclasses import replace
 from math import dist
 
+from ..core.kinematics2d.punch_orientation import oriented_punch
 from ..core.kinematics2d.tooling_25d import ToolKind, ToolingError, ValidationStatus
 from ..integration.fcstd_session_store import tool_reference, matches_tool_reference
 
@@ -15,6 +16,7 @@ def capture(panel):
             continue
         setup = tools[op]
         rows[op] = dict(pinned=op in panel._operation_overrides,
+                        punch_reversed=bool(getattr(setup.punch, "punch_reversed", False)),
                         punch=tool_reference(setup.punch), die=tool_reference(setup.die),
                         virtual=bool(setup.match_active_bend_length),
                         length_mm=setup.length_override_mm)
@@ -29,11 +31,13 @@ def restore(panel, rows, warnings):
     manual, automatic = {}, {}
     base = panel.tooling_setup
 
-    def load(ref, kind):
+    def load(ref, kind, mounting=None):
         key = (kind, ref["id"])
         if key not in profiles:
             profiles[key] = panel.tool_library.load_tool(ref["id"], kind, use_cache=False)
         profile = profiles[key]
+        if mounting is not None:
+            profile = oriented_punch(profile, mounting)
         if (profile.validation_status == ValidationStatus.INVALID
                 or not matches_tool_reference(profile, ref)):
             raise ValueError("Missing or modified profile: " + ref["id"])
@@ -50,7 +54,7 @@ def restore(panel, rows, warnings):
             automatic[op] = empty
             continue
         try:
-            punch = load(row["punch"], ToolKind.PUNCH)
+            punch = load(row["punch"], ToolKind.PUNCH, row.get("punch_reversed"))
             die = load(row["die"], ToolKind.DIE)
             length = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
             if row["virtual"]:

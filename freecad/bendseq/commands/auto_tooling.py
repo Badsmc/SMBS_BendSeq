@@ -1,8 +1,10 @@
 """On-demand library selection for the fixed manual operation timeline."""
 from dataclasses import replace
+from collections import deque
 from math import dist
 from time import perf_counter
 
+from ..core.kinematics2d.punch_orientation import oriented_punch, punch_angle, punch_label
 from ..core.kinematics2d.flange_die_check import assess_flanges
 from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, ScreenProfile, SheetSamples, screen_mesh_sequence, mesh_steps, run_inline
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
@@ -105,7 +107,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     totals[name] = totals.get(name, 0.) + seconds
                 extra["stage_seconds"] = stages
             debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
-                        die=die.tool_id, result=result, detail=detail,
+                        die=die.tool_id, punch_angle_deg=punch_angle(punch), result=result, detail=detail,
                         elapsed_seconds=elapsed, **extra)
 
         fixed = (pinned or {}).get(op)
@@ -114,12 +116,21 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         for die in ((fixed.die,) if fixed else dies):
             if die.tool_id not in short or step.bend_id in short[die.tool_id]:
                 debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
-                continue
+                if not fixed:
+                    continue
             die_options = []
-            for punch in ((fixed.punch,) if fixed else punches):
+            # Try the previous mounting first. Retry only a blocked automatic
+            # pair, keeping its length, sections and die exactly the same.
+            queue = deque([(fixed.punch, fixed, False)]) if fixed else deque(
+                (tool, None, hasattr(tool, "punch_reversed")) for tool in punches)
+            while queue:
+                punch, prepared, can_reverse = queue.popleft()
                 profile = ScreenProfile() if is_debug_log_enabled() else None
                 setup_seconds = 0.
                 started = perf_counter()
+                source = punch
+                if can_reverse and punch.tool_id == getattr(preferred.punch, "tool_id", None):
+                    punch = oriented_punch(source, bool(getattr(preferred.punch, "punch_reversed", False)))
                 progress(index, op, punch, die)
                 if background:
                     yield None
@@ -127,10 +138,12 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     failure = {"required_mm": length}
                     setup_start = perf_counter()
                     try:
-                        setup = fixed or candidate_setup(base, punch, die, length, clamps,
+                        setup = prepared or candidate_setup(base, source, die, length, clamps,
                                                          failure=failure, planner=planner)
                     finally:
                         setup_seconds = perf_counter() - setup_start
+                    if setup is not None and source is not punch:
+                        setup = replace(setup, punch=punch)
                     if setup is None:
                         record(punch, die, failure["reason"], failure)
                         if stock_failures is not None:
@@ -162,7 +175,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     continue
                 if is_debug_log_enabled():
                     debug_event("AUTO_TOOLING_SCREEN", operation=op, punch=punch.tool_id,
-                                die=die.tool_id, samples=report["samples"],
+                                die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
                                 reused_sheet_poses=sheet_samples.hits - previous_hits,
                                 reused_clear_die_samples=sheet_samples.die_skips - previous_skips,
                                 occ_calls=sheet_samples.occ_calls - previous_occ[0],
@@ -188,6 +201,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if (not report["findings"] and rejected is not None
                             and conditional_example is None):
                         conditional_example = (setup, hits)
+                    if can_reverse:
+                        flipped = oriented_punch(punch, not punch.punch_reversed)
+                        queue.appendleft((flipped, replace(setup, punch=flipped), False))
                     record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL")
                     continue
                 record(punch, die, "CLEAR")
@@ -208,7 +224,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             rejected[op] = example
         if op in chosen:
             debug_event("AUTO_TOOLING_SELECTED", operation=op, punch=preferred.punch.tool_id,
-                        die=preferred.die.tool_id)
+                        die=preferred.die.tool_id, punch_angle_deg=punch_angle(preferred.punch))
         else:
             if example is not None and previews is not None:
                 previews[op] = example
@@ -280,7 +296,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     box = QtWidgets.QMessageBox
 
     def progress(index, op, punch, die):
-        panel.status.setText(f"{title} {index+1}/{len(steps)} · {op} · {punch.name} / {die.name}")
+        panel.status.setText(f"{title} {index+1}/{len(steps)} · {op} · {punch_label(punch)} / {die.name}")
         job.progress(index, panel.status.text())
 
     cycle = panel._ensure_press_cycle_controller()
@@ -310,7 +326,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     job.before_commit()
     if key != panel._tool_plan_key():
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))
-    plan = operation_plan(steps, chosen, cycle.manual_tooling)
+    plan = operation_plan(steps, {**chosen, **panel._operation_overrides}, cycle.manual_tooling)
     playback = playback_plan(plan, previews)
     for op in panel._operation_overrides:
         plan.pop(op, None)
@@ -324,8 +340,15 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         {op: setup for op, (setup, _) in previews.items()},
     )
     panel._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
+    panel._update_operations_visual_state()
     panel._update_3d_preview(force=True)
     lines = []
+    for step in steps:
+        fixed = panel._operation_overrides.get(step.operation_id)
+        if fixed is not None:
+            warning = panel._flange_die_warning(step.bend_id, fixed)
+            if warning:
+                lines.append(warning)
     if blocked:
         lines.append(tr("auto_tooling_failed") + " " + ", ".join(blocked))
     if incomplete:
@@ -352,13 +375,13 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         stock_lines = []
     summary_count = len(lines)
     for op, setup in chosen.items():
-        lines.append(f"{op} · {setup.punch.name} / {setup.die.name}")
+        lines.append(f"{op} · {punch_label(setup.punch)} / {setup.die.name}")
         if setup.virtual_segments:
             lines.append(segment_summary(setup))
         options = alternatives[op]
         if len(options) > 1:
             lines.append("    " + tr("punches", count=len(options)) + " · " +
-                         ", ".join(p.name for p in options))
+                         ", ".join(punch_label(p) for p in options))
     view = None
     dialog = box(panel)
     dialog.setWindowTitle(title)
@@ -368,7 +391,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
         view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
         for op, (s, _) in previews.items():
-            lines.append(f"{op} · {s.punch.name} / {s.die.name}")
+            lines.append(f"{op} · {punch_label(s.punch)} / {s.die.name}")
             if s.virtual_segments:
                 lines.append(segment_summary(s))
     if stock_lines:

@@ -46,6 +46,52 @@ class AutoToolingTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 operation_setup(base, self.tools[1], self.tools[2], 50, value)
 
+    def test_reverse_after_collision_then_keep_mount_without_mutating_library(self):
+        from freecad.bendseq.core.kinematics2d.tooling_assembly import native_section_options
+        original, _, die = self.tools
+        self.tools = [original, die]
+        for initial in (False, True):
+            original.punch_reversed = initial
+            calls = []
+
+            def check(session, cycle, order, operation_tools, **kw):
+                setup = operation_tools[order[0]]
+                mount = native_section_options(setup, "punch")["reverse_punch"]
+                calls.append((order[0], mount))
+                return dict(pending=[], unresolved=[], samples=15, conditional_findings=[],
+                            findings=[{"tool": "punch"}] if mount == initial else [])
+
+            chosen, blocked, errors = self.select(check)
+            self.assertEqual(calls, [("B02", initial), ("B02", not initial), ("B01", not initial)])
+            self.assertFalse(blocked or errors)
+            self.assertIs(chosen["B02"].punch.punch_reversed, not initial)
+            self.assertIs(original.punch_reversed, initial)
+
+    def test_manual_rotation_pins_only_this_stage_even_when_blocked(self):
+        from freecad.bendseq.commands.loading_orientation import _pin_current_pair
+        original, _, die = self.tools
+        original.punch_reversed = True
+        setup = ToolingSetup2D(punch=original, die=die, match_active_bend_length=True,
+                               length_override_mm=37.5)
+        panel = NS(session=self.session, tooling_setup=self.cycle.tooling, _operation_overrides={},
+                   _operation_tools=lambda: {"B02.1": setup})
+        _pin_current_pair(panel, "B02.1", "B02")
+        pinned = panel._operation_overrides
+        self.assertEqual(list(pinned), ["B02.1"])
+        self.assertIsNot(pinned["B02.1"], setup)
+        step = NS(operation_id="B02.1", bend_id="B02")
+        report = dict(pending=[], unresolved=[], samples=15, conditional_findings=[], findings=[{}])
+        with patch.object(auto, "screen_mesh_sequence", return_value=report) as screen, \
+                patch.object(auto, "assess_flanges", return_value={"short_bends": {"B02": True}}):
+            result = auto.select_tools(self.session, self.cycle, [step], self.tools, 30, .001,
+                                       lambda *args: None, pinned=pinned)
+        self.assertEqual(result, ({}, ["B02.1"], {}))
+        self.assertEqual(screen.call_count, 1)
+        checked = screen.call_args.kwargs["operation_tools"]["B02.1"]
+        self.assertIs(checked, pinned["B02.1"])
+        self.assertTrue(checked.punch.punch_reversed)
+        self.assertEqual(checked.length_override_mm, 37.5)
+
     def test_retry_then_reuse_in_manual_order(self):
         calls = []
 

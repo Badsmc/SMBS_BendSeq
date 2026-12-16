@@ -558,6 +558,7 @@ def decode_snapshot(raw):
     for row in rows.values():
         if (not isinstance(row, dict) or type(row.get("virtual")) is not bool
                 or type(row.get("pinned")) is not bool
+                or type(row.get("punch_reversed", False)) is not bool
                 or not {"punch", "die", "length_mm"}.issubset(row)):
             raise EmbeddedSessionError("Invalid operation tooling")
         length = row["length_mm"]

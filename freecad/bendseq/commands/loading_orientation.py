@@ -17,6 +17,21 @@ from freecad.bendseq.core.kinematics2d.machine_pose_contract import compute_mach
 from freecad.bendseq.core.kinematics2d.workpiece_pose_2d import WorkpiecePoseError
 
 
+def _pin_current_pair(panel, operation_id, bend_id):
+    """Snapshot the assigned tools before changing the auto plan identity."""
+    from dataclasses import replace
+    from math import dist
+
+    if operation_id in panel._operation_overrides:
+        return
+    setup = panel._operation_tools().get(operation_id, panel.tooling_setup)
+    if setup.punch is None or setup.die is None:
+        return
+    length = dist(*panel.session.fold_state.bends[bend_id].axis_xyz)
+    panel._operation_overrides[operation_id] = replace(
+        setup, active_bend_length_mm=setup.length_override_mm or length)
+
+
 def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _warn):
     class LoadingOrientation:
         def _rear_frame_for_preview(self, index=None):
@@ -77,6 +92,8 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
                 )
                 return
             order = tuple(self.session.bend_order)
+            if reverse_axis is not None:
+                _pin_current_pair(self, operation_id, bend_id)
             # Clicking a checkbox makes this a deliberate user choice,
             # not a disposable orientation from the FAST shortlist.
             self._fast_advisory_orientation_keys.discard(operation_id)
