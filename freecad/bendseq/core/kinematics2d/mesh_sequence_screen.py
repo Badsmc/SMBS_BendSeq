@@ -103,7 +103,25 @@ _MAX_TOOLS = 12
 _MAX_TRIANGLES = 60000
 
 
+def _build_tree(triangles, deadline, cancelled):
+    """Only numeric tuples cross the worker boundary."""
+    def check():
+        if cancelled() or perf_counter() >= deadline:
+            raise MeshBudgetExpired
+
+    entries = []
+    for index, triangle in enumerate(triangles):
+        if index % 256 == 0:
+            check()
+        entries.append((_bounds(triangle), triangle))
+    return _tree(entries, check)
+
+
 def _prepared_mesh(kind, tool, check_budget, need_tree):
+    return run_inline(_mesh_preparation(kind, tool, check_budget, need_tree, float("inf")))
+
+
+def _mesh_preparation(kind, tool, check_budget, need_tree, deadline):
     """Reuse immutable local triangles and BVH, never mutable CAD shapes."""
     check_budget()
     cache = getattr(_mesh_state, "cache", None)
@@ -123,7 +141,7 @@ def _prepared_mesh(kind, tool, check_budget, need_tree):
     else:
         triangles, tree = cached
     if need_tree and tree is None:
-        tree = _tree([(_bounds(t), t) for t in triangles], check_budget)
+        tree = yield partial(_build_tree, triangles, deadline)
     check_budget()
     if generation is not None and len(triangles) <= _MAX_TRIANGLES:
         cache[key] = (triangles, tree)
@@ -159,11 +177,13 @@ def native_tool_meshes(tooling, virtual_length, check_budget=lambda: None):
         yield kind, tool, triangles
 
 
-def _native_tool_trees(tooling, virtual_length, check_budget):
-    return {
-        kind: (tool, _prepared_mesh(kind, tool, check_budget, True)[1])
-        for kind, tool in _native_tools(tooling, virtual_length, check_budget)
-    }
+def _native_tool_trees(tooling, virtual_length, check_budget, deadline):
+    tools = {}
+    for kind, tool in _native_tools(tooling, virtual_length, check_budget):
+        yield None
+        _, tree = yield from _mesh_preparation(kind, tool, check_budget, True, deadline)
+        tools[kind] = (tool, tree)
+    return tools
 
 
 class PanelGeometry:
@@ -175,6 +195,9 @@ class PanelGeometry:
         self._data = None
 
     def prepare(self, session, state, check_budget):
+        return run_inline(self.prepare_steps(session, state, check_budget))
+
+    def prepare_steps(self, session, state, check_budget):
         check_budget()
         build = getattr(session, "panel_build", None)
         faces = tuple(getattr(build, "panel_faces", ()) or ())
@@ -188,7 +211,7 @@ class PanelGeometry:
             # Publish only a complete, validated build. Hold face references
             # while using their identities, even if the session replaces them.
             prisms = {}
-            meshes = _panel_meshes(session, state, check_budget, prisms)
+            meshes = yield from _panel_meshes(session, state, check_budget, prisms)
             check_budget()
             self._sources = (build, faces)
             self._data = meshes, prisms
@@ -209,6 +232,7 @@ def _panel_meshes(session, state, check_budget, prisms=None):
     thickness = state.ordered_bends[0].bend_zone.thickness_mm
     meshes = {}
     for panel, face in zip(panels, faces):
+        yield None
         check_budget()
         solid = _source_panel_prism(panel.panel_id, face, thickness, App, prisms)
         vertices, facets = solid.tessellate(0.1)
@@ -388,7 +412,7 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
         cycle.loading_orientation_by_bend = preview_cycle.loading_orientation_by_bend
         cycle.loading_rear_frame_for_step = getattr(preview_cycle, "loading_rear_frame_for_step", None)
         cycle.assisted_retract_preview_bends = set(preview_cycle.assisted_retract_preview_bends)
-        panel_meshes, panel_prisms = panel_geometry.prepare(session, sequence.fold_state, check_budget)
+        panel_meshes, panel_prisms = yield from panel_geometry.prepare_steps(session, sequence.fold_state, check_budget)
         for index, operation_id in enumerate(order):
             check_budget()
             sequence.select_operation(start_index + index)
@@ -414,7 +438,8 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
             virtual_length = length if tooling.match_active_bend_length else None
             cache_key = (id(source), virtual_length)
             if cache_key not in tool_cache:
-                tool_cache[cache_key] = _native_tool_trees(tooling, virtual_length, check_budget)
+                tool_cache[cache_key] = yield from _native_tool_trees(
+                    tooling, virtual_length, check_budget, start + budget_seconds)
             tools = tool_cache[cache_key]
             if virtual_length is not None:
                 from .virtual_segments import cutouts as selected_cutouts, layout
@@ -449,6 +474,8 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                         for item in _sheet_triangles(session, cycle, panel_meshes, placement):
                             check_budget()
                             triangles.append(item)
+                            if len(triangles) % 2048 == 0:
+                                yield None
                         if not triangles:
                             raise ValueError("Empty sheet mesh: " + operation_id)
                         last_pose, last_triangles = pose, tuple(triangles)

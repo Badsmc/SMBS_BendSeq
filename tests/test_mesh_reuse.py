@@ -57,7 +57,11 @@ class PanelReuse(unittest.TestCase):
         def prepare():
             return cache.prepare(session, state, lambda: None)
 
-        with patch.object(mesh, "_panel_meshes", return_value={"A": ()}) as make:
+        def build_mesh(*args):
+            yield None
+            return {"A": ()}
+
+        with patch.object(mesh, "_panel_meshes", side_effect=build_mesh) as make:
             first = prepare()
             self.assertIs(first, prepare())
             self.assertEqual(make.call_count, 1)
@@ -68,8 +72,9 @@ class PanelReuse(unittest.TestCase):
             make.side_effect = mesh.MeshBudgetExpired
             with self.assertRaises(mesh.MeshBudgetExpired):
                 prepare()
-            make.side_effect = None
+            make.side_effect = build_mesh
             self.assertIsNot(second, prepare())
             self.assertEqual(make.call_count, 4)
             mesh.PanelGeometry().prepare(session, state, lambda: None)
             self.assertEqual(make.call_count, 5)
+

@@ -224,6 +224,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     tools = tuple(panel.tool_library.list_tools())
     stock_lines = []
     for tool in tools:
+        yield None
         state, path, rows = inventory(tool)
         debug_event("AUTO_TOOLING_INVENTORY", tool=tool.tool_id, state=state,
                     sidecar=path, rows=rows)

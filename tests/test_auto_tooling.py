@@ -211,7 +211,8 @@ class AutoToolingTest(unittest.TestCase):
         plan = {op: NS(match_active_bend_length=True, name=name, die="V12")
                 for op, name in (("B02", "P1"), ("B01", "P2"))}
 
-        def trees(tooling, length, check):
+        def trees(tooling, length, check, deadline):
+            yield None
             loaded.append((tooling.name, length))
             return {}
 
@@ -261,3 +262,4 @@ class AutoToolingTest(unittest.TestCase):
         self.assertEqual(failures, {"B02": 50, "B01": 50})
         self.assertEqual(log.call_args.kwargs["result"], "DIE_COVERAGE")
         mesh.assert_not_called()
+

@@ -69,10 +69,27 @@ class ScreenJob:
         self.bar.setValue(self.bar.maximum())
         self.dialog.hide()
 
-    def _destroyed(self, *_):
+    def _release(self):
+        self.finished = True
         self.cancelled.set()
+        if self.future is not None:
+            self.future.cancel()
+            self.future = None
         self.pool.shutdown(wait=False)
-        self.panel._screen_job = None
+        if not self.steps.gi_running:
+            self.steps.close()
+        if self.panel._screen_job is self:
+            self.panel._screen_job = None
+
+    def _destroyed(self, *_):
+        # The QObject may already be invalid. Never call Qt from here.
+        if not self.finished:
+            self._release()
+
+    def close(self):
+        """Stop a retained workspace without waiting for another timer tick."""
+        if not self.finished:
+            self._finish()
 
     def _step(self):
         if self.finished:
@@ -89,7 +106,7 @@ class ScreenJob:
                 future, self.future = self.future, None
                 error = future.exception()
                 work = self.steps.throw(error) if error else self.steps.send(future.result())
-            if not self._live() or self.cancelled.is_set():
+            if self.cancelled.is_set() or not self._live():
                 raise _Cancelled
             if work is not None:
                 self.future = self.pool.submit(work, self.cancelled.is_set)
@@ -102,19 +119,18 @@ class ScreenJob:
             self._finish(tr_message(exc) or type(exc).__name__, "error")
 
     def _finish(self, message=None, state=None):
-        self.finished = True
-        self.cancelled.set()
-        self.pool.shutdown(wait=False)
-        self.steps.close()
+        if self.finished:
+            return
+        self._release()
         panel = self.panel
         if panel._qt_is_valid(self.dialog):
             self.dialog.hide()
             self.dialog.deleteLater()
-        panel._screen_job = None
         if not panel._qt_is_valid(panel):
             return
         panel.destroyed.disconnect(self._destroyed)
         if not panel._playback_alive():
+            panel._task_progress_busy = False
             return
         panel._set_task_busy(False)
         if panel.session is not self.session:

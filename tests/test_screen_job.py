@@ -180,6 +180,7 @@ class QtJobTests(unittest.TestCase):
             return 1., {}, False, None, None, None
 
         def tool_trees(*args):
+            yield None
             return {"die": (NS(machine_shape=object()), trees[1][1])}
 
         results = []
@@ -203,3 +204,106 @@ class QtJobTests(unittest.TestCase):
         for result in (inline, report):
             result.pop("elapsed_seconds")
         self.assertEqual(inline, report)
+
+    def test_build_tree_in_worker_then_reuse_on_owner(self):
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+        owner = get_ident()
+        threads = []
+        shape = Mock()
+        shape.tessellate.return_value = (
+            [NS(x=x, y=y, z=0) for x, y in ((0, 0), (1, 0), (0, 1))], [(0, 1, 2)])
+        tool = NS(machine_shape=shape, mesh_generation=object())
+        build = mesh._build_tree
+        results = []
+
+        def observe(triangles, deadline, cancelled):
+            threads.append(get_ident())
+            return build(triangles, deadline, cancelled)
+
+        def steps(job):
+            for _ in range(2):
+                result = yield from mesh._mesh_preparation(
+                    "die", tool, lambda: None, True, time.perf_counter()+3)
+                results.append(result[1])
+
+        with patch.object(mesh, "_build_tree", observe):
+            self.drive(steps)
+        self.assertEqual(len(threads), 1)
+        self.assertNotEqual(threads[0], owner)
+        self.assertIs(results[0], results[1])
+        shape.tessellate.assert_called_once()
+        for deadline, stop in ((0, False), (float("inf"), True)):
+            with self.assertRaises(mesh.MeshBudgetExpired):
+                build(((),), deadline, lambda: stop)
+
+    def test_close_while_running_without_timer_or_callback(self):
+        running, stopped, released = Event(), Event(), Event()
+        callback = Mock()
+
+        def work(stop):
+            running.set()
+            end = time.monotonic()+2
+            while not stop() and time.monotonic() < end:
+                time.sleep(.001)
+            if stop():
+                stopped.set()
+
+        def steps(job):
+            try:
+                yield work
+            finally:
+                released.set()
+
+        def close(job):
+            self.assertTrue(running.wait(1))
+            job.on_finished = callback
+            self.panel._playback_alive = lambda: False
+            job.close()
+            job.close()
+            self.assertTrue(released.is_set())
+            self.assertIsNone(self.panel._screen_job)
+            job._step()
+
+        self.drive(steps, close)
+        self.assertTrue(stopped.wait(1))
+        callback.assert_not_called()
+
+    def test_repeated_runs_release_worker_threads(self):
+        import threading
+        workers = set()
+
+        def steps(job):
+            worker = yield lambda stop: threading.current_thread()
+            workers.add(worker)
+            job.before_commit()
+
+        for _ in range(12):
+            self.drive(steps)
+        self.assertEqual(len(workers), 12)
+        for worker in workers:
+            worker.join(timeout=1)
+            self.assertFalse(worker.is_alive())
+
+    def test_destroyed_panel_cancels_pending_job(self):
+        panel = QtWidgets.QWidget()
+        panel.session = object()
+        panel._operation_overrides = {}
+        panel._tool_plan_key = lambda: "plan"
+        panel._task_progress_busy = False
+        panel._set_task_busy = Mock()
+        panel._set_task_result = Mock()
+        panel._playback_alive = lambda: True
+        callback = Mock()
+
+        def steps(job):
+            yield lambda stop: None
+
+        start_screen_job(panel, QtCore, QtWidgets, "Mesh", 1, steps, callback)
+        job = panel._screen_job
+        panel.deleteLater()
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        self.assertTrue(job.finished)
+        self.assertTrue(job.cancelled.is_set())
+        self.assertIsNone(panel._screen_job)
+        callback.assert_not_called()

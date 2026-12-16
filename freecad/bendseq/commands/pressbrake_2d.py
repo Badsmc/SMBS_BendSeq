@@ -387,6 +387,9 @@ class _PreviewPanel:
                 if self._playback_alive():
                     self.timer.stop()
                 self._closing = True
+                job = getattr(self, "_screen_job", None)
+                if job is not None:
+                    job.close()
                 # Global diagnostics must not survive the workspace that
                 # installed them; they are reinstalled on explicit reopening.
                 if is_debug_log_enabled():
