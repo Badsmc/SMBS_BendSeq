@@ -1,0 +1,188 @@
+"""Backgauge stations, envelopes and preview positions."""
+from __future__ import annotations
+
+import math
+from freecad.bendseq.ui.localization import tr
+from freecad.bendseq.core.kinematics2d.developer_debug_log import (
+    debug_event as _desktop_debug_event,
+)
+from freecad.bendseq.core.kinematics2d.press_cycle import CycleExecutionMode
+
+
+def backgauge_preview_mixin(_warn):
+    class BackgaugePreview:
+        def open_backgauge_dialog(self):
+            from freecad.bendseq.commands.backgauge_dialog import (
+                show_backgauge_settings,
+            )
+            show_backgauge_settings(self)
+
+        def _backgauge_stations(self):
+            model = self.backgauge_model
+            stations = (model.cad_station_xm_mm,)
+            if model.cad_second_station_xm_mm is not None:
+                stations += (model.cad_second_station_xm_mm,)
+            return stations
+
+        def _sequenced_gauge_envelopes(self, orientations):
+            """Cached projected geometry from signed preceding bends."""
+            model, session = self.backgauge_model, self.session
+            if (model is None or session is None or
+                    not model.cad_geometry_enabled):
+                return {}
+            finger_count = len(self._backgauge_stations())
+            key = (id(session), tuple(session.bend_order), finger_count, model.fixed_spacing_mm,
+                   tuple(sorted(orientations.items())),
+                   frozenset(self._fast_advisory_orientation_keys))
+            cached = self._machine_gauge_envelope_cache
+            if cached is not None and cached[0] == key:
+                return cached[1]
+            from freecad.bendseq.core.kinematics2d.gauge_preview import (
+                sequenced_gauge_envelopes,
+            )
+            values, errors = sequenced_gauge_envelopes(
+                session, finger_count=finger_count, spacing_mm=model.fixed_spacing_mm,
+                reverse_axis_by_bend=orientations,
+                rear_frame_bend_ids=self._fast_advisory_orientation_keys,
+            )
+            self._machine_gauge_envelope_cache = (key, values)
+            for bend_id, reason in errors.items():
+                _warn("Visual setup of CAD gauge for {} unavailable: {}"
+                      .format(bend_id, reason))
+            return values
+
+        def _gauge_limit_geometry(self, index):
+            from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope
+            bounds, face_span = load_gauge_envelope(self.tool_library.library_root)
+            tooling = self.tooling_setup
+            polygons = tooling.die_polygons_machine()
+            outline = polygons[0] if polygons else ()
+            bid = self.session.bend_order[index]
+            length = math.dist(*self.session.fold_state.bends[bid].axis_xyz)
+            effective = tooling.effective_die_length_mm(length)
+            spans = tooling.die_section_spans_xm
+            if not spans and effective is not None:
+                spans = ((-effective / 2.0, effective / 2.0),)
+            return bounds, face_span, outline, spans
+
+        def _limit_gauge_height(self, index, position, preferred_z, *, stations=None):
+            from freecad.bendseq.core.kinematics2d.gauge_motion_limits import bounded_gauge_height
+            bounds, face_span, outline, spans = self._gauge_limit_geometry(index)
+            model = self.backgauge_model
+            result = bounded_gauge_height(
+                position.z_mm, preferred_z, model.z_min_mm, model.z_max_mm,
+                s_mm=position.s_mm,
+                stations=self._gauge_stations_for_index(index) if stations is None else stations,
+                gauge_bounds=bounds, face_z_span=face_span,
+                die_polygon=outline, die_spans=spans,
+            )
+            if result.z_mm is None:
+                return None, tr("gauge_no_safe_z")
+            note = tr("gauge_z_contact_unreachable") if not result.contact_possible else ""
+            from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugePosition2D
+            return BackgaugePosition2D(position.s_mm, result.z_mm), note
+
+        def _backgauge_preview_position(self, index):
+            """Shared setup position of the CAD stop face for the table and viewer."""
+            model, session = self.backgauge_model, self.session
+            if (model is None or session is None or
+                    not model.cad_geometry_enabled):
+                return None
+            order = tuple(session.bend_order)
+            if index < 0 or index >= len(order):
+                return None
+            if not model.automatic and model.part_label and model.part_label != session.part_label:
+                return None
+            orientations = self._effective_loading_orientation_map()
+            key = (
+                id(session), order, id(model), index,
+                tuple(sorted(orientations.items())),
+                frozenset(self._fast_advisory_orientation_keys),
+            )
+            try:
+                bounds = self._gauge_limit_geometry(index)
+            except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:
+                return None, tr("gauge_limit_geometry_unavailable", error=str(exc))
+            key += (id(self.tooling_setup.die), self.tooling_setup.die_machine_transform.to_matrix_tuple(),
+                    bounds)
+            if key in self._backgauge_preview_cache:
+                return self._backgauge_preview_cache[key]
+            bend_id = order[index]
+            try:
+                from freecad.bendseq.core.kinematics2d.gauge_preview import (
+                    visual_gauge_target,
+                )
+                envelopes = (
+                    self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[1]
+                    if model.automatic else ()
+                )
+                position, note = visual_gauge_target(model, bend_id, envelopes, translate=tr)
+                if position is not None:
+                    requested_z = position.z_mm
+                    previous = self._backgauge_preview_position(index - 1) if index > 0 else None
+                    preferred = previous[0].z_mm if model.automatic and previous and previous[0] else position.z_mm
+                    position, limited_note = self._limit_gauge_height(index, position, preferred)
+                    note = " · ".join(filter(None, (note, limited_note)))
+                    _desktop_debug_event(
+                        "BACKGAUGE_SETUP_LIMITS", bend=bend_id,
+                        requested_z_mm=requested_z,
+                        actual_z_mm=position.z_mm if position else None,
+                        z_min_mm=model.z_min_mm, z_max_mm=model.z_max_mm,
+                        note=note,
+                    )
+                result = position, note
+            except (ValueError, TypeError, KeyError) as exc:
+                _warn("Visual gauge target unavailable for {}: {}".format(
+                    bend_id, exc,
+                ))
+                result = None
+            self._backgauge_preview_cache[key] = result
+            return result
+
+        def _coin_backgauge_positions(self, index, *, at_collision=False):
+            """Read the existing machine setup and feed the Coin CAD fingers."""
+            model, session = self.backgauge_model, self.session
+            if (model is None or session is None or
+                    not model.cad_geometry_enabled):
+                return (), None, ""
+            start = self._backgauge_preview_position(index)
+            if start is None:
+                return (), None, ""
+            pos, note = start
+            if pos is None:
+                return (), None, note
+            stations = self._gauge_stations_for_index(index)
+            s, z = pos.s_mm, pos.z_mm
+            controller = self.press_cycle
+            phase = getattr(getattr(controller, "phase", None), "value", "")
+            if (not at_collision and phase == "TRANSFER"
+                    and self.execution_mode == CycleExecutionMode.FULL_CYCLE
+                    and index + 1 < len(session.bend_order)):
+                target = self._backgauge_preview_position(index + 1)
+                if target is not None and target[0] is not None:
+                    from freecad.bendseq.core.kinematics2d.gauge_motion_limits import gauge_transfer
+                    bounds, face_span, outline, spans = self._gauge_limit_geometry(index)
+                    next_stations = self._gauge_stations_for_index(index + 1)
+                    transfer = gauge_transfer(
+                        (s, z), (target[0].s_mm, target[0].z_mm), stations, next_stations,
+                        controller.transfer_progress, model.z_min_mm, model.z_max_mm,
+                        gauge_bounds=bounds, face_z_span=face_span,
+                        die_polygon=outline, die_spans=spans)
+                    if transfer is None:
+                        return (), None, tr("gauge_no_safe_z")
+                    s, z, stations = transfer
+                    note = " · ".join(filter(None, (note, target[1])))
+            from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugePosition2D
+            position, limit_note = self._limit_gauge_height(
+                index, BackgaugePosition2D(s, z), z, stations=stations)
+            note = " · ".join(filter(None, (note, limit_note)))
+            return (stations, (position.s_mm, position.z_mm), note) if position else ((), None, note)
+
+        def _gauge_stations_for_index(self, index):
+            if not self.backgauge_model.automatic:
+                return self._backgauge_stations()
+            orientations = self._effective_loading_orientation_map()
+            bend_id = self.session.bend_order[index]
+            return self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[0]
+
+    return BackgaugePreview
