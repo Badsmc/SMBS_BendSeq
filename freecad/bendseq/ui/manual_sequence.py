@@ -3,7 +3,7 @@ import time
 import traceback
 
 from ..core.kinematics2d.fold_sequence import SequenceError, parse_manual_bend_order
-from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
+from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event, is_debug_log_enabled
 from .localization import tr
 
 
@@ -87,12 +87,13 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
             if (self.session is None or not self._manual_selection_enabled
                     or self._task_progress_busy):
                 return
-            _desktop_debug_event(
-                "MANUAL_FLAT_BEND_CLICK",
-                bend_id=str(bend_id),
-                accepted_before=list(self._manual_sequence_prefix),
-                current_order=list(self.session.bend_order),
-            )
+            if is_debug_log_enabled():
+                _desktop_debug_event(
+                    "MANUAL_FLAT_BEND_CLICK",
+                    bend_id=str(bend_id),
+                    accepted_before=list(self._manual_sequence_prefix),
+                    current_order=list(self.session.bend_order),
+                )
             if bend_id in self._manual_sequence_prefix:
                 self.status.setText(
                     tr("line_is_already_numbered").format(
@@ -110,17 +111,20 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
             prefix = (*self._manual_sequence_prefix, bend_id)
             if not self._apply_manual_order(prefix):
                 return
-            _desktop_debug_event(
-                "MANUAL_FLAT_BEND_ACCEPTED",
-                bend_id=str(bend_id),
-                sequence=list(prefix),
-            )
+            if is_debug_log_enabled():
+                _desktop_debug_event(
+                    "MANUAL_FLAT_BEND_ACCEPTED",
+                    bend_id=str(bend_id),
+                    sequence=list(prefix),
+                )
 
         def _apply_manual_order(self, prefix):
             if self._closing or not self._qt_is_valid(self):
                 _desktop_debug_event("MANUAL_ORDER_IGNORED", reason="workspace_destroyed")
                 return False
             prefix = tuple(prefix)
+            if not is_debug_log_enabled():
+                return self._apply_manual_order_steps(prefix, lambda stage: None)
             started = time.perf_counter()
             stage = "set_bend_order"
 
