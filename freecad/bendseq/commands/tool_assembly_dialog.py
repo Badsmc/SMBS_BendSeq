@@ -91,39 +91,6 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
             self._update_operations_visual_state()
             self.draw()
 
-        def _simulation_tool_sections(self, bend_id):
-            from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValidatorError
-            from freecad.bendseq.core.kinematics2d.segment_assembly_planner import plan_pair_for_bend
-
-            tooling = self.tooling_setup
-            key = (id(self.session), id(tooling.punch), id(tooling.die),
-                   self.tool_library.library_root)
-            if self._simulation_layout_key != key:
-                self._simulation_layout_key = key
-                self._simulation_layouts.clear()
-            length = math.dist(*self.session.fold_state.bends[bend_id].axis_xyz)
-            if length not in self._simulation_layouts:
-                sections = {}
-                try:
-                    punch, die, config = self._tool_assembly_inputs(require_pair=False)
-                    machine = getattr(self._preview_3d, "_machine", None)
-                    if not config.centres_mm and machine is not None:
-                        config = replace(config, positions_mm=tuple(
-                            (left + right) / 2 for left, right in machine.clamp_spans
-                        ))
-                    plan = plan_pair_for_bend(punch, die, length, config)
-                    punch_plan = plan.get("punch_preview", plan)
-                    if not punch_plan.get("clamps", {}).get("proposed_reposition"):
-                        for kind, source in (("punch", punch_plan), ("die", plan)):
-                            spans = tuple((item["start_x_mm"], item["end_x_mm"])
-                                          for item in source.get(kind + "_segments", ()))
-                            if spans:
-                                sections[kind] = spans
-                except (OSError, ValueError, ClampValidatorError) as exc:
-                    _warn(tr("simulation_segment_layout", error=exc))
-                self._simulation_layouts[length] = sections or None
-            return self._simulation_layouts[length]
-
         def _on_punch_orientation_changed(self, punch):
             selected = self.tooling_setup.punch
             if selected is None or selected.tool_id != punch.tool_id:
@@ -166,7 +133,6 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
             if self.session is not None:
                 self._set_collision_views(())
                 self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
-            self._simulation_layout_key = None
             if kind is not None:
                 key = str(getattr(kind, "value", kind)).lower()
                 selected = getattr(self.tooling_setup, key, None)
