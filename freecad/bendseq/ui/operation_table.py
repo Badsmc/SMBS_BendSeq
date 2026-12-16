@@ -1,0 +1,272 @@
+"""Operation table presentation and row actions."""
+from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
+from ..core.kinematics2d.staged_orientation import reverse_axis_for_operation
+from .localization import tr
+
+
+def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column):
+    class OperationTable:
+        def _prebend_button_clicked(self, _checked=False):
+            self._edit_prebend_dialog(self.sender().property("bendId"))
+
+        def _operation_tool_button_clicked(self, _checked=False):
+            self._edit_operation_tooling(self.sender().property("operationId"))
+
+        def _format_operation_row(self, idx: int, b, operation_tools, flange_checks) -> tuple[str, ...]:
+            cur = self.session.fold_state.angles[b.bend_id]
+            done = self.session.controller.is_bend_completed(b.bend_id)
+            is_active = (idx - 1) == self.session.active_bend_index
+            if done:
+                status_str = "DONE"
+            elif is_active:
+                status_str = "ACTIVE"
+            else:
+                status_str = "IDLE"
+            if b.bend_id in self._conditional_bends_status:
+                status_str += " [CONDITIONAL]"
+            if b.bend_id in self._manual_3d_verdicts:
+                status_str += " [3D:{}]".format(
+                    self._manual_3d_verdicts[b.bend_id]
+                )
+            retract_status = self._manual_retract_verdicts.get(b.bend_id)
+            retract_label = {
+                "SAMPLED_CLEAR": tr("passed"),
+                "CONDITIONAL": tr("conditional"),
+                "COLLISION": tr("collision"),
+                "NOT_EVALUATED": tr("not_run"),
+                "UNVERIFIED": tr("not_checked"),
+            }.get(retract_status, "—")
+            op = self.session.controller.operation_at(idx - 1)
+            flange_warning = self._flange_die_warning(
+                b.bend_id, operation_tools.get(op.operation_id, self.tooling_setup), flange_checks)
+            flat_mm = self.session.local_bend_dimensions_mm.get(b.bend_id)
+            gauge = (
+                None if (
+                    self._manual_selection_enabled
+                    or self.session.controller.has_stages
+                    or getattr(self, "_fast_apply_skip_table_gauge", False)
+                )
+                else self._backgauge_preview_position(idx - 1)
+            )
+            face_s = gauge[0].s_mm if gauge is not None and gauge[0] is not None else None
+            if self.session.controller.has_stages:
+                done = (idx <= self.session.controller.completed_step_count)
+                status_str = (
+                    tr("stage_complete") if done else (tr("active_stage") if is_active else tr("waiting"))
+                ) + " [UNVERIFIED]"
+            if flange_warning:
+                status_str += " · " + flange_warning
+            step_name = {
+                "PREBEND": tr("prebend_a2eedeaa"), "FINISH": tr("finish_bend_34eca2bf"), "SINGLE": tr("normal"),
+            }[op.kind]
+            return (
+                str(idx),
+                "{} · {} ({} → {})".format(
+                    op.operation_id, step_name, b.fixed_panel, b.moving_panel
+                ),
+                "",  # 180° uses the native Qt check indicator.
+                "{:+.1f}°".format(b.angle_deg),
+                "{:+.1f}°".format(cur),
+                "{:.2f}".format(flat_mm) if flat_mm is not None else "—",
+                "{:.2f}".format(face_s) if face_s is not None else "—",
+                status_str,
+                retract_label,
+                "",
+            )
+
+        def _populate_operations_fast(self):
+            """Reuse normal editable table without native gauge previews.
+
+            _fast_apply_skip_table_gauge is held by the caller while this
+            executes. With every FAST orientation pinned, the orientation
+            lookup does not invoke CAD ergonomic loading previews either.
+            """
+            if not self._playback_alive():
+                return
+            self._populate_operations()
+
+        def _populate_operations(self):
+            if (not self._playback_alive()
+                    or not self._qt_is_valid(self.operations)):
+                return
+            signals_were_blocked = self.operations.blockSignals(True)
+            try:
+                self.operations.clear()
+                if self.session is not None:
+                    for _bend in self.session.ordered_bends:
+                        self.operations.addTopLevelItem(QtWidgets.QTreeWidgetItem())
+                    self._update_operations_visual_state()
+                    if self._playback_alive() and self._qt_is_valid(self.operations):
+                        self.operations.setDragEnabled(
+                            self.session.controller.has_stages
+                        )
+            finally:
+                if self._qt_is_valid(self.operations):
+                    self.operations.blockSignals(signals_were_blocked)
+
+        def _update_operations_visual_state(self):
+            if (self.session is None or self._closing
+                    or self._staged_dnd_in_progress):
+                return
+            # Picking lines only changes the order. Recalculate derived
+            # machine positions when the user finishes editing.
+            orientations = (
+                self._effective_operation_orientation_map()
+                if self.session.controller.has_stages else
+                self._manual_orientation_overrides
+                if self._manual_selection_enabled else
+                self._effective_loading_orientation_map()
+            )
+            if not self._qt_is_valid(self) or not self._qt_is_valid(self.operations):
+                return
+            signals_were_blocked = self.operations.blockSignals(True)
+            try:
+                count = self.operations.topLevelItemCount()
+                operation_tools = self._operation_tools()
+                flange_checks = {}
+                for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
+                    item = self.operations.topLevelItem(idx - 1)
+                    bend_id = bend.bend_id
+                    item.setData(0, QtCore.Qt.UserRole, bend_id)
+                    op = self.session.controller.operation_at(idx - 1)
+                    item.setData(0, int(QtCore.Qt.UserRole) + 1, op.operation_id)
+                    cols = self._format_operation_row(idx, bend, operation_tools, flange_checks)
+                    # Calculating machine gauge envelopes can be slow.
+                    # The FreeCAD Tasks root may be destroyed meanwhile,
+                    # including on macOS Qt6 OverlayManager callbacks.
+                    if (not self._playback_alive()
+                            or not self._qt_is_valid(self.operations)):
+                        _desktop_debug_event(
+                            "OPERATIONS_REFRESH_ABORTED", index=idx,
+                            reason="host_destroyed_during_row_format",
+                        )
+                        return
+                    for col, label in enumerate(cols):
+                        item.setText(col, label)
+                    item.setCheckState(
+                        orientation_column,
+                        QtCore.Qt.Checked
+                        if reverse_axis_for_operation(
+                            orientations, bend_id, op.operation_id
+                        ) else QtCore.Qt.Unchecked,
+                    )
+                    tooltip = tr("checked_rotate_the_blank_180_unchecked_0")
+                    if self.session.controller.has_stages:
+                        tooltip += tr("this_setting_applies_only_to_operation_not_to_every", operation=op.operation_id, bend=bend_id)
+                    if (
+                        (op.operation_id != bend_id and
+                         op.operation_id in self._manual_operation_orientation_overrides)
+                        or (op.operation_id == bend_id and
+                            bend_id in self._manual_orientation_overrides)
+                    ):
+                        tooltip += (
+                            "\n" + (
+                                tr("position_suggested_by_fast_unverified")
+                                if op.operation_id in self._fast_advisory_orientation_keys
+                                else tr("position_set_manually")
+                            ) + tr("right_click_restores_automatic_selection")
+                        )
+                    item.setToolTip(
+                        orientation_column, tooltip,
+                    )
+                    item.setToolTip(
+                        1, " | ".join(
+                            f"{self.operations.headerItem().text(col)}: {label}"
+                            for col, label in enumerate(cols) if label
+                        ),
+                    )
+                    tool_btn = self.operations.itemWidget(item, 10)
+                    if tool_btn is None:
+                        tool_btn = QtWidgets.QToolButton(self.operations)
+                        tool_btn.setObjectName("SMBS_OperationTooling")
+                        set_action_icon(tool_btn, "btn_tool_layout.svg", compact=True)
+                        tool_btn.clicked.connect(self._operation_tool_button_clicked)
+                        self.operations.setItemWidget(item, 10, tool_btn)
+                    tool_btn.setProperty("operationId", op.operation_id)
+                    fixed = self._operation_overrides.get(op.operation_id)
+                    label = f"{op.operation_id} · {tr('punch')} / {tr('die')}"
+                    if fixed:
+                        label += f" · {fixed.punch.name} / {fixed.die.name} · {fixed.active_bend_length_mm:g} mm"
+                    tool_btn.setToolTip(label)
+                    tool_btn.setAccessibleName(label)
+                    tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+                    tool_btn.setText("✓" if fixed else "")
+                    if self.operations.itemWidget(item, 9) is None:
+                        if op.kind == "PREBEND":
+                            # Quick action next to Edit, plus the prominent
+                            # deletion button inside the editing dialog.
+                            controls = QtWidgets.QWidget(self.operations)
+                            controls.setObjectName("SMBS_PreBendRowActions")
+                            actions = QtWidgets.QHBoxLayout(controls)
+                            actions.setContentsMargins(0, 0, 0, 0)
+                            actions.setSpacing(3)
+                            edit_btn = QtWidgets.QToolButton(controls)
+                            edit_btn.setText(tr("edit"))
+                            set_action_icon(edit_btn, "btn_prebend_edit.svg", compact=True)
+                            edit_btn.setToolTip(
+                                tr("edit_prebend") + op.operation_id
+                            )
+                            edit_btn.clicked.connect(
+                                lambda _checked=False, bid=bend_id:
+                                self._edit_prebend_dialog(bid)
+                            )
+                            delete_btn = QtWidgets.QToolButton(controls)
+                            delete_btn.setText("×")
+                            set_action_icon(delete_btn, "btn_prebend_delete.svg", compact=True)
+                            delete_btn.setObjectName("SMBS_DeletePrebendRow")
+                            delete_btn.setToolTip(
+                                tr("remove_prebend_and_restore_normal_bend").format(
+                                    op.operation_id, bend_id
+                                )
+                            )
+                            delete_btn.clicked.connect(
+                                lambda _checked=False, bid=bend_id:
+                                QtCore.QTimer.singleShot(
+                                    0, lambda: self._remove_prebend(bid)
+                                )
+                            )
+                            actions.addWidget(edit_btn)
+                            actions.addWidget(delete_btn)
+                            self.operations.setItemWidget(item, 9, controls)
+                        else:
+                            add_btn = QtWidgets.QToolButton(self.operations)
+                            add_btn.setText("+" if op.kind == "SINGLE" else tr("edit"))
+                            set_action_icon(add_btn, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
+                            add_btn.clicked.connect(self._prebend_button_clicked)
+                            self.operations.setItemWidget(item, 9, add_btn)
+                    else:
+                        widget = self.operations.itemWidget(item, 9)
+                        if isinstance(widget, QtWidgets.QToolButton):
+                            widget.setText(
+                                "+" if op.kind == "SINGLE" else tr("edit")
+                            )
+                            set_action_icon(widget, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
+                    action = self.operations.itemWidget(item, 9)
+                    if isinstance(action, QtWidgets.QToolButton):
+                        action.setProperty("bendId", bend_id)
+                        action.setToolTip(tr("add_or_edit_intermediate_bend_angle") + bend_id)
+                if 0 <= self.session.active_bend_index < count:
+                    active = self.operations.topLevelItem(self.session.active_bend_index)
+                    if self.operations.currentItem() is not active:
+                        self.operations.setCurrentItem(active)
+            finally:
+                if self._qt_is_valid(self.operations):
+                    self.operations.blockSignals(signals_were_blocked)
+
+        def _flange_die_warning(self, bend_id, setup=None, checks=None):
+            from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
+            if setup is None:
+                setup = self._operation_tools().get(bend_id, self.tooling_setup)
+            if checks is None:
+                checks = {}
+            key = id(setup.die)
+            if key not in checks:
+                check = assess_flanges(self.session, setup.die)
+                checks[key] = check, dict(check["short_bends"])
+            check, short = checks[key]
+            if bend_id in short:
+                return tr("flange_below_die_opening", bend=bend_id, flange=short[bend_id],
+                          opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
+            return ""
+
+    return OperationTable
