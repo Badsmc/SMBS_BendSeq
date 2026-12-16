@@ -3,7 +3,7 @@ from dataclasses import replace
 from math import dist
 
 from ..core.kinematics2d.flange_die_check import assess_flanges
-from ..core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
+from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, screen_mesh_sequence
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event
@@ -57,6 +57,7 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
     short = {d.tool_id: dict(assess_flanges(session, d)["short_bends"]) for d in dies}
     chosen, blocked, incomplete = {}, [], {}
     base = getattr(cycle, "manual_tooling", cycle.tooling)
+    panel_geometry = PanelGeometry()
     preferred = base
     debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                 dies=[d.tool_id for d in dies])
@@ -94,7 +95,7 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                                 punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
                     report = screen_mesh_sequence(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
-                        budget_seconds=budget, min_overlap_mm3=overlap)
+                        budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry)
                 except Exception as exc:
                     error = tr_message(exc) or type(exc).__name__
                     record(punch, die, "ERROR", error)
