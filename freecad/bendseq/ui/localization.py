@@ -20,20 +20,22 @@ def _catalog(language):
     return data
 
 
-@lru_cache(maxsize=1)
-def _source_keys():
-    """Resolve English and legacy Russian text without a duplicate catalog."""
+@lru_cache(maxsize=2)
+def _source_keys(language):
+    """Build the reverse index only when this source language is needed."""
     keys = {}
-    for language in ("en", "ru"):
-        for key, message in _catalog(language).items():
-            keys.setdefault(message, key)
+    for key, message in _catalog(language).items():
+        keys.setdefault(message, key)
     return keys
 
 
 def _translation_key(source):
     if source in _catalog("en"):
         return source
-    return _source_keys().get(source, source)
+    key = _source_keys("en").get(source)
+    if key is not None:
+        return key
+    return _source_keys("ru").get(source, source)
 
 
 @lru_cache(maxsize=16)
@@ -45,30 +47,34 @@ def language_metadata(language):
         return {}
 
 
+_LANGUAGE_CODES = {
+    "en": "en", "english": "en",
+    "ru": "ru", "russian": "ru",
+    "de": "de", "german": "de", "deutsch": "de",
+    "fr": "fr", "french": "fr", "français": "fr",
+    "es": "es", "spanish": "es", "español": "es",
+    "it": "it", "italian": "it", "italiano": "it",
+    "pt": "pt", "portuguese": "pt", "português": "pt",
+    "pl": "pl", "polish": "pl", "polski": "pl",
+    "cs": "cs", "czech": "cs", "čeština": "cs",
+    "nl": "nl", "dutch": "nl", "nederlands": "nl",
+    "zh": "zh", "chinese": "zh", "中文": "zh",
+    "ja": "ja", "japanese": "ja", "日本語": "ja",
+    "ko": "ko", "korean": "ko", "한국어": "ko",
+}
+_SUPPORTED = tuple(dict.fromkeys(_LANGUAGE_CODES.values()))
+_SYSTEM = ("", "system", "system default", "auto", "default")
+
+
 def resolve_language(freecad_language="", system_language="en"):
     language = freecad_language.strip().casefold()
-    if language in ("", "system", "system default", "auto", "default"):
+    if language in _SYSTEM:
         language = system_language.strip().casefold()
     token = language.replace("-", "_").replace(" ", "_").split("_", 1)[0]
-    language_codes = {
-        "en": "en", "english": "en",
-        "ru": "ru", "russian": "ru",
-        "de": "de", "german": "de", "deutsch": "de",
-        "fr": "fr", "french": "fr", "français": "fr",
-        "es": "es", "spanish": "es", "español": "es",
-        "it": "it", "italian": "it", "italiano": "it",
-        "pt": "pt", "portuguese": "pt", "português": "pt",
-        "pl": "pl", "polish": "pl", "polski": "pl",
-        "cs": "cs", "czech": "cs", "čeština": "cs",
-        "nl": "nl", "dutch": "nl", "nederlands": "nl",
-        "zh": "zh", "chinese": "zh", "中文": "zh",
-        "ja": "ja", "japanese": "ja", "日本語": "ja",
-        "ko": "ko", "korean": "ko", "한국어": "ko",
-    }
-    resolved = language_codes.get(token)
+    resolved = _LANGUAGE_CODES.get(token)
     if resolved:
         return resolved
-    for code in language_codes.values():
+    for code in _SUPPORTED:
         if token in language_metadata(code).get("locale_names", ()):
             return code
     return "en"
@@ -81,6 +87,8 @@ def interface_language():
         return "en"
     general = App.ParamGet("User parameter:BaseApp/Preferences/General")
     preference = general.GetString("Language", "")
+    if preference.strip().casefold() not in _SYSTEM:
+        return resolve_language(preference)
     try:
         from PySide import QtCore
     except ImportError:
@@ -145,7 +153,7 @@ def tr_message(message, *, language=None):
     if not value:
         return value
     language = interface_language() if language is None else language
-    if language not in ("en", "ru", "de", "fr", "es", "it", "pt", "pl", "cs", "nl", "zh", "ja", "ko"):
+    if language not in _SUPPORTED:
         language = "en"
     if value.startswith("UNVERIFIED: "):
         return "UNVERIFIED: " + tr_message(value[len("UNVERIFIED: "):], language=language)
@@ -180,3 +188,4 @@ def tr_message(message, *, language=None):
                     index += 1
         return "".join(output)
     return value
+
