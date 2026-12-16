@@ -266,6 +266,10 @@ class SheetSamples:
         self.poses = {}
         self.remaining = 24000
         self.hits = 0
+        self.clear_dies = set()
+        self.die_volumes = {}
+        self.die_skips = self.occ_hits = self.occ_calls = 0
+        self.occ_seconds = 0.0
 
     def get(self, key):
         sample = self.poses.get(key)
@@ -492,6 +496,11 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
             conditional_reported = set()
             confirmed = {}
             last_pose = last_triangles = None
+            # A native generation identifies the exact loaded die, including
+            # section layout. Collision callbacks need fresh OCC shapes.
+            die_generation = None
+            if sheet_samples is not None and on_collision is None and "die" in tools:
+                die_generation = getattr(tools["die"][0], "mesh_generation", None)
             for phase in (CyclePhase.APPROACH, CyclePhase.BENDING, CyclePhase.RETRACT):
                 for fraction in fractions:
                     check_budget()
@@ -506,11 +515,12 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                         cycle.ram_z_mm = cycle.contact_z_mm - cycle.coupled_kinematics.stroke_for_angle(abs(angle))
                     placement = cycle.current_workpiece_placement_3d()
                     pose = (cycle.current_angle_deg, placement)
+                    if sheet_samples is not None:
+                        pose = (operation_id, bend_id, tuple(sequence.fold_state.angles.items()), pose)
                     if pose != last_pose:
                         sample = None
                         if sheet_samples is not None:
-                            key = (operation_id, bend_id, tuple(sequence.fold_state.angles.items()), pose)
-                            sample = sheet_samples.get(key)
+                            sample = sheet_samples.get(pose)
                         if sample is None:
                             triangles = []
                             for item in _sheet_triangles(session, cycle, panel_meshes, placement):
@@ -524,15 +534,26 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                             del triangles
                             check_budget()
                             if sheet_samples is not None:
-                                sheet_samples.remember(key, sample)
+                                sheet_samples.remember(pose, sample)
                         last_pose, last_triangles = pose, sample
                     # Never pass live OCC shapes, Qt callbacks or the session to a worker.
                     trees = tuple((kind, tree) for kind, (_, tree) in tools.items())
+                    die_key = (die_generation, pose)
+                    skip_die = die_generation is not None and die_key in sheet_samples.clear_dies
+                    if skip_die:
+                        trees = tuple(entry for entry in trees if entry[0] != "die")
+                        sheet_samples.die_skips += 1
                     pairs = yield partial(
                         _crossing_pairs, tuple(last_triangles), trees, frozenset(reported),
                         cycle.ram_z_mm, start + budget_seconds,
                     )
                     check_budget()
+                    # A filtered scan cannot establish that the entire die is clear.
+                    if (die_generation is not None and not skip_die
+                            and len(sheet_samples.clear_dies) < 128
+                            and not any(k == "die" for k, _ in reported)
+                            and not any(k == "die" for k, _ in pairs)):
+                        sheet_samples.clear_dies.add(die_key)
                     tool_shapes = {}
                     for kind, component in pairs:
                         yield None
@@ -548,6 +569,13 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                             "ram_z_mm": cycle.ram_z_mm, "angle_deg": cycle.current_angle_deg,
                         }
                         try:
+                            reuse_die = kind == "die" and die_generation is not None
+                            volume_key = (die_key, component, min_overlap_mm3)
+                            if key not in confirmed and reuse_die and volume_key in sheet_samples.die_volumes:
+                                volume, bounds = sheet_samples.die_volumes[volume_key]
+                                confirmed[key] = (volume, dict(bounds) if bounds is not None else None,
+                                                  False, None, None, None)
+                                sheet_samples.occ_hits += 1
                             if key not in confirmed:
                                 if kind not in tool_shapes:
                                     from .native_tool_loader import set_punch_ram_z
@@ -556,6 +584,7 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                                         set_punch_ram_z(tool, ram_z).machine_shape
                                         if kind == "punch" else tool.machine_shape
                                     )
+                                occ_start = perf_counter()
                                 confirmed[key] = _confirm_crossing(
                                     session, sequence.fold_state, component, placement,
                                     tool_shapes[kind], panel_prisms, check_budget,
@@ -563,6 +592,13 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                                     end_zone_length=cutouts if kind == "punch" else None,
                                 )
                                 check_budget()
+                                if sheet_samples is not None:
+                                    sheet_samples.occ_calls += 1
+                                    sheet_samples.occ_seconds += perf_counter() - occ_start
+                                if reuse_die and len(sheet_samples.die_volumes) < 256:
+                                    volume, bounds = confirmed[key][:2]
+                                    sheet_samples.die_volumes[volume_key] = (
+                                        volume, dict(bounds) if bounds is not None else None)
                             volume, bounds, conditional, component_shape, tool_shape, common = confirmed[key]
                         except MeshBudgetExpired:
                             raise

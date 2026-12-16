@@ -179,9 +179,12 @@ class QtJobTests(unittest.TestCase):
             confirmations.append(get_ident())
             return 1., {}, False, None, None, None
 
+        die = NS(machine_shape=object(), mesh_generation=object())
+        die_tree = trees[1][1]
+
         def tool_trees(*args):
             yield None
-            return {"die": (NS(machine_shape=object()), trees[1][1])}
+            return {"die": (die, die_tree)}
 
         results = []
         def check(job):
@@ -196,6 +199,34 @@ class QtJobTests(unittest.TestCase):
                             _sheet_triangles=lambda *args: triangles, _confirm_crossing=confirm):
             inline = mesh.screen_mesh_sequence(session, preview, ("B01",))
             self.drive(check)
+            cache = mesh.SheetSamples()
+
+            def candidate(**kwargs):
+                result = mesh.screen_mesh_sequence(session, preview, ("B01",),
+                                                   sheet_samples=cache, **kwargs)
+                self.assertEqual(result["completed"], ["B01"], result)
+                self.assertEqual(result["samples"], 15)
+                return result["findings"]
+
+            self.assertEqual(candidate(), inline["findings"])
+            self.assertEqual(candidate(), inline["findings"])
+            self.assertEqual((cache.occ_calls, cache.occ_hits), (2, 2))
+            self.assertFalse(cache.clear_dies)  # reported pairs were filtered
+            callback = Mock()
+            self.assertEqual(candidate(on_collision=callback), inline["findings"])
+            self.assertEqual(callback.call_count, 2)
+            self.assertEqual(cache.occ_calls, 4)
+            die.mesh_generation = object()
+            far = ((0,0,50), (10,0,50), (0,10,50))
+            die_tree = mesh._tree([(mesh._bounds(far), far)], lambda: None)
+            self.assertEqual(candidate(), [])
+            skips = cache.die_skips
+            self.assertEqual(candidate(), [])
+            self.assertEqual(cache.die_skips - skips, 15)
+            die.mesh_generation = object()
+            die_tree = trees[1][1]
+            self.assertEqual(candidate(), inline["findings"])
+            self.assertEqual(cache.occ_calls, 6)
         report, choice = results[0]
         self.assertEqual(choice, ({}, ["B01"], {}))
         self.assertEqual(report["samples"], 15)
