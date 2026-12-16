@@ -1,8 +1,30 @@
 # Changelog
 
+## 0.2.1 — 2026-12-16
+
+### Added
+
+- **Auto tooling** searches the library for a punch and die for each bend in your manual sequence. It lists operations for which it could not find a suitable pair.
+- **Per-bend tooling** sits next to the pre-bend control. Choose tools by profile and compare the editable tool length with the measured bend line length.
+- **PDF bend table** shows angles, directions, backgauge distances, flange dimensions, tool profiles and segment lengths. Matching shades identify repeated segment sets. The flat pattern pairs each bend line with a matching numbered marker.
+
+### Changed
+
+- Simulation, sampled Mesh checks and PDF instructions use the tooling assigned to each operation. Virtual punch layouts check joint positions against clamp locations.
+- PDF export works with incomplete or missing tooling. Those operations show the sheet alone. The PDF and the default simulation view now share the same orientation.
+- FreeCAD loads the simulator when needed. Global diagnostic hooks are opt-in and are removed when the workspace closes or the workbench is deactivated.
+
+### Removed
+
+- Duplicate **Setup overview**, **Bending sequence** and **Tooling** summaries and their PDF options. The bend table and individual operation cards remain available.
+- Internal mesh diagonals on flat surfaces in PDF illustrations. Tool segment boundaries and holes remain visible.
+- Bundled demo media and sample parts. See the [examples](README.md#workflow-demonstrations).
+
+**FAST** is hidden by default. To enable the optional sequence search, set `fast-search=true` under `[Features]` in `settings.ini` and restart FreeCAD.
+
 ## 0.2.0 — 2026-11-27
 
-Public preview published from `main`; version remains 0.2.0.
+Public preview published from `main`.
 
 - Native FreeCAD Tasks integration, document lifetime management and task restoration after minimizing.
 - FreeCAD ParamGet preferences, Qt translation catalogs and native toolbar sizing.
@@ -12,7 +34,7 @@ Public preview published from `main`; version remains 0.2.0.
 - Runtime startup and installed interface fingerprints, PDF export and lifecycle diagnostics.
 - Regression tests and Windows FreeCAD 1.1.3 smoke checks.
 
-The public `main` branch is now 0.2.0. macOS acceptance, clean Addon Manager installation and manufacturing validation remain pending. Sampled collision checks are not continuous safety certification.
+macOS acceptance, clean Addon Manager installation and manufacturing validation remain pending. Sampled collision checks are not continuous safety certification.
 
 ## 0.1.0 — 2026-11-25
 

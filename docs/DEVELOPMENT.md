@@ -4,7 +4,7 @@
 
 | Branch | Purpose | Version |
 | --- | --- | --- |
-| `main` | Public preview and reviewed releases | 0.2.0 |
+| `main` | Public preview and reviewed releases | 0.2.1 |
 | `develop` | Current integration and development | 0.2.0 |
 
 Start feature and fix branches from `develop`. Promote reviewed versions to `main` and document outstanding acceptance checks accurately. Keep the package version, date, runtime version and changelog consistent. Historical work is available in Git history and archive tags.

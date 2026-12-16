@@ -2,7 +2,7 @@
 
 ## Current status
 
-The namespace migration is included in the public `main` preview (0.2.0). The package requires FreeCAD 1.1.3+ and Python 3.11+. Root entrypoints remain as compatibility wrappers pending clean installation and namespace-only startup checks.
+The namespace migration is included in the public `main` preview (0.2.1). The package requires FreeCAD 1.1.3+ and Python 3.11+. Root entrypoints remain as compatibility wrappers pending clean installation and namespace-only startup checks.
 
 The migration baseline was commit `67a9482`; `scripts/check_core_migration.py` preserves the historical AST comparison. Current check commands are documented in [Development and releases](DEVELOPMENT.md).
 
@@ -17,7 +17,7 @@ User-provided Windows FreeCAD 1.1.3 journals from 2026-11-26 recorded successful
 - Lowercase `init.py` and `init_gui.py` perform native startup. Both temporary root entrypoints import the same canonical modules; workbench/command registration remains idempotent.
 - Preserve `SMBSWorkbench`, all 16 command IDs, Qt/ParamGet settings, language selection and light/dark assets.
 - Icons, panels, templates and translations reside in `resources/`. Existing bundled machine/backgauge/clamp assets moved unchanged into `resources/default_toollibrary`; no local user tools were added.
-- `package.xml` requires FreeCAD 1.1.3 and Python 3.11, retains version 0.2.0 and existing dependency/license declarations.
+- `package.xml` requires FreeCAD 1.1.3 and Python 3.11, reports version 0.2.1 and retains existing dependency/license declarations.
 
 ## Startup evidence and remaining decision
 Reviewed official Addon Academy source and FreeCAD tag 1.1.0:
@@ -81,4 +81,4 @@ Use copies of documents and tooling for acceptance. Do not overwrite original pr
 7. Retain root entrypoints until namespace-only loading and Addon Manager compatibility are verified. Keep package, runtime version, README and changelog consistent for future releases; see the [release workflow](DEVELOPMENT.md).
 
 ## Known limits / continuation
-Version 0.2.0 is a public preview for preliminary assessment. Actual UI, host geometry and old-session acceptance remain pending. No real customer session fixtures were available; AST equivalence and headless tests do not establish complete FCStd compatibility or physical validity. Existing documents and user configuration are never rewritten by the migration itself. On filesystems without hard-link support the migration fails safely and leaves completion false; test the actual user data filesystem. No new runtime dependencies or pip installs were introduced.
+Version 0.2.1 is a public preview for preliminary assessment. Actual UI, host geometry and old-session acceptance remain pending. No real customer session fixtures were available; AST equivalence and headless tests do not establish complete FCStd compatibility or physical validity. Existing documents and user configuration are never rewritten by the migration itself. On filesystems without hard-link support the migration fails safely and leaves completion false; test the actual user data filesystem. No new runtime dependencies or pip installs were introduced.

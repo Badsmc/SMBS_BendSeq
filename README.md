@@ -1,12 +1,34 @@
-# SMBS BendSeq · PressBrakeSim 0.2.0
+# SMBS BendSeq · PressBrakeSim 0.2.1
 
-**SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order manually or search for candidates with **FAST**, and preview the part and tooling in 3D. Use **Mesh 3D** to check the selected sequence for sampled tool collisions.
+**SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order and select tooling for each operation, and preview the part and tooling in 3D. Use **Mesh 3D** to check the selected sequence for sampled tool collisions.
 
-**Version 0.2.0 — public preview.** Native FreeCAD integration and Windows runtime checks have been improved. Full cross-platform acceptance and manufacturing validation remain pending.
+**Version 0.2.1 — public preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
 
 > **Intended use — preliminary assessment only.** This addon helps users explore bend sequences and assess a part before production. Calculated sequences, workpiece orientations, backgauge values and collision results may be incorrect or incomplete. A sequence shown as clear is not a guarantee that the part can be manufactured or that the machine setup is safe. Verify the proposed sequence, tooling, clearances and machine settings independently with a qualified operator before using them on a press brake.
 
 [Workflow demonstrations](#workflow-demonstrations) · [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start) · [Collision checks](#collision-checks) · [Tooling](#tooling)
+
+## What changed in 0.2.1
+
+### Added
+
+- **Auto tooling** searches the library for a punch and die for each bend in your manual sequence. It lists operations for which it could not find a suitable pair.
+- **Per-bend tooling** sits next to the pre-bend control. Choose tools by profile and compare the editable tool length with the measured bend line length.
+- **PDF bend table** shows angles, directions, backgauge distances, flange dimensions, tool profiles and segment lengths. Matching shades identify repeated segment sets. The flat pattern pairs each bend line with a matching numbered marker.
+
+### Changed
+
+- Simulation, sampled Mesh checks and PDF instructions use the tooling assigned to each operation. Virtual punch layouts check joint positions against clamp locations.
+- PDF export works with incomplete or missing tooling. Those operations show the sheet alone. The PDF and the default simulation view now share the same orientation.
+- FreeCAD loads the simulator when needed. Global diagnostic hooks are opt-in and are removed when the workspace closes or the workbench is deactivated.
+
+### Removed
+
+- Duplicate **Setup overview**, **Bending sequence** and **Tooling** summaries and their PDF options. The bend table and individual operation cards remain available.
+- Internal mesh diagonals on flat surfaces in PDF illustrations. Tool segment boundaries and holes remain visible.
+- Bundled demo media and sample parts. The links below still open the examples.
+
+**FAST** is hidden by default. To enable the optional sequence search, set `fast-search=true` under `[Features]` in `settings.ini` and restart FreeCAD.
 
 ## Workflow demonstrations
 
@@ -69,7 +91,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 
 ### Manual installation
 
-1. Download the [0.2.0 ZIP from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
+1. Download the [0.2.1 ZIP from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
 2. Find your user `Mod` directory by running this in FreeCAD's Python console:
 
    ```python
@@ -85,9 +107,10 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 ## Quick start
 
 1. **Load a flat pattern.** Select a SheetMetal unfold in the model tree and open **Simulation**. For an ASCII DXF, open **DXF flat pattern**, enable the relevant layers, assign angles to the bend lines, and click **Calculate**.
-2. **Select tooling.** Choose the punch and die under **Tooling**. For segmented tools, use **Calculate tool layout** to propose a layout from the available stock and clamp positions.
-3. **Set the bend order.** Select bend lines or reorder operations in **Simulation**. To search for candidates, run **FAST**, select a sequence, and review the part orientation at each bend.
-4. **Check and document the sequence.** Run **Mesh 3D**. Open **Information** to review the bend table or export it to TechDraw.
+2. **Set the bend order.** Select the bend lines in order in **Simulation** and review the part orientation at each step.
+3. **Choose tooling.** Run **Auto tooling** after completing the sequence, select a common pair under **Tooling**, or assign a pair to an individual bend.
+4. **Check the setup.** Run **Mesh 3D** and review the findings. Repeat the check after changing the order, tools or lengths.
+5. **Export the PDF.** Select the sections you need in **Tasks**. You can also export a draft before choosing tools.
 
 Optional sample models are hosted outside the addon installation in the [demo parts archive](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts); see the [demo index](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/README.md) for descriptions and collision examples.
 
@@ -95,11 +118,11 @@ Optional sample models are hosted outside the addon installation in the [demo pa
 
 Open **Mesh 3D** in FreeCAD's **Tasks** panel. Set the time limit in seconds and the minimum penetration volume in mm³, then click **Run Mesh**. If the time limit is reached, review which operations were checked and which are still pending.
 
-The PDF export Tasks panel has a **Separate workpiece view** selector: **3D** keeps the existing inset; **2D — Cross-section** slices the placed preview geometry at the middle of the active bend. Selecting 2D enables collision evidence by default. If the unchanged setup has recorded Mesh findings, the after-bending inset instead shows a section through a representative actual collision sample, with its phase, angle and machine X coordinate. Confirmed findings are red; conditional findings are orange. Exact retained intersection meshes and recorded overlap bounds are explicitly distinguished. Other findings remain in the collision evidence appendix; disable grouping to obtain one page per sample. A nominal section is not evidence of clearance. The left 3D view remains the nominal pose.
+The PDF export Tasks panel has a **Separate workpiece view** selector: **3D** keeps the existing inset; **2D — Cross-section** slices the placed preview geometry at the middle of the active bend. Enable collision evidence separately to include recorded findings. If the unchanged setup has recorded Mesh findings, the after-bending inset instead shows a section through a representative actual collision sample, with its phase, angle and machine X coordinate. Confirmed findings are red; conditional findings are orange. Exact retained intersection meshes and recorded overlap bounds are explicitly distinguished. Other findings remain in the collision evidence appendix; disable grouping to obtain one page per sample. A nominal section is not evidence of clearance. The left 3D view remains the nominal pose.
 
 **Save latest collision…** exports the most recent confirmed collision for the current setup to a separate `.FCStd`. The intersecting volume is shown in red and the colliding bodies are translucent.
 
-FAST proposes bend sequences. Mesh checks sampled positions of the part against the selected punch and die. Its result applies to the reported samples and tool geometry. Continuous motion, the backgauge, clamps and the machine frame are outside the scope of this check.
+Mesh checks sampled positions of the part against the selected punch and die. Its result applies to the reported samples and tool geometry. Continuous motion, the backgauge, clamps and the machine frame are outside the scope of this check.
 
 ## Tooling
 
@@ -119,7 +142,7 @@ See the [tooling library notes](freecad/bendseq/resources/default_toollibrary/RE
 
 See the [documentation index](docs/README.md) for tooling, PDF export, staged bends, project persistence and development guides.
 
-`main` contains the public 0.2.0 preview; `develop` is used for ongoing development. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
+`main` contains the public 0.2.1 preview; `develop` is used for ongoing development. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
 
 Original code is licensed under [LGPL-2.1-or-later](LICENSE-Code); original non-code resources under [CC-BY-SA-4.0](LICENSE-Assets). Bundled CAD authorship is confirmed by maintainer Badsmc. See [licensing](LICENSE.md) and [CAD provenance](docs/ASSET_PROVENANCE.md).
 
@@ -133,7 +156,7 @@ To test through Addon Manager before official indexing, add `https://github.com/
 
 ## Native package and user data
 
-The 0.2.0 package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
+The 0.2.1 package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
 
 Writable tooling, segment inventories, configs, templates and saved sequences are stored under `FreeCAD.getUserAppDataDir()/BendSeq/`. Existing installation data is copied and SHA-256 verified on first library access; original files and existing destination files are preserved. Conflicts are retained for review.
 
