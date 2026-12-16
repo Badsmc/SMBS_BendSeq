@@ -119,64 +119,6 @@ def workspace_diagnostics_mixin(QtCore, QtGui, QtWidgets, workspace_file, _log, 
                             self._debug_ui_action(w, "VIEW_TAB", index)
                     )
 
-        def _on_trace_checkbox_toggled(self, enabled):
-            if not is_debug_log_enabled():
-                return
-            if enabled:
-                if self.session is not None:
-                    self._start_motion_trace(manual=True)
-                else:
-                    self.trace_status.setText(
-                        tr("load_a_part_first_recording_will_start_with_play").format(self._trace_directory)
-                    )
-            else:
-                self._finish_motion_trace("RECORDING_DISABLED")
-
-        def _choose_trace_directory(self):
-            if not is_debug_log_enabled():
-                return
-            if self.motion_trace is not None and self.motion_trace.is_open:
-                self.trace_status.setText(
-                    tr("finish_the_current_recording_before_changing_folders")
-                )
-                return
-            chosen = QtWidgets.QFileDialog.getExistingDirectory(
-                self, tr("select_a_folder_for_jsonl_and_json_recording"),
-                str(self._trace_directory.parent)
-            )
-            if not chosen:
-                return
-            try:
-                target = Path(chosen).expanduser().resolve()
-                target.mkdir(parents=True, exist_ok=True)
-                self._trace_directory = target
-                self.trace_status.setText(
-                    tr("recording_folder_click_start_jsonl_recording").format(
-                        self._trace_directory
-                    )
-                )
-            except OSError as exc:
-                self.trace_status.setText(
-                    tr("could_not_access_directory").format(chosen, exc)
-                )
-
-        def _open_trace_directory(self):
-            if not is_debug_log_enabled():
-                return
-            try:
-                self._trace_directory.mkdir(parents=True, exist_ok=True)
-                target = QtCore.QUrl.fromLocalFile(
-                    str(self._trace_directory.resolve())
-                )
-                if not QtGui.QDesktopServices.openUrl(target):
-                    raise OSError("System file manager refused to open the folder")
-            except Exception as exc:
-                message = tr("could_not_open_recording_folder").format(
-                    self._trace_directory, exc
-                )
-                self.trace_status.setText(message)
-                _warn(message)
-
         def _start_motion_trace(self, manual=False):
             if not is_debug_log_enabled():
                 return
