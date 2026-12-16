@@ -8,7 +8,7 @@ Uses the existing SheetMetal extraction and FoldState geometry:
 """
 from __future__ import annotations
 
-from freecad.bendseq.feature_flags import is_fast_search_enabled
+from freecad.bendseq.feature_flags import is_fast_search_enabled, is_debug_enabled
 
 import sys
 import traceback
@@ -172,6 +172,24 @@ def get_runtime_git_info() -> dict:
     }
 
 
+class _DisabledDiagnostics:
+    """The installation switch is fixed for the lifetime of the workspace."""
+
+    def _qt_debug_state(self):
+        return {}
+
+    _debug_session_context = _qt_debug_state
+
+    def _ignore(self, *args, **kwargs):
+        pass
+
+    _install_automatic_debug_ui_signals = _ignore
+    _trace_event = _ignore
+    _trace_drawn_frame = _ignore
+    _start_motion_trace = _ignore
+    _finish_motion_trace = _ignore
+
+
 class _PreviewPanel:
     """Lazy Qt widget factory to keep headless command import possible."""
 
@@ -223,14 +241,19 @@ class _PreviewPanel:
 
         from .workspace_layout import workspace_layout_mixin
         from .task_status import task_status_mixin
-        from .workspace_diagnostics import workspace_diagnostics_mixin
         from .part_loading import part_loading_mixin
         from .staged_operations import staged_operations_mixin
         from .loading_orientation import loading_orientation_mixin
 
         WorkspaceLayout = workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls)
         TaskStatus = task_status_mixin(QtCore, QtWidgets)
-        WorkspaceDiagnostics = workspace_diagnostics_mixin(QtCore, QtGui, QtWidgets, __file__, _log, _warn)
+        if is_debug_enabled():
+            from .workspace_diagnostics import workspace_diagnostics_mixin
+            WorkspaceDiagnostics = workspace_diagnostics_mixin(
+                QtCore, QtGui, QtWidgets, __file__, _log, _warn
+            )
+        else:
+            WorkspaceDiagnostics = _DisabledDiagnostics
         PartLoading = part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire_part_tasks)
         StagedOperations = staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_dialog)
         LoadingOrientation = loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _warn)
@@ -285,6 +308,8 @@ class _PreviewPanel:
             def _apply_fast_sequence_candidate(
                     self, selected, controller, operations, pinned, index,
                     visible_number=None):
+                if not is_fast_search_enabled():
+                    return
                 from .fast_sequence_dialog import apply_candidate
                 return apply_candidate(self, selected, controller, operations, pinned,
                                        index, visible_number, _error=_error)
