@@ -4,7 +4,7 @@ from math import dist
 from time import perf_counter
 
 from ..core.kinematics2d.flange_die_check import assess_flanges
-from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, SheetSamples, screen_mesh_sequence, mesh_steps, run_inline
+from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, ScreenProfile, SheetSamples, screen_mesh_sequence, mesh_steps, run_inline
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
@@ -66,6 +66,8 @@ def select_tools(*args, **kwargs):
 
 
 def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None, background=False):
+    run_start = perf_counter()
+    totals = {}
     _resources("start")
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
@@ -94,9 +96,17 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         conditional_example = None
         example = None
         def record(punch, die, result, detail=""):
+            elapsed = perf_counter() - started
+            extra = {}
+            if profile is not None:
+                stages = dict(profile.seconds, setup=setup_seconds)
+                stages["other"] = max(0., elapsed - sum(stages.values()))
+                for name, seconds in stages.items():
+                    totals[name] = totals.get(name, 0.) + seconds
+                extra["stage_seconds"] = stages
             debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
                         die=die.tool_id, result=result, detail=detail,
-                        elapsed_seconds=perf_counter()-started)
+                        elapsed_seconds=elapsed, **extra)
 
         fixed = (pinned or {}).get(op)
         debug_event("AUTO_TOOLING_SCOPE", operation=op, pinned=bool(fixed),
@@ -107,13 +117,20 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 continue
             die_options = []
             for punch in ((fixed.punch,) if fixed else punches):
+                profile = ScreenProfile() if is_debug_log_enabled() else None
+                setup_seconds = 0.
                 started = perf_counter()
                 progress(index, op, punch, die)
                 if background:
                     yield None
                 try:
                     failure = {"required_mm": length}
-                    setup = fixed or candidate_setup(base, punch, die, length, clamps, failure=failure, planner=planner)
+                    setup_start = perf_counter()
+                    try:
+                        setup = fixed or candidate_setup(base, punch, die, length, clamps,
+                                                         failure=failure, planner=planner)
+                    finally:
+                        setup_seconds = perf_counter() - setup_start
                     if setup is None:
                         record(punch, die, failure["reason"], failure)
                         if stock_failures is not None:
@@ -136,7 +153,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     report = screen(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
-                        sheet_samples=sheet_samples)
+                        sheet_samples=sheet_samples, profile=profile)
                     if background:
                         report = yield from report
                 except Exception as exc:
@@ -199,6 +216,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 incomplete[op] = error
             else:
                 blocked.append(op)
+    if totals:
+        elapsed = perf_counter() - run_start
+        debug_event("AUTO_TOOLING_PROFILE", elapsed_seconds=elapsed, stage_seconds=totals,
+                    outside_trials_seconds=max(0., elapsed - sum(totals.values())))
     _resources("finish")
     return chosen, blocked, incomplete
 

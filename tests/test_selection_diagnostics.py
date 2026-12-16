@@ -54,6 +54,56 @@ class SelectionDiagnostics(unittest.TestCase):
         self.assertEqual(dict(events)["AUTO_TOOLING_RESOURCES"]["cache"]["capacity"], 12)
         return calls, result, events
 
+    def test_worker_and_dispatch_are_not_double_counted(self):
+        from freecad.bendseq.core.kinematics2d import mesh_sequence_screen as mesh
+        clock = [0.]
+
+        def worker(cancelled):
+            clock[0] += 3
+            return 42
+
+        def steps():
+            clock[0] += 1
+            yield None
+            profile.switch("sheet")
+            clock[0] += 2
+            result = yield worker
+            profile.switch("confirmation")
+            clock[0] += 4
+            return result
+
+        with patch.object(mesh, "perf_counter", side_effect=lambda: clock[0]):
+            profile = mesh.ScreenProfile()
+            job = profile.drive(steps())
+            self.assertIsNone(next(job))
+            clock[0] += 5
+            work = job.send(None)
+            clock[0] += 6
+            with self.assertRaises(StopIteration) as done:
+                job.send(work(lambda: False))
+            self.assertEqual(done.exception.value, 42)
+        self.assertEqual(profile.seconds, dict(panels=1, tools=0, sheet=2, confirmation=4,
+                                               tree_build=0, mesh=3, dispatch=6, ui_yield=5))
+
+    def test_profile_preserves_worker_errors(self):
+        from freecad.bendseq.core.kinematics2d import mesh_sequence_screen as mesh
+
+        def steps():
+            try:
+                yield lambda cancelled: 1 / 0
+            except ZeroDivisionError:
+                return "caught"
+
+        self.assertEqual(mesh.run_inline(mesh.ScreenProfile().drive(steps())), "caught")
+
+    def test_trial_and_run_totals(self):
+        _, _, events = self.run_selection(clear=True)
+        for name, data in events:
+            if name in ("AUTO_TOOLING_TRIAL", "AUTO_TOOLING_PROFILE"):
+                self.assertAlmostEqual(sum(data["stage_seconds"].values()) +
+                                       data.get("outside_trials_seconds", 0), data["elapsed_seconds"])
+        self.assertIn("AUTO_TOOLING_PROFILE", dict(events))
+
     def test_b02_full_search_and_conditional(self):
         calls, result, events = self.run_selection()
         self.assertEqual(len(set(calls)), 4)

@@ -416,9 +416,64 @@ def screen_mesh_sequence(*args, **kwargs):
     return run_inline(mesh_steps(*args, **kwargs))
 
 
-def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
+def _time_task(task, elapsed, cancelled):
+    # The worker receives only numeric work and its own timing slot.
+    start = perf_counter()
+    try:
+        return task(cancelled)
+    finally:
+        elapsed[0] = perf_counter() - start
+
+
+class ScreenProfile:
+    """Exclusive wall times for one screen. Debug logging only."""
+    def __init__(self):
+        self.seconds = dict(panels=0., tools=0., sheet=0., confirmation=0.,
+                            tree_build=0., mesh=0., dispatch=0., ui_yield=0.)
+        self.phase = "panels"
+        self.start = perf_counter()
+
+    def switch(self, phase):
+        now = perf_counter()
+        self.seconds[self.phase] += now - self.start
+        self.phase, self.start = phase, now
+
+    def drive(self, steps):
+        value = error = None
+        self.start = perf_counter()
+        try:
+            while True:
+                try:
+                    task = steps.throw(error) if error is not None else steps.send(value)
+                except StopIteration as result:
+                    return result.value
+                error = None
+                phase = self.phase
+                self.switch("ui_yield" if task is None else "dispatch")
+                elapsed = [0.]
+                try:
+                    value = yield None if task is None else partial(_time_task, task, elapsed)
+                except Exception as exc:
+                    error = exc
+                finally:
+                    self.switch(phase)
+                    if task is not None:
+                        name = "tree_build" if getattr(task, "func", None) is _build_tree else "mesh"
+                        self.seconds[name] += elapsed[0]
+                        self.seconds["dispatch"] -= elapsed[0]
+        finally:
+            self.switch(self.phase)
+            steps.close()
+
+
+def mesh_steps(*args, profile=None, **kwargs):
+    steps = _mesh_steps(*args, profile=profile, **kwargs)
+    return steps if profile is None else profile.drive(steps)
+
+
+def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
-                         panel_geometry=None, sheet_samples=None):
+                         panel_geometry=None, sheet_samples=None, profile=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     start = perf_counter()
 
@@ -481,6 +536,8 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
             length = getattr(tooling, "length_override_mm", None) or length
             virtual_length = length if tooling.match_active_bend_length else None
             cache_key = (id(source), virtual_length)
+            if profile:
+                profile.switch("tools")
             if cache_key not in tool_cache:
                 tool_cache[cache_key] = yield from _native_tool_trees(
                     tooling, virtual_length, check_budget, start + budget_seconds)
@@ -510,6 +567,8 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
             for phase in (CyclePhase.APPROACH, CyclePhase.BENDING, CyclePhase.RETRACT):
                 for fraction in fractions:
                     check_budget()
+                    if profile:
+                        profile.switch("sheet")
                     cycle.phase = phase
                     if phase is CyclePhase.APPROACH:
                         cycle.ram_z_mm = cycle.upper_z_mm + fraction*(cycle.contact_z_mm-cycle.upper_z_mm)
@@ -562,6 +621,8 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                             and not any(k == "die" for k, _ in reported)
                             and not any(k == "die" for k, _ in pairs)):
                         sheet_samples.clear_dies.add(die_key)
+                    if profile:
+                        profile.switch("confirmation")
                     tool_shapes = {}
                     for kind, component in pairs:
                         yield None
