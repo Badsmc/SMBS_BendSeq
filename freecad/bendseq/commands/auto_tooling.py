@@ -3,7 +3,7 @@ from dataclasses import replace
 from math import dist
 
 from ..core.kinematics2d.flange_die_check import assess_flanges
-from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, screen_mesh_sequence
+from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, screen_mesh_sequence, mesh_steps, run_inline
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
@@ -50,7 +50,11 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
     return setup
 
 
-def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None):
+def select_tools(*args, **kwargs):
+    return run_inline(_selection_steps(*args, **kwargs))
+
+
+def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None, background=False):
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
@@ -84,6 +88,8 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
             die_options = []
             for punch in ((fixed.punch,) if fixed else punches):
                 progress(index, op, punch, die)
+                if background:
+                    yield None
                 try:
                     failure = {"required_mm": length}
                     setup = fixed or candidate_setup(base, punch, die, length, clamps, failure=failure)
@@ -94,9 +100,12 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
                         continue
                     debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
                                 punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
-                    report = screen_mesh_sequence(
+                    screen = mesh_steps if background else screen_mesh_sequence
+                    report = screen(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry)
+                    if background:
+                        report = yield from report
                 except Exception as exc:
                     error = tr_message(exc) or type(exc).__name__
                     record(punch, die, "ERROR", error)
@@ -195,113 +204,116 @@ def run(panel, QtCore, QtWidgets):
     if not steps or prefix != tuple(panel.session.bend_order):
         box.warning(panel, title, tr("auto_tooling_order"))
         return
+    from .screen_job import start_screen_job
+    start_screen_job(panel, QtCore, QtWidgets, title, len(steps),
+                     lambda job: _run_selection(panel, QtCore, QtWidgets, title, steps, job))
+
+
+def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     from ..ui.mesh_preferences import mesh_defaults
+    box = QtWidgets.QMessageBox
 
     def progress(index, op, punch, die):
         panel.status.setText(f"{title} {index+1}/{len(steps)} · {op} · {punch.name} / {die.name}")
-        QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
+        job.progress(index, panel.status.text())
 
-    panel._set_task_busy(True)
-    try:
-        cycle = panel._ensure_press_cycle_controller()
-        key = panel._tool_plan_key()
-        previews, alternatives, stock_failures = {}, {}, {}
-        from ..core.kinematics2d.virtual_segments import inventory
-        tools = tuple(panel.tool_library.list_tools())
+    cycle = panel._ensure_press_cycle_controller()
+    key = panel._tool_plan_key()
+    previews, alternatives, stock_failures = {}, {}, {}
+    from ..core.kinematics2d.virtual_segments import inventory
+    tools = tuple(panel.tool_library.list_tools())
+    stock_lines = []
+    for tool in tools:
+        state, path, rows = inventory(tool)
+        debug_event("AUTO_TOOLING_INVENTORY", tool=tool.tool_id, state=state,
+                    sidecar=path, rows=rows)
+        sizes = " + ".join(f"{r['quantity']} × {r['length_mm']:g}" for r in rows)
+        total = sum(r["quantity"] * r["length_mm"] for r in rows)
+        info = f"{sizes} = {total:g} mm" if sizes else {
+            "EMPTY": "0 mm", "INVALID": tr("invalid_configuration"),
+            "NO_SIDECAR": "— .tooling.json", "NO_CAD": "— FCStd",
+        }.get(state, "—")
+        stock_lines.append(f"{tool.name} · {info}")
+    chosen, blocked, incomplete = yield from _selection_steps(
+        panel.session, cycle, steps, tools, *mesh_defaults(), progress,
+        panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
+        rejected=previews, alternatives=alternatives, stock_failures=stock_failures,
+        pinned=dict(panel._operation_overrides), background=True)
+    yield None  # Deliver any cancellation queued during the last CAD call.
+    job.before_commit()
+    if key != panel._tool_plan_key():
+        raise ValueError(tr("part_sequence_or_tooling_has_changed"))
+    plan = operation_plan(steps, chosen, cycle.manual_tooling)
+    playback = playback_plan(plan, previews)
+    for op in panel._operation_overrides:
+        plan.pop(op, None)
+        playback.pop(op, None)
+    panel._auto_plan = (key, plan, playback)
+    cycle.bind_operation_tools(panel._operation_tools(playback=True))
+    panel._backgauge_preview_cache.clear()
+    panel._latest_mesh_collision = None
+    panel._set_collision_views(
+        tuple(hit for _, hits in previews.values() for hit in hits),
+        {op: setup for op, (setup, _) in previews.items()},
+    )
+    panel._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
+    panel._update_3d_preview(force=True)
+    lines = []
+    if blocked:
+        lines.append(tr("auto_tooling_failed") + " " + ", ".join(blocked))
+    if incomplete:
+        lines.append(tr("the_check_is_incomplete") + " " +
+                     ", ".join(f"{op} ({reason})" for op, reason in incomplete.items()))
+    conditional_ops = [op for op, (_, hits) in previews.items()
+                       if op not in chosen and hits and all(h.get("conditional") for h in hits)]
+    if conditional_ops:
+        lines.append(tr("conditional") + " · " + ", ".join(conditional_ops))
+    success = not lines
+    if success:
+        lines.append(tr("auto_tooling_ok"))
+    else:
+        lines.append("Mesh · " + tr("the_check_is_incomplete"))
+    missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]
+    if missing:
+        lines.append(tr("segments") + " · " + ", ".join(missing))
+    if any(s.virtual_segments for s in chosen.values()):
+        lines.append(tr("suggested_segment_layout_visual_only"))
+    panel.status.setText(lines[0])
+    if stock_lines and any(s.virtual_segments and not all(s.virtual_segments)
+                           for s in (*chosen.values(), *(v[0] for v in previews.values()))):
+        lines.extend([tr("segments"), *stock_lines])
         stock_lines = []
-        for tool in tools:
-            state, path, rows = inventory(tool)
-            debug_event("AUTO_TOOLING_INVENTORY", tool=tool.tool_id, state=state,
-                        sidecar=path, rows=rows)
-            sizes = " + ".join(f"{r['quantity']} × {r['length_mm']:g}" for r in rows)
-            total = sum(r["quantity"] * r["length_mm"] for r in rows)
-            info = f"{sizes} = {total:g} mm" if sizes else {
-                "EMPTY": "0 mm", "INVALID": tr("invalid_configuration"),
-                "NO_SIDECAR": "— .tooling.json", "NO_CAD": "— FCStd",
-            }.get(state, "—")
-            stock_lines.append(f"{tool.name} · {info}")
-        chosen, blocked, incomplete = select_tools(
-            panel.session, cycle, steps, tools, *mesh_defaults(), progress,
-            panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
-            rejected=previews, alternatives=alternatives, stock_failures=stock_failures,
-            pinned=panel._operation_overrides)
-        if key != panel._tool_plan_key():
-            raise ValueError(tr("part_sequence_or_tooling_has_changed"))
-        plan = operation_plan(steps, chosen, cycle.manual_tooling)
-        playback = playback_plan(plan, previews)
-        for op in panel._operation_overrides:
-            plan.pop(op, None)
-            playback.pop(op, None)
-        panel._auto_plan = (key, plan, playback)
-        cycle.bind_operation_tools(panel._operation_tools(playback=True))
-        panel._backgauge_preview_cache.clear()
-        panel._latest_mesh_collision = None
-        panel._set_collision_views(
-            tuple(hit for _, hits in previews.values() for hit in hits),
-            {op: setup for op, (setup, _) in previews.items()},
-        )
-        panel._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
-        panel._update_3d_preview(force=True)
-        lines = []
-        if blocked:
-            lines.append(tr("auto_tooling_failed") + " " + ", ".join(blocked))
-        if incomplete:
-            lines.append(tr("the_check_is_incomplete") + " " +
-                         ", ".join(f"{op} ({reason})" for op, reason in incomplete.items()))
-        conditional_ops = [op for op, (_, hits) in previews.items()
-                           if op not in chosen and hits and all(h.get("conditional") for h in hits)]
-        if conditional_ops:
-            lines.append(tr("conditional") + " · " + ", ".join(conditional_ops))
-        success = not lines
-        if success:
-            lines.append(tr("auto_tooling_ok"))
-        else:
-            lines.append("Mesh · " + tr("the_check_is_incomplete"))
-        missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]
-        if missing:
-            lines.append(tr("segments") + " · " + ", ".join(missing))
-        if any(s.virtual_segments for s in chosen.values()):
-            lines.append(tr("suggested_segment_layout_visual_only"))
-        panel.status.setText(lines[0])
-        if stock_lines and any(s.virtual_segments and not all(s.virtual_segments)
-                               for s in (*chosen.values(), *(v[0] for v in previews.values()))):
-            lines.extend([tr("segments"), *stock_lines])
-            stock_lines = []
-        summary_count = len(lines)
-        for op, setup in chosen.items():
-            lines.append(f"{op} · {setup.punch.name} / {setup.die.name}")
-            if setup.virtual_segments:
-                lines.append(segment_summary(setup))
-            options = alternatives[op]
-            if len(options) > 1:
-                lines.append("    " + tr("punches", count=len(options)) + " · " +
-                             ", ".join(p.name for p in options))
-        view = None
-        dialog = box(panel)
-        dialog.setWindowTitle(title)
-        dialog.setIcon(box.Information if success else box.Warning)
-        dialog.setStandardButtons(box.Ok)
+    summary_count = len(lines)
+    for op, setup in chosen.items():
+        lines.append(f"{op} · {setup.punch.name} / {setup.die.name}")
+        if setup.virtual_segments:
+            lines.append(segment_summary(setup))
+        options = alternatives[op]
+        if len(options) > 1:
+            lines.append("    " + tr("punches", count=len(options)) + " · " +
+                         ", ".join(p.name for p in options))
+    view = None
+    dialog = box(panel)
+    dialog.setWindowTitle(title)
+    dialog.setIcon(box.Information if success else box.Warning)
+    dialog.setStandardButtons(box.Ok)
+    if previews:
+        lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
+        view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
+        for op, (s, _) in previews.items():
+            lines.append(f"{op} · {s.punch.name} / {s.die.name}")
+            if s.virtual_segments:
+                lines.append(segment_summary(s))
+    if stock_lines:
+        lines.extend(["", tr("segments"), *stock_lines])
+    dialog.setTextFormat(QtCore.Qt.PlainText)
+    dialog.setText(lines[0])
+    if len(lines) > 15 or any(len(line) > 110 for line in lines[summary_count:]):
+        dialog.setDetailedText("\n".join(lines[summary_count:]))
+        lines = lines[:summary_count]
         if previews:
-            lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
-            view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
-            for op, (s, _) in previews.items():
-                lines.append(f"{op} · {s.punch.name} / {s.die.name}")
-                if s.virtual_segments:
-                    lines.append(segment_summary(s))
-        if stock_lines:
-            lines.extend(["", tr("segments"), *stock_lines])
-        dialog.setTextFormat(QtCore.Qt.PlainText)
-        dialog.setText(lines[0])
-        if len(lines) > 15 or any(len(line) > 110 for line in lines[summary_count:]):
-            dialog.setDetailedText("\n".join(lines[summary_count:]))
-            lines = lines[:summary_count]
-            if previews:
-                lines.append(tr("mesh_collisions") + " · " + tr("rejected"))
-        dialog.setInformativeText("\n".join(lines[1:]))
-        (getattr(dialog, "exec", None) or dialog.exec_)()
-        if view is not None and dialog.clickedButton() is view:
-            panel._show_next_mesh_collision()
-    except Exception as exc:
-        box.warning(panel, title, tr_message(exc))
-    finally:
-        panel._set_task_busy(False)
+            lines.append(tr("mesh_collisions") + " · " + tr("rejected"))
+    dialog.setInformativeText("\n".join(lines[1:]))
+    (getattr(dialog, "exec", None) or dialog.exec_)()
+    if view is not None and dialog.clickedButton() is view:
+        panel._show_next_mesh_collision()
