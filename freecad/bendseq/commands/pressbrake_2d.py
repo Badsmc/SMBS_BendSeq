@@ -7348,6 +7348,9 @@ class _PreviewPanel:
                 auto = plan[2 if playback else 1] if plan else {}
                 return {**auto, **self._operation_overrides} if self._operation_overrides else auto
 
+            def _prebend_button_clicked(self, _checked=False):
+                self._edit_prebend_dialog(self.sender().property("bendId"))
+
             def _operation_tool_button_clicked(self, _checked=False):
                 self._edit_operation_tooling(self.sender().property("operationId"))
 
@@ -8482,9 +8485,25 @@ class _PreviewPanel:
                 self._conditional_bends_status.clear()
                 checkpoint("update_order_controls")
                 self._sync_manual_order_input()
-                self._populate_operations()
+                # Reuse ordinary rows. Staged rows have different action widgets.
+                if not self._playback_alive() or not self._qt_is_valid(self.operations):
+                    return False
+                reuse = (self._manual_selection_enabled
+                         and not self.session.controller.has_stages
+                         and self.operations.topLevelItemCount() == len(self.session.ordered_bends)
+                         and all(isinstance(self.operations.itemWidget(
+                             self.operations.topLevelItem(i), 9), QtWidgets.QToolButton)
+                             for i in range(self.operations.topLevelItemCount())))
+                if reuse:
+                    self._update_operations_visual_state()
+                else:
+                    self._populate_operations()
+                if not self._qt_is_valid(self):
+                    return False
                 checkpoint("configure_active_bend")
-                self._configure_for_active_bend()
+                # Rows already carry the current angle. Draw the flat view once below.
+                self._configure_for_active_bend(angle_only=True)
+                self._sync_playback_buttons()
                 if not self._qt_is_valid(self):
                     _desktop_debug_event("MANUAL_ORDER_INTERRUPTED", prefix=prefix)
                     return False
@@ -8619,7 +8638,7 @@ class _PreviewPanel:
                 if reset_camera and not self._flat_view._user_camera_modified:
                     self._flat_view.reset_camera()
 
-            def _format_operation_row(self, idx: int, b) -> tuple[str, ...]:
+            def _format_operation_row(self, idx: int, b, operation_tools, flange_checks) -> tuple[str, ...]:
                 cur = self.session.fold_state.angles[b.bend_id]
                 done = self.session.controller.is_bend_completed(b.bend_id)
                 is_active = (idx - 1) == self.session.active_bend_index
@@ -8645,7 +8664,7 @@ class _PreviewPanel:
                 }.get(retract_status, "—")
                 op = self.session.controller.operation_at(idx - 1)
                 flange_warning = self._flange_die_warning(
-                    b.bend_id, self._operation_tools().get(op.operation_id, self.tooling_setup))
+                    b.bend_id, operation_tools.get(op.operation_id, self.tooling_setup), flange_checks)
                 flat_mm = self.session.local_bend_dimensions_mm.get(b.bend_id)
                 gauge = (
                     None if (
@@ -9178,13 +9197,15 @@ class _PreviewPanel:
                 signals_were_blocked = self.operations.blockSignals(True)
                 try:
                     count = self.operations.topLevelItemCount()
+                    operation_tools = self._operation_tools()
+                    flange_checks = {}
                     for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
                         item = self.operations.topLevelItem(idx - 1)
                         bend_id = bend.bend_id
                         item.setData(0, QtCore.Qt.UserRole, bend_id)
                         op = self.session.controller.operation_at(idx - 1)
                         item.setData(0, int(QtCore.Qt.UserRole) + 1, op.operation_id)
-                        cols = self._format_operation_row(idx, bend)
+                        cols = self._format_operation_row(idx, bend, operation_tools, flange_checks)
                         # Calculating machine gauge envelopes can be slow.
                         # The FreeCAD Tasks root may be destroyed meanwhile,
                         # including on macOS Qt6 OverlayManager callbacks.
@@ -9286,14 +9307,7 @@ class _PreviewPanel:
                                 add_btn = QtWidgets.QToolButton(self.operations)
                                 add_btn.setText("+" if op.kind == "SINGLE" else tr("edit"))
                                 set_action_icon(add_btn, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
-                                add_btn.setToolTip(
-                                    tr("add_or_edit_intermediate_bend_angle")
-                                    + bend_id
-                                )
-                                add_btn.clicked.connect(
-                                    lambda _checked=False, bid=bend_id:
-                                    self._edit_prebend_dialog(bid)
-                                )
+                                add_btn.clicked.connect(self._prebend_button_clicked)
                                 self.operations.setItemWidget(item, 9, add_btn)
                         else:
                             widget = self.operations.itemWidget(item, 9)
@@ -9302,6 +9316,10 @@ class _PreviewPanel:
                                     "+" if op.kind == "SINGLE" else tr("edit")
                                 )
                                 set_action_icon(widget, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
+                        action = self.operations.itemWidget(item, 9)
+                        if isinstance(action, QtWidgets.QToolButton):
+                            action.setProperty("bendId", bend_id)
+                            action.setToolTip(tr("add_or_edit_intermediate_bend_angle") + bend_id)
                     if 0 <= self.session.active_bend_index < count:
                         active = self.operations.topLevelItem(self.session.active_bend_index)
                         if self.operations.currentItem() is not active:
@@ -9933,15 +9951,20 @@ class _PreviewPanel:
                           .format(bend_id, reason))
                 return values
 
-            def _flange_die_warning(self, bend_id, setup=None):
+            def _flange_die_warning(self, bend_id, setup=None, checks=None):
                 from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
                 if setup is None:
                     setup = self._operation_tools().get(bend_id, self.tooling_setup)
-                check = assess_flanges(self.session, setup.die)
-                for bid, flange in check["short_bends"]:
-                    if bid == bend_id:
-                        return tr("flange_below_die_opening", bend=bid, flange=flange,
-                                  opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
+                if checks is None:
+                    checks = {}
+                key = id(setup.die)
+                if key not in checks:
+                    check = assess_flanges(self.session, setup.die)
+                    checks[key] = check, dict(check["short_bends"])
+                check, short = checks[key]
+                if bend_id in short:
+                    return tr("flange_below_die_opening", bend=bend_id, flange=short[bend_id],
+                              opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
                 return ""
 
             def _refresh_flange_warning(self, *, notify=False):
