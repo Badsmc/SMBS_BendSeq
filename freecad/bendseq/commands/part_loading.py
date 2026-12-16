@@ -19,17 +19,18 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 selection = Gui.Selection.getSelection() if hasattr(Gui, "Selection") else []
 
             # Early precondition check BEFORE touching timer, session, controls, or scene
-            _desktop_debug_event(
-                "PART_LOAD_REQUEST",
-                document_name=getattr(doc, "Name", None),
-                document_path=getattr(doc, "FileName", None),
-                selection=[
-                    {"name": getattr(item, "Name", None),
-                     "label": getattr(item, "Label", None),
-                     "type": getattr(item, "TypeId", None)}
-                    for item in selection
-                ],
-            )
+            if is_debug_log_enabled():
+                _desktop_debug_event(
+                    "PART_LOAD_REQUEST",
+                    document_name=getattr(doc, "Name", None),
+                    document_path=getattr(doc, "FileName", None),
+                    selection=[
+                        {"name": getattr(item, "Name", None),
+                         "label": getattr(item, "Label", None),
+                         "type": getattr(item, "TypeId", None)}
+                        for item in selection
+                    ],
+                )
             if prepared_session is None:
                 outcome, new_session, msg = execute_load_part(self.session, doc, selection)
             else:
