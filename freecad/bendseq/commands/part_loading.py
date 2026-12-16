@@ -9,6 +9,26 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import (
 
 def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire_part_tasks):
     class PartLoading:
+        def _release_part_results(self):
+            """Drop CAD evidence and preview caches before binding another part."""
+            self._flat_render_cache = None
+            self._latest_mesh_collision = None
+            self._mesh_collision_hits = ()
+            self._mesh_collision_identity = None
+            self._mesh_collision_index = None
+            self._collision_preview_tools = {}
+            self._collision_display_active = False
+            self.mesh_show_collision_btn.hide()
+            self._machine_gauge_envelope_cache = None
+            self._ergonomic_loading_cache_key = None
+            self._ergonomic_loading_cache = {}
+            self._ergonomic_loading_cache_status = "NO_PART"
+            self._conditional_bends_status.clear()
+            self._embedded_diagnostics_history = None
+            self._auto_plan = None
+            self._backgauge_preview_cache.clear()
+            self._operation_overrides.clear()
+
         def load_part(self, selection=None, document=None, *, prepared_session=None):
             """Load selected SheetMetal object captured before viewer focus."""
             import FreeCAD as App
@@ -64,7 +84,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             if prepared_session is None:
                 unfold = resolve_selected_unfold(doc, selection)
                 self._simulation_source = (doc.Name, unfold)
-            self._operation_overrides.clear()
+            self._release_part_results()
             self.session = new_session
             self._preview_3d.clear_preview()
             self._coin_fold_mesh_key = None
@@ -112,8 +132,6 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._selected_planar_gauge_order = ()
             self._selected_planar_gauge_positions = {}
             self._selected_planar_gauge_model_id = None
-            self._backgauge_preview_cache.clear()
-            self._auto_plan = None
             self._manual_sequence_prefix = (
                 list(new_session.bend_order)
                 if getattr(new_session.unfold_data, "dxf_manual", False)

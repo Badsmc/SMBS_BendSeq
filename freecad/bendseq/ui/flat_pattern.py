@@ -20,15 +20,98 @@ def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
                 scene = self._create_flat_scene()
                 self._trace_event("FLAT_PATTERN_SCENE_RECREATED", qt_state=self._qt_debug_state())
             self._flat_scene = scene
-            scene.clear()
             self._flat_drawn_operation_ids = ()
             if self.session is None:
+                self._flat_render_cache = None
+                scene.clear()
                 scene.addSimpleText(tr("flat_pattern_not_loaded")).setBrush(view.palette().text())
                 return
+
+            # Contours and axes are fixed during order editing. Keep only the
+            # active part's items. A replacement scene owns new Qt objects.
+            meshes = getattr(self.session.unfold_data, "panel_meshes", None)
+            connections = self.session.panel_build.connections
+            sources = (scene, self.session, self.session.panel_vertices_xy, meshes, connections)
+            cache = getattr(self, "_flat_render_cache", None)
+            if (reset_camera or cache is None
+                    or any(a is not b for a, b in zip(sources, cache[0]))
+                    or (cache[1] and not self._qt_is_valid(cache[1][0][0]))):
+                self._flat_render_cache = None
+                scene.clear()
+                self._add_flat_contours(scene, meshes or {})
+                items = []
+                for conn in connections:
+                    (x1, y1), (x2, y2) = conn.axis_xy
+                    axis = float(x1), -float(y1), float(x2), -float(y2)
+                    line = scene.addLine(*axis)
+                    hit_pen = QtGui.QPen(QtGui.QColor(0, 0, 0, 0))
+                    hit_pen.setWidth(13)
+                    hit_pen.setCosmetic(True)
+                    hit = scene.addLine(*axis, hit_pen)
+                    label = scene.addSimpleText("")
+                    label.setFlag(QtWidgets.QGraphicsItem.ItemIgnoresTransformations)
+                    label.setPos((axis[0]+axis[2])/2, (axis[1]+axis[3])/2)
+                    for item, z in ((line, 10), (hit, 12), (label, 15)):
+                        item.setData(0, conn.bend_id)
+                        item.setZValue(z)
+                    items.append((line, hit, label))
+                self._flat_render_cache = (sources, items, {})
+            _, items, styles = self._flat_render_cache
+            from freecad.bendseq.ui.flat_sequence_order import displayed_operations, operation_numbers
+            controller = self.session.controller
+            staged = controller.has_stages
+            steps = displayed_operations(controller,
+                manual_prefix=self._manual_sequence_prefix,
+                editing=self._manual_selection_enabled,
+                catalog_prefix=self._preview_only_planar_order or ())
+            self._flat_drawn_operation_ids = tuple(step.operation_id for step in steps)
+            names = ({"PREBEND": tr("prebend_a2eedeaa"), "FINISH": tr("finish_bend_34eca2bf"),
+                      "SINGLE": tr("bend_c27b8b99")} if staged else {})
+            operation_labels = {
+                bid: [f"{index}. {step.operation_id} · {names[step.kind]} {step.target_angle_deg:+.2f}°"
+                      if staged else str(index) for index,step in entries]
+                for bid,entries in operation_numbers(steps).items()
+            }
+            active_step = controller.operation_at(self.session.active_bend_index)
+            for i, conn in enumerate(connections):
+                bend_id = conn.bend_id
+                chosen = bend_id in operation_labels
+                active = chosen and (
+                    active_step.bend_id == bend_id
+                    if staged or not self._manual_selection_enabled
+                    else bool(steps) and steps[-1].bend_id == bend_id
+                )
+                color = "#a54400" if active else ("#12633b" if chosen else "#204e89")
+                tooltip = (
+                    "\n".join(operation_labels.get(bend_id, ())) if staged
+                    else "{}{} {:+.1f}°".format(
+                        (" / ".join(operation_labels[bend_id]) + ". ") if chosen else "",
+                        bend_id, conn.angle_deg)
+                )
+                number = ("\n".join(operation_labels[bend_id]) if chosen
+                          else "{} {:+.0f}°".format(bend_id, conn.angle_deg))
+                style = (color, tooltip, number)
+                if styles.get(i) == style:
+                    continue
+                line, hit, label = items[i]
+                pen = QtGui.QPen(QtGui.QColor(color))
+                pen.setWidthF(2.3 if active else 1.4)
+                pen.setCosmetic(True)
+                line.setPen(pen)
+                label.setText(number)
+                label.setBrush(QtGui.QBrush(QtGui.QColor(color)))
+                for item in (line, hit, label):
+                    item.setToolTip(tooltip)
+                styles[i] = style
+            bounds = scene.itemsBoundingRect().adjusted(-10, -10, 10, 10)
+            self._flat_view.update_scene_bounds(bounds)
+            if reset_camera and not self._flat_view._user_camera_modified:
+                self._flat_view.reset_camera()
+
+        def _add_flat_contours(self, scene, meshes):
             polygon_pen = QtGui.QPen(QtGui.QColor("#738194"))
             polygon_pen.setWidthF(0.35)
             fill = QtGui.QBrush(QtGui.QColor("#e7edf2"))
-            meshes = getattr(self.session.unfold_data, "panel_meshes", {})
             for panel_id, vertices in self.session.panel_vertices_xy.items():
                 if panel_id in meshes:
                     path = QtGui.QPainterPath()
@@ -47,66 +130,5 @@ def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
                     for x, y in vertices
                 ])
                 scene.addPolygon(poly, polygon_pen, fill).setZValue(0)
-            from freecad.bendseq.ui.flat_sequence_order import displayed_operations, operation_numbers
-            controller = self.session.controller
-            staged = controller.has_stages
-            steps = displayed_operations(controller,
-                manual_prefix=self._manual_sequence_prefix,
-                editing=self._manual_selection_enabled,
-                catalog_prefix=self._preview_only_planar_order or ())
-            self._flat_drawn_operation_ids = tuple(step.operation_id for step in steps)
-            names = {"PREBEND": tr("prebend_a2eedeaa"), "FINISH": tr("finish_bend_34eca2bf"), "SINGLE": tr("bend_c27b8b99")}
-            operation_labels = {
-                bid: [f"{index}. {step.operation_id} · {names[step.kind]} {step.target_angle_deg:+.2f}°"
-                      if staged else str(index) for index,step in entries]
-                for bid,entries in operation_numbers(steps).items()
-            }
-            active_step = controller.operation_at(self.session.active_bend_index)
-            for conn in self.session.panel_build.connections:
-                bend_id = conn.bend_id
-                (x1, y1), (x2, y2) = conn.axis_xy
-                chosen = bend_id in operation_labels
-                active = chosen and (
-                    active_step.bend_id == bend_id
-                    if staged or not self._manual_selection_enabled
-                    else bool(steps) and steps[-1].bend_id == bend_id
-                )
-                color = "#a54400" if active else ("#12633b" if chosen else "#204e89")
-                pen = QtGui.QPen(QtGui.QColor(color))
-                pen.setWidthF(2.3 if active else 1.4)
-                pen.setCosmetic(True)
-                item = scene.addLine(float(x1), -float(y1),
-                                     float(x2), -float(y2), pen)
-                item.setData(0, bend_id)
-                item.setZValue(10)
-                tooltip = (
-                    "\n".join(operation_labels.get(bend_id, ())) if staged
-                    else "{}{} {:+.1f}°".format(
-                        (" / ".join(operation_labels[bend_id]) + ". ") if chosen else "",
-                        bend_id, conn.angle_deg)
-                )
-                item.setToolTip(tooltip)
-                hit_pen = QtGui.QPen(QtGui.QColor(0, 0, 0, 0))
-                hit_pen.setWidth(13)
-                hit_pen.setCosmetic(True)
-                hit = scene.addLine(float(x1), -float(y1),
-                                    float(x2), -float(y2), hit_pen)
-                hit.setZValue(12)
-                hit.setData(0, bend_id)
-                hit.setToolTip(tooltip)
-                mx, my = (float(x1)+float(x2))/2, -(float(y1)+float(y2))/2
-                number = ("\n".join(operation_labels[bend_id]) if chosen
-                          else "{} {:+.0f}°".format(bend_id, conn.angle_deg))
-                label = scene.addSimpleText(number)
-                label.setBrush(QtGui.QBrush(QtGui.QColor(color)))
-                label.setData(0, bend_id)
-                label.setToolTip(tooltip)
-                label.setZValue(15)
-                label.setFlag(QtWidgets.QGraphicsItem.ItemIgnoresTransformations)
-                label.setPos(mx, my)
-            bounds = scene.itemsBoundingRect().adjusted(-10, -10, 10, 10)
-            self._flat_view.update_scene_bounds(bounds)
-            if reset_camera and not self._flat_view._user_camera_modified:
-                self._flat_view.reset_camera()
 
     return FlatPattern

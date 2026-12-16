@@ -98,5 +98,46 @@ class ManualRows(unittest.TestCase):
             panel._edit_operation_tooling.assert_called_with(first)
             self.assertEqual(panel._manual_sequence_prefix, list(prefix))
         self.assertEqual(panel._flat_view.update_scene_bounds.call_count, 4)
+        previous = panel._flat_render_cache[1]
+        panel._select_flat_bend("A")
+        self.assertIs(panel._flat_render_cache[1], previous)
+        self.assertEqual(previous[0][2].text(), "1")
+        self.assertEqual(previous[0][1].data(0), "A")
+        # A new part may use the same bend IDs with entirely different axes.
+        panel.session = NS(**vars(session))
+        panel.session.panel_build = NS(connections=[
+            NS(bend_id="A", axis_xy=((45, 0), (45, 20)), angle_deg=90)])
+        panel._draw_flat_pattern()
+        current = panel._flat_render_cache[1]
+        self.assertIsNot(current, previous)
+        self.assertEqual(len(panel._flat_scene.items()), 3)
+        self.assertEqual(current[0][0].line().x1(), 45)
         panel.operations.close()
         panel.close()
+
+
+class PartResources(unittest.TestCase):
+    def test_release_previous_collision_geometry_and_gauges(self):
+        import weakref
+        from freecad.bendseq.commands.part_loading import part_loading_mixin
+        panel = part_loading_mixin(None, None, None, None)()
+        panel.mesh_show_collision_btn = Mock()
+        class Shape:
+            pass
+        shape = Shape()
+        old = weakref.ref(shape)
+        panel._latest_mesh_collision = (shape,)
+        panel._mesh_collision_hits = (shape,)
+        panel._collision_preview_tools = {"B02": shape}
+        panel._operation_overrides = {"B02": shape}
+        panel._auto_plan = (shape,)
+        panel._machine_gauge_envelope_cache = (shape,)
+        panel._backgauge_preview_cache = {"B02": shape}
+        panel._conditional_bends_status = {"B02": "old"}
+        panel._flat_render_cache = (shape,)
+        del shape
+        panel._release_part_results()
+        self.assertIsNone(old())
+        self.assertFalse(panel._conditional_bends_status)
+        self.assertIsNone(panel._mesh_collision_identity)
+        panel.mesh_show_collision_btn.hide.assert_called_once()
