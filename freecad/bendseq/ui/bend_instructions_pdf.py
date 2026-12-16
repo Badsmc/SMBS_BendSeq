@@ -384,6 +384,8 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
     if hits:
         count = sum(not hit.get("conditional") for hit in hits)
         source = "Mesh · Rejected tooling" if rejected_tool else "Mesh"
+        if any(_sample_phase(h) == "Start of approach" for h in hits):
+            source += " · Overlap at start of approach"
         html += _notice(f"{source} · Confirmed: {count} · Conditional: {len(hits)-count}"
                         " · See collision evidence", confirmed=bool(count))
     if warnings:
@@ -434,9 +436,20 @@ def _scene_extent(scenes, sheets, axis, options):
     return _extent(faces,axis)
 
 
+def _sample_phase(hit):
+    if hit.get("phase") == "APPROACH" and hit.get("fraction") == 0:
+        return "Start of approach"
+    return str(hit.get("phase", ""))
+
+
+def _operation_orientation(workspace, orientations, index, operation):
+    reverse = reverse_axis_for_operation(orientations, operation.bend_id, operation.operation_id)
+    return reverse, workspace._rear_frame_for_preview(index)
+
+
 def _sample_caption(hit):
     status = "Conditional" if hit.get("conditional") else "Collision"
-    return f"{status}: {hit.get('phase', '')} {float(hit.get('angle_deg', 0)):.1f}°"
+    return f"{status}: {_sample_phase(hit)} {float(hit.get('angle_deg', 0)):.1f}°"
 
 
 def _sample_evidence_label(box):
@@ -453,8 +466,7 @@ def _collision_sample_scene(workspace, hit, tooling, options,
     pose = hit["sampled_machine_pose"]
     bid = hit["bend"]
     state = FoldState(session.graph,session.fixed_panel)
-    for bend,angle in pose["angles_deg"].items():
-        state.set_angle(bend,angle)
+    state.restore_angles(pose["angles_deg"])
     placement = PlacementTransform3D(rotation=tuple(tuple(row) for row in pose["rotation"]),
                                      translation=tuple(pose["translation"]))
     sheet = build_sheet_preview_faces(state,session.panel_vertices_xy,bid,None,
@@ -537,7 +549,7 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
         return _finding_tables(group, hit, name, overlap_label)
     return [f'<h1>Collision evidence · {escape(str(hit["operation"]))}</h1>'
             + _notice(status, confirmed=not hit.get("conditional")) +
-            f'<p>{escape(str(hit["phase"]))} · {escape(str(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
+            f'<p>{escape(_sample_phase(hit))} · {escape(str(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
             f'<p>Overlap volume: {float(hit["occ_overlap_volume_mm3"]):.6g} mm³ · Ram Z: {float(hit["ram_z_mm"]):.3f} mm</p>'
             f'<p><img width="600" height="270" src="{name}"></p>'
             f'<p>{escape(overlap_label)} Sheet pose is the recorded Mesh sample; '
@@ -555,7 +567,7 @@ def _finding_tables(group, hit, name, overlap_label):
     for start in range(0, len(group), 10):
         end = min(start+10, len(group))
         html = (f'<h1>Collision map · {escape(str(hit["operation"]))}</h1>' + summary +
-                f'<p>Reference pose · {escape(str(hit["phase"]))} · {float(hit["angle_deg"]):.2f}°</p>'
+                f'<p>Reference pose · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
                 f'<p align="center"><img width="640" height="288" src="{name}"></p>'
                 f'<p class="muted">{escape(overlap_label)}</p>'
                 f'<h2>Findings {start+1}–{end} of {len(group)}</h2>'
@@ -564,7 +576,7 @@ def _finding_tables(group, hit, name, overlap_label):
         for i, sample in enumerate(group[start:end], start+1):
             color = "#f2f5f9" if i % 2 else "#ffffff"
             finding, ink = ("Conditional", "#804500") if sample.get("conditional") else ("Confirmed", "#a12419")
-            html += (f'<tr bgcolor="{color}"><td>{i}</td><td>{escape(str(sample["phase"]))}</td>'
+            html += (f'<tr bgcolor="{color}"><td>{i}</td><td>{escape(_sample_phase(sample))}</td>'
                      f'<td>{escape(str(sample["tool"]))}</td><td>{escape(str(sample["component"]))}</td>'
                      f'<td style="color:{ink}"><b>{finding}</b></td>'
                      f'<td>{float(sample["occ_overlap_volume_mm3"]):.6g}</td></tr>')
@@ -719,8 +731,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         tooling = replace(assigned.get(operation.operation_id) or manual, visible=True)
         paired = _has_pair(tooling)
         length = dist(*state.bends[bid].axis_xyz)
-        reverse = reverse_axis_for_operation(orientations, bid, operation.operation_id)
-        rear_frame = workspace._rear_frame_for_preview(session.bend_order.index(bid))
+        reverse, rear_frame = _operation_orientation(workspace, orientations, index, operation)
         initial_angle = state.angles[bid]
         if paired:
             bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
@@ -789,15 +800,18 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if paired and options.right_view == "section" and options.includes("part_inset") and operation_hits:
             hit = representative_hit(operation_hits)
             try:
+                # A rejected alternative can differ from the assigned tool.
+                sample_tool = rejected.get(operation.operation_id, tooling)
+                sample_bed, sample_z, sample_outline, sample_top = machine_for(sample_tool)
                 sample_sheet, _, sample_machine, box, _ = _collision_sample_scene(
-                    workspace, hit, rejected.get(operation.operation_id, tooling), options, bed_faces=bed_faces, beam=beam,
-                    bed_z=bed_z, rest_z=rest_z, punch_outline=punch_outline, punch_top=punch_top,
+                    workspace, hit, sample_tool, options, bed_faces=sample_bed, beam=beam,
+                    bed_z=sample_z, rest_z=rest_z, punch_outline=sample_outline, punch_top=sample_top,
                     clamp_spans=clamp_spans, clamp_height=clamp_height, clamp_depth=clamp_depth,
                     native_by_length=native_by_length)
                 sample_section = ((*sample_machine, *sample_sheet, *box), section_x(hit, box),
                                   _sample_caption(hit), _sample_evidence_label(box))
                 section_note = (f"Right collision section: recorded Mesh sample, "
-                                f"{hit.get('phase', '')}, {float(hit.get('angle_deg', 0)):.1f}°; "
+                                f"{_sample_phase(hit)}, {float(hit.get('angle_deg', 0)):.1f}°; "
                                 f"{len(operation_hits)} finding(s) for this operation. "
                                 "See collision evidence pages for details. "
                                 "The left image remains the nominal operation pose. "
