@@ -13,7 +13,16 @@ except ImportError:
 
 from freecad.bendseq.paths import ICONS as _ICON_ROOT
 
-from freecad.bendseq.ui.localization import tr, interface_language
+# Registration does not need translation catalogs or formatting helpers.
+def tr(*args, **kwargs):
+    from freecad.bendseq.ui.localization import tr as translate
+    return translate(*args, **kwargs)
+
+
+def interface_language(*args, **kwargs):
+    from freecad.bendseq.ui.localization import interface_language as resolve
+    return resolve(*args, **kwargs)
+
 
 # Resolve command implementations only when the user invokes a command.
 # FreeCAD discovers workbenches on every GUI startup; importing the entire
