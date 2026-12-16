@@ -199,6 +199,37 @@ class QtJobTests(unittest.TestCase):
                             _sheet_triangles=lambda *args: triangles, _confirm_crossing=confirm):
             inline = mesh.screen_mesh_sequence(session, preview, ("B01",))
             self.drive(check)
+            def fast_trial(job):
+                early_result = yield from mesh.mesh_steps(session, preview, ("B01",), stop_on_collision=True)
+                job.before_commit()
+                results.append(early_result)
+
+            self.drive(fast_trial)
+            early = results[1]
+            self.assertEqual(early["samples"], 1)
+            self.assertEqual(early["completed"], [])
+            self.assertEqual(early["pending"], ["B01"])
+            self.assertEqual(early["reason"], "FIRST_CONFIRMED_COLLISION")
+            self.assertEqual(early["findings"], inline["findings"][:1])
+            with patch.object(mesh, "_confirm_crossing", return_value=(1., {}, True, None, None, None)):
+                conditional = mesh.screen_mesh_sequence(session, preview, ("B01",), stop_on_collision=True)
+                self.assertEqual(conditional["samples"], 15)
+                self.assertEqual(len(conditional["conditional_findings"]), 2)
+                self.assertFalse(conditional["findings"])
+            with patch.object(mesh, "_confirm_crossing", return_value=(0., None, False, None, None, None)):
+                clear = mesh.screen_mesh_sequence(session, preview, ("B01",), stop_on_collision=True)
+                self.assertEqual(clear["samples"], 15)
+                self.assertEqual(clear["completed"], ["B01"])
+            def unresolved_first(session, state, component, *args, **kwargs):
+                if component == "A":
+                    raise ValueError("invalid test solid")
+                return 1., {}, False, None, None, None
+
+            with patch.object(mesh, "_confirm_crossing", side_effect=unresolved_first):
+                unresolved = mesh.screen_mesh_sequence(session, preview, ("B01",), stop_on_collision=True)
+                self.assertEqual(unresolved["samples"], 15)
+                self.assertTrue(unresolved["unresolved"])
+                self.assertTrue(unresolved["findings"])
             cache = mesh.SheetSamples()
 
             def candidate(**kwargs):
@@ -213,7 +244,7 @@ class QtJobTests(unittest.TestCase):
             self.assertEqual((cache.occ_calls, cache.occ_hits), (2, 2))
             self.assertFalse(cache.clear_dies)  # reported pairs were filtered
             callback = Mock()
-            self.assertEqual(candidate(on_collision=callback), inline["findings"])
+            self.assertEqual(candidate(on_collision=callback, stop_on_collision=True), inline["findings"])
             self.assertEqual(callback.call_count, 2)
             self.assertEqual(cache.occ_calls, 4)
             die.mesh_generation = object()

@@ -171,16 +171,20 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     report = screen(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
-                        sheet_samples=sheet_samples, profile=profile)
+                        sheet_samples=sheet_samples, profile=profile,
+                        stop_on_collision=fixed is None)
                     if background:
                         report = yield from report
                 except Exception as exc:
                     error = tr_message(exc) or type(exc).__name__
                     record(punch, die, "ERROR", error)
                     continue
+                rejected_early = (fixed is None and report.get("reason") == "FIRST_CONFIRMED_COLLISION"
+                                  and bool(report["findings"]) and not report["unresolved"])
                 if is_debug_log_enabled():
                     debug_event("AUTO_TOOLING_SCREEN", operation=op, punch=punch.tool_id,
                                 die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
+                                rejected_early=rejected_early,
                                 reused_sheet_poses=sheet_samples.hits - previous_hits,
                                 reused_clear_die_samples=sheet_samples.die_skips - previous_skips,
                                 occ_calls=sheet_samples.occ_calls - previous_occ[0],
@@ -197,7 +201,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if hits and (example is None or
                                  (example[1][0].get("conditional") and report["findings"])):
                         example = (setup, hits)
-                if report["pending"] or report["unresolved"] or not report["samples"]:
+                if ((report["pending"] and not rejected_early) or report["unresolved"]
+                        or not report["samples"]):
                     error = (tr("auto_tooling_timeout") if report["reason"] == "TIME_BUDGET"
                              else tr_message(report["reason"]) or tr("the_check_is_incomplete"))
                     record(punch, die, "INCOMPLETE", error)

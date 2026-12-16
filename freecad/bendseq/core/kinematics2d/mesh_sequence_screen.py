@@ -11,6 +11,10 @@ from .press_cycle import CyclePhase, PressCycleController
 from .preview_mesh_3d import build_sheet_preview_faces
 
 
+class _CandidateRejected(Exception):
+    """Stop one automatic trial after an OCC-confirmed blocking collision."""
+
+
 class MeshBudgetExpired(Exception):
     pass
 
@@ -473,9 +477,11 @@ def mesh_steps(*args, profile=None, **kwargs):
 
 def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
-                         panel_geometry=None, sheet_samples=None, profile=None):
+                         panel_geometry=None, sheet_samples=None, profile=None, stop_on_collision=False):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     start = perf_counter()
+    # Full sequences and collision visualisation always collect every finding.
+    stop_on_collision = stop_on_collision and len(order) == 1 and on_collision is None
 
     def check_budget():
         if perf_counter() - start >= budget_seconds:
@@ -704,10 +710,16 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                                     on_collision(result, component_shape, tool_shape, common)
                                 findings.append(result)
                                 reported.add(pair)
+                                if stop_on_collision and not unresolved:
+                                    raise _CandidateRejected
                         else:
                             unconfirmed_crossings += 1
                     samples += 1
             finished.append(operation_id)
+    except _CandidateRejected:
+        # Count the sampled pose, but never mark a partial cycle completed.
+        samples += 1
+        reason = "FIRST_CONFIRMED_COLLISION"
     except MeshBudgetExpired:
         reason = "TIME_BUDGET"
     except Exception as exc:

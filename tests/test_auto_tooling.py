@@ -87,6 +87,7 @@ class AutoToolingTest(unittest.TestCase):
                                        lambda *args: None, pinned=pinned)
         self.assertEqual(result, ({}, ["B02.1"], {}))
         self.assertEqual(screen.call_count, 1)
+        self.assertFalse(screen.call_args.kwargs["stop_on_collision"])
         checked = screen.call_args.kwargs["operation_tools"]["B02.1"]
         self.assertIs(checked, pinned["B02.1"])
         self.assertTrue(checked.punch.punch_reversed)
@@ -134,6 +135,33 @@ class AutoToolingTest(unittest.TestCase):
         self.assertTrue(panel._auto_plan[1]["B02"].punch.punch_reversed)
         self.assertIs(panel._auto_plan[1]["B02"], panel._auto_plan[2]["B02"])
         panel._set_collision_views.assert_called_once_with((), {})
+
+    def test_early_rejection_retries_reversed_and_never_approves_partial_cycle(self):
+        punch, _, die = self.tools
+        punch.punch_reversed = False
+        self.tools = [punch, die]
+        self.steps = self.steps[:1]
+        attempts = []
+
+        def check(session, cycle, order, operation_tools, **kw):
+            self.assertTrue(kw["stop_on_collision"])
+            turned = operation_tools["B02"].punch.punch_reversed
+            attempts.append(turned)
+            if turned:
+                return dict(samples=15, pending=[], findings=[], conditional_findings=[], unresolved=[])
+            return dict(samples=1, pending=["B02"], findings=[{"tool": "punch"}],
+                        conditional_findings=[], unresolved=[], reason="FIRST_CONFIRMED_COLLISION")
+
+        chosen, blocked, errors = self.select(check)
+        self.assertEqual(attempts, [False, True])
+        self.assertTrue(chosen["B02"].punch.punch_reversed)
+        self.assertFalse(blocked or errors)
+
+        def always_blocked(*args, **kw):
+            return dict(samples=1, pending=["B02"], findings=[{"tool": "punch"}],
+                        conditional_findings=[], unresolved=[], reason="FIRST_CONFIRMED_COLLISION")
+
+        self.assertEqual(self.select(always_blocked), ({}, ["B02"], {}))
 
     def test_retry_then_reuse_in_manual_order(self):
         calls = []
