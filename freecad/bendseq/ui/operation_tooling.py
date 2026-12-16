@@ -35,7 +35,6 @@ def show_editor(panel, step, core, gui, qt, embed):
     title = f"{tr('bend')} {op} · {tr('punch')} / {tr('die')}"
     dialog = qt.QDialog(panel)
     box = qt.QVBoxLayout(dialog)
-    box.addWidget(qt.QLabel(f"{tr('bend')} {op}  ·  {length:g} mm"))
     pickers = []
     for kind, key, color in ((ToolKind.PUNCH, "punch", "#bf7253"), (ToolKind.DIE, "die", "#428b90")):
         selected = getattr(current, key) or getattr(panel.tooling_setup, key)
@@ -83,7 +82,19 @@ def show_editor(panel, step, core, gui, qt, embed):
     follow.toggled.connect(spin.setDisabled)
     follow.toggled.connect(lambda checked: spin.setValue(length) if checked else None)
     box.addWidget(follow)
-    box.addWidget(spin)
+    line = qt.QLineEdit()
+    line.setObjectName("SMBS_BendLineLength")
+    line.setReadOnly(True)
+    line.setText(spin.locale().toString(length, "f", spin.decimals()) + spin.suffix())
+    lengths = qt.QGridLayout()
+    for column, (key, field) in enumerate((("tooling_ab652d22", spin), ("pdf_content_bend_axis", line))):
+        label = qt.QLabel(tr(key))
+        label.setWordWrap(True)
+        label.setBuddy(field)
+        lengths.addWidget(label, 0, column)
+        lengths.addWidget(field, 1, column)
+        lengths.setColumnStretch(column, 1)
+    box.addLayout(lengths)
     feedback = qt.QLabel()
     feedback.setWordWrap(True)
     box.addWidget(feedback)
