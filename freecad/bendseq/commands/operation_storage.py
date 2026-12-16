@@ -1,0 +1,69 @@
+"""Per-operation assignments for the native FCStd session attachment."""
+from dataclasses import replace
+from math import dist
+
+from ..core.kinematics2d.tooling_25d import ToolKind, ToolingError, ValidationStatus
+from ..integration.fcstd_session_store import tool_reference, matches_tool_reference
+
+
+def capture(panel):
+    tools = panel._operation_tools()  # Never persist rejected preview geometry.
+    rows = {}
+    for step in panel.session.controller.operation_steps:
+        op = step.operation_id
+        if op not in tools:
+            continue
+        setup = tools[op]
+        rows[op] = dict(pinned=op in panel._operation_overrides,
+                        punch=tool_reference(setup.punch), die=tool_reference(setup.die),
+                        virtual=bool(setup.match_active_bend_length),
+                        length_mm=setup.length_override_mm)
+    return rows
+
+
+def restore(panel, rows, warnings):
+    from ..ui.operation_tooling import operation_setup
+    from .auto_tooling import candidate_setup
+
+    profiles = {}
+    manual, automatic = {}, {}
+    base = panel.tooling_setup
+
+    def load(ref, kind):
+        key = (kind, ref["id"])
+        if key not in profiles:
+            profiles[key] = panel.tool_library.load_tool(ref["id"], kind, use_cache=False)
+        profile = profiles[key]
+        if (profile.validation_status == ValidationStatus.INVALID
+                or not matches_tool_reference(profile, ref)):
+            raise ValueError("Missing or modified profile: " + ref["id"])
+        return profile
+
+    for step in panel.session.controller.operation_steps:
+        op = step.operation_id
+        if op not in rows:
+            continue
+        row = rows[op]
+        # An empty or unavailable pair must not inherit the global defaults.
+        empty = type(base)(visible=False, match_active_bend_length=row["virtual"])
+        if row["punch"] is None:
+            automatic[op] = empty
+            continue
+        try:
+            punch = load(row["punch"], ToolKind.PUNCH)
+            die = load(row["die"], ToolKind.DIE)
+            length = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
+            if row["virtual"]:
+                setup = operation_setup(base, punch, die, length, row["length_mm"],
+                                        panel._virtual_clamps())
+            else:
+                setup = candidate_setup(replace(base, match_active_bend_length=False),
+                                        punch, die, length, panel._current_clamp_config())
+                if setup is None:
+                    raise ValueError("Tool assembly unavailable")
+            (manual if row["pinned"] else automatic)[op] = setup
+        except (ToolingError, OSError, ValueError, TypeError, KeyError) as exc:
+            warnings.append(f"{op}: {exc}")
+            automatic[op] = empty
+    panel._operation_overrides = manual
+    panel._auto_plan = (panel._tool_plan_key(), automatic, dict(automatic)) if automatic else None

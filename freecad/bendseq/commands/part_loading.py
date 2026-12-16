@@ -134,9 +134,33 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._configure_for_active_bend()
             self._set_playback_controls_enabled(True)
             self._update_tooling_status_label()
+            from ..integration.fcstd_session_store import StaleGeometryError
             restore_message = ""
             try:
                 restore_message = self._restore_embedded_smbs_json(doc)
+            except StaleGeometryError as exc:
+                from ..ui.localization import interface_language
+                from PySide import QtWidgets
+                _warn("Embedded SMBS state not restored: " + str(exc))
+                ru = interface_language() == "ru"
+                prompt = (
+                    "Геометрия изменилась. Старый план не применён. Разрешить замену "
+                    "старого плана новым при сохранении FCStd? При ответе «Нет» "
+                    "старый план останется в файле, новый план не сохранится."
+                    if ru else
+                    "Geometry changed. The previous plan was not applied. Replace it "
+                    "with the new plan when saving the FCStd? No keeps the old plan "
+                    "and prevents saving the new one."
+                )
+                box = QtWidgets.QMessageBox
+                allowed = box.question(self, "PressBrakeSim", prompt + "\n" + str(exc),
+                                       box.Yes | box.No, box.No) == box.Yes
+                self._smbs_allow_auto_embed = allowed
+                self._smbs_auto_embed_error = "" if allowed else str(exc)
+                restore_message = (("Новый план будет записан при сохранении FCStd."
+                                    if ru else "Save the FCStd to store the new plan.")
+                                   if allowed else tr("automatic_json_saving_is_unavailable", error=exc))
+                _desktop_debug_event("FCSTD_STALE_PLAN", reason=str(exc), replace_on_save=allowed)
             except Exception as exc:
                 # Changed geometry, wrong schema or damaged JSON must
                 # never overwrite the successfully loaded live session.

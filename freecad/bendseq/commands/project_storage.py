@@ -122,6 +122,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 retract_warning=self.retract_warning_checkbox.isChecked(),
                 saved_sequences=self._saved_full_sequences,
             )
+            from .operation_storage import capture
+            snapshot["tooling"]["operations"] = capture(self)
             write_included_json(document, snapshot)
             return snapshot
 
@@ -289,7 +291,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             opts = payload["tooling"]
             try:
                 self.tooling_setup.set_match_active_bend_length(
-                    True, self._active_bend_length_mm(),
+                    opts.get("match_active_bend_length", True), self._active_bend_length_mm(),
                 )
                 self.retract_warning_checkbox.setChecked(
                     bool(payload["simulation"]["retract_warning"])
@@ -320,6 +322,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                         warnings.append(tr("operation_cost") + str(key))
 
             self._refresh_tooling_combos()
+            from .operation_storage import restore
+            restore(self, opts.get("operations", {}), warnings)
             self._ensure_press_cycle_controller()
             try:
                 self._sync_tooling_to_active_bend()

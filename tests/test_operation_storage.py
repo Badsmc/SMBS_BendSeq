@@ -1,0 +1,152 @@
+"""Round trip the native project attachment and per-operation tooling."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace as NS
+from unittest import TestCase, skipUnless
+from unittest.mock import Mock
+import json
+
+from freecad.bendseq.commands.operation_storage import capture, restore
+from freecad.bendseq.integration import fcstd_session_store as store
+from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D, ToolKind, ValidationStatus
+from freecad.bendseq.core.kinematics2d.press_cycle import CycleConfig
+from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
+from freecad.bendseq.core.kinematics2d.staged_bends import StagedBendSequenceController
+
+try:
+    import FreeCAD as App
+    import Part
+except ImportError:
+    App = None
+
+
+class ProjectPlan(TestCase):
+    def setUp(self):
+        bends = [NS(bend_id=bid, fixed_panel=i, moving_panel=i+1,
+                    axis_xyz=((0, i, 0), (50, i, 0)), angle_deg=90)
+                 for i, bid in enumerate(("B01", "B02"))]
+        state = FoldState(NS(rooted=lambda _: bends, panels=range(3)), 0)
+        ctrl = StagedBendSequenceController(state, order=["B02", "B01"])
+        ctrl.add_prebend("B02", 35)
+        self.session = NS(controller=ctrl, fold_state=state, canonical_order=ctrl.canonical_order,
+                          bend_order=ctrl.order, panel_vertices_xy={"A": [(0,0),(50,0),(0,10)]})
+        self.profiles = {}
+        for key, kind in (("P", ToolKind.PUNCH), ("D", ToolKind.DIE)):
+            self.profiles[key] = NS(tool_id=key, name=key, kind=kind, source_file="",
+                validation_status=ValidationStatus.GEOMETRY_VERIFIED, to_dict=lambda k=key: {"id": k})
+        pair = ToolingSetup2D(punch=self.profiles["P"], die=self.profiles["D"],
+                              match_active_bend_length=True, length_override_mm=37.5)
+        self.panel = NS(session=self.session, tooling_setup=ToolingSetup2D(),
+            _operation_overrides={"B02.1": pair}, _tool_plan_key=lambda: "key",
+            _operation_tools=lambda: {"B02.1": pair, "B02.2": pair, "B01": ToolingSetup2D()},
+            _virtual_clamps=lambda: None,
+            tool_library=NS(load_tool=lambda key, *a, **kw: self.profiles[key]))
+
+    def test_assignment_modes_and_lengths(self):
+        rows = json.loads(json.dumps(capture(self.panel)))
+        warnings = []
+        restore(self.panel, rows, warnings)
+        self.assertEqual(warnings, [])
+        self.assertEqual(set(self.panel._operation_overrides), {"B02.1"})
+        self.assertEqual(self.panel._operation_overrides["B02.1"].length_override_mm, 37.5)
+        self.assertEqual(self.panel._auto_plan[1]["B02.2"].die.tool_id, "D")
+        self.assertIsNone(self.panel._auto_plan[1]["B01"].die)
+        self.profiles["P"].to_dict = lambda: {"id": "changed"}
+        restore(self.panel, rows, warnings)
+        self.assertTrue(warnings)
+        self.assertFalse(self.panel._operation_overrides)
+        self.assertIsNone(self.panel._auto_plan[1]["B02.1"].punch)
+
+    @skipUnless(App, "FreeCAD required")
+    def test_native_save_reopen(self):
+        with TemporaryDirectory() as folder:
+            path = str(Path(folder)/"plan.FCStd")
+            doc = App.newDocument()
+            try:
+                doc.addObject("Part::Feature", "Source").Shape = Part.makeBox(50, 25, 1)
+                doc.addObject("Part::Feature", "Unfold").Shape = Part.makeBox(50, 25, 1)
+                doc.recompute()
+                session = self.session
+                session.unfold_data = NS(source_object="Source", unfold_object="Unfold",
+                    source_face="Face1", k_factor_standard="ansi", thickness_mm=1,
+                    bends=[NS(bend_id=k, fold_angle_deg=90, radius_mm=1, inner_radius_mm=1,
+                              thickness_mm=1, bend_allowance_mm=2, length_mm=50,
+                              start_xyz=b.axis_xyz[0], end_xyz=b.axis_xyz[1])
+                           for k,b in session.fold_state.bends.items()])
+                payload = store.build_snapshot(session, doc, self.panel.tooling_setup, CycleConfig(),
+                    "FULL_CYCLE", manual_prefix=session.bend_order,
+                    manual_orientation_overrides={"B01": True},
+                    operation_orientation_overrides={"B02.1": True, "B02.2": False})
+                payload["tooling"]["operations"] = capture(self.panel)
+                from freecad.bendseq.commands.pressbrake_2d import _SMBSFCStdSaveObserver
+                from freecad.bendseq.commands.project_storage import project_storage_mixin
+                panel = project_storage_mixin(_SMBSFCStdSaveObserver)()
+                panel.__dict__.update(vars(self.panel))
+                panel._smbs_allow_auto_embed = True
+                panel._smbs_document_name = doc.Name
+                panel._smbs_fcstd_observer = None
+                panel._selected_operation_weights = lambda: NS(to_dict=lambda: {})
+                panel.cycle_config = CycleConfig()
+                panel.execution_mode = "FULL_CYCLE"
+                panel._manual_sequence_prefix = list(session.bend_order)
+                panel._manual_orientation_selection = lambda order: {}
+                panel._manual_orientation_order = ()
+                panel._manual_orientation_overrides = {"B01": True}
+                panel._manual_operation_orientation_overrides = {"B02.1": True, "B02.2": False}
+                panel._fast_advisory_orientation_keys = set()
+                panel.backgauge_model = None
+                panel._current_clamp_config = lambda: None
+                panel._last_manual_sequence_report = panel._embedded_diagnostics_history = None
+                panel.retract_warning_checkbox = NS(isChecked=lambda: False)
+                panel._saved_full_sequences = []
+                panel._register_embedded_smbs_observer()
+                try:
+                    doc.recompute()
+                    doc.saveAs(path)
+                    self.assertIsNotNone(doc.getObject(store.OBJECT_NAME))
+                    panel._manual_orientation_overrides["B01"] = False
+                    doc.save()
+                    payload["order"]["manual_orientation_overrides"]["B01"] = False
+                finally:
+                    App.removeDocumentObserver(panel._smbs_fcstd_observer)
+                App.closeDocument(doc.Name)
+                doc = App.openDocument(path)
+                data = store.read_included_json(doc)
+                order, prefix = store.validate_restore(data, session, doc)
+                self.assertEqual(order, ("B02", "B01"))
+                self.assertEqual(prefix, order)
+                self.assertEqual(data["order"], payload["order"])
+                session.controller.restore_operation_snapshot(data["order"]["operation_steps"])
+                self.assertEqual(session.controller.operation_steps[0].target_angle_deg, 35)
+                self.assertEqual(data["tooling"]["operations"], capture(self.panel))
+                # Recreate the live controller as on loading a new part.
+                session.controller = StagedBendSequenceController(session.fold_state)
+                session.reset_all_bends = session.controller.reset
+                session.set_bend_order = session.controller.set_bend_order
+                panel._operation_overrides = {}
+                panel._manual_sequence_prefix = []
+                panel._manual_orientation_overrides = {}
+                panel._manual_operation_orientation_overrides = {}
+                panel.timer = NS(isActive=lambda: False)
+                panel.playing = False
+                panel._active_bend_length_mm = lambda: 50
+                for field in ("_manual_preview_notice _backgauge_preview_cache _manual_3d_verdicts "
+                              "_manual_retract_verdicts _clear_manual_check_feedback _conditional_bends_status "
+                              "cycle_speed_spin set_cycle_config set_cycle_mode retract_warning_checkbox "
+                              "_refresh_tooling_combos _ensure_press_cycle_controller _sync_tooling_to_active_bend "
+                              "_populate_operations _configure_for_active_bend _draw_flat_pattern draw "
+                              "physical_check_result").split():
+                    setattr(panel, field, Mock())
+                panel._restore_embedded_smbs_json(doc)
+                self.assertEqual(panel._manual_sequence_prefix, list(order))
+                self.assertEqual(panel._manual_orientation_overrides, {"B01": False})
+                self.assertEqual(panel._manual_operation_orientation_overrides,
+                                 {"B02.1": True, "B02.2": False})
+                self.assertEqual(session.controller.operation_snapshot(), data["order"]["operation_steps"])
+                self.assertEqual(panel._operation_overrides["B02.1"].length_override_mm, 37.5)
+                self.assertEqual(panel._auto_plan[1]["B02.2"].punch.tool_id, "P")
+                doc.Source.Shape = Part.makeBox(52,25,1)
+                with self.assertRaisesRegex(store.StaleGeometryError, "source_brep_sha256"):
+                    store.validate_restore(data, session, doc)
+            finally:
+                App.closeDocument(doc.Name)

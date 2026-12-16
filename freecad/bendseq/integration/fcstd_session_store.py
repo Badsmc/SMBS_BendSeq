@@ -29,6 +29,10 @@ class EmbeddedSessionError(ValueError):
     """Invalid, unsupported, oversized or stale embedded SMBS data."""
 
 
+class StaleGeometryError(EmbeddedSessionError):
+    """Valid snapshot for a different geometry."""
+
+
 def _json_bytes(payload):
     try:
         return (json.dumps(
@@ -547,6 +551,26 @@ def decode_snapshot(raw):
         raise EmbeddedSessionError("Invalid execution mode")
     if type(tooling.get("segment_assembly_active", False)) is not bool:
         raise EmbeddedSessionError("Invalid segmented tooling setting")
+    rows = tooling.get("operations", {})
+    valid_ids = seen_ids if operation_steps else set(order)
+    if not isinstance(rows, dict) or not set(rows).issubset(valid_ids):
+        raise EmbeddedSessionError("Unknown tooling operation")
+    for row in rows.values():
+        if (not isinstance(row, dict) or type(row.get("virtual")) is not bool
+                or type(row.get("pinned")) is not bool
+                or not {"punch", "die", "length_mm"}.issubset(row)):
+            raise EmbeddedSessionError("Invalid operation tooling")
+        length = row["length_mm"]
+        if length is not None and (type(length) not in (float, int)
+                                   or not math.isfinite(length) or length <= 0):
+            raise EmbeddedSessionError("Invalid operation length")
+        if row["punch"] is None and row["die"] is None and not row["pinned"]:
+            continue
+        for ref in (row["punch"], row["die"]):
+            if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str)
+                    or not isinstance(ref.get("profile_sha256"), str)
+                    or len(ref["profile_sha256"]) != 64):
+                raise EmbeddedSessionError("Invalid operation tool reference")
     # Prior version-1 FCStd documents omit these optional sections.
     _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
@@ -565,11 +589,12 @@ def decode_snapshot(raw):
 def validate_restore(snapshot, session, document):
     """Return validated order and prefix, or fail before any live mutation."""
     saved_hash = snapshot["geometry"]["sha256"]
-    if (saved_hash != geometry_manifest(session, document)["sha256"]
+    live = geometry_manifest(session, document)
+    if (saved_hash != live["sha256"]
             and saved_hash != geometry_manifest(session, document, legacy_brep=True)["sha256"]):
-        raise EmbeddedSessionError(
-            "STALE_GEOMETRY: source model or SheetMetal bend data changed"
-        )
+        old = snapshot["geometry"]["data"]
+        changed = sorted(k for k, v in live["data"].items() if old.get(k) != v)
+        raise StaleGeometryError("STALE_GEOMETRY: " + ", ".join(changed))
     saved = snapshot["order"]
     current = tuple(str(x) for x in session.canonical_order)
     if set(saved["bend_ids"]) != set(current) or len(saved["bend_ids"]) != len(current):
