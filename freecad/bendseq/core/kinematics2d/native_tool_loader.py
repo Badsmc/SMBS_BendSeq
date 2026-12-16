@@ -16,6 +16,8 @@ No fixed coordinates or legacy tool filenames participate in this mapping.
 from __future__ import annotations
 
 import math
+from collections import OrderedDict
+from hashlib import sha256
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Optional, Sequence, Tuple
@@ -342,14 +344,41 @@ def _assemble_stock_sections(raw_cad_shape, tool_id, spans, placement_matrix):
     return assembly, tuple(sections)
 
 
-_NATIVE_DIE_CACHE: Dict[Tuple[Any, ...], LoadedTool] = {}
-_NATIVE_PUNCH_BASE_CACHE: Dict[Tuple[Any, ...], LoadedTool] = {}
+# Shared across tool kinds and virtual lengths, like the numeric mesh budget.
+_MAX_NATIVE_TOOLS = 12
+_NATIVE_TOOLS = OrderedDict()
 
 
 def clear_native_tool_cache() -> None:
-    """Clear in-memory native tool geometry cache."""
-    _NATIVE_DIE_CACHE.clear()
-    _NATIVE_PUNCH_BASE_CACHE.clear()
+    """Drop cached CAD models without touching active tool instances."""
+    _NATIVE_TOOLS.clear()
+
+
+def _tool_key(library, kind, path, offsets, spans, length, mode, reverse=None):
+    # Profile edits may preserve both timestamp and size. Hash only the JSON.
+    profile = library.profile_path(path.stem, kind)
+    try:
+        revision = sha256(profile.read_bytes()).digest()
+    except FileNotFoundError:
+        revision = None  # Legacy libraries derive the profile from FCStd.
+    stat = path.stat()
+    return (kind, path, stat.st_mtime_ns, stat.st_size, profile.resolve(), revision,
+            tuple(float(x) for x in (offsets or ())), spans, length, str(mode), reverse)
+
+
+def _cached_tool(key):
+    tool = _NATIVE_TOOLS.get(key)
+    if tool is not None:
+        _NATIVE_TOOLS.move_to_end(key)
+        return _clone_loaded_tool(tool)
+    return None
+
+
+def _remember_tool(key, tool):
+    _NATIVE_TOOLS[key] = _clone_loaded_tool(tool)
+    _NATIVE_TOOLS.move_to_end(key)
+    while len(_NATIVE_TOOLS) > _MAX_NATIVE_TOOLS:
+        _NATIVE_TOOLS.popitem(last=False)
 
 
 def _clone_loaded_tool(tool: LoadedTool) -> LoadedTool:
@@ -501,21 +530,13 @@ def load_native_die(
     is_virtual, section_spans_xm, resolved_mode, v_len_key = _length_options(
         p.stem, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode,
     )
-    lib_dir = library_root or p.parents[1]
-    cache_key = (
-        str(p),
-        int(p.stat().st_mtime_ns),
-        str(Path(lib_dir).expanduser().resolve()),
-        tuple(float(x) for x in (section_offsets_xm or ())),
-        section_spans_xm,
-        v_len_key,
-        str(resolved_mode),
-    )
-    cached_die = _NATIVE_DIE_CACHE.get(cache_key)
-    if cached_die is not None:
-        return _clone_loaded_tool(cached_die)
+    tool_lib = ToolLibrary25D(library_root or p.parents[1])
+    cache_key = _tool_key(tool_lib, ToolKind.DIE, p, section_offsets_xm,
+                          section_spans_xm, v_len_key, resolved_mode)
+    cached = _cached_tool(cache_key)
+    if cached is not None:
+        return cached
 
-    tool_lib = ToolLibrary25D(lib_dir)
     profile = tool_lib.load_tool(p.stem, ToolKind.DIE)
     if profile.die_datums is None:
         raise ValueError(f"MISSING_TOOLING_EVIDENCE: Die '{p.stem}' has no verified die_datums.")
@@ -605,7 +626,7 @@ def load_native_die(
             tool_length_mode=resolved_mode,
             validity_proof=(machine_shape, die_valid),
         )
-        _NATIVE_DIE_CACHE[cache_key] = _clone_loaded_tool(loaded_die)
+        _remember_tool(cache_key, loaded_die)
         return loaded_die
     finally:
         if doc.Name not in existing_documents:
@@ -641,24 +662,12 @@ def load_native_punch(
     is_virtual, section_spans_xm, resolved_mode, v_len_key = _length_options(
         p.stem, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode,
     )
-    lib_dir = library_root or p.parents[1]
-    tool_lib = ToolLibrary25D(lib_dir)
-    profile_path = tool_lib.profile_path(p.stem, ToolKind.PUNCH)
-    profile_revision = profile_path.stat().st_mtime_ns if profile_path.is_file() else None
-    cache_key = (
-        str(p),
-        int(p.stat().st_mtime_ns),
-        str(Path(lib_dir).expanduser().resolve()),
-        tuple(float(x) for x in (section_offsets_xm or ())),
-        section_spans_xm,
-        v_len_key,
-        str(resolved_mode),
-        profile_revision,
-        reverse_punch,
-    )
-    cached_base_punch = _NATIVE_PUNCH_BASE_CACHE.get(cache_key)
-    if cached_base_punch is not None:
-        return set_punch_ram_z(_clone_loaded_tool(cached_base_punch), float(ram_z_mm))
+    tool_lib = ToolLibrary25D(library_root or p.parents[1])
+    cache_key = _tool_key(tool_lib, ToolKind.PUNCH, p, section_offsets_xm,
+                          section_spans_xm, v_len_key, resolved_mode, reverse_punch)
+    cached = _cached_tool(cache_key)
+    if cached is not None:
+        return set_punch_ram_z(cached, float(ram_z_mm))
 
     profile = tool_lib.load_tool(p.stem, ToolKind.PUNCH)
     if profile.punch_datums is None:
@@ -734,7 +743,7 @@ def load_native_punch(
             ram_z_mm=float(ram_z_mm),
             punch_reversed=reverse_punch,
         )
-        _NATIVE_PUNCH_BASE_CACHE[cache_key] = _clone_loaded_tool(loaded_punch)
+        _remember_tool(cache_key, loaded_punch)
         return loaded_punch
     finally:
         if doc.Name not in existing_documents:
@@ -756,3 +765,4 @@ def set_punch_ram_z(punch: LoadedTool, ram_z_mm: float) -> LoadedTool:
     return replace(punch, machine_shape=machine_shape, ram_z_mm=z,
                    validity_proof=((machine_shape, proof[1]) if proof is not None
                                    and proof[0] is punch.machine_shape else None))
+
