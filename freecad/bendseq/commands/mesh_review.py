@@ -182,9 +182,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
 
             def start_check():
                 save_mesh_defaults(budget.value(), overlap.value())
-                self._run_mesh_sequence_check()
-                if self._qt_is_valid(export):
-                    refresh_export()
+                self._run_mesh_sequence_check(
+                    on_finished=lambda: refresh_export() if self._qt_is_valid(export) else None
+                )
 
             run.clicked.connect(start_check)
             export.clicked.connect(self._save_latest_mesh_collision)
@@ -226,100 +226,98 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 App.closeDocument(doc.Name)
                 QtWidgets.QMessageBox.warning(self, tr("error"), tr_message(exc))
 
-        def _run_mesh_sequence_check(self):
+        def _run_mesh_sequence_check(self, *, on_finished=None):
             if self.session is None or self.timer.isActive():
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                 return
-            from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
-
             if self._task_progress_busy:
                 return
-            self._set_task_result("Mesh", "running", tr("checking_for_collisions"))
-            self._set_task_busy(True)
-            try:
-                cycle = self._ensure_press_cycle_controller()
-                operations = self.session.controller.operation_steps
-                prefix = tuple(self._manual_sequence_prefix)
-                if prefix and not self.session.controller.has_stages:
-                    operations = operations[:len(prefix)]
+            from .screen_job import start_screen_job
+            start_screen_job(self, QtCore, QtWidgets, "Mesh", len(self.session.controller.operation_steps),
+                             self._mesh_check_steps, on_finished=on_finished)
 
-                def progress(index, count, operation):
-                    self.status.setText(f"Mesh: {index + 1}/{count} · {operation}")
-                    QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
+        def _mesh_check_steps(self, job):
+            from ..core.kinematics2d.mesh_sequence_screen import mesh_steps
+            cycle = self._ensure_press_cycle_controller()
+            operations = self.session.controller.operation_steps
+            prefix = tuple(self._manual_sequence_prefix)
+            if prefix and not self.session.controller.has_stages:
+                operations = operations[:len(prefix)]
 
-                from freecad.bendseq.ui.mesh_preferences import mesh_defaults
-                default_budget, default_overlap = mesh_defaults()
-                latest_collision = None
+            def progress(index, count, operation):
+                self.status.setText(f"Mesh: {index + 1}/{count} · {operation}")
+                job.progress(index, self.status.text(), count)
 
-                def capture_collision(hit, component, tool, common):
-                    nonlocal latest_collision
-                    latest_collision = (hit, component, tool, common)
+            from freecad.bendseq.ui.mesh_preferences import mesh_defaults
+            default_budget, default_overlap = mesh_defaults()
+            latest_collision = None
 
-                report = screen_mesh_sequence(
-                    self.session, cycle,
-                    tuple(step.operation_id for step in operations),
-                    budget_seconds=default_budget,
-                    min_overlap_mm3=default_overlap,
-                    progress=progress, on_collision=capture_collision,
-                    operation_tools=self._operation_tools(), virtual_clamps=self._virtual_clamps(),
-                )
-                self._latest_mesh_collision = latest_collision
-                _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
-                self._set_collision_views(
-                    tuple(report["findings"])
-                    + tuple({**hit, "conditional": True} for hit in report["conditional_findings"])
-                )
-                if self._mesh_collision_hits:
-                    self._collision_display_active = False
-                    self._show_next_mesh_collision()
-                else:
-                    self._update_3d_preview(force=True)
-                hits = len(report["findings"])
-                conditional = len(report["conditional_findings"])
-                unresolved = len(report["unresolved"])
-                if hits:
-                    state, summary = "error", tr("confirmed_collisions", count=hits)
-                elif report["pending"] or unresolved:
-                    state, summary = "warning", tr("the_check_is_incomplete")
-                elif conditional:
-                    state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
-                else:
-                    state, summary = "done", tr("no_collisions_found_at_the_checked_positions")
-                tool_names = {"punch": tr("punch_44f13e39"), "die": tr("die_f5194d67")}
-                findings = []
-                for label, entries in (
-                    (tr("collision_951bdd0b"), report["findings"]),
-                    (tr("end_zone_overlap"), report["conditional_findings"]),
-                    (tr("could_not_verify"), report["unresolved"]),
-                ):
-                    for item in entries:
-                        finding = (
-                            f"{tr(label)} — {item['operation']}, {tr(tool_names[item['tool']])}, "
-                            f"{item['component']}, {item['phase']}"
-                        )
-                        if item.get("reason"):
-                            finding += f" — {item['reason']}"
-                        findings.append(finding)
-                details = tr(
-                    "bends_checked_time_s",
-                    checked=len(report["completed"]), total=len(operations),
-                    seconds=report["elapsed_seconds"],
-                )
-                if report["pending"]:
-                    details += "\n" + tr("remaining", order=", ".join(report["pending"]))
-                    reason = report["reason"]
-                    if reason == "UNASSIGNED_TOOLING":
-                        reason = tr("auto_tooling_failed") + " " + ", ".join(report["unassigned"])
-                    details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
-                self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
-                self._mesh_task_result_identity = self._mesh_collision_identity
-                message = f"Mesh · {summary} {details}"
-                self.status.setText(message)
-                self.manual_check_summary.setText(message)
-            except (ValueError, RuntimeError, AttributeError) as exc:
-                self._set_task_result("Mesh", "error", tr("check_failed"), str(exc))
-                self.status.setText("Mesh: " + tr_message(exc))
-            finally:
-                self._set_task_busy(False)
+            def capture_collision(hit, component, tool, common):
+                nonlocal latest_collision
+                latest_collision = (hit, component, tool, common)
+
+            report = yield from mesh_steps(
+                self.session, cycle,
+                tuple(step.operation_id for step in operations),
+                budget_seconds=default_budget,
+                min_overlap_mm3=default_overlap,
+                progress=progress, on_collision=capture_collision,
+                operation_tools=self._operation_tools(), virtual_clamps=self._virtual_clamps(),
+            )
+            yield None  # Deliver any cancellation queued during the last CAD call.
+            job.before_commit()
+            self._latest_mesh_collision = latest_collision
+            _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
+            self._set_collision_views(
+                tuple(report["findings"])
+                + tuple({**hit, "conditional": True} for hit in report["conditional_findings"])
+            )
+            if self._mesh_collision_hits:
+                self._collision_display_active = False
+                self._show_next_mesh_collision()
+            else:
+                self._update_3d_preview(force=True)
+            hits = len(report["findings"])
+            conditional = len(report["conditional_findings"])
+            unresolved = len(report["unresolved"])
+            if hits:
+                state, summary = "error", tr("confirmed_collisions", count=hits)
+            elif report["pending"] or unresolved:
+                state, summary = "warning", tr("the_check_is_incomplete")
+            elif conditional:
+                state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
+            else:
+                state, summary = "done", tr("no_collisions_found_at_the_checked_positions")
+            tool_names = {"punch": tr("punch_44f13e39"), "die": tr("die_f5194d67")}
+            findings = []
+            for label, entries in (
+                (tr("collision_951bdd0b"), report["findings"]),
+                (tr("end_zone_overlap"), report["conditional_findings"]),
+                (tr("could_not_verify"), report["unresolved"]),
+            ):
+                for item in entries:
+                    finding = (
+                        f"{tr(label)} — {item['operation']}, {tr(tool_names[item['tool']])}, "
+                        f"{item['component']}, {item['phase']}"
+                    )
+                    if item.get("reason"):
+                        finding += f" — {item['reason']}"
+                    findings.append(finding)
+            details = tr(
+                "bends_checked_time_s",
+                checked=len(report["completed"]), total=len(operations),
+                seconds=report["elapsed_seconds"],
+            )
+            if report["pending"]:
+                details += "\n" + tr("remaining", order=", ".join(report["pending"]))
+                reason = report["reason"]
+                if reason == "UNASSIGNED_TOOLING":
+                    reason = tr("auto_tooling_failed") + " " + ", ".join(report["unassigned"])
+                details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
+            self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
+            self._mesh_task_result_identity = self._mesh_collision_identity
+            message = f"Mesh · {summary} {details}"
+            self.status.setText(message)
+            self.manual_check_summary.setText(message)
 
     return MeshReview
