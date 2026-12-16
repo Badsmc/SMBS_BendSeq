@@ -34,8 +34,8 @@ class FlangeDieTest(unittest.TestCase):
         self.assertEqual(check['unknown_bends'], ('B01',))
 
     def test_selection_refreshes_table_and_requests_notification(self):
-        source = Path(__file__).resolve().parents[1] / 'freecad/bendseq/commands/pressbrake_2d.py'
-        tree = ast.parse(source.read_text())
+        source = Path(__file__).resolve().parents[1] / 'freecad/bendseq/commands/tool_selection.py'
+        tree = ast.parse(source.read_text(encoding='utf-8'))
         method = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'select_die')
         statements = ast.unparse(method)
         self.assertIn('self._update_operations_visual_state()', statements)
@@ -45,7 +45,7 @@ class FlangeDieTest(unittest.TestCase):
         from types import MethodType
         from freecad.bendseq.ui.localization import tr
         source = Path(__file__).resolve().parents[1] / 'freecad/bendseq/commands/pressbrake_2d.py'
-        tree = ast.parse(source.read_text())
+        tree = ast.parse(source.read_text(encoding='utf-8'))
         method = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
                       and n.name == '_refresh_flange_warning')
         popups, events, display = [], [], {}
