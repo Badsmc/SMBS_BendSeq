@@ -16,6 +16,29 @@ from freecad.bendseq.ui.tool_segment_display import (
 )
 
 
+def _sheet_matrix(coin, placement):
+    """Express the machine placement in preview axes (-Y, X, Z).
+
+    Coin uses row vectors. Map the origin and three preview basis vectors
+    through the same placement as the collision viewer.
+    """
+    from math import isfinite
+
+    def project(point):
+        x, y, z = placement.apply(point)
+        return (-float(y), float(x), float(z))
+
+    origin = project((0., 0., 0.))
+    rows = []
+    for axis in ((0., -1., 0.), (1., 0., 0.), (0., 0., 1.)):
+        rows.extend(a - b for a, b in zip(project(axis), origin))
+        rows.append(0.)
+    rows.extend((*origin, 1.))
+    if not all(map(isfinite, rows)):
+        raise ValueError("Nonfinite sheet placement")
+    return coin.SbMatrix(*rows)
+
+
 def _document_is_open(app, name):
     """Check FreeCAD documents without getDocument's missing-name exception.
 
@@ -206,7 +229,11 @@ def create_coin_viewer(parent=None):
             self._machine = CoinMachineScene(coin)
             self._collision_count = 0
             self._root.addChild(self._machine.root)
-            self._root.addChild(self._sheet_root)
+            sheet = coin.SoSeparator()
+            self._sheet_motion = coin.SoMatrixTransform()
+            sheet.addChild(self._sheet_motion)
+            sheet.addChild(self._sheet_root)
+            self._root.addChild(sheet)
             self._root.addChild(self._tool_root)
             self._root.addChild(self._collision_root)
             if not self._native:
@@ -220,6 +247,8 @@ def create_coin_viewer(parent=None):
             self._last_sheet_face_count = 0
             self._sheet_topology = None
             self._last_faces = ()
+            self._sheet_style = None
+            self._sheet_placement = None
 
         def attach_document(self, name):
             """Create a dedicated temporary FreeCAD 3D document for animation.
@@ -350,8 +379,10 @@ def create_coin_viewer(parent=None):
             self._punch_motion = None
             self._initial_fit_done = False
             self._last_faces = ()
+            self._sheet_style = None
+            self._sheet_placement = None
 
-        def set_sheet_faces(self, faces, highlighted=(), transparency=0.0):
+        def set_sheet_faces(self, faces, highlighted=(), transparency=0.0, *, placement=None):
             """Batch persistent panel/bend meshes by material, not by face.
 
             In a 10-bend model this reduces per-frame Python/Pivy calls
@@ -360,6 +391,14 @@ def create_coin_viewer(parent=None):
             one GPU mesh, with -1 marking the end of each polygon.
             """
             highlighted = dict(highlighted) if isinstance(highlighted,dict) else dict.fromkeys(highlighted,1)
+            if placement is not None:
+                self._sheet_motion.matrix.setValue(_sheet_matrix(coin, placement))
+            else:
+                self._sheet_motion.matrix.setValue(coin.SbMatrix.identity())
+            self._sheet_placement = placement
+            style = (highlighted, float(transparency))
+            if isinstance(faces, tuple) and faces is self._last_faces and style == self._sheet_style:
+                return
             groups = {}
             drawable_faces = 0
             for face in faces:
@@ -415,6 +454,7 @@ def create_coin_viewer(parent=None):
 
             self._last_sheet_face_count = drawable_faces
             self._last_faces = faces
+            self._sheet_style = style
             if not self._initial_fit_done and faces:
                 self.reset_camera()
                 self._initial_fit_done = True
@@ -576,8 +616,12 @@ def create_coin_viewer(parent=None):
             is registered. Fit once after initial mesh, then leave the camera
             completely under user control until the next explicit Fit action.
             """
+            faces = self._last_faces
+            if self._sheet_placement is not None:
+                from ..core.kinematics2d.preview_mesh_3d import transform_preview_faces
+                faces = transform_preview_faces(faces, self._sheet_placement)
             points = [
-                p for face in self._last_faces for p in face.vertices
+                p for face in faces for p in face.vertices
             ]
             if whole_scene and not self._native:
                 bounds = self._coin.SoGetBoundingBoxAction(self._coin.SbViewportRegion(640, 480))
