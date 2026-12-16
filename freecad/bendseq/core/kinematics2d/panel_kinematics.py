@@ -94,6 +94,15 @@ class FoldState:
             transforms[bend.moving_panel] = local.then(transforms[bend.fixed_panel])
         return {p: transforms[p] for p in self.graph.panels}
 
+    def restore_angles(self, angles):
+        """Install a complete pose atomically, rebuilding the panel tree once."""
+        if angles.keys() != self.bends.keys():
+            raise KinematicsError("Pose must contain exactly the physical bends")
+        candidate = {bid: float(value) for bid, value in angles.items()}
+        transforms = self._compute_transforms(candidate)
+        self.angles = candidate
+        self.transforms = transforms
+
     def set_angle(self, bend_id, angle_deg):
         """Atomically set one bend to an absolute angle, preserving all other hinge states.
 
@@ -349,3 +358,4 @@ class FoldState:
 
     def snapshot(self):
         return {p: self.transforms[p] for p in self.graph.panels}
+

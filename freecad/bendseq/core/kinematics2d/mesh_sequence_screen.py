@@ -388,13 +388,17 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
 
     sequence = copy(preview_cycle.sequence)
     sequence.fold_state = copy(sequence.fold_state)
-    sequence.reset()
+    if start_index and hasattr(sequence, "seek_staged_operation_start"):
+        sequence.seek_staged_operation_start(start_index)
+    else:
+        # Plain sequence adapters used by headless callers.
+        sequence.reset()
+        if start_index:
+            for previous in sequence.operation_steps[:start_index]:
+                sequence.fold_state.set_angle(previous.bend_id, previous.target_angle_deg)
+            sequence.select_operation(start_index)
     from .segment_assembly_planner import punch_cutouts
     operation_tools = operation_tools or {}
-    for previous in sequence.operation_steps[:start_index] if start_index else ():
-        sequence.fold_state.set_angle(previous.bend_id, previous.target_angle_deg)
-    if start_index:
-        sequence.select_operation(start_index)
     fallback = getattr(preview_cycle, "manual_tooling", preview_cycle.tooling)
     tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
     tool_cache = {}

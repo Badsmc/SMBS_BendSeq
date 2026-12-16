@@ -173,7 +173,10 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 return
             self._stop_timer()
             self._machine_pose_fault = None
-            # Switch active bend while preserving the angles already achieved on previous bends
+            # A row jump starts that operation. Pausing or scrubbing the same
+            # row bypasses this path and retains its intermediate angle.
+            self.session.controller.seek_staged_operation_start(idx)
+            self.session.active_bend_index = idx
             pc = self._ensure_press_cycle_controller()
             if pc is not None:
                 pc.select_operation(idx)

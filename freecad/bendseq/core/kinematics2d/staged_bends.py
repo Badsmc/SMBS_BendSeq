@@ -398,12 +398,9 @@ class StagedBendSequenceController(BendSequenceController):
         self._sync_status_when_stopped()
 
     def seek_staged_operation_start(self, index: int) -> None:
-        """Replay the completed prefix so a selected stage can be scrubbed."""
-        self.operation_at(index)  # Validate before changing the pose.
-        self.fold_state.reset_all()
-        for bid, angle in self._state_for_prefix(index).items():
-            if abs(angle) > ANGLE_EPS:
-                self.fold_state.set_angle(bid, angle)
+        """Restore the start of a single, pre-bend or finish operation."""
+        self.operation_at(index)
+        self.fold_state.restore_angles(self._state_for_prefix(index))
         self._completed_steps = self.active_index = index
         self._sync_status_when_stopped()
 
@@ -435,3 +432,4 @@ class StagedBendSequenceController(BendSequenceController):
             f"{self.current_angle_deg:+.1f}° / {step.target_angle_deg:+.1f}° | "
             f"{self.status.value}"
         )
+
