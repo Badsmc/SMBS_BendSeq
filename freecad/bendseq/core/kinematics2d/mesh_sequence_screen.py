@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from threading import local
 from copy import copy
+from functools import partial
 from dataclasses import dataclass
 from math import isfinite
 from time import perf_counter
@@ -311,7 +312,47 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
     )
 
 
-def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
+def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled):
+    """Numeric data only. Keep the first crossing per pair in traversal order."""
+    def check():
+        if cancelled() or perf_counter() >= deadline:
+            raise MeshBudgetExpired
+
+    pairs = []
+    tested = set(reported)
+    for component, triangle in triangles:
+        check()
+        for kind, tree in trees:
+            pair = kind, component
+            if pair in tested:
+                continue
+            ram_z = stroke if kind == "punch" else 0.0
+            if _crosses_tool(triangle, tree, ram_z, check):
+                tested.add(pair)
+                pairs.append(pair)
+    return pairs
+
+
+def run_inline(steps):
+    """Drive the same screening pipeline for scripts and headless tests."""
+    value = error = None
+    while True:
+        try:
+            task = steps.throw(error) if error is not None else steps.send(value)
+        except StopIteration as result:
+            return result.value
+        error = None
+        try:
+            value = None if task is None else task(lambda: False)
+        except Exception as exc:
+            error = exc
+
+
+def screen_mesh_sequence(*args, **kwargs):
+    return run_inline(mesh_steps(*args, **kwargs))
+
+
+def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
                          panel_geometry=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
@@ -356,6 +397,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                 raise ValueError("Mesh sequence does not match the simulation order")
             if progress is not None:
                 progress(index, len(order), operation_id)
+            yield None
             source = operation_tools.get(operation_id, fallback)
             if operation_id in operation_tools and source.die is None:
                 unassigned.append(operation_id)
@@ -409,77 +451,79 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                             triangles.append(item)
                         if not triangles:
                             raise ValueError("Empty sheet mesh: " + operation_id)
-                        last_pose, last_triangles = pose, triangles
-                    tested = set()
+                        last_pose, last_triangles = pose, tuple(triangles)
+                    # Never pass live OCC shapes, Qt callbacks or the session to a worker.
+                    trees = tuple((kind, tree) for kind, (_, tree) in tools.items())
+                    pairs = yield partial(
+                        _crossing_pairs, tuple(last_triangles), trees, frozenset(reported),
+                        cycle.ram_z_mm, start + budget_seconds,
+                    )
+                    check_budget()
                     tool_shapes = {}
-                    for component, triangle in last_triangles:
+                    for kind, component in pairs:
+                        yield None
                         check_budget()
-                        for kind, (tool, tree) in tools.items():
-                            pair = kind, component
-                            if pair in tested or pair in reported:
-                                continue
-                            ram_z = cycle.ram_z_mm if kind == "punch" else 0.0
-                            if not _crosses_tool(triangle, tree, ram_z, check_budget):
-                                continue
-                            tested.add(pair)
-                            key = pair, pose, ram_z
-                            hit = {
-                                "operation": operation_id, "bend": bend_id,
-                                "phase": phase.value, "fraction": fraction,
-                                "tool": kind, "component": component,
-                                "ram_z_mm": cycle.ram_z_mm, "angle_deg": cycle.current_angle_deg,
-                            }
-                            try:
-                                if key not in confirmed:
-                                    if kind not in tool_shapes:
-                                        from .native_tool_loader import set_punch_ram_z
+                        pair = kind, component
+                        tool = tools[kind][0]
+                        ram_z = cycle.ram_z_mm if kind == "punch" else 0.0
+                        key = pair, pose, ram_z
+                        hit = {
+                            "operation": operation_id, "bend": bend_id,
+                            "phase": phase.value, "fraction": fraction,
+                            "tool": kind, "component": component,
+                            "ram_z_mm": cycle.ram_z_mm, "angle_deg": cycle.current_angle_deg,
+                        }
+                        try:
+                            if key not in confirmed:
+                                if kind not in tool_shapes:
+                                    from .native_tool_loader import set_punch_ram_z
 
-                                        tool_shapes[kind] = (
-                                            set_punch_ram_z(tool, ram_z).machine_shape
-                                            if kind == "punch" else tool.machine_shape
-                                        )
-                                    confirmed[key] = _confirm_crossing(
-                                        session, sequence.fold_state, component, placement,
-                                        tool_shapes[kind], panel_prisms, check_budget,
-                                        min_overlap_mm3=min_overlap_mm3,
-                                        end_zone_length=cutouts if kind == "punch" else None,
+                                    tool_shapes[kind] = (
+                                        set_punch_ram_z(tool, ram_z).machine_shape
+                                        if kind == "punch" else tool.machine_shape
                                     )
-                                    check_budget()
-                                volume, bounds, conditional, component_shape, tool_shape, common = confirmed[key]
-                            except MeshBudgetExpired:
-                                raise
-                            except Exception as exc:
-                                unresolved.append({**hit, "reason": str(exc)})
-                                continue
-                            if volume > min_overlap_mm3 and _is_forming_contact_sliver(
-                                kind, phase, component, bend_id, volume, bounds, fraction=fraction,
-                            ):
-                                forming_contact_slivers.append({
-                                    **hit, "occ_overlap_volume_mm3": volume,
-                                    "overlap_bbox_xyz_mm": bounds,
-                                })
-                            elif volume > min_overlap_mm3:
-                                result = {
-                                    **hit,
-                                    "occ_overlap_volume_mm3": volume,
-                                    "overlap_bbox_xyz_mm": bounds,
-                                    "sampled_machine_pose": {
-                                        "angles_deg": dict(sequence.fold_state.angles),
-                                        "rotation": placement.rotation,
-                                        "translation": placement.translation,
-                                    },
-                                }
-                                if conditional:
-                                    if pair not in conditional_reported:
-                                        conditional_findings.append(result)
-                                        conditional_reported.add(pair)
-                                else:
-                                    if on_collision is not None:
-                                        on_collision(result, component_shape, tool_shape, common)
-                                    findings.append(result)
-                                    reported.add(pair)
+                                confirmed[key] = _confirm_crossing(
+                                    session, sequence.fold_state, component, placement,
+                                    tool_shapes[kind], panel_prisms, check_budget,
+                                    min_overlap_mm3=min_overlap_mm3,
+                                    end_zone_length=cutouts if kind == "punch" else None,
+                                )
+                                check_budget()
+                            volume, bounds, conditional, component_shape, tool_shape, common = confirmed[key]
+                        except MeshBudgetExpired:
+                            raise
+                        except Exception as exc:
+                            unresolved.append({**hit, "reason": str(exc)})
+                            continue
+                        if volume > min_overlap_mm3 and _is_forming_contact_sliver(
+                            kind, phase, component, bend_id, volume, bounds, fraction=fraction,
+                        ):
+                            forming_contact_slivers.append({
+                                **hit, "occ_overlap_volume_mm3": volume,
+                                "overlap_bbox_xyz_mm": bounds,
+                            })
+                        elif volume > min_overlap_mm3:
+                            result = {
+                                **hit,
+                                "occ_overlap_volume_mm3": volume,
+                                "overlap_bbox_xyz_mm": bounds,
+                                "sampled_machine_pose": {
+                                    "angles_deg": dict(sequence.fold_state.angles),
+                                    "rotation": placement.rotation,
+                                    "translation": placement.translation,
+                                },
+                            }
+                            if conditional:
+                                if pair not in conditional_reported:
+                                    conditional_findings.append(result)
+                                    conditional_reported.add(pair)
                             else:
-                                unconfirmed_crossings += 1
+                                if on_collision is not None:
+                                    on_collision(result, component_shape, tool_shape, common)
+                                findings.append(result)
+                                reported.add(pair)
+                        else:
+                            unconfirmed_crossings += 1
                     samples += 1
             finished.append(operation_id)
     except MeshBudgetExpired:
