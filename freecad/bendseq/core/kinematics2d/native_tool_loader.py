@@ -390,6 +390,92 @@ def _clone_loaded_tool(tool: LoadedTool) -> LoadedTool:
     )
 
 
+def _length_options(tool_id, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode):
+    """Normalize and validate length inputs before looking up either tool cache."""
+    is_virtual = virtual_length_mm is not None
+    section_spans_xm = normalize_section_spans(section_spans_xm)
+    if section_spans_xm and (is_virtual or section_offsets_xm):
+        raise ValueError("stock sections cannot use virtual length or legacy offsets")
+    resolved_mode = (
+        tool_length_mode
+        if tool_length_mode is not None
+        else ("SEGMENT_ASSEMBLY" if section_spans_xm else
+              "ACTIVE_BEND_LENGTH" if is_virtual else "LIBRARY_FIXED")
+    )
+    v_len_key: Optional[float] = None
+    if is_virtual:
+        if (
+            isinstance(virtual_length_mm, bool)
+            or not isinstance(virtual_length_mm, (int, float))
+            or math.isnan(float(virtual_length_mm))
+            or math.isinf(float(virtual_length_mm))
+            or float(virtual_length_mm) <= 1e-3
+        ):
+            raise ValueError(
+                f"VIRTUAL_TOOL_CONSTRUCTION_FAILED: Invalid virtual_length_mm={virtual_length_mm!r} for {tool_id}"
+            )
+        v_len_key = round(float(virtual_length_mm), 6)
+    return is_virtual, section_spans_xm, resolved_mode, v_len_key
+
+
+def _assemble_machine_tool(cad_shape, base_machine_shape, tool_id, sec_len,
+                           section_spans_xm, section_offsets_xm, placement_matrix):
+    """Apply stock spans, legacy offsets or a centered single section."""
+    if section_spans_xm:
+        machine_shape, sections = _assemble_stock_sections(
+            cad_shape, tool_id, section_spans_xm,
+            placement_matrix,
+        )
+        span_xm = (section_spans_xm[0][0], section_spans_xm[-1][1])
+        total_len = sum(section.length_mm for section in sections)
+    elif section_offsets_xm and len(section_offsets_xm) > 1:
+        sections_list = []
+        fused_shape = None
+        for idx, off_x in enumerate(section_offsets_xm):
+            sec_shape = base_machine_shape.copy()
+            sec_mat = App.Matrix(1, 0, 0, off_x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+            sec_shape.transformShape(sec_mat)
+            fused_shape = sec_shape if fused_shape is None else fused_shape.fuse(sec_shape)
+            sec_span = (off_x - 0.5 * sec_len, off_x + 0.5 * sec_len)
+            sections_list.append(ToolSectionConfig(
+                section_id=f"{tool_id}_{idx+1}",
+                tool_id=tool_id,
+                length_mm=sec_len,
+                span_xm=sec_span,
+                offset_xm=off_x,
+            ))
+        total_len = sec_len * len(section_offsets_xm)
+        span_xm = (min(s.span_xm[0] for s in sections_list), max(s.span_xm[1] for s in sections_list))
+        machine_shape = fused_shape
+        sections = tuple(sections_list)
+    else:
+        total_len = sec_len
+        span_xm = (-0.5 * sec_len, 0.5 * sec_len)
+        machine_shape = base_machine_shape
+        sections = (ToolSectionConfig(
+            section_id=f"{tool_id}_1",
+            tool_id=tool_id,
+            length_mm=sec_len,
+            span_xm=span_xm,
+            offset_xm=0.0,
+        ),)
+    return machine_shape, sections, span_xm, total_len
+
+
+def _to_float(val: Any, default: Any = 0.0) -> float:
+    try:
+        if val not in (None, "", "NOT_SPECIFIED"):
+            return float(val)
+    except (ValueError, TypeError):
+        pass
+    try:
+        if default not in (None, "", "NOT_SPECIFIED"):
+            return float(default)
+    except (ValueError, TypeError):
+        pass
+    return 0.0
+
+
 def load_native_die(
     file_path: str | Path,
     library_root: Optional[str | Path] = None,
@@ -412,30 +498,9 @@ def load_native_die(
     if not HAS_FREECAD:
         raise RuntimeError("FreeCAD runtime is required to load native CAD die")
 
-    is_virtual = virtual_length_mm is not None
-    section_spans_xm = normalize_section_spans(section_spans_xm)
-    if section_spans_xm and (is_virtual or section_offsets_xm):
-        raise ValueError("stock sections cannot use virtual length or legacy offsets")
-    resolved_mode = (
-        tool_length_mode
-        if tool_length_mode is not None
-        else ("SEGMENT_ASSEMBLY" if section_spans_xm else
-              "ACTIVE_BEND_LENGTH" if is_virtual else "LIBRARY_FIXED")
+    is_virtual, section_spans_xm, resolved_mode, v_len_key = _length_options(
+        p.stem, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode,
     )
-    v_len_key: Optional[float] = None
-    if is_virtual:
-        if (
-            isinstance(virtual_length_mm, bool)
-            or not isinstance(virtual_length_mm, (int, float))
-            or math.isnan(float(virtual_length_mm))
-            or math.isinf(float(virtual_length_mm))
-            or float(virtual_length_mm) <= 1e-3
-        ):
-            raise ValueError(
-                f"VIRTUAL_TOOL_CONSTRUCTION_FAILED: Invalid virtual_length_mm={virtual_length_mm!r} for {p.stem}"
-            )
-        v_len_key = round(float(virtual_length_mm), 6)
-
     lib_dir = library_root or p.parents[1]
     cache_key = (
         str(p),
@@ -490,45 +555,10 @@ def load_native_die(
         if not base_machine_shape.isValid() or base_machine_shape.Volume <= 0:
             raise ValueError(f"Transformed die shape is invalid or non-solid: {p}")
 
-        # Multiple sections assembly if offsets provided
-        if section_spans_xm:
-            machine_shape, sections = _assemble_stock_sections(
-                cad_shape, p.stem, section_spans_xm,
-                lambda length: _matrix_for_die(origin_cad, length),
-            )
-            span_xm = (section_spans_xm[0][0], section_spans_xm[-1][1])
-            total_len = sum(section.length_mm for section in sections)
-        elif section_offsets_xm and len(section_offsets_xm) > 1:
-            sections_list = []
-            fused_shape = None
-            for idx, off_x in enumerate(section_offsets_xm):
-                sec_shape = base_machine_shape.copy()
-                sec_mat = App.Matrix(1, 0, 0, off_x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-                sec_shape.transformShape(sec_mat)
-                fused_shape = sec_shape if fused_shape is None else fused_shape.fuse(sec_shape)
-                sec_span = (off_x - 0.5 * sec_len, off_x + 0.5 * sec_len)
-                sections_list.append(ToolSectionConfig(
-                    section_id=f"{p.stem}_{idx+1}",
-                    tool_id=p.stem,
-                    length_mm=sec_len,
-                    span_xm=sec_span,
-                    offset_xm=off_x,
-                ))
-            total_len = sec_len * len(section_offsets_xm)
-            span_xm = (min(s.span_xm[0] for s in sections_list), max(s.span_xm[1] for s in sections_list))
-            machine_shape = fused_shape
-            sections = tuple(sections_list)
-        else:
-            total_len = sec_len
-            span_xm = (-0.5 * sec_len, 0.5 * sec_len)
-            machine_shape = base_machine_shape
-            sections = (ToolSectionConfig(
-                section_id=f"{p.stem}_1",
-                tool_id=p.stem,
-                length_mm=sec_len,
-                span_xm=span_xm,
-                offset_xm=0.0,
-            ),)
+        machine_shape, sections, span_xm, total_len = _assemble_machine_tool(
+            cad_shape, base_machine_shape, p.stem, sec_len, section_spans_xm, section_offsets_xm,
+            lambda length: _matrix_for_die(origin_cad, length),
+        )
 
         # Authoritative shoulder fillet center detection from machine solid:
         # The true kinematic die opening V_effective is 2 * y_shoulder_fillet_center
@@ -547,19 +577,6 @@ def load_native_die(
                 effective_v = float(2.0 * (sum(y_offs) / len(y_offs)))
         except Exception:
             pass
-
-        def _to_float(val: Any, default: Any = 0.0) -> float:
-            try:
-                if val not in (None, "", "NOT_SPECIFIED"):
-                    return float(val)
-            except (ValueError, TypeError):
-                pass
-            try:
-                if default not in (None, "", "NOT_SPECIFIED"):
-                    return float(default)
-            except (ValueError, TypeError):
-                pass
-            return 0.0
 
         sh_radius = _to_float(profile.shoulder_radius_mm, getattr(datums, "shoulder_radius_mm", 0.0))
 
@@ -621,30 +638,9 @@ def load_native_punch(
     if not HAS_FREECAD:
         raise RuntimeError("FreeCAD runtime is required to load native CAD punch")
 
-    is_virtual = virtual_length_mm is not None
-    section_spans_xm = normalize_section_spans(section_spans_xm)
-    if section_spans_xm and (is_virtual or section_offsets_xm):
-        raise ValueError("stock sections cannot use virtual length or legacy offsets")
-    resolved_mode = (
-        tool_length_mode
-        if tool_length_mode is not None
-        else ("SEGMENT_ASSEMBLY" if section_spans_xm else
-              "ACTIVE_BEND_LENGTH" if is_virtual else "LIBRARY_FIXED")
+    is_virtual, section_spans_xm, resolved_mode, v_len_key = _length_options(
+        p.stem, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode,
     )
-    v_len_key: Optional[float] = None
-    if is_virtual:
-        if (
-            isinstance(virtual_length_mm, bool)
-            or not isinstance(virtual_length_mm, (int, float))
-            or math.isnan(float(virtual_length_mm))
-            or math.isinf(float(virtual_length_mm))
-            or float(virtual_length_mm) <= 1e-3
-        ):
-            raise ValueError(
-                f"VIRTUAL_TOOL_CONSTRUCTION_FAILED: Invalid virtual_length_mm={virtual_length_mm!r} for {p.stem}"
-            )
-        v_len_key = round(float(virtual_length_mm), 6)
-
     lib_dir = library_root or p.parents[1]
     tool_lib = ToolLibrary25D(lib_dir)
     profile_path = tool_lib.profile_path(p.stem, ToolKind.PUNCH)
@@ -705,58 +701,10 @@ def load_native_punch(
         if not base_machine_shape.isValid() or base_machine_shape.Volume <= 0:
             raise ValueError(f"Transformed punch shape is invalid or non-solid: {p}")
 
-        # Multiple sections assembly if offsets provided
-        if section_spans_xm:
-            machine_shape, sections = _assemble_stock_sections(
-                cad_shape, p.stem, section_spans_xm,
-                lambda length: _matrix_for_punch(origin_cad, length, ram_z_mm, reverse_punch=reverse_punch),
-            )
-            span_xm = (section_spans_xm[0][0], section_spans_xm[-1][1])
-            total_len = sum(section.length_mm for section in sections)
-        elif section_offsets_xm and len(section_offsets_xm) > 1:
-            sections_list = []
-            fused_shape = None
-            for idx, off_x in enumerate(section_offsets_xm):
-                sec_shape = base_machine_shape.copy()
-                sec_mat = App.Matrix(1, 0, 0, off_x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-                sec_shape.transformShape(sec_mat)
-                fused_shape = sec_shape if fused_shape is None else fused_shape.fuse(sec_shape)
-                sec_span = (off_x - 0.5 * sec_len, off_x + 0.5 * sec_len)
-                sections_list.append(ToolSectionConfig(
-                    section_id=f"{p.stem}_{idx+1}",
-                    tool_id=p.stem,
-                    length_mm=sec_len,
-                    span_xm=sec_span,
-                    offset_xm=off_x,
-                ))
-            total_len = sec_len * len(section_offsets_xm)
-            span_xm = (min(s.span_xm[0] for s in sections_list), max(s.span_xm[1] for s in sections_list))
-            machine_shape = fused_shape
-            sections = tuple(sections_list)
-        else:
-            total_len = sec_len
-            span_xm = (-0.5 * sec_len, 0.5 * sec_len)
-            machine_shape = base_machine_shape
-            sections = (ToolSectionConfig(
-                section_id=f"{p.stem}_1",
-                tool_id=p.stem,
-                length_mm=sec_len,
-                span_xm=span_xm,
-                offset_xm=0.0,
-            ),)
-
-        def _to_float(val: Any, default: Any = 0.0) -> float:
-            try:
-                if val not in (None, "", "NOT_SPECIFIED"):
-                    return float(val)
-            except (ValueError, TypeError):
-                pass
-            try:
-                if default not in (None, "", "NOT_SPECIFIED"):
-                    return float(default)
-            except (ValueError, TypeError):
-                pass
-            return 0.0
+        machine_shape, sections, span_xm, total_len = _assemble_machine_tool(
+            cad_shape, base_machine_shape, p.stem, sec_len, section_spans_xm, section_offsets_xm,
+            lambda length: _matrix_for_punch(origin_cad, length, ram_z_mm, reverse_punch=reverse_punch),
+        )
 
         tip_r = _to_float(profile.tip_radius_mm, getattr(datums, "tip_radius_mm", 0.0))
 
