@@ -20,7 +20,7 @@ def _resources(stage):
                 **memory_sample())
 
 
-def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
+def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, planner=None):
     same = all(getattr(base, kind) == tool for kind, tool in
                (("punch", punch), ("die", die)))
     setup = replace(base, punch=punch, die=die, active_bend_length_mm=length)
@@ -43,7 +43,8 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
             from ..user_data_migration import relocated_path
             stock = [read_inventory(relocated_path(t.source_file)) for t in (punch, die)]
             if all(stock):
-                plan = plan_pair_for_bend(*stock, length, clamps, full_coverage=True)
+                plan = (planner(*stock, length) if planner is not None else
+                        plan_pair_for_bend(*stock, length, clamps, full_coverage=True))
                 if plan["status"] != "ASSEMBLY_CANDIDATE_UNVERIFIED":
                     if plan["status"] == "ASSEMBLY_SEARCH_LIMIT":
                         raise ValueError(plan["status"])
@@ -73,6 +74,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     chosen, blocked, incomplete = {}, [], {}
     base = getattr(cycle, "manual_tooling", cycle.tooling)
     panel_geometry = PanelGeometry()
+    planner = None
+    if clamps is not None and not base.match_active_bend_length:
+        from ..core.kinematics2d.segment_assembly_planner import selection_planner
+        planner = selection_planner(clamps)
     preferred = base
     if is_debug_log_enabled():
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
@@ -108,7 +113,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     yield None
                 try:
                     failure = {"required_mm": length}
-                    setup = fixed or candidate_setup(base, punch, die, length, clamps, failure=failure)
+                    setup = fixed or candidate_setup(base, punch, die, length, clamps, failure=failure, planner=planner)
                     if setup is None:
                         record(punch, die, failure["reason"], failure)
                         if stock_failures is not None:

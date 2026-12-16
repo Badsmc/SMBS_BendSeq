@@ -444,6 +444,10 @@ def plan_pair_for_bend(punch_inventory, die_inventory, bend_length_mm,
     d_solutions, d_limited = _segment_combinations(die_inventory, bend_length_mm, allowance_mm)
     punch = plan_punch_for_bend(punch_inventory, bend_length_mm, clamps, allowance_mm,
                                 full_coverage=full_coverage)
+    return _combine_pair(punch, d_solutions, d_limited, bend_length_mm)
+
+
+def _combine_pair(punch, d_solutions, d_limited, bend_length_mm):
     if not d_solutions:
         status = ("NO_INVENTORY_COMBINATION"
                   if not d_limited or punch["status"] == "NO_INVENTORY_COMBINATION"
@@ -460,3 +464,33 @@ def plan_pair_for_bend(punch_inventory, die_inventory, bend_length_mm,
             die_positions.append({"length_mm": length, "start_x_mm": die_cursor, "end_x_mm": end})
             die_cursor = end
     return {**punch, "die_total_mm": d_total, "die_segments": die_positions}
+
+
+
+def selection_planner(clamps):
+    """Reuse independent full-coverage plans within one automatic selection."""
+    from copy import deepcopy
+    from functools import lru_cache
+
+    def stock_key(rows):
+        return tuple((row["length_mm"], row["quantity"]) for row in validate_inventory(rows))
+
+    def inventory(key):
+        return [dict(length_mm=size, quantity=count) for size, count in key]
+
+    @lru_cache(maxsize=64)
+    def punch_plan(stock, length):
+        return plan_punch_for_bend(inventory(stock), length, clamps, full_coverage=True)
+
+    @lru_cache(maxsize=64)
+    def die_plan(stock, length):
+        solutions, limited = _segment_combinations(inventory(stock), length, 15.0)
+        return solutions[:1], limited
+
+    def plan(punch, die, length):
+        solutions, limited = die_plan(stock_key(die), length)
+        # Keep mutable segment lists private to each candidate.
+        result = deepcopy(punch_plan(stock_key(punch), length))
+        return _combine_pair(result, solutions, limited, length)
+
+    return plan

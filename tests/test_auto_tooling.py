@@ -262,6 +262,23 @@ class AutoToolingTest(unittest.TestCase):
             cache.remember(i, (i,))
         self.assertEqual(len(cache.poses), 12)
 
+    def test_selection_reuses_only_identical_segment_plans(self):
+        from freecad.bendseq.core.kinematics2d import segment_assembly_planner as assembly
+        clamps = assembly.ClampConfig.from_defaults((-100, 100))
+        plan = assembly.selection_planner(clamps)
+        stock = [dict(length_mm=200, quantity=1)]
+        short = [dict(length_mm=190, quantity=1)]
+        cases = [(stock, stock, 195), (stock, short, 195), (short, stock, 195),
+                 (stock, stock, 196), (stock, stock, 195)]
+        expected = [assembly.plan_pair_for_bend(*args, clamps, full_coverage=True) for args in cases]
+        with patch.object(assembly, "plan_punch_for_bend", wraps=assembly.plan_punch_for_bend) as punch:
+            actual = [plan(*args) for args in cases]
+            self.assertEqual(punch.call_count, 3)
+        self.assertEqual(actual, expected)
+        self.assertIsNot(actual[0]["punch_segments"], actual[-1]["punch_segments"])
+        stock[0]["quantity"] = 0
+        self.assertEqual(plan(stock, short, 195)["status"], "NO_INVENTORY_COMBINATION")
+
     def test_auto_requires_full_coverage_before_ranking_stock(self):
         from freecad.bendseq.core.kinematics2d.segment_assembly_planner import (
             ClampConfig, plan_pair_for_bend,
