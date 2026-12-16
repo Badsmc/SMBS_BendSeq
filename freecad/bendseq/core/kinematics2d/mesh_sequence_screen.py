@@ -1,4 +1,6 @@
 """Time-budgeted triangle surface screen for the press-cycle poses."""
+from collections import OrderedDict
+from threading import local
 from copy import copy
 from dataclasses import dataclass
 from math import isfinite
@@ -95,7 +97,42 @@ def _crosses_tool(triangle, tree, ram_z, check_budget):
     return False
 
 
-def native_tool_meshes(tooling, virtual_length, check_budget=lambda: None):
+_mesh_state = local()
+_MAX_TOOLS = 12
+_MAX_TRIANGLES = 60000
+
+
+def _prepared_mesh(kind, tool, check_budget, need_tree):
+    """Reuse immutable local triangles and BVH, never mutable CAD shapes."""
+    check_budget()
+    cache = getattr(_mesh_state, "cache", None)
+    if cache is None:
+        cache = _mesh_state.cache = OrderedDict()
+    generation = getattr(tool, "mesh_generation", None)
+    key = (generation, kind, getattr(tool, "ram_z_mm", 0.0))
+    cached = cache.get(key)
+    if cached is None:
+        vertices, facets = tool.machine_shape.tessellate(0.1)
+        check_budget()
+        points = [(float(v.x), float(v.y), float(v.z)) for v in vertices]
+        if not facets or not all(isfinite(c) for p in points for c in p):
+            raise ValueError("Invalid tooling mesh: " + kind)
+        triangles = tuple(tuple(points[i] for i in facet) for facet in facets)
+        tree = None
+    else:
+        triangles, tree = cached
+    if need_tree and tree is None:
+        tree = _tree([(_bounds(t), t) for t in triangles], check_budget)
+    check_budget()
+    if generation is not None and len(triangles) <= _MAX_TRIANGLES:
+        cache[key] = (triangles, tree)
+        cache.move_to_end(key)
+        while len(cache) > _MAX_TOOLS or sum(len(v[0]) for v in cache.values()) > _MAX_TRIANGLES:
+            cache.popitem(last=False)
+    return triangles, tree
+
+
+def _native_tools(tooling, virtual_length, check_budget=lambda: None):
     """Load the same machine-space CAD mesh for collision screening and display.
 
     The punch mesh is at ram Z=0. Both consumers apply the saved ram height
@@ -112,18 +149,19 @@ def native_tool_meshes(tooling, virtual_length, check_budget=lambda: None):
             raise ValueError("No verified FCStd for " + kind)
         tool = load(path, virtual_length_mm=virtual_length, **native_section_options(tooling, kind))
         check_budget()
-        vertices, facets = tool.machine_shape.tessellate(0.1)
-        check_budget()
-        points = [(float(v.x), float(v.y), float(v.z)) for v in vertices]
-        if not facets or not all(isfinite(c) for p in points for c in p):
-            raise ValueError("Invalid tooling mesh: " + kind)
-        yield kind, tool, tuple(tuple(points[i] for i in facet) for facet in facets)
+        yield kind, tool
+
+
+def native_tool_meshes(tooling, virtual_length, check_budget=lambda: None):
+    for kind, tool in _native_tools(tooling, virtual_length, check_budget):
+        triangles, _ = _prepared_mesh(kind, tool, check_budget, False)
+        yield kind, tool, triangles
 
 
 def _native_tool_trees(tooling, virtual_length, check_budget):
     return {
-        kind: (tool, _tree([(_bounds(t), t) for t in triangles], check_budget))
-        for kind, tool, triangles in native_tool_meshes(tooling, virtual_length, check_budget)
+        kind: (tool, _prepared_mesh(kind, tool, check_budget, True)[1])
+        for kind, tool in _native_tools(tooling, virtual_length, check_budget)
     }
 
 
