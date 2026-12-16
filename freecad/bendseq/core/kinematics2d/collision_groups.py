@@ -33,8 +33,7 @@ def representative_hit(group):
 def sample_state(graph, fixed_panel, hit):
     state = FoldState(graph,fixed_panel)
     pose = hit["sampled_machine_pose"]
-    for bid, angle in pose["angles_deg"].items():
-        state.set_angle(bid,angle)
+    state.restore_angles({**state.angles, **pose["angles_deg"]})
     return state, PlacementTransform3D(tuple(tuple(row) for row in pose["rotation"]),
                                       tuple(pose["translation"]))
 
@@ -65,13 +64,18 @@ def remap_corners(corners, source, target):
 def projected_zones(graph, fixed_panel, group, reference=None, *, grouped=True):
     reference = reference or representative_hit(group)
     target, target_place = sample_state(graph,fixed_panel,reference)
+    # Adjacent findings often belong to one sampled sheet pose.
+    previous_pose = reference["sampled_machine_pose"]
+    source, source_place = target, target_place
     result = []
     for hit in group:
         component = hit["component"]
         corners = bbox_corners(hit.get("overlap_bbox_xyz_mm"))
         mapped = False
         if hit is not reference and grouped and corners:
-            source,source_place = sample_state(graph,fixed_panel,hit)
+            if hit["sampled_machine_pose"] != previous_pose:
+                source, source_place = sample_state(graph, fixed_panel, hit)
+                previous_pose = hit["sampled_machine_pose"]
             if component in target.transforms and component in source.transforms:
                 panel = component
             elif (component in target.bends and component in source.bends

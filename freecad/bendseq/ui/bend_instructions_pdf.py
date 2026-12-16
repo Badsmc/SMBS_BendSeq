@@ -4,6 +4,8 @@ from html import escape
 from .operator_view import project as _project, depth
 from .pdf_surfaces import flat_surfaces
 from math import dist
+from functools import lru_cache
+from time import perf_counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -91,18 +93,18 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
     image = gui.QImage(600, 270, gui.QImage.Format_RGB32)
     image.fill(gui.QColor("#f3f6fa"))
     painter = gui.QPainter(image)
-    ordered = sorted(flat_surfaces(visible_faces(faces, options)), key=lambda f: sum(
-        depth(v) for v in f.vertices
-    ) / len(f.vertices))
     try:
         painter.setRenderHint(gui.QPainter.Antialiasing)
         section_inset = options.includes("part_inset") and options.right_view == "section"
         inset = options.includes("part_inset") and options.shows("part") and bool(sheet_faces)
+        ordered = sorted(flat_surfaces(visible_faces(faces, options)),
+                         key=lambda f: sum(depth(v) for v in f.vertices) / len(f.vertices))
         views = [(0, 350 if section_inset else 420 if inset else 600, extent, ordered)]
         if inset and not section_inset:
-            views.append((428, 172, part_extent, sorted(flat_surfaces(visible_faces(sheet_faces, options)), key=lambda f: sum(
-                depth(v) for v in f.vertices
-            ) / len(f.vertices))))
+            # All part faces in an export scene come from this sheet. The
+            # surface join is layer-local, so its depth order is unchanged.
+            views.append((428, 172, part_extent, [f for f in ordered if face_layer(f) == "part"]))
+        styles = {}
         for offset, width, bounds, visible in views:
             left, top, right, bottom = bounds
             scale = min((width - 24) / max(1, right - left), 246 / max(1, bottom - top))
@@ -125,27 +127,31 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
                     path.addPolygon(gui.QPolygonF([point(v) for v in ring]))
                     path.closeSubpath()
                 kind = face.kind.split("_", 1)[0]
-                color = _COLORS.get(kind)
-                if kind in ("punch", "die") and getattr(options, kind + "_segments"):
-                    color = gui.QColor.fromRgbF(*segment_color(kind, face.section_index)).name()
                 highlighted = offset > 0 and face.identifier == active_bend
-                if face.kind == "collision_conditional":
-                    color = "#ef8c32"
-                fill = gui.QColor("#ee9850" if highlighted and layer != "collision" else color or "#bdd2ea")
-                if face.kind == "punch_conditional":
-                    fill = gui.QColor("#ef990c")
-                    fill.setAlpha(round(options.alpha(layer) * 0.28))
-                else:
-                    fill.setAlpha(options.alpha(layer))
+                key = (face.kind, face.section_index if kind in ("punch", "die") else None, highlighted)
+                if key not in styles:
+                    color = _COLORS.get(kind)
+                    if kind in ("punch", "die") and getattr(options, kind + "_segments"):
+                        color = gui.QColor.fromRgbF(*segment_color(kind, face.section_index)).name()
+                    if face.kind == "collision_conditional":
+                        color = "#ef8c32"
+                    fill = gui.QColor("#ee9850" if highlighted and layer != "collision" else color or "#bdd2ea")
+                    if face.kind == "punch_conditional":
+                        fill = gui.QColor("#ef990c")
+                        fill.setAlpha(round(options.alpha(layer) * 0.28))
+                    else:
+                        fill.setAlpha(options.alpha(layer))
+                    ink = gui.QColor(("#b96510" if face.kind == "collision_conditional" else "#bb1111") if layer == "collision" else "#283748" if color else "#476389")
+                    if face.kind == "punch_conditional":
+                        ink = gui.QColor("#bd7908")
+                    ink.setAlpha(round(options.alpha(layer) * (0.32 if face.kind == "punch_conditional" else 1)))
+                    outline = (layer in ("part", "collision") or
+                               layer in ("punch", "die") and getattr(options, layer + "_segments"))
+                    pen = gui.QPen(ink, 1.2 if layer == "collision" else 0.6) if outline else core.Qt.NoPen
+                    styles[key] = (fill, pen)
+                fill, pen = styles[key]
                 painter.setBrush(fill)
-                ink = gui.QColor(("#b96510" if face.kind == "collision_conditional" else "#bb1111") if layer == "collision" else "#283748" if color else "#476389")
-                if face.kind == "punch_conditional":
-                    ink = gui.QColor("#bd7908")
-                ink.setAlpha(round(options.alpha(layer) * (0.32 if face.kind == "punch_conditional" else 1)))
-                outline = (layer in ("part", "collision") or
-                           layer in ("punch", "die") and getattr(options, layer + "_segments"))
-                painter.setPen(gui.QPen(ink, 1.2 if layer == "collision" else 0.6)
-                               if outline else core.Qt.NoPen)
+                painter.setPen(pen)
                 painter.drawPath(path)
             if offset == 0 and options.includes("bend_axis"):
                 painter.setPen(gui.QPen(gui.QColor("#147363"), 1.4, core.Qt.DashLine))
@@ -175,7 +181,10 @@ def _mesh_faces(mesh, kind, offset):
 def _cached_meshes(cache, tooling, length):
     virtual = length if tooling.match_active_bend_length else None
     key = (id(tooling.punch), id(tooling.die), tooling.punch_section_spans_xm,
-           tooling.die_section_spans_xm, virtual)
+           tooling.die_section_spans_xm, virtual,
+           tuple(tooling.punch_section_offsets_xm or ()),
+           tuple(tooling.die_section_offsets_xm or ()),
+           bool(getattr(tooling.punch, "punch_reversed", False)))
     if key not in cache:
         cache[key] = ()
         if _source_path(tooling.punch) is not None and _source_path(tooling.die) is not None:
@@ -623,6 +632,17 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
 
 def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positions_per_page=1, large_first=False, options=None):
     """Export one setup page per operation without modifying the active document."""
+    from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
+    started = perf_counter()
+    timing = {}
+    checkpoint = started
+
+    def mark(name):
+        nonlocal checkpoint
+        now = perf_counter()
+        timing[name] = round(now - checkpoint, 5)
+        checkpoint = now
+
     options = options or PdfOptions(positions_per_page=positions_per_page,large_first=large_first)
     if not options.has_content():
         raise ValueError("Select at least one PDF section.")
@@ -699,12 +719,22 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 parts = ((), ())
             assigned[op.operation_id] = replace(manual, virtual_segments=parts, active_bend_length_mm=span)
 
+    # Scope the caches to one export. Never retain a previous machine or
+    # substitute another height for an exact recorded position.
+    @lru_cache(maxsize=2)
+    def bed_at(z):
+        return _mesh_faces(frame, "frame", (0, 0, z)) if frame else ()
+
+    @lru_cache(maxsize=2)
+    def beam_at(z):
+        return _mesh_faces(beam, "frame", (0, 0, z)) if beam else ()
+
     def machine_for(tooling):
         die_outline, _ = tooling.die_polygons_machine() if tooling.die is not None else ((), ())
         punch_outline, _ = tooling.punch_polygons_machine() if tooling.punch is not None else ((), ())
         bed_z = min((z for _, z in die_outline), default=0.0)
         punch_top = max((z for _, z in punch_outline), default=0.0) - tooling.ram_z_mm
-        bed_faces = _mesh_faces(frame, "frame", (0, 0, bed_z)) if frame else ()
+        bed_faces = bed_at(bed_z)
         return bed_faces, bed_z, punch_outline, punch_top
 
     native_by_length = {}
@@ -721,6 +751,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
     gauges = []
+    mark("setup")
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
         if not options.includes("cards"):
             if not (options.includes("reference") and options.includes("gauge_text")
@@ -782,10 +813,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                 ) if gauge and stop is not None else ()
             scenes = []
             for sheet, ram_z in ((before, upper_z), (after, bottom_z)):
-                mounts = ()
                 beam_z = ram_z + punch_top + clamp_height if punch_outline else bed_z + rest_z
-                if beam:
-                    mounts = _mesh_faces(beam, "frame", (0, 0, beam_z))
+                mounts = beam_at(beam_z)
                 clamps = _clamp_faces(clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
                 tools = (build_tool_preview_faces(
                     tooling, active_bend_length_mm=length, punch_ram_z_mm=ram_z,
@@ -865,6 +894,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                rejected_tool=operation.operation_id in rejected,
                                section_note=section_note, warnings=card_warnings, wide=wide)
         pages.append((html, (x, y, width, height), 1000 if wide else 670))
+    mark("operation_cards")
     collision_pages = []
     if options.shows("collision"):
         from freecad.bendseq.core.kinematics2d.collision_groups import collision_groups, representative_hit
@@ -892,6 +922,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run Mesh to obtain current sampled evidence.</p>')
 
     reference = []
+    mark("collision_pages")
     flat = _flat_html(session, operations, qt_core, gui, diagrams) if options.includes("flat_pattern") else ""
     if options.includes("reference"):
         drawing = Path(suggested_pdf_path(workspace)).stem
@@ -901,6 +932,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     document.setHtml("<html><body></body></html>")
     for name, image in diagrams:
         document.addResource(gui.QTextDocument.ImageResource, qt_core.QUrl(name), image)
+    mark("overview_and_resources")
     destination = Path(path).absolute()
     with TemporaryDirectory(dir=destination.parent) as tmp:
         output = Path(tmp) / "bend-instructions.pdf"
@@ -950,3 +982,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if stream.read(5) != b"%PDF-":
                 raise OSError(tr("could_not_save_the_pdf"))
         output.replace(destination)
+    mark("write_pdf")
+    if is_debug_log_enabled():
+        debug_event("PDF_EXPORT_TIMING", seconds=timing, operations=len(operations),
+                    diagrams=len(diagrams), pages=len(sheets), bed_reuses=bed_at.cache_info().hits,
+                    beam_reuses=beam_at.cache_info().hits)
