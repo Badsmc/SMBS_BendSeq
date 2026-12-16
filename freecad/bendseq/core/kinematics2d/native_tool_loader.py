@@ -16,7 +16,7 @@ No fixed coordinates or legacy tool filenames participate in this mapping.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Optional, Sequence, Tuple
 
@@ -66,6 +66,8 @@ class LoadedTool:
     validity_proof: Optional[Tuple[Any, Tuple[bool, str]]] = None
     ram_z_mm: float = 0.0
     punch_reversed: bool = False
+    # Only loader clones share a generation. Reloads get a fresh identity.
+    mesh_generation: object = field(default_factory=object, repr=False, compare=False)
 
 
 def _build_virtual_length_cad_prism(
@@ -382,6 +384,7 @@ def _clone_loaded_tool(tool: LoadedTool) -> LoadedTool:
         is_virtual_length=tool.is_virtual_length,
         tool_length_mode=tool.tool_length_mode,
         validity_proof=proof,
+        mesh_generation=tool.mesh_generation,
         ram_z_mm=tool.ram_z_mm,
         punch_reversed=tool.punch_reversed,
     )
