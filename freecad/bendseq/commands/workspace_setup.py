@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event, is_debug_log_enabled
 from ..core.kinematics2d.press_cycle import CycleConfig, CycleExecutionMode
 from ..core.kinematics2d.tooling_25d import ToolLibrary25D, ToolingSetup2D
+from ..feature_flags import is_debug_enabled
 from ..icon_theme import set_action_icon
 from ..ui.localization import tr
 from ..ui.native_preferences import NativePreferences
@@ -48,7 +49,7 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self.motion_trace = None
     self._trace_frame_dt = None
     self._trace_directory = (
-        _pressbrake_user_data_directory() / "pressbrake_traces"
+        _pressbrake_user_data_directory() / "pressbrake_traces" if is_debug_enabled() else None
     )
     self.runtime_git_info = get_runtime_git_info() if is_debug_log_enabled() else {}
     self._saved_full_sequences = []
@@ -380,7 +381,8 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     root.insertWidget(1, self._flange_warning_banner)
     self._flange_warning_signature = None
     self._flange_warning_notified = None
-    self._install_automatic_debug_ui_signals(QtWidgets)
+    if is_debug_log_enabled():
+        self._install_automatic_debug_ui_signals(QtWidgets)
     self._last_debug_frame_at = 0.0
     self._last_debug_frame_signature = None
     self.draw()
