@@ -320,7 +320,7 @@ def _sheet_triangles(session, cycle, panel_meshes, placement):
             yield face.identifier, tuple(vertices[i] for i in triple)
 
 
-def _confirm_crossing(session, state, component, placement, tool_shape, prisms, check_budget, end_zone_length=None, min_overlap_mm3=1e-4):
+def _confirm_crossing(session, state, component, placement, tool_shape, prisms, check_budget, end_zone_length=None, min_overlap_mm3=1e-4, *, pose_shapes=None):
     """Measure common volume only for the component flagged by Mesh."""
     import FreeCAD as App
 
@@ -333,10 +333,11 @@ def _confirm_crossing(session, state, component, placement, tool_shape, prisms, 
     )
 
     check_budget()
-    if component in state.bends:
+    shape = pose_shapes.get(component) if pose_shapes is not None else None
+    if shape is None and component in state.bends:
         shape = build_bend_zone_solid(state, component, segments=64).shape
         shape = _apply_rigid_transform(shape, placement, App)
-    else:
+    elif shape is None:
         prism = prisms.get(component)
         if prism is None:
             panel_build = session.panel_build
@@ -357,6 +358,8 @@ def _confirm_crossing(session, state, component, placement, tool_shape, prisms, 
             shape, tool_shape, end_zone_length, _precomputed_common=common,
         )
         conditional = zones.classification is PunchCollisionZoneClassification.END_ZONE_ONLY
+    if pose_shapes is not None and len(pose_shapes) < 8:
+        pose_shapes[component] = shape
     return volume, bounds, conditional, shape, tool_shape, common
 
 
@@ -495,6 +498,9 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
             reported = set()
             conditional_reported = set()
             confirmed = {}
+            # Only the owner thread uses OCC solids. Callbacks can retain or
+            # modify their inputs, so never share their shapes across tools.
+            pose_shapes = {} if sheet_samples is not None and on_collision is None else None
             last_pose = last_triangles = None
             # A native generation identifies the exact loaded die, including
             # section layout. Collision callbacks need fresh OCC shapes.
@@ -518,6 +524,8 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                     if sheet_samples is not None:
                         pose = (operation_id, bend_id, tuple(sequence.fold_state.angles.items()), pose)
                     if pose != last_pose:
+                        if pose_shapes is not None:
+                            pose_shapes.clear()
                         sample = None
                         if sheet_samples is not None:
                             sample = sheet_samples.get(pose)
@@ -585,13 +593,16 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                                         if kind == "punch" else tool.machine_shape
                                     )
                                 occ_start = perf_counter()
-                                confirmed[key] = _confirm_crossing(
+                                crossing = _confirm_crossing(
                                     session, sequence.fold_state, component, placement,
                                     tool_shapes[kind], panel_prisms, check_budget,
-                                    min_overlap_mm3=min_overlap_mm3,
+                                    min_overlap_mm3=min_overlap_mm3, pose_shapes=pose_shapes,
                                     end_zone_length=cutouts if kind == "punch" else None,
                                 )
                                 check_budget()
+                                confirmed[key] = (crossing if on_collision is not None else
+                                                  crossing[:3] + (None, None, None))
+                                del crossing
                                 if sheet_samples is not None:
                                     sheet_samples.occ_calls += 1
                                     sheet_samples.occ_seconds += perf_counter() - occ_start
