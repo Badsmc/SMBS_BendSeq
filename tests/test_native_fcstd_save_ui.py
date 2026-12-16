@@ -7,7 +7,8 @@ import unittest
 import weakref
 
 SOURCE = Path(__file__).resolve().parents[1] / "freecad/bendseq/commands/pressbrake_2d.py"
-CODE = SOURCE.read_text(encoding="utf-8")
+CODE = "\n".join(path.read_text(encoding="utf-8") for path in
+                 (SOURCE, SOURCE.with_name("part_loading.py"), SOURCE.with_name("project_storage.py")))
 TREE = ast.parse(CODE)
 
 
