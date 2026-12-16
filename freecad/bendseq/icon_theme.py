@@ -2,6 +2,7 @@
 
 This module has no mandatory Qt import; paths work during Workbench discovery.
 """
+from functools import lru_cache
 from pathlib import Path
 
 from freecad.bendseq.paths import ICONS as _ORIGINAL
@@ -31,13 +32,19 @@ def is_dark_theme() -> bool:
 
 def icon_path(name: str) -> Path:
     """Find the selected icon for the current theme, falling back to legacy SVG."""
-    name = Path(name).name
-    if name.endswith(".svg"):
-        theme = "dark" if is_dark_theme() else "light"
-        selected = _MINIMAL / theme / name
-        if selected.is_file():
-            return selected
-    return _ORIGINAL / name
+    if not isinstance(name, str) or "/" in name or "\\" in name:
+        name = Path(name).name
+    if not name.endswith(".svg"):
+        return _ORIGINAL / name
+    theme = "dark" if is_dark_theme() else "light"
+    return _svg_path(_MINIMAL, _ORIGINAL, theme, name)
+
+
+@lru_cache(maxsize=256)
+def _svg_path(minimal, original, theme, name):
+    """Cache installed paths only. Palette and Qt objects stay live."""
+    selected = minimal / theme / name
+    return selected if selected.is_file() else original / name
 
 
 def set_action_icon(action, filename, *, compact=False):
