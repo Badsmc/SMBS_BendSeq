@@ -226,6 +226,15 @@ class LoadPartCommand:
         Gui.updateGui()
 
 
+def _open_or_reuse_workspace():
+    """Only commands that can open a missing workspace use this path."""
+    workspace = get_workspace_widget()
+    if workspace is None:
+        PressBrake2DCommand().Activated()
+        workspace = get_workspace_widget()
+    return workspace
+
+
 class ToolingTabCommand:
     def GetResources(self):
         return {
@@ -238,10 +247,7 @@ class ToolingTabCommand:
         return True
 
     def Activated(self):
-        workspace = get_workspace_widget()
-        if workspace is None:
-            PressBrake2DCommand().Activated()
-            workspace = get_workspace_widget()
+        workspace = _open_or_reuse_workspace()
         if workspace is not None:
             workspace.open_tooling_settings_dialog()
 
@@ -259,10 +265,7 @@ class BackgaugeCommand:
         return _has_loaded_part()
 
     def Activated(self):
-        workspace = get_workspace_widget()
-        if workspace is None:
-            PressBrake2DCommand().Activated()
-            workspace = get_workspace_widget()
+        workspace = _open_or_reuse_workspace()
         if workspace is not None:
             workspace.open_backgauge_dialog()
 
@@ -280,10 +283,7 @@ class SequenceCatalogCommand:
         return _has_loaded_part()
 
     def Activated(self):
-        workspace = get_workspace_widget()
-        if workspace is None:
-            PressBrake2DCommand().Activated()
-            workspace = get_workspace_widget()
+        workspace = _open_or_reuse_workspace()
         if workspace is not None:
             workspace.open_sequence_catalog_dialog()
 
@@ -381,9 +381,6 @@ class SettingsCommand:
         return _has_loaded_part()
 
     def Activated(self):
-        workspace = get_workspace_widget()
-        if workspace is None:
-            PressBrake2DCommand().Activated()
-            workspace = get_workspace_widget()
+        workspace = _open_or_reuse_workspace()
         if workspace is not None:
             workspace.open_settings_dialog()
