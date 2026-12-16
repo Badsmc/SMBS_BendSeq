@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
 from ..core.kinematics2d.tooling_assembly import has_native_sections
+from ..feature_flags import is_fast_search_enabled
 from ..ui.localization import tr, tr_message
 
 
@@ -15,6 +16,8 @@ def sequence_catalog_mixin(QtWidgets):
 
         def _save_operator_bend_template(self):
             """Explicitly record an operator-known full plan for later FAST."""
+            if not is_fast_search_enabled():
+                return
             from freecad.bendseq.core.kinematics2d.fast_bend_templates import (
                 store_operator_template, BendTemplateError,
             )
