@@ -20,7 +20,9 @@ def _bounds(points):
 
 
 def _overlaps(a, b):
-    return all(lo <= end and start <= hi for (lo, hi), (start, end) in zip(a, b))
+    return (a[2][0] <= b[2][1] and b[2][0] <= a[2][1]
+            and a[1][0] <= b[1][1] and b[1][0] <= a[1][1]
+            and a[0][0] <= b[0][1] and b[0][0] <= a[0][1])
 
 
 def _sub(a, b):
@@ -80,13 +82,25 @@ def _tree(entries, check_budget):
 
 def _crosses_tool(triangle, tree, ram_z, check_budget):
     # Only the punch translates. Query its original mesh in local coordinates.
-    triangle = tuple((x, y, z-ram_z) for x, y, z in triangle)
-    bounds = _bounds(triangle)
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = triangle
+    az, bz, cz = az-ram_z, bz-ram_z, cz-ram_z
+    x, y, z = tree.bounds
+    zlo, zhi = min(az, bz, cz), max(az, bz, cz)
+    if zhi < z[0] or zlo > z[1]:
+        return False
+    ylo, yhi = min(ay, by, cy), max(ay, by, cy)
+    if yhi < y[0] or ylo > y[1]:
+        return False
+    xlo, xhi = min(ax, bx, cx), max(ax, bx, cx)
+    if xhi < x[0] or xlo > x[1]:
+        return False
+    bounds = ((xlo, xhi), (ylo, yhi), (zlo, zhi))
+    triangle = ((ax, ay, az), (bx, by, bz), (cx, cy, cz))
     stack = [tree]
     while stack:
         check_budget()
         node = stack.pop()
-        if not _overlaps(bounds, node.bounds):
+        if node is not tree and not _overlaps(bounds, node.bounds):
             continue
         stack.extend(node.children)
         for other_bounds, other in node.entries:
@@ -246,6 +260,25 @@ def _panel_meshes(session, state, check_budget, prisms=None):
     return meshes
 
 
+class SheetSamples:
+    """Numeric sheet poses shared only by candidates of one operation."""
+    def __init__(self):
+        self.poses = {}
+        self.remaining = 24000
+        self.hits = 0
+
+    def get(self, key):
+        sample = self.poses.get(key)
+        if sample is not None:
+            self.hits += 1
+        return sample
+
+    def remember(self, key, sample):
+        if sample and len(self.poses) < 12 and len(sample) <= self.remaining and key not in self.poses:
+            self.poses[key] = sample
+            self.remaining -= len(sample)
+
+
 def _sheet_triangles(session, cycle, panel_meshes, placement):
     from freecad.bendseq.ui.tool_cap_triangulation import triangulate_tool_cap
 
@@ -378,7 +411,7 @@ def screen_mesh_sequence(*args, **kwargs):
 
 def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
-                         panel_geometry=None):
+                         panel_geometry=None, sheet_samples=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     start = perf_counter()
 
@@ -474,15 +507,25 @@ def mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overla
                     placement = cycle.current_workpiece_placement_3d()
                     pose = (cycle.current_angle_deg, placement)
                     if pose != last_pose:
-                        triangles = []
-                        for item in _sheet_triangles(session, cycle, panel_meshes, placement):
+                        sample = None
+                        if sheet_samples is not None:
+                            key = (operation_id, bend_id, tuple(sequence.fold_state.angles.items()), pose)
+                            sample = sheet_samples.get(key)
+                        if sample is None:
+                            triangles = []
+                            for item in _sheet_triangles(session, cycle, panel_meshes, placement):
+                                check_budget()
+                                triangles.append(item)
+                                if len(triangles) % 2048 == 0:
+                                    yield None
+                            if not triangles:
+                                raise ValueError("Empty sheet mesh: " + operation_id)
+                            sample = tuple(triangles)
+                            del triangles
                             check_budget()
-                            triangles.append(item)
-                            if len(triangles) % 2048 == 0:
-                                yield None
-                        if not triangles:
-                            raise ValueError("Empty sheet mesh: " + operation_id)
-                        last_pose, last_triangles = pose, tuple(triangles)
+                            if sheet_samples is not None:
+                                sheet_samples.remember(key, sample)
+                        last_pose, last_triangles = pose, sample
                     # Never pass live OCC shapes, Qt callbacks or the session to a worker.
                     trees = tuple((kind, tree) for kind, (_, tree) in tools.items())
                     pairs = yield partial(

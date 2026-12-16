@@ -231,12 +231,36 @@ class AutoToolingTest(unittest.TestCase):
             loaded.clear()
             plan["B02"].length_override_mm = 37.5
             full = mesh.screen_mesh_sequence(self.session, preview, tuple(plan), operation_tools=plan)
+            cache = mesh.SheetSamples()
             single = mesh.screen_mesh_sequence(self.session, preview, ("B01",),
-                                               operation_tools=plan, start_index=1)
+                                               operation_tools=plan, start_index=1, sheet_samples=cache)
+            self.assertTrue(cache.poses)
+            hits = cache.hits
+            plan["B01"].name = "P3"
+            with patch.object(mesh, "_sheet_triangles", side_effect=AssertionError("rebuilt sheet")), \
+                    patch.object(mesh, "_crossing_pairs", wraps=mesh._crossing_pairs) as checks:
+                repeat = mesh.screen_mesh_sequence(self.session, preview, ("B01",),
+                                                   operation_tools=plan, start_index=1, sheet_samples=cache)
+            self.assertEqual(repeat["completed"], ["B01"], repeat)
+            self.assertGreater(cache.hits, hits)
+            self.assertEqual(checks.call_count, 15)
+            self.assertEqual(loaded.pop(), ("P3", 50))
+            self.assertEqual(poses.pop(), ("B01", {"B02": 90}))
         self.assertEqual(full["completed"], list(plan), full)
         self.assertEqual(single["completed"], ["B01"], single)
         self.assertEqual(loaded, [("P1", 37.5), ("P2", 50), ("P2", 50)])
         self.assertEqual(poses, [("B02", {}), ("B01", {"B02": 90}), ("B01", {"B02": 90})])
+
+    def test_sheet_samples_limit_and_exact_placement(self):
+        cache = auto.SheetSamples()
+        cache.remember((1, 0), (1,) * 24000)
+        cache.remember((1, 0.000001), (2,))
+        self.assertIsNone(cache.get((1, 0.000001)))
+        self.assertEqual(cache.remaining, 0)
+        cache = auto.SheetSamples()
+        for i in range(20):
+            cache.remember(i, (i,))
+        self.assertEqual(len(cache.poses), 12)
 
     def test_auto_requires_full_coverage_before_ranking_stock(self):
         from freecad.bendseq.core.kinematics2d.segment_assembly_planner import (

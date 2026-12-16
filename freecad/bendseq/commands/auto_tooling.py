@@ -4,7 +4,7 @@ from math import dist
 from time import perf_counter
 
 from ..core.kinematics2d.flange_die_check import assess_flanges
-from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, screen_mesh_sequence, mesh_steps, run_inline
+from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, SheetSamples, screen_mesh_sequence, mesh_steps, run_inline
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
@@ -79,6 +79,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     dies=[d.tool_id for d in dies])
     for index, step in enumerate(steps):
         op = step.operation_id
+        sheet_samples = SheetSamples()
         length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
         # Keep the die if possible, then prefer the last successful punch.
         dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))
@@ -124,9 +125,11 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
                                 punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
                     screen = mesh_steps if background else screen_mesh_sequence
+                    previous_hits = sheet_samples.hits
                     report = screen(
                         session, cycle, (op,), start_index=index, operation_tools={op: setup},
-                        budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry)
+                        budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
+                        sheet_samples=sheet_samples)
                     if background:
                         report = yield from report
                 except Exception as exc:
@@ -136,6 +139,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 if is_debug_log_enabled():
                     debug_event("AUTO_TOOLING_SCREEN", operation=op, punch=punch.tool_id,
                                 die=die.tool_id, samples=report["samples"],
+                                reused_sheet_poses=sheet_samples.hits - previous_hits,
                                 reason=report.get("reason"), unresolved=report["unresolved"],
                                 findings=report["findings"],
                                 conditional_findings=report["conditional_findings"])
