@@ -281,9 +281,10 @@ def coin_preview_mixin(_warn):
                 self._coin_last_error = None
                 if not self._playback_alive():
                     return False
-                if not inspection and not mesh_hit and not show_proposal:
+                debug = is_debug_log_enabled()
+                if debug and not inspection and not mesh_hit and not show_proposal:
                     self._trace_drawn_frame(placement, ram_z, stations, contact)
-                if is_debug_log_enabled() and self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
+                if debug and self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
                     self._last_3d_debug_at = now
                     _desktop_debug_event(
                         "COIN3D_FRAME", bend_id=bend_id, face_count=len(faces),
