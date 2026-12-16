@@ -210,15 +210,6 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
                 for bend_id, reverse_axis in choices.items()
             }
 
-        def _use_short_rear_orientation(self):
-            if self.session is None:
-                return
-            item = self.operations.topLevelItem(self.session.active_bend_index)
-            if item is not None:
-                order = tuple(self.session.bend_order)
-                orientations = self._default_loading_orientation_map(order)
-                self._set_manual_loading_override(item, orientations[self.session.active_bend_id])
-
         def _default_loading_orientation_map(self, order):
             """Prefer the shorter reach towards the rear gauge."""
             model = self.backgauge_model
