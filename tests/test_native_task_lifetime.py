@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
-SOURCE=(ROOT/"freecad/bendseq/commands/pressbrake_2d.py").read_text(encoding="utf-8")
+SOURCE=(ROOT/"freecad/bendseq/commands/workspace_windows.py").read_text(encoding="utf-8")
 
 
 class Signal:
@@ -160,7 +160,7 @@ class TaskLifecycleTest(unittest.TestCase):
 
 
     def test_prebend_guard_rejects_changed_controller_and_operations(self):
-        tree=ast.parse(SOURCE)
+        tree=ast.parse((ROOT/"freecad/bendseq/commands/staged_operations.py").read_text(encoding="utf-8"))
         editor=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef)
                     and n.name=="_edit_prebend_dialog")
         guard=next(n for n in ast.walk(editor) if isinstance(n,ast.FunctionDef)
