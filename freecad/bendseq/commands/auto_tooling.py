@@ -6,7 +6,7 @@ from ..core.kinematics2d.flange_die_check import assess_flanges
 from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, screen_mesh_sequence
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
-from ..core.kinematics2d.developer_debug_log import debug_event
+from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
 from ..ui.localization import tr, tr_message
 
 
@@ -59,8 +59,9 @@ def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps
     base = getattr(cycle, "manual_tooling", cycle.tooling)
     panel_geometry = PanelGeometry()
     preferred = base
-    debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
-                dies=[d.tool_id for d in dies])
+    if is_debug_log_enabled():
+        debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
+                    dies=[d.tool_id for d in dies])
     for index, step in enumerate(steps):
         op = step.operation_id
         length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
