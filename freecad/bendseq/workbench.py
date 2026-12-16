@@ -328,11 +328,11 @@ class SMBSWorkbench(Workbench):
     def Activated(self) -> None:
         if is_debug_enabled():
             from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-            set_debug_log_enabled(True)
+            debug_started = set_debug_log_enabled(True)
             # Restore optional probes only for an already loaded workspace.
             import sys
             command_module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
-            if command_module is not None:
+            if debug_started and command_module is not None:
                 from freecad.bendseq.ui.lifecycle_debug import install
                 if command_module.get_workspace_widget() is not None:
                     core, _, widgets = command_module._qt()
