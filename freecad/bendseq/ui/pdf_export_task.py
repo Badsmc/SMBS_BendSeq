@@ -194,9 +194,6 @@ def show_pdf_export_task(workspace, embed):
                 debug_event("PDF_EXPORT_OVERWRITE_CONFIRMATION", path=str(destination))
                 return
         dialog._confirmed_path = None
-        if workspace.tooling_setup.punch is None or workspace.tooling_setup.die is None:
-            feedback.setText(tr("select_a_punch_and_die_first"))
-            return
         export.setEnabled(False)
         started = perf_counter()
         debug_event("PDF_EXPORT_STARTED", path=str(destination),

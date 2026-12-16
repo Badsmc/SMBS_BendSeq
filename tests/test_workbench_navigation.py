@@ -31,6 +31,7 @@ class NavigationTest(unittest.TestCase):
     def test_restored_fast_actions_are_removed_by_id_or_caption(self):
         import sys
         gui, qt = Mock(), Mock()
+        qt.QtCore.QLocale.return_value.name.return_value = "ru_RU"
         bar, menu, other = Mock(), Mock(), Mock()
         named, unnamed = Mock(), Mock()
         named.objectName.return_value = wb.CMD_FAST
