@@ -16,32 +16,23 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
             if self.session is None:
                 self.press_cycle = None
                 return None
-            if self.press_cycle is not None:
-                ctrl = getattr(self.session, "controller", None)
-                if ctrl is None or getattr(self.press_cycle, "sequence", None) is ctrl:
-                    self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
-                    self.press_cycle.loading_orientation_by_bend = (
-                        self._effective_operation_orientation_map()
-                    )
-                    self.press_cycle.initial_feed_preview_mm = (
-                        self.backgauge_model.initial_feed_preview_mm
-                        if self.backgauge_model is not None else 0.0
-                    )
-                    self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
-                    return self.press_cycle
             ctrl = getattr(self.session, "controller", None)
-            if ctrl is None:
-                return self.press_cycle
-            self.press_cycle = PressCycleController(
-                sequence_controller=ctrl,
-                tooling_setup=self.tooling_setup,
-                config=self.cycle_config,
-                cross_section_provider=lambda: (
-                    self.session.cross_section(segments=16) if self.session is not None and hasattr(self.session, "cross_section") else None
-                ),
-                follow_sheet_contact_preview=True,
-                animate_workpiece_transfer=True,
+            if ctrl is None and self.press_cycle is None:
+                return None
+            create = self.press_cycle is None or (
+                ctrl is not None and getattr(self.press_cycle, "sequence", None) is not ctrl
             )
+            if create:
+                self.press_cycle = PressCycleController(
+                    sequence_controller=ctrl,
+                    tooling_setup=self.tooling_setup,
+                    config=self.cycle_config,
+                    cross_section_provider=lambda: (
+                        self.session.cross_section(segments=16) if self.session is not None and hasattr(self.session, "cross_section") else None
+                    ),
+                    follow_sheet_contact_preview=True,
+                    animate_workpiece_transfer=True,
+                )
             self.press_cycle.loading_rear_frame_for_step = self._rear_frame_for_preview
             self.press_cycle.loading_orientation_by_bend = (
                 self._effective_operation_orientation_map()
@@ -51,7 +42,8 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                 if self.backgauge_model is not None else 0.0
             )
             self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
-            self.press_cycle.set_execution_mode(self.execution_mode)
+            if create:
+                self.press_cycle.set_execution_mode(self.execution_mode)
             return self.press_cycle
 
         def set_cycle_mode(self, mode: CycleExecutionMode | str) -> None:
