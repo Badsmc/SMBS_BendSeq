@@ -88,8 +88,6 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._project_clamp_config = None
     self._backgauge_preview_cache = {}
     self._tooling_sections_preview = None
-    self._simulation_layouts = {}
-    self._simulation_layout_key = None
     self._machine_gauge_envelope_cache = None
     # Preserve the exact S/Z candidate accepted by the search.
     # Otherwise a GUI redraw would recompute the primary gauge
