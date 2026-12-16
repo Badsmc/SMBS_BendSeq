@@ -40,3 +40,36 @@ class MeshReuse(unittest.TestCase):
             prepare(tool, check=cancel)
         self.assertIsNot(prepare(load())[1], tree)
         self.assertEqual(shape.calls, 2)
+
+
+class PanelReuse(unittest.TestCase):
+    def test_selection_scope_and_invalidation(self):
+        from unittest.mock import patch
+
+        build = SimpleNamespace(panels=[SimpleNamespace(panel_id="A")],
+                                panel_faces=[object()])
+        session = SimpleNamespace(panel_build=build)
+        zone = SimpleNamespace(thickness_mm=2)
+        state = SimpleNamespace(ordered_bends=[SimpleNamespace(bend_zone=zone)],
+                                graph=SimpleNamespace(panels=["A"]))
+        cache = mesh.PanelGeometry()
+
+        def prepare():
+            return cache.prepare(session, state, lambda: None)
+
+        with patch.object(mesh, "_panel_meshes", return_value={"A": ()}) as make:
+            first = prepare()
+            self.assertIs(first, prepare())
+            self.assertEqual(make.call_count, 1)
+            zone.thickness_mm = 3
+            second = prepare()
+            self.assertIsNot(first[1], second[1])
+            build.panel_faces[0] = object()
+            make.side_effect = mesh.MeshBudgetExpired
+            with self.assertRaises(mesh.MeshBudgetExpired):
+                prepare()
+            make.side_effect = None
+            self.assertIsNot(second, prepare())
+            self.assertEqual(make.call_count, 4)
+            mesh.PanelGeometry().prepare(session, state, lambda: None)
+            self.assertEqual(make.call_count, 5)
