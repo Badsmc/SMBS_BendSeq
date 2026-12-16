@@ -19,7 +19,13 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
         setup.punch_section_offsets_xm = setup.die_section_offsets_xm = ()
     if setup.match_active_bend_length:
         from ..core.kinematics2d.virtual_segments import layout
-        setup.virtual_segments = (layout(punch, length, punch=True), layout(die, length, punch=False))
+        setup.virtual_segments = (layout(punch, length, punch=True, clamps=clamps), layout(die, length, punch=False))
+        if clamps is not None and not setup.virtual_segments[0]:
+            from ..core.kinematics2d.virtual_segments import inventory
+            if inventory(punch)[0] in ("LOADED", "INVALID"):
+                if failure is not None:
+                    failure["reason"] = "NO_SUPPORTED_PUNCH_LAYOUT"
+                return None
     else:
         if clamps is not None and clamps.centres_mm and not setup.tool_assembly:
             from ..core.kinematics2d.segment_assembly_planner import read_inventory, plan_pair_for_bend
@@ -214,7 +220,7 @@ def run(panel, QtCore, QtWidgets):
             stock_lines.append(f"{tool.name} · {info}")
         chosen, blocked, incomplete = select_tools(
             panel.session, cycle, steps, tools, *mesh_defaults(), progress,
-            None if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
+            panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
             rejected=previews, alternatives=alternatives, stock_failures=stock_failures,
             pinned=panel._operation_overrides)
         if key != panel._tool_plan_key():

@@ -3461,10 +3461,11 @@ class _PreviewPanel:
                         length = tool_length
                         parts = tooling.virtual_segments
                         if not parts:
-                            cache_key = (id(tooling.punch), id(tooling.die), length)
+                            cache_key = (id(tooling.punch), id(tooling.die), length,
+                                         getattr(viewer._machine, "clamp_config_key", None))
                             if getattr(self, "_virtual_stock_key", None) != cache_key:
                                 try:
-                                    self._virtual_stock = (layout(tooling.punch, length, punch=True),
+                                    self._virtual_stock = (layout(tooling.punch, length, punch=True, clamps=self._virtual_clamps()),
                                                            layout(tooling.die, length, punch=False))
                                 except (OSError, ValueError, TypeError) as exc:
                                     _warn(str(exc))
@@ -3755,7 +3756,8 @@ class _PreviewPanel:
                 for op, setup in list(self._operation_overrides.items()):
                     try:
                         self._operation_overrides[op] = operation_setup(
-                            setup, setup.punch, setup.die, setup.active_bend_length_mm, setup.length_override_mm)
+                            setup, setup.punch, setup.die, setup.active_bend_length_mm, setup.length_override_mm,
+                            self._virtual_clamps())
                     except (OSError, ValueError, TypeError):
                         self._operation_overrides.pop(op)
                 self._auto_plan = None
@@ -6993,6 +6995,20 @@ class _PreviewPanel:
                     tr("result_embedded_in_the_open_document_save_it_as")
                 )
 
+            def _virtual_clamps(self):
+                """Match the centered row displayed when no explicit positions are saved."""
+                from ..core.geometry_backend.io.clamp_validator import ClampValidatorError
+                try:
+                    config = self._current_clamp_config()
+                except ClampValidatorError as exc:
+                    raise ValueError(str(exc)) from exc
+                machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
+                width = getattr(machine, "ram_mount_width", 0.0)
+                if not config.centres_mm and width:
+                    count = int((width + config.gap_between_mm) / (config.width_mm + config.gap_between_mm))
+                    config = replace(config, clamp_count=count)
+                return config
+
             def _current_clamp_config(self):
                 """Use per-document clamps, otherwise current library defaults."""
                 if self._project_clamp_config is not None:
@@ -7569,7 +7585,7 @@ class _PreviewPanel:
                         budget_seconds=default_budget,
                         min_overlap_mm3=default_overlap,
                         progress=progress, on_collision=capture_collision,
-                        operation_tools=self._operation_tools(),
+                        operation_tools=self._operation_tools(), virtual_clamps=self._virtual_clamps(),
                     )
                     self._latest_mesh_collision = latest_collision
                     _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)

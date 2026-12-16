@@ -114,3 +114,31 @@ class VirtualSegmentsTest(unittest.TestCase):
                 self.assertEqual(len(pair.virtual_segments[0]), 2)
                 self.assertEqual(preview_spans(pair.virtual_segments[0], 173.6),
                                  ((-86.8, 0), (0, 86.8)))
+
+    def test_virtual_seams_stay_on_actual_clamps(self):
+        from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
+        from freecad.bendseq.core.kinematics2d.virtual_segments import layout
+        from dataclasses import replace
+        config = replace(ClampConfig.from_defaults(), clamp_count=10, width_mm=150,
+                         gap_between_mm=50, repositionable=True)
+        write_inventory(self.punch.source_file, [
+            dict(length_mm=100, quantity=1, cutout_mm=10, cutout_side="left"),
+            dict(length_mm=100, quantity=1, cutout_mm=10, cutout_side="right"),
+            *[dict(length_mm=n, quantity=2) for n in (100, 50, 25, 20, 15)]])
+        for length in (173.6, 194.6, 195):
+            parts = layout(self.punch, length, punch=True, clamps=config)
+            self.assertTrue(parts)
+            total = sum(row[0] for row in parts)
+            self.assertEqual(total, 175 if length == 173.6 else 195)
+            for span in (length, total):
+                for _, joint in preview_spans(parts, span)[:-1]:
+                    self.assertTrue(any(abs(joint-x) < 75 for x in config.centres_mm))
+
+    def test_center_gap_rejects_pair_and_cache_respects_clamps(self):
+        from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
+        from dataclasses import replace
+        gap = replace(ClampConfig.from_defaults(), positions_mm=(-100., 100.), width_mm=150, gap_between_mm=50)
+        self.assertIsNone(candidate_setup(self.base, self.punch, self.die, 195, gap))
+        center = replace(gap, positions_mm=(0.,), min_clamps_under_punch=1)
+        pair = candidate_setup(self.base, self.punch, self.die, 195, center)
+        self.assertEqual(cutouts(pair.virtual_segments[0]), (10, 15))

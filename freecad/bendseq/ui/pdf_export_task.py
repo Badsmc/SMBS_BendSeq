@@ -47,7 +47,6 @@ def show_pdf_export_task(workspace, embed):
     modes = qt.QVBoxLayout(sections)
     labels = {
         "flat_pattern": tr("pdf_content_flat_pattern"),
-        "overview": tr("pdf_content_overview") + " · " + tr("punch") + " / " + tr("die"),
         "reference": tr("pdf_content_schedule") + " · " + tr("backgauge") + " / " + tr("punch") + " / " + tr("die"),
         "cards": tr("bend_instructions") + " · " + tr("pdf_content_before") + " / " + tr("pdf_content_after"),
     }
@@ -165,7 +164,6 @@ def show_pdf_export_task(workspace, embed):
         details = cards or content["reference"].isChecked()
         content["tool_details"].setEnabled(details)
         content["segment_text"].setEnabled(content["reference"].isChecked() or
-                                           content["overview"].isChecked() or
                                            (cards and content["tool_details"].isChecked()))
         content["gauge_text"].setEnabled(details)
         export.setEnabled(values().has_content())

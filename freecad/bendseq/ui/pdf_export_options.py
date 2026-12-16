@@ -6,7 +6,7 @@ LAYERS = ("part", "punch", "die", "frame", "clamps", "gauge", "collision")
 DEFAULT_TRANSPARENCY = dict(part=0, punch=0, die=0, frame=65, clamps=0, gauge=0, collision=30)
 DEFAULT_VISIBLE = dict.fromkeys(LAYERS, True)
 DEFAULT_VISIBLE["collision"] = False
-SECTIONS = ("flat_pattern", "overview", "reference", "cards")
+SECTIONS = ("flat_pattern", "reference", "cards")
 CONTENT = SECTIONS + ("tool_details", "segment_text",
            "before", "after", "part_inset", "bend_axis", "gauge_text")
 DEFAULT_CONTENT = dict.fromkeys(CONTENT, True)
@@ -49,22 +49,18 @@ class PdfOptions:
             raise ValueError("Invalid saved PDF settings")
         content = data["content"].copy()
         old_table = content.pop("schedule", False)
+        overview = content.pop("overview", False)
         if "cards" not in content and "reference" not in content:
-            overview = content["overview"]
             content["flat_pattern"] = overview and content["flat_pattern"]
-            content["overview"] = overview and content["tool_details"]
             content.update(cards=True, reference=overview and old_table)
         options = cls(**dict(data, content=content))
-        if old_table and not options.has_content():
+        if (old_table or overview) and not options.has_content():
             # A saved table-only preset should still produce a useful document.
             content["reference"] = True
         return options
 
-    def has_tool_summary(self):
-        return self.includes("overview") and (self.shows("punch") or self.shows("die"))
-
     def has_content(self):
-        return (self.has_tool_summary() or self.shows("collision") or
+        return (self.shows("collision") or
                 any(self.includes(k) for k in ("flat_pattern", "reference", "cards")))
 
     def shows(self, layer):

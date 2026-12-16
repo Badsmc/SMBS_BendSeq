@@ -244,7 +244,7 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
 
 
 def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
-                         progress=None, on_collision=None, operation_tools=None, start_index=0):
+                         progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     start = perf_counter()
 
@@ -307,7 +307,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
             if virtual_length is not None:
                 from .virtual_segments import cutouts as selected_cutouts, layout
                 saved = getattr(tooling, "virtual_segments", ())
-                parts = saved[0] if saved else layout(getattr(tooling, "punch", None), length, punch=True)
+                parts = saved[0] if saved else layout(getattr(tooling, "punch", None), length, punch=True, clamps=virtual_clamps)
                 cutouts = selected_cutouts(parts)
             else:
                 cutouts = punch_cutouts(tooling)

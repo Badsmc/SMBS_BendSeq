@@ -8,6 +8,7 @@ when the tool configuration changes; punch stroke uses SoTranslation.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from .operator_view import EYE, orientation
 
 from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.ui.tool_segment_display import (
@@ -196,10 +197,7 @@ def create_coin_viewer(parent=None):
             self._camera = None
             if not self._native:
                 self._camera = coin.SoPerspectiveCamera()
-                self._camera.orientation.setValue(coin.SbRotation(
-                    coin.SbVec3f(0.0, 0.0, -1.0),
-                    coin.SbVec3f(-1.0, 1.0, -0.7),
-                ))
+                self._camera.orientation.setValue(orientation(coin))
                 self._root.addChild(self._camera)
             self._sheet_root = coin.SoSeparator()
             self._tool_root = coin.SoSeparator()
@@ -599,27 +597,17 @@ def create_coin_viewer(parent=None):
             distance = 3.5 * radius
             # Place the camera on a diagonal above the fixed machine origin,
             # with its target at the visible sheet centre for initial Fit.
-            eye = (
-                center[0] + distance * 0.61,
-                center[1] - distance * 0.72,
-                center[2] + distance * 0.39,
-            )
+            eye = tuple(c + distance*d for c, d in zip(center, EYE))
+            rotation = orientation(self._coin)
             if self._native:
-                # A document's FreeCAD viewer already owns its actual camera.
-                # Request Fit only once on model load or explicit user action.
                 if self._native_view is not None:
+                    if hasattr(self._native_view, "getCameraNode"):
+                        self._native_view.getCameraNode().orientation.setValue(rotation)
                     self._native_view.fitAll()
                     self._initial_fit_done = True
                 return
             self._camera.position.setValue(*eye)
-            self._camera.orientation.setValue(self._coin.SbRotation(
-                self._coin.SbVec3f(0.0, 0.0, -1.0),
-                self._coin.SbVec3f(
-                    center[0] - eye[0],
-                    center[1] - eye[1],
-                    center[2] - eye[2],
-                ),
-            ))
+            self._camera.orientation.setValue(rotation)
             self._camera.focalDistance.setValue(distance)
             self._camera.nearDistance.setValue(max(0.01, radius * 0.01))
             self._camera.farDistance.setValue(max(1000.0, distance * 8.0))

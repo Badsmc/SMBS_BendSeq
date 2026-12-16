@@ -60,7 +60,7 @@ class PdfSectionsTest(unittest.TestCase):
     def test_saved_settings(self):
         from dataclasses import asdict
         opts = PdfOptions(landscape=True, positions_per_page=3)
-        opts.content.update(reference=True, cards=False, overview=False)
+        opts.content.update(reference=True, cards=False)
         self.assertEqual(PdfOptions.from_saved(asdict(opts)), opts)
         old = asdict(opts)
         del old["content"]["cards"], old["content"]["reference"]
@@ -84,3 +84,13 @@ class PdfSectionsTest(unittest.TestCase):
         self.assertTrue(migrated.landscape)
         old["content"]["cards"] = True
         self.assertFalse(PdfOptions.from_saved(old).includes("reference"))
+
+    def test_removed_tooling_page_is_not_restored(self):
+        from dataclasses import asdict
+        from freecad.bendseq.ui.pdf_export_options import SECTIONS
+        self.assertNotIn("overview", SECTIONS)
+        old = asdict(PdfOptions())
+        old["content"].update(dict.fromkeys(SECTIONS, False), overview=True)
+        new = PdfOptions.from_saved(old)
+        self.assertNotIn("overview", new.content)
+        self.assertTrue(new.includes("reference"))

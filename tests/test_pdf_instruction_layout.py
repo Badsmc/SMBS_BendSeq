@@ -2,7 +2,7 @@ from types import SimpleNamespace as NS
 import unittest
 
 from freecad.bendseq.ui.bend_instructions_pdf import (
-    PdfOptions, _finding_tables, _operation_html, _overview_html,
+    PdfOptions, _finding_tables, _operation_html,
 )
 
 
@@ -26,16 +26,6 @@ class InstructionLayoutTest(unittest.TestCase):
         self.assertNotIn("smbs-0-after", html)
         self.assertNotIn("Mesh ·", html)
 
-    def test_overview_retains_sequence_numbers(self):
-        setup = NS(punch=NS(name="P", tool_id="P"), die=None)
-        html = _overview_html(NS(), [self.op]*10, [[""]*6]*10, setup, None, None, [],
-                              self.options, {"B<7": setup}, offset=8, limit=10)
-        self.assertIn("9, 10", html)
-        self.assertIn("<h1>Tooling</h1>", html)
-        self.assertNotIn("Bending sequence", html)
-        self.assertNotIn("Flat flange", html)
-        self.assertNotIn("smbs-flat", html)
-
     def test_long_collision_report_keeps_every_finding(self):
         hit = dict(operation="B07", phase="forming", angle_deg=45, tool="P", occ_overlap_volume_mm3=1)
         group = [dict(hit, component=f"P{i:02d}", conditional=i%2) for i in range(21)]
@@ -47,3 +37,13 @@ class InstructionLayoutTest(unittest.TestCase):
             self.assertIn("A&lt;B", html)
         for item in group:
             self.assertEqual("".join(sheets).count(item["component"]), 1)
+
+    def test_operator_camera_and_pdf_have_same_handedness(self):
+        from freecad.bendseq.ui.operator_view import project, EYE
+        basis = [(1,0,0), (0,1,0), (0,0,1)]
+        right, down = zip(*(project(v) for v in basis))
+        up = [-x for x in down]
+        for i in range(3):
+            self.assertAlmostEqual(right[i-2]*up[i-1] - right[i-1]*up[i-2], EYE[i])
+        self.assertLess(EYE[0], 0)
+        self.assertGreater(EYE[2], 0)

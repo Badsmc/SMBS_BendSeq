@@ -1,6 +1,7 @@
 """Standalone operator sheets for the current SMBS bend sequence."""
 from dataclasses import replace
 from html import escape
+from .operator_view import project as _project, depth
 from math import dist
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -78,11 +79,6 @@ _COLORS = {
 _CAD_ERRORS = (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError)
 
 
-def _project(vertex):
-    s, x, z = vertex
-    return x + 0.55 * s, 0.26 * x - 0.48 * s - z
-
-
 def _extent(faces, axis):
     points = [_project(v) for v in axis]
     points.extend(_project(v) for face in faces for v in face.vertices)
@@ -95,7 +91,7 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
     image.fill(gui.QColor("#f3f6fa"))
     painter = gui.QPainter(image)
     ordered = sorted(visible_faces(faces, options), key=lambda f: sum(
-        -s + 0.55 * x + 0.623 * z for s, x, z in f.vertices
+        depth(v) for v in f.vertices
     ) / len(f.vertices))
     try:
         painter.setRenderHint(gui.QPainter.Antialiasing)
@@ -104,7 +100,7 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
         views = [(0, 350 if section_inset else 420 if inset else 600, extent, ordered)]
         if inset and not section_inset:
             views.append((428, 172, part_extent, sorted(visible_faces(sheet_faces, options), key=lambda f: sum(
-                -s + 0.55 * x + 0.623 * z for s, x, z in f.vertices
+                depth(v) for v in f.vertices
             ) / len(f.vertices))))
         for offset, width, bounds, visible in views:
             left, top, right, bottom = bounds
@@ -190,11 +186,11 @@ def _cached_meshes(cache, tooling, length):
 
 
 def _tools_for_diagram(tooling, length, ram_z, native_meshes):
+    from ..core.kinematics2d.virtual_segments import preview_spans
+    parts = getattr(tooling, "virtual_segments", ())
+    spans = {kind: preview_spans(rows, length) for kind, rows in zip(("punch", "die"), parts) if rows}
     if native_meshes:
         marks = punch_marks(tooling, length)
-        from ..core.kinematics2d.virtual_segments import preview_spans
-        parts = getattr(tooling, "virtual_segments", ())
-        spans = {kind: preview_spans(rows, length) for kind, rows in zip(("punch", "die"), parts) if rows}
         return tuple(PreviewFace3D(
             tuple((-y, x, z + (ram_z if kind == "punch" else 0)) for x, y, z in triangle),
             "punch_conditional" if marked else kind + "_side", kind, section_index=section_index,
@@ -202,7 +198,7 @@ def _tools_for_diagram(tooling, length, ram_z, native_meshes):
             for section_index, _, facets, marked in marked_sections(
                 tool, triangles, spans.get(kind), marks if kind == "punch" else None)
             for triangle in facets)
-    return profile_faces(tooling, length, punch_marks(tooling, length), ram_z=ram_z)
+    return profile_faces(tooling, length, punch_marks(tooling, length), sections=spans, ram_z=ram_z)
 
 
 def _has_pair(tooling):
@@ -409,50 +405,6 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
     if section_note:
         html += f'<p class="muted">{escape(section_note)}</p>'
     return html + f'<p class="muted">{escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))}</p>'
-
-
-def _overview_html(session, operations, rows, tooling, core, gui, diagrams, options, assigned=None, *, offset=0, limit=None):
-    from freecad.bendseq.ui.tool_section_preview import draw_tool_section
-    html = '<h1>Tooling</h1>'
-    if not offset and options.includes("flat_pattern") and not options.includes("reference"):
-        html = _flat_html(session, operations, core, gui, diagrams)
-    operations, rows = operations[offset:limit], rows[offset:limit]
-    if options.has_tool_summary():
-        kinds = [kind for kind in ("punch","die") if options.shows(kind)]
-        if kinds:
-            html += '<table width="100%" cellspacing="4" cellpadding="6" bgcolor="#f2f5f9"><tr>'
-        for kind in kinds:
-            tool = getattr(tooling,kind)
-            html += f'<td width="{100//len(kinds)}%"><h2>{escape(tr(kind))}</h2>'
-            if assigned:
-                grouped = {}
-                for number, op in enumerate(operations, offset+1):
-                    setup = assigned.get(op.operation_id, tooling)
-                    line = _tool_line(setup, kind, "", segment_text=False)
-                    grouped.setdefault(line, []).append(str(number))
-                for line, numbers in grouped.items():
-                    html += f'<p><b>{", ".join(numbers)}</b> · {escape(line)}</p>'
-            elif tool is not None:
-                outer,holes = getattr(tooling,kind+"_polygons_machine")()
-                if outer:
-                    image = draw_tool_section((outer,*holes),gui.QColor(_COLORS[kind]),core,gui,
-                                              opacity=options.alpha(kind))
-                    name = f"smbs-{kind}-section.png"
-                    diagrams.append((name,image.toImage()))
-                    html += f'<p><img width="220" height="145" src="{name}"></p>'
-                column = -2 if kind=="punch" else -1
-                if options.includes("segment_text"):
-                    for segments in dict.fromkeys(row[column] for row in rows):
-                        numbers = ", ".join(str(i) for i,row in enumerate(rows,offset+1) if row[column]==segments)
-                        html += f'<p>{escape(tr("operation_no"))}: {numbers}<br>{escape(_tool_line(tooling,kind,segments))}</p>'
-                else:
-                    html += f'<p>{escape(_tool_line(tooling,kind,"",segment_text=False))}</p>'
-            else:
-                html += '<p>—</p>'
-            html += '</td>'
-        if kinds:
-            html += '</tr></table>'
-    return html
 
 
 def _clamp_faces(spans, height, depth, beam_z):
@@ -680,7 +632,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     text_options.setWrapMode(gui.QTextOption.WrapAtWordBoundaryOrAnywhere)
     document.setDefaultTextOption(text_options)
     manual = replace(workspace.tooling_setup, visible=True)
-    assigned = getattr(workspace, "_operation_tools", lambda: {})()
+    assigned = dict(getattr(workspace, "_operation_tools", lambda: {})())
     rejected = getattr(workspace, "_collision_preview_tools", {})
     warnings = []
     frame = beam = None
@@ -715,6 +667,25 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if options.shows("clamps"):
                 warnings.append("Clamp configuration unavailable.")
 
+    # Resolve global virtual stock once per operation, even for table-only exports.
+    if manual.match_active_bend_length and (manual.punch or manual.die):
+        from ..core.kinematics2d.virtual_segments import layout as stock_layout
+        from ..core.geometry_backend.io.clamp_validator import ClampConfig
+        try:
+            supports = workspace._virtual_clamps()
+        except (AttributeError, OSError, ValueError, ClampValidatorError):
+            supports = ClampConfig.from_defaults()
+        for op in operations:
+            if op.operation_id in assigned:
+                continue
+            span = manual.length_override_mm or dist(*state.bends[op.bend_id].axis_xyz)
+            try:
+                parts = (stock_layout(manual.punch, span, punch=True, clamps=supports),
+                         stock_layout(manual.die, span, punch=False))
+            except (OSError, ValueError, TypeError):
+                parts = ((), ())
+            assigned[op.operation_id] = replace(manual, virtual_segments=parts, active_bend_length_mm=span)
+
     def machine_for(tooling):
         die_outline, _ = tooling.die_polygons_machine() if tooling.die is not None else ((), ())
         punch_outline, _ = tooling.punch_polygons_machine() if tooling.punch is not None else ((), ())
@@ -737,21 +708,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
     gauges = []
-    overview = []
-    has_tools = any(getattr(assigned.get(op.operation_id) or manual, kind) is not None
-                    for op in operations for kind in ("punch", "die") if options.shows(kind))
-    other_sections = options.shows("collision") or any(
-        options.includes(key) for key in ("flat_pattern", "cards", "reference"))
-    show_tools = options.has_tool_summary() and (has_tools or not other_sections)
-    if not show_tools and options.includes("flat_pattern") and not options.includes("reference"):
-        overview.append(_flat_html(session, operations, qt_core, gui, diagrams))
-    if show_tools:
-        chunk = 8 if assigned or options.includes("segment_text") else len(operations)
-        for start in range(0, len(operations), chunk):
-            end = min(start + chunk, len(operations))
-            overview.append(_overview_html(session, operations,
-                rows[:len(operations)], manual, qt_core, gui, diagrams, options, assigned,
-                offset=start, limit=end))
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
         if not options.includes("cards"):
             if not (options.includes("reference") and options.includes("gauge_text")
@@ -921,10 +877,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run Mesh to obtain current sampled evidence.</p>')
 
     reference = []
-    flat = ""
+    flat = _flat_html(session, operations, qt_core, gui, diagrams) if options.includes("flat_pattern") else ""
     if options.includes("reference"):
-        if options.includes("flat_pattern"):
-            flat = _flat_html(session, operations, qt_core, gui, diagrams)
         drawing = Path(suggested_pdf_path(workspace)).stem
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
                                     diagrams, options, qt_core, gui, _COLORS, _bend_direction))
@@ -958,7 +912,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 if flat:
                     sheets.append([(flat, full, 670)])
                 sheets.append([(table, full, text_width)])
-        sheets.extend([(html, full, 670)] for html in overview)
+        elif flat:
+            sheets.append([(flat, full, 670)])
         sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
         sheets.extend([(html, full, 670)] for html in collision_pages)
         painter = gui.QPainter(writer)

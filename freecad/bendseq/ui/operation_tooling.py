@@ -8,14 +8,18 @@ from .localization import tr, tr_message
 from .tool_section_preview import draw_tool_section
 
 
-def operation_setup(base, punch, die, bend_length, manual_length=None):
+def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=None):
     """Build a private virtual setup. Never mutate the library or the global assembly."""
     length = bend_length if manual_length is None else manual_length
     if not isfinite(length) or length <= 0:
         raise ValueError(tr("invalid_configuration"))
     if punch is None or die is None:
         raise ValueError(tr("select_a_punch_and_die_first"))
-    parts = (layout(punch, length, punch=True), layout(die, length, punch=False))
+    parts = (layout(punch, length, punch=True, clamps=clamps), layout(die, length, punch=False))
+    if clamps is not None and not parts[0]:
+        from ..core.kinematics2d.virtual_segments import inventory
+        if inventory(punch)[0] in ("LOADED", "INVALID"):
+            raise ValueError(tr("no_punch_supported_by_the_specified_clamps"))
     return replace(base, punch=punch, die=die, visible=True, aligned=False,
                    aligned_bend_id=None, tool_assembly=None, punch_section_offsets_xm=(),
                    die_section_offsets_xm=(), match_active_bend_length=True,
@@ -108,7 +112,7 @@ def show_editor(panel, step, core, gui, qt, embed):
             if not clear:
                 punch, die = (tools[view.currentRow()] for view, tools in pickers)
                 setup = operation_setup(panel.tooling_setup, punch, die, length,
-                                        None if follow.isChecked() else spin.value())
+                                        None if follow.isChecked() else spin.value(), panel._virtual_clamps())
             panel._set_operation_tooling(op, setup)
         except (ValueError, RuntimeError, TypeError, OSError) as exc:
             feedback.setText(tr_message(exc))
