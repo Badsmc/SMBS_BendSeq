@@ -74,36 +74,36 @@ def tool_selection_mixin(QtWidgets, _warn):
                 self.press_cycle.on_tooling_changed()
             elif (getattr(self.tooling_setup, "punch", None) is not None or getattr(self.tooling_setup, "die", None) is not None) and hasattr(self.session, "cross_section"):
                 try:
-                    self.tooling_setup.align_to_cross_section(
-                        self.session.cross_section(segments=16),
-                        clearance_mm=self.cycle_config.initial_clearance_mm,
-                        bend_id=self.session.active_bend_id,
-                    )
+                    self._align_selected_tools()
                 except ToolingError as exc:
                     _warn(f"Tooling alignment warning for bend {self.session.active_bend_id}: {exc}")
             self._update_tooling_status_label()
 
-        def select_punch(self, punch: ToolProfile | None):
+        def _align_selected_tools(self):
+            self.tooling_setup.align_to_cross_section(
+                self.session.cross_section(segments=16),
+                clearance_mm=self.cycle_config.initial_clearance_mm,
+                bend_id=self.session.active_bend_id,
+            )
+
+        def _select_profile(self, select, profile):
+            """Clear stale checks first. Refresh the cycle only if selection succeeds."""
             self._manual_3d_verdicts.clear()
             self._manual_retract_verdicts.clear()
             self._clear_manual_check_feedback()
             try:
-                self.tooling_setup.select_punch(punch)
+                select(profile)
                 if self.tooling_setup.tool_assembly is None:
                     self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
             except ToolingError as exc:
                 self.status.setText(str(exc))
-                return
+                return False
             self._close_tool_assembly_report()
             if self.session is not None and (
                 self.tooling_setup.punch is not None or self.tooling_setup.die is not None
             ):
                 try:
-                    self.tooling_setup.align_to_cross_section(
-                        self.session.cross_section(segments=16),
-                        clearance_mm=self.cycle_config.initial_clearance_mm,
-                        bend_id=self.session.active_bend_id,
-                    )
+                    self._align_selected_tools()
                 except ToolingError as exc:
                     self.status.setText(str(exc))
             if self.press_cycle is not None:
@@ -111,36 +111,14 @@ def tool_selection_mixin(QtWidgets, _warn):
             self._refresh_tooling_combos()
             self._update_tooling_status_label()
             self.draw()
-            # Camera stays fixed; use the explicit Fit control to reframe.
+            return True
+
+        def select_punch(self, punch: ToolProfile | None):
+            self._select_profile(self.tooling_setup.select_punch, punch)
 
         def select_die(self, die: ToolProfile | None):
-            self._manual_3d_verdicts.clear()
-            self._manual_retract_verdicts.clear()
-            self._clear_manual_check_feedback()
-            try:
-                self.tooling_setup.select_die(die)
-                if self.tooling_setup.tool_assembly is None:
-                    self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
-            except ToolingError as exc:
-                self.status.setText(str(exc))
+            if not self._select_profile(self.tooling_setup.select_die, die):
                 return
-            self._close_tool_assembly_report()
-            if self.session is not None and (
-                self.tooling_setup.punch is not None or self.tooling_setup.die is not None
-            ):
-                try:
-                    self.tooling_setup.align_to_cross_section(
-                        self.session.cross_section(segments=16),
-                        clearance_mm=self.cycle_config.initial_clearance_mm,
-                        bend_id=self.session.active_bend_id,
-                    )
-                except ToolingError as exc:
-                    self.status.setText(str(exc))
-            if self.press_cycle is not None:
-                self.press_cycle.on_tooling_changed()
-            self._refresh_tooling_combos()
-            self._update_tooling_status_label()
-            self.draw()
             if self.session is not None:
                 self._update_operations_visual_state()
             self._refresh_flange_warning(notify=True)
