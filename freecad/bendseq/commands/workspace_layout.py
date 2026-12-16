@@ -393,21 +393,21 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             sim_body.addWidget(order_card, 1)
             # Keep the live sequence directly beneath the fixed controls.
             playback_layout.addWidget(self.operations, 1)
-            self.fast_save_template_btn = style_action(
-                QtWidgets.QPushButton(tr("save_verified_bend_template")),
-                compact=True,
-            )
-            self.fast_save_template_btn.setObjectName(
-                "SMBS_SaveOperatorBendTemplate"
-            )
-            self.fast_save_template_btn.setToolTip(
-                tr("save_the_known_sequence_and_orientations_as_a_template")
-            )
-            self.fast_save_template_btn.clicked.connect(
-                self._save_operator_bend_template
-            )
-            playback_layout.addWidget(self.fast_save_template_btn)
-            self.fast_save_template_btn.setVisible(is_fast_search_enabled())
+            if is_fast_search_enabled():
+                self.fast_save_template_btn = style_action(
+                    QtWidgets.QPushButton(tr("save_verified_bend_template")),
+                    compact=True,
+                )
+                self.fast_save_template_btn.setObjectName(
+                    "SMBS_SaveOperatorBendTemplate"
+                )
+                self.fast_save_template_btn.setToolTip(
+                    tr("save_the_known_sequence_and_orientations_as_a_template")
+                )
+                self.fast_save_template_btn.clicked.connect(
+                    self._save_operator_bend_template
+                )
+                playback_layout.addWidget(self.fast_save_template_btn)
             order_card.hide()
             for widget in (self.manual_order_input, self.manual_simulate_btn,
                            self.saved_sequences_btn, self.manual_check_summary):
@@ -678,7 +678,6 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 (self.manual_release_probe_btn, "btn_occ_withdraw.svg"),
                 (self.manual_show_collision_btn, "btn_show_collision_3d.svg"),
                 (self.manual_exact_occ_btn, "btn_occ_overlap.svg"),
-                (self.fast_save_template_btn, "btn_save_bend_template.svg"),
                 (self.mesh_show_collision_btn, "btn_mesh_collisions.svg"),
                 (self.restore_order_btn, "btn_restore_order.svg"),
                 (self.manual_undo_btn, "btn_undo_last_line.svg"),
@@ -687,6 +686,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 (self.tool_library_btn, "btn_simulation_tool_library.svg"),
                 (self.cycle_config_btn, "btn_cycle_settings.svg"),
             )
+            if is_fast_search_enabled():
+                icon_pairs += ((self.fast_save_template_btn, "btn_save_bend_template.svg"),)
             for widget, icon_name in icon_pairs:
                 set_action_icon(widget, icon_name)
             for widget in (self.reset_btn, self.prev_step_btn, self.play_btn,
