@@ -161,7 +161,7 @@ class ClampPreviewTest(unittest.TestCase):
     def test_workspace_forwards_project_config(self):
         import ast
         root = Path(__file__).resolve().parents[1] / "freecad/bendseq"
-        tree = ast.parse((root/"commands/pressbrake_2d.py").read_text(encoding="utf-8"))
+        tree = ast.parse((root/"commands/coin_preview.py").read_text(encoding="utf-8"))
         calls = [n for n in ast.walk(tree) if isinstance(n,ast.Call)
                  and isinstance(n.func,ast.Attribute) and n.func.attr=="update_machine"]
         self.assertEqual(len(calls),1)
