@@ -1,6 +1,7 @@
 """On-demand library selection for the fixed manual operation timeline."""
 from dataclasses import replace
 from math import dist
+from time import perf_counter
 
 from ..core.kinematics2d.flange_die_check import assess_flanges
 from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, screen_mesh_sequence, mesh_steps, run_inline
@@ -8,6 +9,15 @@ from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingS
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
 from ..ui.localization import tr, tr_message
+
+
+def _resources(stage):
+    if not is_debug_log_enabled():
+        return
+    from ..core.kinematics2d.native_tool_loader import native_cache_stats
+    from .process_memory import memory_sample
+    debug_event("AUTO_TOOLING_RESOURCES", stage=stage, cache=native_cache_stats(),
+                **memory_sample())
 
 
 def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
@@ -55,6 +65,7 @@ def select_tools(*args, **kwargs):
 
 
 def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None, background=False):
+    _resources("start")
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
@@ -78,15 +89,19 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         example = None
         def record(punch, die, result, detail=""):
             debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
-                        die=die.tool_id, result=result, detail=detail)
+                        die=die.tool_id, result=result, detail=detail,
+                        elapsed_seconds=perf_counter()-started)
 
         fixed = (pinned or {}).get(op)
+        debug_event("AUTO_TOOLING_SCOPE", operation=op, pinned=bool(fixed),
+                    candidate_pairs=1 if fixed else len(dies)*len(punches))
         for die in ((fixed.die,) if fixed else dies):
             if die.tool_id not in short or step.bend_id in short[die.tool_id]:
                 debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
                 continue
             die_options = []
             for punch in ((fixed.punch,) if fixed else punches):
+                started = perf_counter()
                 progress(index, op, punch, die)
                 if background:
                     yield None
@@ -97,6 +112,14 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         record(punch, die, failure["reason"], failure)
                         if stock_failures is not None:
                             stock_failures[op] = length
+                        continue
+                    # A different die can replace a clear pair only with
+                    # strictly better segment coverage. Keep all alternatives
+                    # for the winning die and never skip an unresolved bend.
+                    if (op in chosen and setup.die.tool_id != chosen[op].die.tool_id
+                            and sum(map(bool, setup.virtual_segments)) <=
+                            sum(map(bool, chosen[op].virtual_segments))):
+                        record(punch, die, "SKIPPED_LOWER_RANK")
                         continue
                     debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
                                 punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
@@ -110,6 +133,12 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     error = tr_message(exc) or type(exc).__name__
                     record(punch, die, "ERROR", error)
                     continue
+                if is_debug_log_enabled():
+                    debug_event("AUTO_TOOLING_SCREEN", operation=op, punch=punch.tool_id,
+                                die=die.tool_id, samples=report["samples"],
+                                reason=report.get("reason"), unresolved=report["unresolved"],
+                                findings=report["findings"],
+                                conditional_findings=report["conditional_findings"])
                 if previews is not None or rejected is not None:
                     # Keep one coherent tool pose per operation, preferring
                     # confirmed interference to conditional end-zone overlap.
@@ -155,6 +184,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 incomplete[op] = error
             else:
                 blocked.append(op)
+    _resources("finish")
     return chosen, blocked, incomplete
 
 

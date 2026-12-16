@@ -347,11 +347,18 @@ def _assemble_stock_sections(raw_cad_shape, tool_id, spans, placement_matrix):
 # Shared across tool kinds and virtual lengths, like the numeric mesh budget.
 _MAX_NATIVE_TOOLS = 12
 _NATIVE_TOOLS = OrderedDict()
+_CACHE_COUNTS = dict(hits=0, misses=0, evictions=0)
+
+
+def native_cache_stats():
+    return dict(_CACHE_COUNTS, entries=len(_NATIVE_TOOLS), capacity=_MAX_NATIVE_TOOLS)
+
 
 
 def clear_native_tool_cache() -> None:
     """Drop cached CAD models without touching active tool instances."""
     _NATIVE_TOOLS.clear()
+    _CACHE_COUNTS.update(hits=0, misses=0, evictions=0)
 
 
 def _tool_key(library, kind, path, offsets, spans, length, mode, reverse=None):
@@ -368,6 +375,7 @@ def _tool_key(library, kind, path, offsets, spans, length, mode, reverse=None):
 
 def _cached_tool(key):
     tool = _NATIVE_TOOLS.get(key)
+    _CACHE_COUNTS["misses" if tool is None else "hits"] += 1
     if tool is not None:
         _NATIVE_TOOLS.move_to_end(key)
         return _clone_loaded_tool(tool)
@@ -379,6 +387,7 @@ def _remember_tool(key, tool):
     _NATIVE_TOOLS.move_to_end(key)
     while len(_NATIVE_TOOLS) > _MAX_NATIVE_TOOLS:
         _NATIVE_TOOLS.popitem(last=False)
+        _CACHE_COUNTS["evictions"] += 1
 
 
 def _clone_loaded_tool(tool: LoadedTool) -> LoadedTool:

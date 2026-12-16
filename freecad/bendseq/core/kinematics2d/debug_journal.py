@@ -3,9 +3,9 @@
 A single JSON object with an append-only "events" array. Replaces only the
 closing JSON suffix on each event (O(event size), not O(whole file)). Every
 completed append leaves a valid JSON document; after an interrupted write
-the next session salvages previously complete JSON records. On a native
+explicitly reopening the same path salvages complete JSON records. On a native
 fault, faulthandler appends a text dump to the same file descriptor in append
-mode. The next enabled session imports it as a structured journal event.
+mode. Explicit recovery imports it as a structured journal event.
 
 This is a developer diagnostic, NOT a collision certificate or telemetry
 upload. No network access. No additional session or trace files required.
@@ -145,18 +145,15 @@ class DesktopDebugJournal:
     """Single writer for one valid JSON file; no background tasks or uploads."""
 
     def __init__(self, path=None):
-        # Test/benchmark subprocesses opt into an isolated directory. Each
-        # process gets its own file; they must not append to the operator's
-        # Desktop journal or race another writer. Normal FreeCAD is unchanged.
-        isolated = os.environ.get("SMBS_DEBUG_LOG_DIR")
-        if path is not None:
-            self.path = Path(path)
-        elif isolated:
-            self.path = Path(isolated).expanduser() / f"SMBS_debug_log_{os.getpid()}.json"
-        else:
-            self.path = desktop_directory() / "SMBS_debug_log.json"
         self._lock = threading.RLock()
         self.session_id = str(uuid.uuid4())
+        if path is not None:
+            self.path = Path(path)
+        else:
+            isolated = os.environ.get("SMBS_DEBUG_LOG_DIR")
+            folder = Path(isolated).expanduser() if isolated else desktop_directory()
+            stamp = _datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+            self.path = folder / f"SMBS_debug_log({stamp})_{os.getpid()}_{self.session_id[:8]}.json"
         self._next = 1
         self.last_error = None
         self._init()

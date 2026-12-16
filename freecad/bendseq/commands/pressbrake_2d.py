@@ -148,6 +148,20 @@ def get_runtime_git_info() -> dict:
             "required_source_files_present": False,
             "composite_source_sha256": None,
         }
+    # Include the split workspace modules even when installed from a ZIP.
+    from hashlib import sha256
+    digest = sha256()
+    package = mod_path.parents[1]
+    for file in sorted(package.rglob("*.py"), key=lambda f: f.relative_to(package).as_posix()):
+        try:
+            content = file.read_bytes().replace(b"\r\n", b"\n")
+        except OSError:
+            build_id = "UNAVAILABLE"
+            break
+        digest.update(file.relative_to(package).as_posix().encode() + b"\0")
+        digest.update(sha256(content).digest())
+    else:
+        build_id = "py-sha256:" + digest.hexdigest()
     loaded_modules = {}
     for name in (
         "freecad.bendseq.core.kinematics2d.manual_physical_validation",
@@ -165,6 +179,7 @@ def get_runtime_git_info() -> dict:
         "startup": startup_snapshot(repo_root),
         "module_file": str(mod_path),
         "repo_root": str(repo_root),
+        "build_id": build_id,
         "git_branch": branch,
         "git_commit": commit,
         "installed_source_identity": source_identity,
