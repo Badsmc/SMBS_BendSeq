@@ -2,7 +2,6 @@
 
 import locale
 from functools import lru_cache
-from pathlib import Path
 from freecad.bendseq.paths import TRANSLATIONS
 import json
 import re
