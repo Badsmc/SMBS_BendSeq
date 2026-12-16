@@ -34,7 +34,8 @@ def bend_rows(workspace):
     setup = workspace.tooling_setup
     applied = (setup.punch_section_spans_xm, setup.die_section_spans_xm)
     inputs = None
-    if not all(applied):
+    error = "—"
+    if setup.punch is not None and setup.die is not None and not all(applied):
         try:
             punch_stock, die_stock, config = workspace._tool_assembly_inputs(require_pair=False)
             machine = getattr(getattr(workspace, "_preview_3d", None), "_machine", None)

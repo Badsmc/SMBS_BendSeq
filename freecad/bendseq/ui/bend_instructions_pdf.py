@@ -205,6 +205,10 @@ def _tools_for_diagram(tooling, length, ram_z, native_meshes):
     return profile_faces(tooling, length, punch_marks(tooling, length), ram_z=ram_z)
 
 
+def _has_pair(tooling):
+    return tooling.punch is not None and tooling.die is not None
+
+
 def _tooling_positions(tooling, state, bid, angle, clearance):
     model = CoupledAirBendingKinematics.from_tooling_and_fold_state(tooling, state, bid)
     stroke = model.stroke_for_angle(abs(angle))
@@ -217,7 +221,7 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     if tool is None:
         return "—"
     title = tool.name if tool.name == tool.tool_id else f"{tool.name} ({tool.tool_id})"
-    if not segment_text:
+    if not segment_text or (segments in ("", "—") and not getattr(setup, "virtual_segments", ())):
         return title
     spans = getattr(setup, f"{kind}_section_spans_xm")
     selected = getattr(setup, "virtual_segments", ())
@@ -674,40 +678,42 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     text_options = document.defaultTextOption()
     text_options.setWrapMode(gui.QTextOption.WrapAtWordBoundaryOrAnywhere)
     document.setDefaultTextOption(text_options)
-    tooling = replace(workspace.tooling_setup, visible=True)
-    library = workspace.tool_library.library_root
+    manual = replace(workspace.tooling_setup, visible=True)
+    assigned = getattr(workspace, "_operation_tools", lambda: {})()
+    rejected = getattr(workspace, "_collision_preview_tools", {})
     warnings = []
     frame = beam = None
     rest_z = ram_width = 0.0
-    if options.shows("frame") or options.shows("clamps"):
-        try:
-            frame, beam, rest_z, ram_width = load_frame_meshes(library)
-        except _CAD_ERRORS:
-            if options.shows("frame"):
-                warnings.append(tr("machine_frame_model_unavailable"))
     model = workspace.backgauge_model
     gauge = None
-    if options.shows("gauge") and model is not None and model.cad_geometry_enabled:
+    clamp_height, clamp_depth, clamp_spans = CLAMP_HEIGHT_MM, 50.0, ()
+    needs_machine = any(_has_pair(assigned.get(op.operation_id) or manual) for op in operations)
+    if options.shows("collision"):
+        needs_machine = needs_machine or any(_has_pair(t) for t in rejected.values() if t)
+    if needs_machine and (options.includes("cards") or options.shows("collision")):
+        library = workspace.tool_library.library_root
+        if options.shows("frame") or options.shows("clamps"):
+            try:
+                frame, beam, rest_z, ram_width = load_frame_meshes(library)
+            except _CAD_ERRORS:
+                if options.shows("frame"):
+                    warnings.append(tr("machine_frame_model_unavailable"))
+        if options.shows("gauge") and model is not None and model.cad_geometry_enabled:
+            try:
+                gauge = load_gauge_mesh(library)
+            except _CAD_ERRORS:
+                warnings.append(tr("backgauge_model_unavailable"))
         try:
-            gauge = load_gauge_mesh(library)
-        except _CAD_ERRORS:
-            warnings.append(tr("backgauge_model_unavailable"))
-    clamp_height = CLAMP_HEIGHT_MM
-    clamp_depth = 50.0
-    clamp_spans = ()
-    try:
-        config = getattr(workspace,"_project_clamp_config",None) or load_clamp_config(library)
-        if not config.centres_mm and ram_width > 0:
-            config = replace(config,clamp_count=int((ram_width+config.gap_between_mm)/(config.width_mm+config.gap_between_mm)))
-        from freecad.bendseq.core.kinematics2d.tooling_assembly import clamp_spans_for_centres
-        clamp_spans = clamp_spans_for_centres(config.centres_mm,config.width_mm)
-        clamp_height,clamp_depth = config.height_mm,config.depth_mm
-    except (OSError, ValueError, ClampValidatorError):
-        if options.shows("clamps"):
-            warnings.append("Clamp configuration unavailable.")
-    manual = tooling
-    assigned = getattr(workspace, "_operation_tools", lambda: {})()
-    rejected = getattr(workspace, "_collision_preview_tools", {})
+            config = getattr(workspace,"_project_clamp_config",None) or load_clamp_config(library)
+            if not config.centres_mm and ram_width > 0:
+                config = replace(config,clamp_count=int((ram_width+config.gap_between_mm)/(config.width_mm+config.gap_between_mm)))
+            from freecad.bendseq.core.kinematics2d.tooling_assembly import clamp_spans_for_centres
+            clamp_spans = clamp_spans_for_centres(config.centres_mm,config.width_mm)
+            clamp_height,clamp_depth = config.height_mm,config.depth_mm
+        except (OSError, ValueError, ClampValidatorError):
+            if options.shows("clamps"):
+                warnings.append("Clamp configuration unavailable.")
+
     def machine_for(tooling):
         die_outline, _ = tooling.die_polygons_machine() if tooling.die is not None else ((), ())
         punch_outline, _ = tooling.punch_polygons_machine() if tooling.punch is not None else ((), ())
@@ -731,13 +737,19 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
     gauges = []
     overview = []
-    show_tools = options.has_tool_summary()
-    if show_tools or (options.includes("flat_pattern") and not options.includes("reference")):
-        chunk = 8 if show_tools and (assigned or options.includes("segment_text")) else len(operations)
+    has_tools = any(getattr(assigned.get(op.operation_id) or manual, kind) is not None
+                    for op in operations for kind in ("punch", "die") if options.shows(kind))
+    other_sections = options.shows("collision") or any(
+        options.includes(key) for key in ("flat_pattern", "cards", "reference"))
+    show_tools = options.has_tool_summary() and (has_tools or not other_sections)
+    if not show_tools and options.includes("flat_pattern") and not options.includes("reference"):
+        overview.append(_flat_html(session, operations, qt_core, gui, diagrams))
+    if show_tools:
+        chunk = 8 if assigned or options.includes("segment_text") else len(operations)
         for start in range(0, len(operations), chunk):
             end = min(start + chunk, len(operations))
             overview.append(_overview_html(session, operations,
-                rows[:len(operations)], tooling, qt_core, gui, diagrams, options, assigned,
+                rows[:len(operations)], manual, qt_core, gui, diagrams, options, assigned,
                 offset=start, limit=end))
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
         if not options.includes("cards"):
@@ -746,16 +758,21 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 gauges.append(row[4])
                 continue
         bid = operation.bend_id
-        tooling = replace(assigned.get(operation.operation_id, manual), visible=True)
-        bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
+        tooling = replace(assigned.get(operation.operation_id) or manual, visible=True)
+        paired = _has_pair(tooling)
         length = dist(*state.bends[bid].axis_xyz)
         reverse = reverse_axis_for_operation(orientations, bid, operation.operation_id)
         rear_frame = workspace._rear_frame_for_preview(session.bend_order.index(bid))
         initial_angle = state.angles[bid]
-        upper_z, bottom_z, stroke = _tooling_positions(
-            tooling, state, bid, operation.target_angle_deg,
-            workspace.cycle_config.initial_clearance_mm,
-        )
+        if paired:
+            bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
+            upper_z, bottom_z, stroke = _tooling_positions(
+                tooling, state, bid, operation.target_angle_deg,
+                workspace.cycle_config.initial_clearance_mm,
+            )
+        else:
+            # Sheet-only poses have a common reference plane and no simulated ram motion.
+            stroke = 0.0
         outer_radius = state.bends[bid].bend_zone.outer_radius_mm
         before = _operation_faces(session, state, bid, "APPROACH", reverse, rear_frame, outer_radius)
         state.set_angle(bid, operation.target_angle_deg)
@@ -781,32 +798,36 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         gauges.append(f"{stop.s_mm:.2f}" if stop is not None else row[4])
         if not options.includes("cards"):
             continue
-        note = " · ".join(tr_message(part, language="en") for part in note.split(" · "))
-        meshes = _cached_meshes(native_by_length, tooling, length)
-        marks = punch_marks(tooling, length) if options.shows("punch") else None
-        section_preview = suggested_sections(workspace, length) if not assigned and not marks and not tooling.match_active_bend_length else None
-        gauge_faces = tuple(face for x in stations
-                            for face in _mesh_faces(gauge, "gauge", (stop.s_mm, x, stop.z_mm))
-                            ) if gauge and stop is not None else ()
+        note = " · ".join(tr_message(part, language="en") for part in note.split(" · ") if part.strip())
         axis = ((0, -length / 2, 0), (0, length / 2, 0))
-        scenes = []
-        for sheet, ram_z in ((before, upper_z), (after, bottom_z)):
-            mounts = ()
-            beam_z = ram_z + punch_top + clamp_height if punch_outline else bed_z + rest_z
-            if beam:
-                mounts = _mesh_faces(beam, "frame", (0, 0, beam_z))
-            clamps = _clamp_faces(clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
-            tools = (build_tool_preview_faces(
-                tooling, active_bend_length_mm=length, punch_ram_z_mm=ram_z,
-                section_preview=section_preview,
-            ) if section_preview else _tools_for_diagram(tooling, length, ram_z, meshes))
-            scenes.append((*bed_faces, *mounts, *clamps, *tools, *gauge_faces, *sheet))
+        if not paired:
+            scenes = (before, after)
+            marks = None
+        else:
+            meshes = _cached_meshes(native_by_length, tooling, length)
+            marks = punch_marks(tooling, length) if options.shows("punch") else None
+            section_preview = suggested_sections(workspace, length) if not assigned and not marks and not tooling.match_active_bend_length else None
+            gauge_faces = tuple(face for x in stations
+                                for face in _mesh_faces(gauge, "gauge", (stop.s_mm, x, stop.z_mm))
+                                ) if gauge and stop is not None else ()
+            scenes = []
+            for sheet, ram_z in ((before, upper_z), (after, bottom_z)):
+                mounts = ()
+                beam_z = ram_z + punch_top + clamp_height if punch_outline else bed_z + rest_z
+                if beam:
+                    mounts = _mesh_faces(beam, "frame", (0, 0, beam_z))
+                clamps = _clamp_faces(clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
+                tools = (build_tool_preview_faces(
+                    tooling, active_bend_length_mm=length, punch_ram_z_mm=ram_z,
+                    section_preview=section_preview,
+                ) if section_preview else _tools_for_diagram(tooling, length, ram_z, meshes))
+                scenes.append((*bed_faces, *mounts, *clamps, *tools, *gauge_faces, *sheet))
         extent = _scene_extent(scenes,(before,after),axis,options)
         part_extent = _extent((*before, *after), axis)
         operation_hits = hits_by_operation.get(operation.operation_id, ())
         section_note = ""
         sample_section = None
-        if options.right_view == "section" and options.includes("part_inset") and operation_hits:
+        if paired and options.right_view == "section" and options.includes("part_inset") and operation_hits:
             hit = representative_hit(operation_hits)
             try:
                 sample_sheet, _, sample_machine, box, _ = _collision_sample_scene(
@@ -824,8 +845,18 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                 "Backgauge omitted from the recorded sample section.")
             except _CAD_ERRORS as exc:
                 section_note = f"Recorded collision section unavailable: {exc}. See collision evidence."
+        card_options = options
+        card_warnings = warnings
+        if not paired:
+            card_warnings = ["Incomplete tooling. Sheet geometry only. Machine motion and clearance are not verified."]
+            content = options.content.copy()
+            if not options.shows("part"):
+                content.update(before=False, after=False)
+            if options.right_view == "3d":
+                content["part_inset"] = False
+            card_options = replace(options, content=content)
         for label, faces, sheet in zip(("before", "after"), scenes, (before, after)):
-            if not options.includes(label):
+            if not card_options.includes(label):
                 continue
             name = f"smbs-{index}-{label}.png"
             section = (faces, 0.0, "Setup" if label == "before" else "Bottom",
@@ -834,7 +865,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if sample_section is not None and (label == "after" or not options.includes("after")):
                 section = sample_section
             diagrams.append((name, _diagram(qt_core, gui, faces, extent, part_extent, axis,
-                                             sheet_faces=sheet, active_bend=bid, options=options,
+                                             sheet_faces=sheet, active_bend=bid, options=card_options,
                                              section=section)))
 
         gauge_text = "—" if stop is None else (
@@ -848,16 +879,16 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],
                                                         segment_text=options.includes("segment_text"))))
         if options.includes("gauge_text"):
-            details.append((tr("backgauge"), f"{gauge_text} {tr(note)}".strip()))
+            details.append((tr("backgauge"), f"{gauge_text} {note}".strip()))
         start = index - index % positions_per_page
         slots = operation_page_slots(min(positions_per_page, len(operations)-start),
                                      available_width, available_height, large_first=large_first)
         x, y, width, height = slots[index-start]
         wide = width > height and options.includes("before") and options.includes("after")
-        html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, options,
+        html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, card_options,
                                conditional=mark_label(marks, tr) if marks else "", hits=operation_hits,
                                rejected_tool=operation.operation_id in rejected,
-                               section_note=section_note, warnings=warnings, wide=wide)
+                               section_note=section_note, warnings=card_warnings, wide=wide)
         pages.append((html, (x, y, width, height), 1000 if wide else 670))
     collision_pages = []
     if options.shows("collision"):
@@ -869,6 +900,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             hit = representative_hit(group)
             op = hit["operation"]
             tooling = replace(rejected.get(op) or assigned.get(op, manual), visible=True)
+            if not _has_pair(tooling):
+                collision_pages.append(f'<h1>Collision evidence · {escape(str(op))}</h1>'
+                                       '<p>Incomplete tooling. Recorded scene unavailable.</p>')
+                continue
             bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
             try:
                 collision_pages.extend(_collision_sheets(workspace,hit,tooling,options,qt_core,gui,diagrams,index,
