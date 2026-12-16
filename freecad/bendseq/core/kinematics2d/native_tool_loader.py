@@ -668,6 +668,7 @@ def load_native_punch(
     if not HAS_FREECAD:
         raise RuntimeError("FreeCAD runtime is required to load native CAD punch")
 
+    ram_z_mm = _ram_height(ram_z_mm)
     is_virtual, section_spans_xm, resolved_mode, v_len_key = _length_options(
         p.stem, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode,
     )
@@ -676,7 +677,11 @@ def load_native_punch(
                           section_spans_xm, v_len_key, resolved_mode, reverse_punch)
     cached = _cached_tool(cache_key)
     if cached is not None:
-        return set_punch_ram_z(cached, float(ram_z_mm))
+        # _cached_tool already cloned both solids. Only move this private copy.
+        if ram_z_mm == cached.ram_z_mm:
+            return cached
+        cached.machine_shape.translate(App.Vector(0.0, 0.0, ram_z_mm - cached.ram_z_mm))
+        return replace(cached, ram_z_mm=ram_z_mm)
 
     profile = tool_lib.load_tool(p.stem, ToolKind.PUNCH)
     if profile.punch_datums is None:
@@ -761,13 +766,18 @@ def load_native_punch(
             App.setActiveDocument(previous_document)
 
 
+def _ram_height(value):
+    z = float(value)
+    if not math.isfinite(z):
+        raise ValueError("Punch ram height is not finite")
+    return z
+
+
 def set_punch_ram_z(punch: LoadedTool, ram_z_mm: float) -> LoadedTool:
     """Move the previously assembled CAD solid as a rigid body along the ram."""
     if punch.kind != "PUNCH":
         raise ValueError("Can only set ram_z for PUNCH tool")
-    z = float(ram_z_mm)
-    if not math.isfinite(z):
-        raise ValueError("Punch ram height is not finite")
+    z = _ram_height(ram_z_mm)
     machine_shape = punch.machine_shape.copy()
     machine_shape.translate(App.Vector(0.0, 0.0, z - punch.ram_z_mm))
     proof = punch.validity_proof

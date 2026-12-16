@@ -37,6 +37,42 @@ class NativeCache(TestCase):
                 profile.unlink()
                 self.assertNotEqual(second, key())
 
+    def test_cached_punch_moves_only_the_private_copy(self):
+        from types import SimpleNamespace
+        copies = []
+
+        class Shape:
+            def __init__(self, z):
+                self.z = z
+
+            def copy(self):
+                copies.append(self.z)
+                return Shape(self.z)
+
+            def translate(self, vector):
+                self.z += vector[2]
+
+        with TemporaryDirectory() as root, patch.object(loader, "HAS_FREECAD", True), \
+                patch.object(loader, "App", SimpleNamespace(Vector=lambda *xyz: xyz), create=True), \
+                patch.object(loader, "_tool_key", return_value="p"):
+            from pathlib import Path
+            path = Path(root) / "p.FCStd"
+            path.touch()
+            shape = Shape(12)
+            punch = loader.LoadedTool("p", "PUNCH", str(path), object(), shape, 0, 90,
+                                      ram_z_mm=12, validity_proof=(shape, (True, "")))
+            loader._remember_tool("p", punch)
+            copies.clear()
+            tools = [loader.load_native_punch(path, z, root) for z in (12, -3, 0, 12)]
+            self.assertEqual(copies, [12] * 4)
+            self.assertEqual([t.machine_shape.z for t in tools], [12, -3, 0, 12])
+            for t in tools:
+                self.assertIs(t.validity_proof[0], t.machine_shape)
+                self.assertIs(t.mesh_generation, punch.mesh_generation)
+            self.assertEqual(loader._NATIVE_TOOLS["p"].machine_shape.z, 12)
+            with self.assertRaises(ValueError):
+                loader.load_native_punch(path, float("nan"), root)
+
     def test_lru_clone_and_clear(self):
         n = loader._MAX_NATIVE_TOOLS
         for i in range(n):
