@@ -9,7 +9,7 @@ import re
 from string import Formatter
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=16)
 def _catalog(language):
     path = TRANSLATIONS / language / "catalog.json"
     try:
@@ -37,7 +37,7 @@ def _translation_key(source):
     return _source_keys().get(source, source)
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=16)
 def language_metadata(language):
     path = TRANSLATIONS / language / "metadata.json"
     try:
@@ -51,12 +51,28 @@ def resolve_language(freecad_language="", system_language="en"):
     if language in ("", "system", "system default", "auto", "default"):
         language = system_language.strip().casefold()
     token = language.replace("-", "_").replace(" ", "_").split("_", 1)[0]
-    if token in language_metadata("ru").get("locale_names", ()):
-        return "ru"
-    return {
-        "ru": "ru", "russian": "ru",
+    language_codes = {
         "en": "en", "english": "en",
-    }.get(token, "en")
+        "ru": "ru", "russian": "ru",
+        "de": "de", "german": "de", "deutsch": "de",
+        "fr": "fr", "french": "fr", "français": "fr",
+        "es": "es", "spanish": "es", "español": "es",
+        "it": "it", "italian": "it", "italiano": "it",
+        "pt": "pt", "portuguese": "pt", "português": "pt",
+        "pl": "pl", "polish": "pl", "polski": "pl",
+        "cs": "cs", "czech": "cs", "čeština": "cs",
+        "nl": "nl", "dutch": "nl", "nederlands": "nl",
+        "zh": "zh", "chinese": "zh", "中文": "zh",
+        "ja": "ja", "japanese": "ja", "日本語": "ja",
+        "ko": "ko", "korean": "ko", "한국어": "ko",
+    }
+    resolved = language_codes.get(token)
+    if resolved:
+        return resolved
+    for code in language_codes.values():
+        if token in language_metadata(code).get("locale_names", ()):
+            return code
+    return "en"
 
 
 def interface_language():
@@ -130,7 +146,7 @@ def tr_message(message, *, language=None):
     if not value:
         return value
     language = interface_language() if language is None else language
-    if language not in ("en", "ru"):
+    if language not in ("en", "ru", "de", "fr", "es", "it", "pt", "pl", "cs", "nl", "zh", "ja", "ko"):
         language = "en"
     if value.startswith("UNVERIFIED: "):
         return "UNVERIFIED: " + tr_message(value[len("UNVERIFIED: "):], language=language)

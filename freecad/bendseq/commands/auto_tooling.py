@@ -1,0 +1,305 @@
+"""On-demand library selection for the fixed manual operation timeline."""
+from dataclasses import replace
+from math import dist
+
+from ..core.kinematics2d.flange_die_check import assess_flanges
+from ..core.kinematics2d.mesh_sequence_screen import screen_mesh_sequence
+from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
+from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
+from ..core.kinematics2d.developer_debug_log import debug_event
+from ..ui.localization import tr, tr_message
+
+
+def candidate_setup(base, punch, die, length, clamps=None, *, failure=None):
+    same = all(getattr(base, kind) == tool for kind, tool in
+               (("punch", punch), ("die", die)))
+    setup = replace(base, punch=punch, die=die, active_bend_length_mm=length)
+    if not same:
+        setup.tool_assembly = None
+        setup.punch_section_offsets_xm = setup.die_section_offsets_xm = ()
+    if setup.match_active_bend_length:
+        from ..core.kinematics2d.virtual_segments import layout
+        setup.virtual_segments = (layout(punch, length, punch=True, clamps=clamps), layout(die, length, punch=False))
+        if clamps is not None and not setup.virtual_segments[0]:
+            from ..core.kinematics2d.virtual_segments import inventory
+            if inventory(punch)[0] in ("LOADED", "INVALID"):
+                if failure is not None:
+                    failure["reason"] = "NO_SUPPORTED_PUNCH_LAYOUT"
+                return None
+    else:
+        if clamps is not None and clamps.centres_mm and not setup.tool_assembly:
+            from ..core.kinematics2d.segment_assembly_planner import read_inventory, plan_pair_for_bend
+            from ..core.kinematics2d.tooling_assembly import ToolAssembly
+            from ..user_data_migration import relocated_path
+            stock = [read_inventory(relocated_path(t.source_file)) for t in (punch, die)]
+            if all(stock):
+                plan = plan_pair_for_bend(*stock, length, clamps, full_coverage=True)
+                if plan["status"] != "ASSEMBLY_CANDIDATE_UNVERIFIED":
+                    if plan["status"] == "ASSEMBLY_SEARCH_LIMIT":
+                        raise ValueError(plan["status"])
+                    if failure is not None:
+                        failure.update(reason=plan["status"], stock=stock)
+                    return None
+                setup.set_tool_assembly(ToolAssembly.from_plan(plan))
+        spans = verified_fixed_tool_spans(setup)
+        for kind, (low, high) in (("PUNCH", spans.punch_span_xm), ("DIE", spans.die_span_xm)):
+            if low > -length / 2 + 1e-6 or high < length / 2 - 1e-6:
+                if failure is not None:
+                    failure.update(reason=kind + "_COVERAGE", span_mm=(low, high))
+                return None
+    return setup
+
+
+def select_tools(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None):
+    valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
+    punches = [t for t in valid if t.kind == ToolKind.PUNCH]
+    dies = [t for t in valid if t.kind == ToolKind.DIE]
+    short = {d.tool_id: dict(assess_flanges(session, d)["short_bends"]) for d in dies}
+    chosen, blocked, incomplete = {}, [], {}
+    base = getattr(cycle, "manual_tooling", cycle.tooling)
+    preferred = base
+    debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
+                dies=[d.tool_id for d in dies])
+    for index, step in enumerate(steps):
+        op = step.operation_id
+        length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
+        # Keep the die if possible, then prefer the last successful punch.
+        dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))
+        punches.sort(key=lambda p: p.tool_id != getattr(preferred.punch, "tool_id", None))
+        error = None
+        chosen_options = []
+        conditional_example = None
+        example = None
+        def record(punch, die, result, detail=""):
+            debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
+                        die=die.tool_id, result=result, detail=detail)
+
+        fixed = (pinned or {}).get(op)
+        for die in ((fixed.die,) if fixed else dies):
+            if die.tool_id not in short or step.bend_id in short[die.tool_id]:
+                debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
+                continue
+            die_options = []
+            for punch in ((fixed.punch,) if fixed else punches):
+                progress(index, op, punch, die)
+                try:
+                    failure = {"required_mm": length}
+                    setup = fixed or candidate_setup(base, punch, die, length, clamps, failure=failure)
+                    if setup is None:
+                        record(punch, die, failure["reason"], failure)
+                        if stock_failures is not None:
+                            stock_failures[op] = length
+                        continue
+                    debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
+                                punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
+                    report = screen_mesh_sequence(
+                        session, cycle, (op,), start_index=index, operation_tools={op: setup},
+                        budget_seconds=budget, min_overlap_mm3=overlap)
+                except Exception as exc:
+                    error = tr_message(exc) or type(exc).__name__
+                    record(punch, die, "ERROR", error)
+                    continue
+                if previews is not None or rejected is not None:
+                    # Keep one coherent tool pose per operation, preferring
+                    # confirmed interference to conditional end-zone overlap.
+                    hits = tuple(report["findings"]) + tuple(
+                        dict(hit, conditional=True) for hit in report["conditional_findings"])
+                    if hits and (example is None or
+                                 (example[1][0].get("conditional") and report["findings"])):
+                        example = (setup, hits)
+                if report["pending"] or report["unresolved"] or not report["samples"]:
+                    error = (tr("auto_tooling_timeout") if report["reason"] == "TIME_BUDGET"
+                             else tr_message(report["reason"]) or tr("the_check_is_incomplete"))
+                    record(punch, die, "INCOMPLETE", error)
+                    continue
+                if report["findings"] or report["conditional_findings"]:
+                    if (not report["findings"] and rejected is not None
+                            and conditional_example is None):
+                        conditional_example = (setup, hits)
+                    record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL")
+                    continue
+                record(punch, die, "CLEAR")
+                die_options.append(punch)
+                # Rank only clear pairs. Keep the preferred die on ties.
+                if (op not in chosen or
+                        sum(map(bool, setup.virtual_segments)) >
+                        sum(map(bool, chosen[op].virtual_segments))):
+                    chosen[op] = preferred = setup
+                    chosen_options = die_options
+            if op in chosen and (not preferred.virtual_segments or all(preferred.virtual_segments)):
+                break
+        if alternatives is not None and chosen_options:
+            alternatives[op] = chosen_options
+        if op not in chosen and conditional_example is not None:
+            example = conditional_example
+        if example is not None and rejected is not None:
+            rejected[op] = example
+        if op in chosen:
+            debug_event("AUTO_TOOLING_SELECTED", operation=op, punch=preferred.punch.tool_id,
+                        die=preferred.die.tool_id)
+        else:
+            if example is not None and previews is not None:
+                previews[op] = example
+            if error:
+                incomplete[op] = error
+            else:
+                blocked.append(op)
+    return chosen, blocked, incomplete
+
+
+def operation_plan(steps, chosen, manual):
+    # Missing keys mean manual mode. Explicit empty setups keep failed
+    # operations distinct, including when the entire search failed.
+    plan = dict(chosen)
+    for step in steps:
+        if step.operation_id not in chosen:
+            plan[step.operation_id] = ToolingSetup2D(
+                visible=False, match_active_bend_length=manual.match_active_bend_length)
+            debug_event("AUTO_TOOLING_UNASSIGNED", operation=step.operation_id)
+    return plan
+
+
+def playback_plan(plan, previews):
+    """Use rejected geometry only for animation of otherwise empty steps."""
+    playback = dict(plan)
+    for op, (setup, hits) in previews.items():
+        if op in plan and plan[op].die is None and hits:
+            playback[op] = replace(setup, visible=True)
+            debug_event("AUTO_TOOLING_REJECTED_PREVIEW", operation=op,
+                        punch=setup.punch.tool_id, die=setup.die.tool_id)
+    return playback
+
+
+def segment_summary(setup):
+    if not setup.virtual_segments:
+        return ""
+    def describe(parts):
+        if not parts:
+            return "— (" + tr("virtual") + ")"
+        return " + ".join(f"{size:g}" + (f" ({tr(side)} {width:g})" if side else "")
+                          for size, side, width in parts)
+    punch, die = setup.virtual_segments
+    return (f"{tr('virtual')} {setup.active_bend_length_mm:g} mm · "
+            f"{tr('punch_segments')}: {describe(punch)} / {tr('die_segments')}: {describe(die)}")
+
+
+def run(panel, QtCore, QtWidgets):
+    if panel._task_progress_busy or panel.timer.isActive():
+        return
+    box = QtWidgets.QMessageBox
+    title = tr("auto_tooling")
+    steps = panel.session.controller.operation_steps
+    prefix = tuple(panel._manual_sequence_prefix)
+    if not steps or prefix != tuple(panel.session.bend_order):
+        box.warning(panel, title, tr("auto_tooling_order"))
+        return
+    from ..ui.mesh_preferences import mesh_defaults
+
+    def progress(index, op, punch, die):
+        panel.status.setText(f"{title} {index+1}/{len(steps)} · {op} · {punch.name} / {die.name}")
+        QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
+
+    panel._set_task_busy(True)
+    try:
+        cycle = panel._ensure_press_cycle_controller()
+        key = panel._tool_plan_key()
+        previews, alternatives, stock_failures = {}, {}, {}
+        from ..core.kinematics2d.virtual_segments import inventory
+        tools = tuple(panel.tool_library.list_tools())
+        stock_lines = []
+        for tool in tools:
+            state, path, rows = inventory(tool)
+            debug_event("AUTO_TOOLING_INVENTORY", tool=tool.tool_id, state=state,
+                        sidecar=path, rows=rows)
+            sizes = " + ".join(f"{r['quantity']} × {r['length_mm']:g}" for r in rows)
+            total = sum(r["quantity"] * r["length_mm"] for r in rows)
+            info = f"{sizes} = {total:g} mm" if sizes else {
+                "EMPTY": "0 mm", "INVALID": tr("invalid_configuration"),
+                "NO_SIDECAR": "— .tooling.json", "NO_CAD": "— FCStd",
+            }.get(state, "—")
+            stock_lines.append(f"{tool.name} · {info}")
+        chosen, blocked, incomplete = select_tools(
+            panel.session, cycle, steps, tools, *mesh_defaults(), progress,
+            panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
+            rejected=previews, alternatives=alternatives, stock_failures=stock_failures,
+            pinned=panel._operation_overrides)
+        if key != panel._tool_plan_key():
+            raise ValueError(tr("part_sequence_or_tooling_has_changed"))
+        plan = operation_plan(steps, chosen, cycle.manual_tooling)
+        playback = playback_plan(plan, previews)
+        for op in panel._operation_overrides:
+            plan.pop(op, None)
+            playback.pop(op, None)
+        panel._auto_plan = (key, plan, playback)
+        cycle.bind_operation_tools(panel._operation_tools(playback=True))
+        panel._backgauge_preview_cache.clear()
+        panel._latest_mesh_collision = None
+        panel._set_collision_views(
+            tuple(hit for _, hits in previews.values() for hit in hits),
+            {op: setup for op, (setup, _) in previews.items()},
+        )
+        panel._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
+        panel._update_3d_preview(force=True)
+        lines = []
+        if blocked:
+            lines.append(tr("auto_tooling_failed") + " " + ", ".join(blocked))
+        if incomplete:
+            lines.append(tr("the_check_is_incomplete") + " " +
+                         ", ".join(f"{op} ({reason})" for op, reason in incomplete.items()))
+        conditional_ops = [op for op, (_, hits) in previews.items()
+                           if op not in chosen and hits and all(h.get("conditional") for h in hits)]
+        if conditional_ops:
+            lines.append(tr("conditional") + " · " + ", ".join(conditional_ops))
+        success = not lines
+        if success:
+            lines.append(tr("auto_tooling_ok"))
+        else:
+            lines.append("Mesh · " + tr("the_check_is_incomplete"))
+        missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]
+        if missing:
+            lines.append(tr("segments") + " · " + ", ".join(missing))
+        if any(s.virtual_segments for s in chosen.values()):
+            lines.append(tr("suggested_segment_layout_visual_only"))
+        panel.status.setText(lines[0])
+        if stock_lines and any(s.virtual_segments and not all(s.virtual_segments)
+                               for s in (*chosen.values(), *(v[0] for v in previews.values()))):
+            lines.extend([tr("segments"), *stock_lines])
+            stock_lines = []
+        summary_count = len(lines)
+        for op, setup in chosen.items():
+            lines.append(f"{op} · {setup.punch.name} / {setup.die.name}")
+            if setup.virtual_segments:
+                lines.append(segment_summary(setup))
+            options = alternatives[op]
+            if len(options) > 1:
+                lines.append("    " + tr("punches", count=len(options)) + " · " +
+                             ", ".join(p.name for p in options))
+        view = None
+        dialog = box(panel)
+        dialog.setWindowTitle(title)
+        dialog.setIcon(box.Information if success else box.Warning)
+        dialog.setStandardButtons(box.Ok)
+        if previews:
+            lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))
+            view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
+            for op, (s, _) in previews.items():
+                lines.append(f"{op} · {s.punch.name} / {s.die.name}")
+                if s.virtual_segments:
+                    lines.append(segment_summary(s))
+        if stock_lines:
+            lines.extend(["", tr("segments"), *stock_lines])
+        dialog.setTextFormat(QtCore.Qt.PlainText)
+        dialog.setText(lines[0])
+        if len(lines) > 15 or any(len(line) > 110 for line in lines[summary_count:]):
+            dialog.setDetailedText("\n".join(lines[summary_count:]))
+            lines = lines[:summary_count]
+            if previews:
+                lines.append(tr("mesh_collisions") + " · " + tr("rejected"))
+        dialog.setInformativeText("\n".join(lines[1:]))
+        (getattr(dialog, "exec", None) or dialog.exec_)()
+        if view is not None and dialog.clickedButton() is view:
+            panel._show_next_mesh_collision()
+    except Exception as exc:
+        box.warning(panel, title, tr_message(exc))
+    finally:
+        panel._set_task_busy(False)

@@ -7,8 +7,13 @@ _installed = None
 
 
 def install(QtCore, QtWidgets):
+    """Opt-in lifetime probes. Never install with diagnostics disabled."""
     global _installed
-    if _installed is not None:
+    from freecad.bendseq.core.kinematics2d.developer_debug_log import is_debug_log_enabled
+    if not is_debug_log_enabled() or _installed is not None:
+        return
+    app = QtWidgets.QApplication.instance()
+    if app is None:
         return
     import FreeCAD as App
     from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
@@ -107,7 +112,7 @@ def install(QtCore, QtWidgets):
         previous(kind, value, tb)
 
     observer = Observer()
-    event_filter = Filter(QtWidgets.QApplication.instance())
+    event_filter = Filter(app)
     App.addDocumentObserver(observer)
     # Record actual Qt application shutdown even when QEvent.Quit is
     # delivered after FreeCAD has already closed all model documents.
@@ -127,8 +132,35 @@ def install(QtCore, QtWidgets):
                 'LIFETIME_DIAGNOSTIC_ERROR',
                 traceback=traceback.format_exc(),
             )
-    QtWidgets.QApplication.instance().aboutToQuit.connect(about_to_quit)
-    QtWidgets.QApplication.instance().installEventFilter(event_filter)
+    app.aboutToQuit.connect(about_to_quit)
+    app.installEventFilter(event_filter)
     sys.excepthook = exception_hook
-    _installed = (observer, event_filter, exception_hook, about_to_quit)
+    _installed = (
+        App, app, observer, event_filter,
+        exception_hook, previous, about_to_quit,
+    )
     debug_event('LIFETIME_DIAGNOSTICS_INSTALLED', documents=list(App.listDocuments()))
+
+
+def uninstall():
+    """Restore FreeCAD/Qt state when logging is switched off or the UI closes."""
+    global _installed
+    state, _installed = _installed, None
+    if state is None:
+        return
+    App, app, observer, event_filter, hook, previous, callback = state
+    try:
+        App.removeDocumentObserver(observer)
+    except (RuntimeError, ReferenceError, AttributeError):
+        pass
+    try:
+        app.removeEventFilter(event_filter)
+    except (RuntimeError, ReferenceError, AttributeError):
+        pass
+    try:
+        app.aboutToQuit.disconnect(callback)
+    except (RuntimeError, ReferenceError, TypeError):
+        pass
+    if sys.excepthook is hook:
+        sys.excepthook = previous
+

@@ -17,7 +17,14 @@ def is_dark_theme() -> bool:
     app = QtWidgets.QApplication.instance()
     if app is None:
         return False
-    color = app.palette().window().color()
+    # FreeCAD may apply its stylesheet directly to the main window.
+    try:
+        import FreeCADGui
+        window = FreeCADGui.getMainWindow()
+        palette = window.palette() if window is not None else app.palette()
+    except (ImportError, AttributeError, RuntimeError):
+        palette = app.palette()
+    color = palette.window().color()
     luminance = (299 * color.red() + 587 * color.green() + 114 * color.blue()) / 1000
     return luminance < 128
 

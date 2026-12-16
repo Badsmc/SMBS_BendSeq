@@ -44,8 +44,8 @@ class ToolingPanel:
                     self.setWindowTitle(tr("smbs_tooling_library"))
                     screen = QtWidgets.QApplication.primaryScreen()
                     available = screen.availableGeometry() if screen else None
-                    self.resize(min(700, available.width() - 40) if available else 700,
-                                min(490, available.height() - 80) if available else 490)
+                    self.resize(min(880, available.width() - 32) if available else 880,
+                                min(560, available.height() - 64) if available else 560)
 
                     self.library = library
                     self._workspace = parent if hasattr(parent, "_task_stack") else None
@@ -66,7 +66,7 @@ class ToolingPanel:
                 def _init_ui(self) -> None:
                     from freecad.bendseq.ui.pressbrake_theme import (
                         OUTER_MARGIN, SECTION_PADDING,
-                        SECTION_GAP, style_action,
+                        SECTION_GAP, style_action, style_tabs, heading,
                     )
                     layout = QtWidgets.QVBoxLayout(self)
                     layout.setContentsMargins(
@@ -76,7 +76,7 @@ class ToolingPanel:
                     layout.setSpacing(SECTION_GAP)
 
                     self.tabs = QtWidgets.QTabWidget()
-                    self.tabs.tabBar().setUsesScrollButtons(True)
+                    style_tabs(self.tabs)
                     self.tabs.addTab(self._build_punch_tab(), tr("punches_0"))
                     self.tabs.addTab(self._build_die_tab(), tr("dies_0"))
                     clamps_scroll = QtWidgets.QScrollArea()
@@ -89,17 +89,21 @@ class ToolingPanel:
                     # Selected item details group box
                     self.info_group = QtWidgets.QFrame()
                     self.info_group.setObjectName("SMBS_SectionCard")
+                    self.info_group.setStyleSheet(
+                        "QFrame#SMBS_SectionCard {border: 1px solid palette(mid); border-radius: 10px;}"
+                    )
                     info_layout = QtWidgets.QVBoxLayout(self.info_group)
                     info_layout.setContentsMargins(
                         SECTION_PADDING, SECTION_PADDING,
                         SECTION_PADDING, SECTION_PADDING
                     )
                     info_layout.setSpacing(SECTION_GAP)
-                    heading = QtWidgets.QLabel(tr("tool_details"))
-                    heading.setObjectName("SMBS_SectionTitle")
-                    heading.setAlignment(QtCore.Qt.AlignLeft)
-                    info_layout.addWidget(heading)
+                    heading_label = heading(QtWidgets.QLabel(tr("tool_details")))
+                    heading_label.setObjectName("SMBS_SectionTitle")
+                    heading_label.setAlignment(QtCore.Qt.AlignLeft)
+                    info_layout.addWidget(heading_label)
                     self.lbl_selected_id = QtWidgets.QLabel(tr("selected_none"))
+                    self.lbl_selected_id.setWordWrap(True)
                     self.lbl_selected_meta = QtWidgets.QLabel(tr("metadata"))
                     self.lbl_selected_meta.setWordWrap(True)
                     info_layout.addWidget(self.lbl_selected_id)
@@ -107,6 +111,7 @@ class ToolingPanel:
                     self.tool_picture = QtWidgets.QLabel()
                     self.tool_picture.setAlignment(QtCore.Qt.AlignCenter)
                     info_layout.addWidget(self.tool_picture)
+                    info_layout.addStretch(1)
                     self.info_group.setMaximumWidth(240)
                     self.tool_picture.setMinimumSize(180, 125)
                     self.tool_picture.setMaximumSize(220, 145)
@@ -116,19 +121,21 @@ class ToolingPanel:
                     layout.addLayout(content, 1)
 
                     self.tool_actions = QtWidgets.QWidget()
-                    btn_layout = QtWidgets.QHBoxLayout(self.tool_actions)
+                    btn_layout = QtWidgets.QGridLayout(self.tool_actions)
+                    btn_layout.setContentsMargins(0, 0, 0, 0)
+                    btn_layout.setSpacing(SECTION_GAP)
                     self.import_tool_button = QtWidgets.QPushButton()
                     self.remove_tool_button = QtWidgets.QPushButton()
                     self.segments_button = QtWidgets.QPushButton()
                     self.generate_tool_button = QtWidgets.QPushButton(tr("parametric_tool_generator"))
-                    for button, callback in (
+                    for index, (button, callback) in enumerate((
                         (self.import_tool_button, self._import_selected_kind),
-                        (self.remove_tool_button, self._remove_selected_kind),
-                        (self.segments_button, self._configure_selected_kind),
                         (self.generate_tool_button, self._generate_tool),
-                    ):
+                        (self.segments_button, self._configure_selected_kind),
+                        (self.remove_tool_button, self._remove_selected_kind),
+                    )):
                         button.clicked.connect(callback)
-                        btn_layout.addWidget(style_action(button))
+                        btn_layout.addWidget(style_action(button), index // 2, index % 2)
                     layout.addWidget(self.tool_actions)
                     # Status bar label
                     self.status_label = QtWidgets.QLabel(tr("status_ready"))
@@ -840,11 +847,11 @@ class ToolingPanel:
                         )
                         return
                     from freecad.bendseq.core.kinematics2d.segment_assembly_planner import (
-                        read_inventory, write_inventory,
+                        read_positions, write_inventory,
                     )
                     workspace = self._workspace
                     try:
-                        existing = read_inventory(desc.fcstd_path)
+                        existing = read_positions(desc.fcstd_path)
                     except (ValueError, OSError) as exc:
                         QtWidgets.QMessageBox.warning(
                             self, tr("segments"), tr_message(exc)
@@ -852,22 +859,24 @@ class ToolingPanel:
                         return
                     dialog = QtWidgets.QDialog(self)
                     dialog.setWindowTitle(tr("segments_49b4ad52") + desc.tool_id)
-                    dialog.resize(470, 400)
+                    punch = desc.kind == "punch"
+                    dialog.resize(780 if punch else 470, 400)
                     layout = QtWidgets.QVBoxLayout(dialog)
                     explanation = QtWidgets.QLabel(
                         tr("available_stock_for_the_selected_tool_specify_segment_length")
                     )
                     explanation.setWordWrap(True)
                     layout.addWidget(explanation)
-                    table = QtWidgets.QTableWidget(0, 2, dialog)
+                    table = QtWidgets.QTableWidget(0, 5 if punch else 2, dialog)
                     table.setObjectName("SMBS_SegmentStock")
                     table.setHorizontalHeaderLabels(
-                        [tr("segment_length_mm"), tr("quantity")]
+                        [tr("segment_length_mm"), tr("quantity")] + (
+                            [tr("conditional"), "← / →", tr("punch_end_zone_mm")] if punch else [])
                     )
                     table.horizontalHeader().setStretchLastSection(True)
                     layout.addWidget(table)
 
-                    def add_row(length=100.0, count=1):
+                    def add_row(length=100.0, count=1, segment=None):
                         row = table.rowCount()
                         table.insertRow(row)
                         spin_length = QtWidgets.QDoubleSpinBox(table)
@@ -879,9 +888,26 @@ class ToolingPanel:
                         spin_count.setValue(int(count))
                         table.setCellWidget(row, 0, spin_length)
                         table.setCellWidget(row, 1, spin_count)
+                        if punch:
+                            segment = segment or {}
+                            enabled = QtWidgets.QCheckBox(table)
+                            side = QtWidgets.QComboBox(table)
+                            side.addItem(tr("left"), "left")
+                            side.addItem(tr("right"), "right")
+                            side.setCurrentIndex(int(segment.get("cutout_side") == "right"))
+                            size = QtWidgets.QDoubleSpinBox(table)
+                            size.setDecimals(3)
+                            size.setRange(0.001, 9999.999)
+                            size.setValue(segment.get("cutout_mm", min(10., length / 2)))
+                            enabled.setChecked("cutout_side" in segment)
+                            for control in (side, size):
+                                control.setEnabled(enabled.isChecked())
+                                enabled.toggled.connect(control.setEnabled)
+                            for column, control in enumerate((enabled, side, size), 2):
+                                table.setCellWidget(row, column, control)
 
                     for segment in existing:
-                        add_row(segment["length_mm"], segment["quantity"])
+                        add_row(segment["length_mm"], segment["quantity"], segment)
                     controls = QtWidgets.QHBoxLayout()
                     add_button = QtWidgets.QPushButton(tr("add"))
                     set_action_icon(add_button, "btn_segment_add_row.svg")
@@ -908,15 +934,18 @@ class ToolingPanel:
                     layout.addWidget(error)
 
                     def save():
-                        quantities = {}
+                        rows = []
                         for i in range(table.rowCount()):
                             length, count = (table.cellWidget(i, col) for col in (0, 1))
                             length.interpretText()
                             count.interpretText()
-                            size = length.value()
-                            quantities[size] = quantities.get(size, 0) + count.value()
-                        rows = [{"length_mm": size, "quantity": count}
-                                for size, count in quantities.items()]
+                            item = dict(length_mm=length.value(), quantity=count.value())
+                            if punch and table.cellWidget(i, 2).isChecked():
+                                size = table.cellWidget(i, 4)
+                                size.interpretText()
+                                item.update(cutout_side=table.cellWidget(i, 3).currentData(),
+                                            cutout_mm=size.value())
+                            rows.append(item)
                         try:
                             saved = write_inventory(desc.fcstd_path, rows)
                         except (ValueError, OSError) as exc:

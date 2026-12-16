@@ -10,7 +10,7 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr, tr_message
-from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS, CONTENT, current_collision_hits
+from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS, CONTENT, SECTIONS, current_collision_hits
 
 
 def show_pdf_export_task(workspace, embed):
@@ -20,11 +20,12 @@ def show_pdf_export_task(workspace, embed):
     core, gui, qt = _qt()
     prefs = NativePreferences(core)
     try:
-        stored = prefs.value("pdf/options_v2","",type=str)
-        saved = (PdfOptions(**json.loads(stored)) if stored else
+        current = prefs.value("pdf/options_v3","",type=str)
+        stored = current or prefs.value("pdf/options_v2","",type=str)
+        saved = (PdfOptions.from_saved(json.loads(stored)) if stored else
                  PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",1,type=int))),
                             large_first=prefs.value("pdf/large_first",False,type=bool)))
-    except (ValueError,TypeError):
+    except (ValueError, TypeError, KeyError):
         saved = PdfOptions()
     dialog = qt.QDialog(workspace)
     layout = qt.QVBoxLayout(dialog)
@@ -42,13 +43,35 @@ def show_pdf_export_task(workspace, embed):
         if filename:
             path.setText(filename)
     browse.clicked.connect(choose)
-    page_box = qt.QGroupBox(tr("page_layout"))
+    sections = qt.QGroupBox(tr("pdf_document_content"))
+    modes = qt.QVBoxLayout(sections)
+    labels = {
+        "flat_pattern": tr("pdf_content_flat_pattern"),
+        "reference": tr("pdf_content_schedule") + " · " + tr("backgauge") + " / " + tr("punch") + " / " + tr("die"),
+        "cards": tr("bend_instructions") + " · " + tr("pdf_content_before") + " / " + tr("pdf_content_after"),
+    }
+    content = {}
+    for key in SECTIONS:
+        content[key] = qt.QCheckBox(labels[key].replace(" · ", "\n"))
+        modes.addWidget(content[key])
+    collision = qt.QCheckBox(tr("pdf_layer_collision"))
+    modes.addWidget(collision)
+    tabs = qt.QTabWidget()
+    layout.addWidget(tabs)
+    tabs.addTab(sections, "PDF")
+    page_box = qt.QWidget()
     form = qt.QFormLayout(page_box)
+    form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
     count = qt.QSpinBox()
     count.setRange(1,10)
     large = qt.QCheckBox(tr("large_first_operation_remaining_operations_in_two_columns"))
     landscape = qt.QCheckBox(tr("pdf_landscape"))
     fit = qt.QCheckBox(tr("pdf_fit_machine"))
+    for widget in (large, fit):
+        words = widget.text().split()
+        if len(widget.text()) > 34 and len(words) > 1:
+            mid = len(words)//2
+            widget.setText(" ".join(words[:mid]) + "\n" + " ".join(words[mid:]))
     form.addRow(tr("operations_per_page"),count)
     for widget in (large,landscape,fit):
         form.addRow(widget)
@@ -56,37 +79,38 @@ def show_pdf_export_task(workspace, embed):
     right_view.addItem("3D", "3d")
     right_view.addItem("2D — " + tr("cross_section"), "section")
     form.addRow(tr("pdf_content_part_inset"), right_view)
-    layout.addWidget(page_box)
-    layers_box = qt.QGroupBox(tr("pdf_scene_layers"))
+    tabs.addTab(page_box, "A4")
+    layers_box = qt.QWidget()
     layers = qt.QGridLayout(layers_box)
     layers.addWidget(qt.QLabel(tr("pdf_visibility")),0,0)
     layers.addWidget(qt.QLabel(tr("pdf_transparency")),0,1)
     checks, alpha = {}, {}
     for i,key in enumerate(LAYERS,1):
-        check = qt.QCheckBox(tr("pdf_layer_"+key))
+        check = collision if key == "collision" else qt.QCheckBox(tr("pdf_layer_"+key))
         spin = qt.QSpinBox()
         spin.setRange(0,100)
         spin.setSuffix(" %")
         spin.setToolTip(tr("pdf_transparency_hint"))
         check.toggled.connect(spin.setEnabled)
         checks[key],alpha[key] = check,spin
-        layers.addWidget(check,i,0)
+        layers.addWidget(qt.QLabel(check.text()) if key == "collision" else check,i,0)
         layers.addWidget(spin,i,1)
     punch_segments = qt.QCheckBox(tr("pdf_punch_segments"))
     die_segments = qt.QCheckBox(tr("pdf_die_segments"))
     layers.addWidget(punch_segments,len(LAYERS)+1,0,1,2)
     layers.addWidget(die_segments,len(LAYERS)+2,0,1,2)
-    layout.addWidget(layers_box)
+    tabs.addTab(layers_box, "3D")
     grouped = qt.QCheckBox(tr("pdf_group_collisions"))
-    layout.addWidget(grouped)
-    content_box = qt.QGroupBox(tr("pdf_document_content"))
+    layers.addWidget(grouped, len(LAYERS)+3, 0, 1, 2)
+    content_box = qt.QWidget()
     content_layout = qt.QVBoxLayout(content_box)
-    content = {}
     for key in CONTENT:
+        if key in SECTIONS:
+            continue
         check = qt.QCheckBox(tr("pdf_content_"+key))
         content[key] = check
         content_layout.addWidget(check)
-    layout.addWidget(content_box)
+    tabs.addTab(content_box, tr("information"))
     notice = qt.QLabel()
     notice.setWordWrap(True)
     layout.addWidget(notice)
@@ -94,8 +118,10 @@ def show_pdf_export_task(workspace, embed):
     set_action_icon(reset, "btn_pdf_reset.svg")
     export = qt.QPushButton(tr("pdf_generate"))
     set_action_icon(export, "btn_pdf_generate.svg")
-    layout.addWidget(reset)
-    layout.addWidget(export)
+    actions = qt.QHBoxLayout()
+    actions.addWidget(reset)
+    actions.addWidget(export)
+    layout.addLayout(actions)
     feedback = qt.QLabel()
     feedback.setWordWrap(True)
     layout.addWidget(feedback)
@@ -126,14 +152,21 @@ def show_pdf_export_task(workspace, embed):
             w.setChecked(options.content[k])
 
     def update_notice(*_):
-        grouped.setEnabled(checks["collision"].isChecked())
+        grouped.setEnabled(collision.isChecked())
+        notice.setVisible(collision.isChecked())
         hits = current_collision_hits(workspace)
         notice.setText(tr("pdf_collision_notice",count=len(hits)))
         for k in ("punch","die"):
             (punch_segments if k=="punch" else die_segments).setEnabled(checks[k].isChecked())
-        for k in ("flat_pattern","schedule"):
-            content[k].setEnabled(content["overview"].isChecked())
-        content["segment_text"].setEnabled(content["tool_details"].isChecked())
+        cards = content["cards"].isChecked()
+        for widget in (count, large, content["before"], content["after"]):
+            widget.setEnabled(cards)
+        details = cards or content["reference"].isChecked()
+        content["tool_details"].setEnabled(details)
+        content["segment_text"].setEnabled(content["reference"].isChecked() or
+                                           (cards and content["tool_details"].isChecked()))
+        content["gauge_text"].setEnabled(details)
+        export.setEnabled(values().has_content())
         content["part_inset"].setEnabled(checks["part"].isChecked() or right_view.currentData()=="section")
 
     def save(*_):
@@ -161,16 +194,13 @@ def show_pdf_export_task(workspace, embed):
                 debug_event("PDF_EXPORT_OVERWRITE_CONFIRMATION", path=str(destination))
                 return
         dialog._confirmed_path = None
-        if workspace.tooling_setup.punch is None or workspace.tooling_setup.die is None:
-            feedback.setText(tr("select_a_punch_and_die_first"))
-            return
         export.setEnabled(False)
         started = perf_counter()
         debug_event("PDF_EXPORT_STARTED", path=str(destination),
                     document=getattr(workspace, "_smbs_document_name", None),
                     options=asdict(options))
         try:
-            prefs.setValue("pdf/options_v2",json.dumps(asdict(options)))
+            prefs.setValue("pdf/options_v3",json.dumps(asdict(options)))
             export_bend_instructions_pdf(workspace,str(destination),core,gui,bend_rows(workspace),options=options)
             size = destination.stat().st_size
             if not size:
@@ -196,14 +226,13 @@ def show_pdf_export_task(workspace, embed):
         dialog._confirmed_path = None
     path.textChanged.connect(changed)
     reset.clicked.connect(lambda: (load(PdfOptions()),update_notice()))
-    for w in (*checks.values(),content["overview"],content["tool_details"]):
+    for spin in alpha.values():
+        spin.valueChanged.connect(update_notice)
+    for w in (*checks.values(), *content.values()):
         w.toggled.connect(update_notice)
     def right_view_selected(*_):
         if right_view.currentData() == "section":
             content["part_inset"].setChecked(True)
-            checks["collision"].setChecked(True)
-            if alpha["collision"].value() == 100:
-                alpha["collision"].setValue(30)
         update_notice()
     # activated is user-driven: loading stored options must not override them.
     right_view.activated.connect(right_view_selected)

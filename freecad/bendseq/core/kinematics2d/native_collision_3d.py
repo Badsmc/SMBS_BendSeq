@@ -752,7 +752,8 @@ def classify_punch_overlap_zones(
     Rules:
     - Evaluates the full 3D bounding box `[XMin, XMax]` of every intersection solid in `workpiece.common(punch).Solids`.
     - Never classifies by center of mass alone and never ignores small-volume central collisions.
-    - Fails closed with `UNCLASSIFIED` if `end_zone_length_mm <= 0`, non-finite, or `2 * end_zone_length_mm >= punch_length`,
+    - A scalar enables equal ends. A (left, right) pair enables only positive widths.
+    - Fails closed for invalid widths, missing central span,
       or if intersection geometry is invalid / lacks solid components.
     """
     ok_w, r_w = check_solid_validity(workpiece_machine_shape, "workpiece")
@@ -799,7 +800,13 @@ def _classify_validated_punch_overlap_zones(
     _unclassified = _unclassified_punch_overlap
 
     try:
-        ez_len = float(end_zone_length_mm)
+        if isinstance(end_zone_length_mm, tuple):
+            left_mm, right_mm = map(float, end_zone_length_mm)
+            if not all(math.isfinite(x) and x >= 0 for x in (left_mm, right_mm)):
+                return _unclassified("invalid_cutout_widths")
+            ez_len = max(left_mm, right_mm)
+        else:
+            left_mm = right_mm = ez_len = float(end_zone_length_mm)
     except (TypeError, ValueError):
         return _unclassified(f"non_numeric_end_zone_length:{end_zone_length_mm!r}")
 
@@ -820,16 +827,16 @@ def _classify_validated_punch_overlap_zones(
     if not math.isfinite(ez_len) or ez_len <= 0.0:
         return _unclassified(f"end_zone_length_must_be_positive:{ez_len}", p_span=(p_xmin, p_xmax), ez_len=0.0)
 
-    if 2.0 * ez_len >= punch_len - 1e-6:
+    if left_mm + right_mm >= punch_len - 1e-6:
         return _unclassified(
-            f"end_zones_cover_or_overlap_entire_punch:2*{ez_len:.3f}>={punch_len:.3f}",
+            f"end_zones_cover_or_overlap_entire_punch:{left_mm + right_mm:.3f}>={punch_len:.3f}",
             p_span=(p_xmin, p_xmax),
             ez_len=ez_len,
         )
 
-    left_zone = (p_xmin, p_xmin + ez_len)
-    central_zone = (p_xmin + ez_len, p_xmax - ez_len)
-    right_zone = (p_xmax - ez_len, p_xmax)
+    left_zone = (p_xmin, p_xmin + left_mm)
+    central_zone = (p_xmin + left_mm, p_xmax - right_mm)
+    right_zone = (p_xmax - right_mm, p_xmax)
 
     try:
         # _precomputed_common is only passed from the SAME local native
@@ -928,8 +935,8 @@ def _classify_validated_punch_overlap_zones(
         if svol <= 1e-9:
             continue
 
-        in_left = (xmin >= p_xmin - 1e-2) and (xmax <= left_zone[1] + boundary_eps)
-        in_right = (xmin >= right_zone[0] - boundary_eps) and (xmax <= p_xmax + 1e-2)
+        in_left = left_mm > 0 and (xmin >= p_xmin - 1e-2) and (xmax <= left_zone[1] + boundary_eps)
+        in_right = right_mm > 0 and (xmin >= right_zone[0] - boundary_eps) and (xmax <= p_xmax + 1e-2)
         in_central = (xmin > left_zone[1] - boundary_eps) and (xmax < right_zone[0] + boundary_eps) and (not in_left) and (not in_right)
 
         if in_left and not in_right:

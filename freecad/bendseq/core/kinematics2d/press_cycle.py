@@ -180,6 +180,8 @@ class PressCycleController:
 
         self.sequence: BendSequenceController = sequence_controller
         self.tooling: ToolingSetup2D = tooling_setup
+        self.manual_tooling = tooling_setup
+        self._operation_tools = None
         self.config: CycleConfig = config or CycleConfig()
         self.execution_mode: CycleExecutionMode = CycleExecutionMode.FULL_CYCLE
         self._cross_section_provider = cross_section_provider
@@ -350,10 +352,30 @@ class PressCycleController:
             return WorkpieceOrientationStatus.ASSUMED_WORKPIECE_FLIP_FOR_OPPOSITE_BEND
         return WorkpieceOrientationStatus.STANDARD_UP_BEND
 
+    def bind_operation_tools(self, assignments):
+        """Use live operation IDs, including separate pre-bend and finish steps."""
+        self._operation_tools = assignments
+        if self._select_operation_tools():
+            self.on_tooling_changed()
+
+    def _select_operation_tools(self):
+        if self._operation_tools is None:
+            return False  # Independent Mesh cycles set their own sampled pair.
+        op = getattr(self.sequence, "active_operation_id", self.active_bend_id)
+        setup = self._operation_tools.get(op, self.manual_tooling)
+        if self.tooling is setup:
+            return False
+        self.tooling = setup
+        return True
+
     def _sync_bounds_and_orientation_for_active_bend(self, reposition_tools: bool = True) -> None:
         """Compute `upper_z_mm`, `contact_z_mm`, `bottom_z_mm` for the active bend
         and optionally align the static die + retracted punch to the active bend line.
         """
+        # Switch before deriving the shoulder contact, V opening and stroke.
+        # A transfer may keep the previous setup stationary only for the same pair.
+        if self._select_operation_tools():
+            reposition_tools = True
         sec = self._current_cross_section()
         self.contact_kind = self._evaluate_contact_kind(sec)
         self.orientation_status = self._evaluate_orientation_status()
@@ -417,7 +439,9 @@ class PressCycleController:
             self.sheet_bottom_z_mm = min(heights)
             self.contact_z_mm = self.sheet_top_z_mm
             self.upper_z_mm = self.contact_z_mm + float(self.config.initial_clearance_mm)
-            self.bottom_z_mm = self.contact_z_mm - float(self.config.preview_stroke_mm)
+            self.bottom_z_mm = self.contact_z_mm - self.coupled_kinematics.stroke_for_angle(
+                abs(self.target_angle_deg)
+            )
             self._set_punch_z(self.upper_z_mm)
         except (ValueError, AttributeError, TypeError):
             # The renderer explicitly flags unsupported V-die contact.
@@ -668,10 +692,9 @@ class PressCycleController:
         )
         if (cur_mag > ANGLE_EPS and target_mag > ANGLE_EPS
                 and cur_mag < target_mag - ANGLE_EPS and not fresh_stage):
-            frac = min(1.0, max(0.0, cur_mag / target_mag))
             self.phase = CyclePhase.BENDING
             self._set_punch_from_current_bend_surface(
-                self.contact_z_mm - frac * self.config.preview_stroke_mm
+                self.contact_z_mm - self.coupled_kinematics.stroke_for_angle(cur_mag)
             )
         else:
             if (self.initial_feed_preview_mm > 0.0

@@ -1,0 +1,263 @@
+import unittest
+from types import SimpleNamespace as NS
+from unittest.mock import patch
+
+from freecad.bendseq.commands import auto_tooling as auto
+from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D
+
+
+class AutoToolingTest(unittest.TestCase):
+    def setUp(self):
+        self.steps = [NS(operation_id=b, bend_id=b) for b in ("B02", "B01")]
+        self.session = NS(fold_state=NS(bends={s.bend_id: NS(axis_xyz=((0,0,0),(50,0,0)))
+                                               for s in self.steps}))
+        self.tools = [NS(kind=k, tool_id=name, validation_status=auto.ValidationStatus.GEOMETRY_VERIFIED)
+                      for k, name in [(auto.ToolKind.PUNCH, "P1"), (auto.ToolKind.PUNCH, "P2"),
+                                      (auto.ToolKind.DIE, "D")]]
+        self.cycle = NS(tooling=ToolingSetup2D(match_active_bend_length=True))
+
+    def select(self, check):
+        with patch.object(auto, "screen_mesh_sequence", side_effect=check):
+            return auto.select_tools(self.session, self.cycle, self.steps, self.tools,
+                                     30, 0.001, lambda *args: None)
+
+    def test_manual_pair_survives_search_and_uses_its_own_length(self):
+        from freecad.bendseq.ui.operation_tooling import operation_setup
+        base = self.cycle.tooling
+        pinned = operation_setup(base, self.tools[1], self.tools[2], 50, 37.5)
+        self.assertEqual(pinned.effective_punch_length_mm(50), 37.5)
+        self.assertEqual(pinned.effective_die_length_mm(50), 37.5)
+        self.assertIsNone(base.punch)
+        self.assertIsNone(base.length_override_mm)
+        calls = []
+        def check(session, cycle, order, operation_tools, **kw):
+            op, = order
+            calls.append((op, operation_tools[op]))
+            return dict(pending=[], unresolved=[], samples=15, findings=[], conditional_findings=[])
+        with patch.object(auto, "screen_mesh_sequence", side_effect=check):
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps, self.tools, 30, .001,
+                lambda *args: None, pinned={"B02": pinned})
+        self.assertEqual([setup for op, setup in calls if op == "B02"], [pinned])
+        self.assertIs(chosen["B02"], pinned)
+        self.assertEqual(chosen["B01"].active_bend_length_mm, 50)
+        self.assertFalse(blocked or errors)
+        for value in (0, -1, float("nan")):
+            with self.assertRaises(ValueError):
+                operation_setup(base, self.tools[1], self.tools[2], 50, value)
+
+    def test_retry_then_reuse_in_manual_order(self):
+        calls = []
+
+        def check(session, cycle, order, start_index, operation_tools, **kw):
+            op, = order
+            punch = operation_tools[op].punch.tool_id
+            calls.append((op, start_index, punch))
+            return dict(pending=[], unresolved=[], samples=15, findings=punch == "P1",
+                        conditional_findings=[])
+
+        chosen, blocked, errors = self.select(check)
+        self.assertEqual(calls, [("B02", 0, "P1"), ("B02", 0, "P2"), ("B01", 1, "P2"), ("B01", 1, "P1")])
+        self.assertEqual(list(chosen), ["B02", "B01"])
+        self.assertFalse(blocked or errors)
+        self.assertIsNone(self.cycle.tooling.punch)
+
+    def test_timeout_and_conditional_are_never_success(self):
+        def check(session, cycle, order, **kw):
+            return dict(pending=order == ("B01",), unresolved=[], samples=1, findings=[],
+                        conditional_findings=[{}], reason="TIME_BUDGET")
+        self.assertEqual(self.select(check), ({}, ["B02"], {"B01": auto.tr("auto_tooling_timeout")}))
+
+    def test_only_unsolved_operations_retain_a_collision_example(self):
+        def check(session, cycle, order, operation_tools, **kw):
+            op, = order
+            first = operation_tools[op].punch.tool_id == "P1"
+            hit = {"operation": op, "sampled_machine_pose": {"ram_z_mm": 4}}
+            return dict(pending=[], unresolved=[], samples=15,
+                        findings=[hit] if op == "B01" and not first else [],
+                        conditional_findings=[hit] if first else [])
+
+        previews = {}
+        with patch.object(auto, "screen_mesh_sequence", side_effect=check):
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps, self.tools, 30, 0.001,
+                lambda *args: None, previews=previews)
+        self.assertEqual(list(chosen), ["B02"])
+        self.assertEqual(blocked, ["B01"])
+        self.assertFalse(errors)
+        self.assertEqual(list(previews), ["B01"])
+        tools, hits = previews["B01"]
+        self.assertEqual(tools.punch.tool_id, "P2")
+        self.assertFalse(hits[0].get("conditional"))
+        self.assertEqual(hits[0]["operation"], "B01")
+
+    def test_other_punch_is_screened_even_when_first_passes(self):
+        rejected, alternatives = {}, {}
+
+        def check(session, cycle, order, operation_tools, **kw):
+            op, = order
+            punch = operation_tools[op].punch.tool_id
+            return dict(pending=[], unresolved=[], samples=15, conditional_findings=[],
+                        findings=[{"operation": op}] if op == "B02" and punch == "P2" else [])
+
+        with patch.object(auto, "screen_mesh_sequence", side_effect=check) as screen:
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps, self.tools, 30, 0.001,
+                lambda *args: None, rejected=rejected, alternatives=alternatives)
+        self.assertEqual(screen.call_count, 4)
+        self.assertFalse(errors or blocked)
+        self.assertEqual(chosen["B02"].punch.tool_id, "P1")
+        self.assertEqual(rejected["B02"][0].punch.tool_id, "P2")
+        self.assertEqual([t.tool_id for t in alternatives["B01"]], ["P1", "P2"])
+
+    def test_cycle_switches_die_before_calculating_sheet_and_punch_heights(self):
+        from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
+        from freecad.bendseq.core.kinematics2d.staged_bends import StagedBendSequenceController
+        from freecad.bendseq.core.kinematics2d.press_cycle import PressCycleController
+
+        zone = NS(thickness_mm=1.5, inner_radius_mm=1.0, outer_radius_mm=2.5,
+                  axis_xy=((0, 0), (50, 0)))
+        bends = [NS(bend_id=bid, bend_zone=zone, angle_deg=90.) for bid in ("B02", "B01")]
+        state = FoldState(NS(rooted=lambda _: bends, panels={}), "P0")
+        seq = StagedBendSequenceController(state)
+
+        def setup(width):
+            die = NS(die_datums=NS(v_opening_mm=width, shoulder_radius_mm=1.,
+                                   die_angle_deg=85., v_depth_mm=20.),
+                     validation_status=auto.ValidationStatus.GEOMETRY_VERIFIED,
+                     working_datum=(0, 0))
+            pair = ToolingSetup2D(die=die)
+            pair.reset_position()
+            return pair
+
+        manual, narrow, wide = map(setup, (16., 12., 25.))
+        cycle = PressCycleController(seq, manual)
+        cycle.bind_operation_tools({"B02": narrow, "B01": wide})
+        for index, expected in [(0, narrow), (1, wide), (0, narrow)]:
+            cycle.select_operation(index)
+            state.angles[cycle.active_bend_id] = 60.
+            cycle.preview_punch_at_current_angle()
+            width = expected.die.die_datums.v_opening_mm
+            self.assertIs(cycle.tooling, expected)
+            self.assertEqual(cycle.coupled_kinematics.die_opening_v_mm, width)
+            self.assertAlmostEqual(cycle.contact_z_mm, 1.5)
+            import math
+            stroke = width / 2 * math.tan(math.pi/6) - 3.5 * (1/math.cos(math.pi/6) - 1)
+            self.assertAlmostEqual(cycle.preview_workpiece_support_zm(), 2.5 - stroke)
+            self.assertAlmostEqual(expected.ram_z_mm, 1.5 - stroke)
+        cycle.bind_operation_tools(auto.operation_plan(self.steps, {}, manual))
+        self.assertIsNone(cycle.tooling.die)
+        self.assertIsNone(cycle.tooling.punch)
+        cycle.bind_operation_tools({})
+        self.assertIs(cycle.tooling, manual)
+        self.assertEqual(cycle.coupled_kinematics.die_opening_v_mm, 16.)
+
+    def test_rejected_preview_never_assigns_tools_or_overrides_success(self):
+        pair = ToolingSetup2D(punch=self.tools[0], die=self.tools[2], visible=False)
+        plan = auto.operation_plan(self.steps, {"B02": pair}, self.cycle.tooling)
+        playback = auto.playback_plan(plan, {op: (pair, [{}]) for op in plan})
+        self.assertIs(playback["B02"], pair)
+        self.assertTrue(playback["B01"].visible)
+        self.assertIs(playback["B01"].die, pair.die)
+        self.assertIsNone(plan["B01"].die)
+        self.assertFalse(pair.visible)
+        self.assertIsNone(auto.playback_plan(plan, {})["B01"].die)
+
+    def test_empty_library(self):
+        self.tools.clear()
+        self.assertEqual(self.select(None), ({}, ["B02", "B01"], {}))
+
+    def test_mesh_switches_equal_length_tools_and_replays_prefix(self):
+        from freecad.bendseq.core.kinematics2d import mesh_sequence_screen as mesh
+
+        class State:
+            bends = self.session.fold_state.bends
+
+            def set_angle(self, bend, angle):
+                self.angles[bend] = angle
+
+        class Sequence:
+            fold_state = State()
+            operation_steps = [NS(bend_id=b, target_angle_deg=90) for b in ("B02", "B01")]
+
+            def reset(self):
+                self.fold_state.angles = {}
+                self.select_operation(0)
+
+            def select_operation(self, index):
+                self.active_operation_id = self.operation_steps[index].bend_id
+
+        class Cycle:
+            upper_z_mm, contact_z_mm, bottom_z_mm = 10, 5, 0
+            current_angle_deg, target_angle_deg = 0, 90
+            coupled_kinematics = NS(stroke_for_angle=lambda angle: angle / 18)
+
+            def __init__(self, sequence, tooling, config):
+                self.sequence = sequence
+
+            @property
+            def active_bend_id(self):
+                return self.sequence.active_operation_id
+
+            def _sync_bounds_and_orientation_for_active_bend(self):
+                poses.append((self.active_bend_id, dict(self.sequence.fold_state.angles)))
+
+            def current_workpiece_placement_3d(self):
+                return ()
+
+        poses, loaded = [], []
+        preview = NS(sequence=Sequence(), tooling=self.cycle.tooling, config=None,
+                     loading_orientation_by_bend={}, assisted_retract_preview_bends=set())
+        plan = {op: NS(match_active_bend_length=True, name=name, die="V12")
+                for op, name in (("B02", "P1"), ("B01", "P2"))}
+
+        def trees(tooling, length, check):
+            loaded.append((tooling.name, length))
+            return {}
+
+        with patch.multiple(mesh, PressCycleController=Cycle, _native_tool_trees=trees,
+                            _sheet_triangles=lambda *args: [("panel", ())]):
+            partial = auto.operation_plan(self.steps, {"B01": plan["B01"]}, preview.tooling)
+            self.assertIsNone(partial["B02"].die)
+            self.assertFalse(partial["B02"].visible)
+            result = mesh.screen_mesh_sequence(self.session, preview, tuple(plan), operation_tools=partial)
+            self.assertEqual(result["pending"], ["B02"], result)
+            self.assertEqual(result["completed"], ["B01"], result)
+            self.assertEqual(result["reason"], "UNASSIGNED_TOOLING")
+            self.assertEqual(loaded, [("P2", 50)])
+            self.assertEqual(poses, [("B01", {"B02": 90})])
+            poses.clear()
+            loaded.clear()
+            plan["B02"].length_override_mm = 37.5
+            full = mesh.screen_mesh_sequence(self.session, preview, tuple(plan), operation_tools=plan)
+            single = mesh.screen_mesh_sequence(self.session, preview, ("B01",),
+                                               operation_tools=plan, start_index=1)
+        self.assertEqual(full["completed"], list(plan), full)
+        self.assertEqual(single["completed"], ["B01"], single)
+        self.assertEqual(loaded, [("P1", 37.5), ("P2", 50), ("P2", 50)])
+        self.assertEqual(poses, [("B02", {}), ("B01", {"B02": 90}), ("B01", {"B02": 90})])
+
+    def test_auto_requires_full_coverage_before_ranking_stock(self):
+        from freecad.bendseq.core.kinematics2d.segment_assembly_planner import (
+            ClampConfig, plan_pair_for_bend,
+        )
+        config = ClampConfig.from_defaults((-100, 100))
+        stock = [dict(length_mm=x, quantity=1) for x in (190, 200)]
+        plan = plan_pair_for_bend(stock, stock, 195, config, full_coverage=True)
+        self.assertEqual(plan["punch_total_mm"], 200)
+        self.assertEqual(plan["die_total_mm"], 200)
+        short = plan_pair_for_bend(stock[:1], stock, 195, config, full_coverage=True)
+        self.assertEqual(short["status"], "NO_INVENTORY_COMBINATION")
+
+    def test_short_native_tools_explain_failure_before_mesh(self):
+        self.cycle.tooling.match_active_bend_length = False
+        spans = NS(punch_span_xm=(-25, 25), die_span_xm=(-20, 20))
+        failures = {}
+        with patch.object(auto, "verified_fixed_tool_spans", return_value=spans), \
+                patch.object(auto, "debug_event") as log, patch.object(auto, "screen_mesh_sequence") as mesh:
+            result = auto.select_tools(self.session, self.cycle, self.steps, self.tools,
+                                       30, 0.001, lambda *args: None, stock_failures=failures)
+        self.assertEqual(result[1], ["B02", "B01"])
+        self.assertEqual(failures, {"B02": 50, "B01": 50})
+        self.assertEqual(log.call_args.kwargs["result"], "DIE_COVERAGE")
+        mesh.assert_not_called()

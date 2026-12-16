@@ -2,7 +2,7 @@
 
 ## Current status
 
-The namespace migration is integrated into `develop` (0.2.0). The package requires FreeCAD 1.1.3+ and Python 3.11+. Root entrypoints remain as compatibility wrappers pending clean installation and namespace-only startup checks.
+The namespace migration is included in the public `main` preview (0.2.0). The package requires FreeCAD 1.1.3+ and Python 3.11+. Root entrypoints remain as compatibility wrappers pending clean installation and namespace-only startup checks.
 
 The migration baseline was commit `67a9482`; `scripts/check_core_migration.py` preserves the historical AST comparison. Current check commands are documented in [Development and releases](DEVELOPMENT.md).
 
@@ -50,7 +50,7 @@ Sources: this installation's `toollibrary`, `config`, `templates`, `sequences`, 
 
 On 2026-11-27, the repository preflight and all 105 headless tests passed. CI also checks translations, syntax and the historical migration guard. Mocked startup and headless tests do not verify GUI behavior or physical validity. Run the [documented checks](DEVELOPMENT.md) against each release candidate.
 
-## Manual acceptance required before 0.3.0
+## Outstanding manual acceptance
 Use copies of documents and tooling for acceptance. Do not overwrite original projects.
 
 | Check in FreeCAD 1.1.3+ | Expected | Status |
@@ -78,7 +78,7 @@ Use copies of documents and tooling for acceptance. Do not overwrite original pr
 4. Start FreeCAD 1.1.3+, open tooling, inspect `BendSeq/migration-v1.json` under FreeCAD user data; resolve conflicts explicitly if needed. Check copied hashes and segment counts against the source.
 5. Execute the manual acceptance table using copied documents. Record platform, FreeCAD version and outcomes in this file.
 6. Roll back by closing FreeCAD and restoring the backed-up 0.2.0 installation. Original installation data/documents are untouched by migration. New edits in the separate BendSeq user directory remain available; back them up before choosing any older tool version.
-7. After manual acceptance, remove root entrypoints if verified safe, update core/package/README/CHANGELOG together to 0.3.0 and rerun all checks. Promote the tested release using the [release workflow](DEVELOPMENT.md).
+7. Retain root entrypoints until namespace-only loading and Addon Manager compatibility are verified. Keep package, runtime version, README and changelog consistent for future releases; see the [release workflow](DEVELOPMENT.md).
 
 ## Known limits / continuation
-The branch is an architecture migration preview, not a validated 0.3.0 manufacturing release. Actual UI, host geometry and old-session acceptance remain pending. No real customer session fixtures were available; AST equivalence and headless tests do not establish complete FCStd compatibility or physical validity. Existing documents and user configuration are never rewritten by the migration itself. On filesystems without hard-link support the migration fails safely and leaves completion false; test the actual user data filesystem. No new runtime dependencies or pip installs were introduced.
+Version 0.2.0 is a public preview for preliminary assessment. Actual UI, host geometry and old-session acceptance remain pending. No real customer session fixtures were available; AST equivalence and headless tests do not establish complete FCStd compatibility or physical validity. Existing documents and user configuration are never rewritten by the migration itself. On filesystems without hard-link support the migration fails safely and leaves completion false; test the actual user data filesystem. No new runtime dependencies or pip installs were introduced.

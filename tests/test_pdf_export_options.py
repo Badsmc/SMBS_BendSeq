@@ -41,3 +41,56 @@ class PdfOptionsTest(unittest.TestCase):
         axis=((0,-1,0),(0,1,0))
         self.assertEqual(_scene_extent(((sheet,frame,clamp),),((sheet,),),axis,PdfOptions()),_extent((sheet,),axis))
         self.assertEqual(_scene_extent(((sheet,frame,clamp),),((sheet,),),axis,PdfOptions(fit_machine=True)),_extent((sheet,frame,clamp),axis))
+
+
+class PdfSectionsTest(unittest.TestCase):
+    def test_independent_sections(self):
+        from freecad.bendseq.ui.pdf_export_options import SECTIONS
+        opts = PdfOptions()
+        for key in SECTIONS:
+            opts.content[key] = False
+        self.assertFalse(opts.has_content())
+        for key in SECTIONS:
+            opts.content[key] = True
+            self.assertTrue(opts.has_content(), key)
+            opts.content[key] = False
+        opts.visible["collision"] = True
+        self.assertTrue(opts.has_content())
+
+    def test_saved_settings(self):
+        from dataclasses import asdict
+        opts = PdfOptions(landscape=True, positions_per_page=3)
+        opts.content.update(reference=True, cards=False)
+        self.assertEqual(PdfOptions.from_saved(asdict(opts)), opts)
+        old = asdict(opts)
+        del old["content"]["cards"], old["content"]["reference"]
+        old["content"]["schedule"] = True
+        migrated = PdfOptions.from_saved(old)
+        self.assertTrue(migrated.includes("cards"))
+        for key in ("flat_pattern", "reference"):
+            self.assertFalse(migrated.includes(key))
+        self.assertEqual(migrated.positions_per_page, 3)
+        self.assertTrue(migrated.landscape)
+
+    def test_removed_table_preset(self):
+        from dataclasses import asdict
+        from freecad.bendseq.ui.pdf_export_options import SECTIONS
+        self.assertNotIn("schedule", SECTIONS)
+        old = asdict(PdfOptions(landscape=True))
+        old["content"].update(dict.fromkeys(SECTIONS, False), schedule=True)
+        migrated = PdfOptions.from_saved(old)
+        self.assertNotIn("schedule", migrated.content)
+        self.assertTrue(migrated.includes("reference"))
+        self.assertTrue(migrated.landscape)
+        old["content"]["cards"] = True
+        self.assertFalse(PdfOptions.from_saved(old).includes("reference"))
+
+    def test_removed_tooling_page_is_not_restored(self):
+        from dataclasses import asdict
+        from freecad.bendseq.ui.pdf_export_options import SECTIONS
+        self.assertNotIn("overview", SECTIONS)
+        old = asdict(PdfOptions())
+        old["content"].update(dict.fromkeys(SECTIONS, False), overview=True)
+        new = PdfOptions.from_saved(old)
+        self.assertNotIn("overview", new.content)
+        self.assertTrue(new.includes("reference"))

@@ -1,48 +1,64 @@
-"""Native FreeCAD/Qt presentation of the PressBrakeSim Tasks dock.
-
-No addon color palette is installed. The FreeCAD application's QStyle and
-QPalette control light/dark appearance, focus, disabled and hover states.
-Only content spacing and font weights are adjusted here.
-"""
+"""Presentation helpers scoped to BendSeq widgets, using the active Qt palette."""
 from __future__ import annotations
 
 from freecad.bendseq.ui.localization import language_metadata
 
-# Small, style-neutral layout metrics. Physical pixels; Qt scales on HiDPI.
-OUTER_MARGIN = 6
-SECTION_PADDING = 2
-SECTION_GAP = 6
-CORNER_RADIUS = 0
+OUTER_MARGIN = 8
+SECTION_PADDING = 10
+SECTION_GAP = 8
+CORNER_RADIUS = 8
 
-# Deliberately empty: a parent stylesheet interferes with FreeCAD's own dark
-# theme, changing the scroll viewport, child widgets and QFrame backgrounds
-# to light surfaces even when the main window is dark.
-TASK_QSS = ""
+
+def heading(label, *, page=False):
+    font = label.font()
+    font.setBold(True)
+    if page and font.pointSizeF() > 0:
+        font.setPointSizeF(font.pointSizeF() + 2)
+    label.setFont(font)
+    label.setWordWrap(True)
+    return label
 
 
 def section_card(QtCore, QtWidgets, title: str):
-    """A standard Qt group with native FreeCAD styling."""
-    frame = QtWidgets.QGroupBox(title) if title else QtWidgets.QWidget()
+    frame = QtWidgets.QFrame()
     frame.setObjectName("SMBS_SectionCard")
+    frame.setStyleSheet(
+        "QFrame#SMBS_SectionCard { border: 1px solid palette(mid);"
+        " border-radius: 10px; }"
+    )
     layout = QtWidgets.QVBoxLayout(frame)
-    # QGroupBox title, border, spacing and margins follow FreeCAD QStyle.
+    layout.setContentsMargins(*([SECTION_PADDING] * 4))
+    layout.setSpacing(SECTION_GAP)
+    if title:
+        layout.addWidget(heading(QtWidgets.QLabel(title)))
     return frame, layout
 
 
 def style_action(button, primary=False, compact=False):
-    """Preserve the original connected button and let FreeCAD's style paint it.
-
-    'primary' is intentionally not a color treatment: no custom accent fills,
-    gradients or fixed width. Keep button size based on its own label.
-    """
-    button.setObjectName(
-        "SMBS_PrimaryAction" if primary else
-        "SMBS_CompactButton" if compact else "SMBS_ActionButton"
-    )
-    # Use standard size hints: no fixed height/width across DPI or themes.
+    """Style this control only. Keep native focus, icons and keyboard actions."""
+    name = ("SMBS_PrimaryAction" if primary else
+            "SMBS_CompactButton" if compact else "SMBS_ActionButton")
+    button.setObjectName(name)
+    button.setProperty("bendseqAction", True)
+    height = button.fontMetrics().height() + (10 if compact else 14)
+    button.setMinimumHeight(height)
+    # FreeCAD stylesheets can override the application palette. Leave all
+    # foreground/background pairs and disabled states to the host style.
+    if primary:
+        font = button.font()
+        font.setBold(True)
+        button.setFont(font)
     if not button.toolTip():
         button.setToolTip(button.text())
     return button
+
+
+def style_tabs(tabs):
+    tabs.setDocumentMode(True)
+    bar = tabs.tabBar()
+    bar.setExpanding(False)
+    bar.setUsesScrollButtons(True)
+    bar.setDrawBase(False)
 
 
 def classify_status(message: str) -> tuple[str, str]:

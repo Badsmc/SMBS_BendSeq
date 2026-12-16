@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as _datetime
 import faulthandler
+from freecad.bendseq.feature_flags import is_debug_enabled
 import json
 import os
 from pathlib import Path
@@ -279,6 +280,8 @@ class DesktopDebugJournal:
 
 def get_debug_journal():
     global _JOURNAL
+    if not is_debug_enabled():
+        return None
     with _LOCK:
         if _JOURNAL is None:
             _JOURNAL = DesktopDebugJournal()
@@ -288,18 +291,32 @@ def get_debug_journal():
 _debug_log_enabled = False
 
 
+def is_debug_log_enabled():
+    """Report the explicit diagnostic preference without creating a journal."""
+    return _debug_log_enabled
+
+
+def _remove_optional_lifecycle_hooks():
+    # GUI-only module may not have been imported in a headless FreeCAD session.
+    module = sys.modules.get("freecad.bendseq.ui.lifecycle_debug")
+    if module is not None:
+        module.uninstall()
+
+
+
 def set_debug_log_enabled(enabled):
     """Enable both diagnostic writers on one Desktop file, or stop them both."""
     global _debug_log_enabled, _JOURNAL, _NATIVE_FAULT_STREAM
     with _LOCK:
-        if not enabled:
+        if not enabled or not is_debug_enabled():
+            _remove_optional_lifecycle_hooks()
             _debug_log_enabled = False
             if _NATIVE_FAULT_STREAM is not None:
                 faulthandler.disable()
                 _NATIVE_FAULT_STREAM.close()
                 _NATIVE_FAULT_STREAM = None
             _JOURNAL = None
-            return True
+            return not enabled
 
         if _debug_log_enabled:
             return True
@@ -328,6 +345,8 @@ def set_debug_log_enabled(enabled):
 
 def debug_event(event, **details):
     """Best-effort diagnostic: never take down FreeCAD or its OCC solver."""
+    if not _debug_log_enabled:
+        return False
     with _LOCK:
         if not _debug_log_enabled:
             return False

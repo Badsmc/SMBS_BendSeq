@@ -46,8 +46,13 @@ class BackgaugeModel2D:
     cad_second_station_xm_mm: Optional[float] = None
     z_min_mm: float = -20.0
     z_max_mm: float = 20.0
+    fixed_spacing_mm: float = 0.0
 
     def __post_init__(self):
+        if (isinstance(self.fixed_spacing_mm, bool) or
+                not isinstance(self.fixed_spacing_mm, (int, float)) or
+                not isfinite(self.fixed_spacing_mm) or self.fixed_spacing_mm < 0):
+            raise ValueError("Backgauge spacing must be finite and non-negative")
         for val in (self.width_s_mm, self.height_z_mm):
             if isinstance(val, bool) or not isinstance(val, (int, float)) or not isfinite(val) or val <= 0:
                 raise ValueError("backgauge stop dimensions must be positive and finite")
@@ -201,6 +206,7 @@ class BackgaugeModel2D:
             "edge_clearance_mm": float(self.edge_clearance_mm),
             "initial_feed_preview_mm": float(self.initial_feed_preview_mm),
             "cad_geometry_enabled": self.cad_geometry_enabled,
+            "fixed_spacing_mm": self.fixed_spacing_mm,
             "cad_station_xm_mm": float(self.cad_station_xm_mm),
             "cad_second_station_xm_mm": (
                 float(self.cad_second_station_xm_mm)
@@ -234,6 +240,7 @@ class BackgaugeModel2D:
             edge_clearance_mm=float(data.get("edge_clearance_mm", 0.0)),
             initial_feed_preview_mm=float(data.get("initial_feed_preview_mm", 0.0)),
             cad_geometry_enabled=data.get("cad_geometry_enabled", False),
+            fixed_spacing_mm=data.get("fixed_spacing_mm", 0.0),
             cad_station_xm_mm=float(data.get("cad_station_xm_mm", 0.0)),
             cad_second_station_xm_mm=(
                 float(data["cad_second_station_xm_mm"])

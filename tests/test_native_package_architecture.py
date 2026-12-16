@@ -63,11 +63,17 @@ with patch.object(freecad.bendseq, "enabled", return_value=True), patch.object(m
     importlib.reload(modern)
 assert seen == ["SMBSWorkbench"], seen
 wb = modern.workbench
-with patch.object(wb, "NativePreferences") as prefs, patch("freecad.bendseq.commands.pressbrake_2d._qt", return_value=(None, None, None)), patch("freecad.bendseq.core.kinematics2d.developer_debug_log.set_debug_log_enabled"):
-    wb.register_commands()
-    wb.register_commands()
-assert len(commands) == 16, commands.keys()
-assert "SMBS_FastSearch" in commands and "SMBS_BendInstructionsPdf" in commands
+wb.register_commands()
+wb.register_commands()
+assert "freecad.bendseq.commands.pressbrake_2d" not in sys.modules
+assert "freecad.bendseq.integration.dxf_manual" not in sys.modules
+assert commands["SMBS_AutoTooling"].GetResources()["MenuText"]
+assert not commands["SMBS_AutoTooling"].IsActive()
+assert ("SMBS_FastSearch" in commands) == wb.is_fast_search_enabled()
+assert commands["SMBS_DxfManual"].IsActive()
+assert "freecad.bendseq.commands.pressbrake_2d" not in sys.modules
+assert len(commands) == 16 + int(wb.is_fast_search_enabled()), commands.keys()
+assert "SMBS_MeshCheck" in commands and "SMBS_BendInstructionsPdf" in commands
 assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 '''
         subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=ROOT, check=True)

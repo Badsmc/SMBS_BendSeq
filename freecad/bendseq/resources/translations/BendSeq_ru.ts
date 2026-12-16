@@ -318,6 +318,36 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>AUTO PLAY остановлен: {status}</translation>
     </message>
     <message>
+      <source>Auto tooling</source>
+      <comment>auto_tooling</comment>
+      <translation>Автоподбор оснастки</translation>
+    </message>
+    <message>
+      <source>No suitable library pair for operations</source>
+      <comment>auto_tooling_failed</comment>
+      <translation>Оснастка из библиотеки не подошла для операций</translation>
+    </message>
+    <message>
+      <source>Mesh uses the current manual tools for operations without a selected pair.</source>
+      <comment>auto_tooling_fallback</comment>
+      <translation>Для операций без подобранной пары Mesh использует текущую ручную оснастку.</translation>
+    </message>
+    <message>
+      <source>Tools selected for all operations. No collisions found at the sampled Mesh positions.</source>
+      <comment>auto_tooling_ok</comment>
+      <translation>Для всех операций подобрана оснастка. В проверенных положениях Mesh коллизий не обнаружено.</translation>
+    </message>
+    <message>
+      <source>Complete the manual bend order first.</source>
+      <comment>auto_tooling_order</comment>
+      <translation>Завершите назначение порядка гибов.</translation>
+    </message>
+    <message>
+      <source>Time limit reached</source>
+      <comment>auto_tooling_timeout</comment>
+      <translation>Истекло время проверки</translation>
+    </message>
+    <message>
       <source>Automatic: account for formed geometry and thickness</source>
       <comment>automatic_account_for_formed_geometry_and_thickness</comment>
       <translation>Авто: учитывать уже согнутую геометрию и толщину</translation>
@@ -1280,9 +1310,9 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>Матрица:</translation>
     </message>
     <message>
-      <source>Die is unsuitable for the flange</source>
+      <source>Flat flange support warning</source>
       <comment>die_flange_warning_title</comment>
-      <translation>Матрица не подходит для полки</translation>
+      <translation>Предупреждение: опора полки</translation>
     </message>
     <message>
       <source>Die, mm × qty</source>
@@ -1657,9 +1687,9 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>{operation}  —  {angle:+.1f}° (закреплён)</translation>
     </message>
     <message>
-      <source>{bend}: flange {flange:.2f} mm is shorter than die opening V={opening:.2f} mm. This die is unsuitable under the minimum-flange rule.</source>
+      <source>{bend}: flat flange {flange:.2f} mm is shorter than nominal support V/2={minimum:.2f} mm (V={opening:.2f} mm). Check the die and actual forming limits.</source>
       <comment>flange_below_die_opening</comment>
-      <translation>{bend}: полка {flange:.2f} мм короче раскрытия V={opening:.2f} мм. По правилу минимальной полки эта матрица не подходит.</translation>
+      <translation>{bend}: полка по развёртке {flange:.2f} мм короче номинальной опоры V/2={minimum:.2f} мм (V={opening:.2f} мм). Проверьте матрицу и реальные ограничения гибки.</translation>
     </message>
     <message>
       <source>Flange dimension unavailable for: {bends}. Compatibility is unverified.</source>

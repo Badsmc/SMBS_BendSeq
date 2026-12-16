@@ -42,8 +42,9 @@ class GaugeMotionTest(unittest.TestCase):
             self.limit(requested_z=float("nan"))
 
     def test_nominal_flange_warning_rule_and_unknown_opening(self):
-        self.assertTrue(flange_below_opening(10, 12))
-        for flange, opening in ((12, 12), (13, 12), (10, None), (None, 12), (10, 'NOT_SPECIFIED')):
+        self.assertTrue(flange_below_opening(5.99, 12))
+        self.assertTrue(flange_below_opening(10, 32))
+        for flange, opening in ((6, 12), (8, 12), (10, 12), (12, 12), (13, 12), (10, None), (None, 12), (10, 'NOT_SPECIFIED')):
             self.assertFalse(flange_below_opening(flange, opening))
 
     def test_transfer_raises_before_crossing_and_lowers_after(self):

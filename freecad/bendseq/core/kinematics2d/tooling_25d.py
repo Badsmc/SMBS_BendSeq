@@ -2383,6 +2383,9 @@ class ToolingSetup2D:
     punch_section_offsets_xm: Tuple[float, ...] = ()
     die_section_offsets_xm: Tuple[float, ...] = ()
     tool_assembly: ToolAssembly | None = None
+    virtual_segments: tuple = ()
+    # Explicit virtual working span, independent of the sheet axis and its alignment.
+    length_override_mm: Optional[float] = None
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:
@@ -2440,6 +2443,8 @@ class ToolingSetup2D:
         if self.tool_assembly is not None:
             return sum(hi - lo for lo, hi in self.tool_assembly.punch_spans_xm)
         if self.match_active_bend_length:
+            if self.length_override_mm is not None:
+                return self.length_override_mm
             if fallback_bend_length_mm is not None and math.isfinite(float(fallback_bend_length_mm)) and float(fallback_bend_length_mm) > 0.0:
                 return float(fallback_bend_length_mm)
             if self.active_bend_length_mm is not None and math.isfinite(float(self.active_bend_length_mm)) and float(self.active_bend_length_mm) > 0.0:
@@ -2454,6 +2459,8 @@ class ToolingSetup2D:
         if self.tool_assembly is not None:
             return sum(hi - lo for lo, hi in self.tool_assembly.die_spans_xm)
         if self.match_active_bend_length:
+            if self.length_override_mm is not None:
+                return self.length_override_mm
             if fallback_bend_length_mm is not None and math.isfinite(float(fallback_bend_length_mm)) and float(fallback_bend_length_mm) > 0.0:
                 return float(fallback_bend_length_mm)
             if self.active_bend_length_mm is not None and math.isfinite(float(self.active_bend_length_mm)) and float(self.active_bend_length_mm) > 0.0:
@@ -2608,12 +2615,12 @@ class ToolingSetup2D:
             if len(ax) == 2:
                 blen = _dist(ax[0], ax[1])
                 if math.isfinite(blen) and blen > 0.0:
-                    self.active_bend_length_mm = float(blen)
+                    self.active_bend_length_mm = self.length_override_mm or float(blen)
         elif cross_section is not None and cross_section.get("bend_length_mm") is not None:
             try:
                 blen = float(cross_section["bend_length_mm"])
                 if math.isfinite(blen) and blen > 0.0:
-                    self.active_bend_length_mm = blen
+                    self.active_bend_length_mm = self.length_override_mm or blen
             except (TypeError, ValueError):
                 pass
 
@@ -2916,19 +2923,39 @@ class ToolLibrary25D:
         self._cache[(profile.kind.value, tid)] = profile
         return dest
 
+    def _active_profile(self, profile, tid, kind):
+        """Keep copied 25D profiles and the segment editor on the same CAD file."""
+        source = Path(profile.source_file).expanduser()
+        if source.suffix.lower() != ".fcstd":
+            return profile
+        if profile.tool_id != tid or profile.kind != kind:
+            raise ToolingError("Mismatched library profile: " + tid)
+        local = self._kind_dir(kind) / (tid + ".FCStd")
+        if source == local or not local.is_file():
+            return profile
+        # A same-name tool may have changed between installations. Do not
+        # combine its old geometry with a different library's stock.
+        from ...user_data_migration import digest
+        if source.is_file() and digest(source) == digest(local):
+            return replace(profile, source_file=str(local))
+        current = self._load_legacy_fcstd_tool(local, kind)
+        current.punch_reversed = profile.punch_reversed
+        return current
+
     def load_tool(self, tool_id: str, kind: Union[ToolKind, str], use_cache: bool = True) -> ToolProfile:
         """Load a `ToolProfile` from the library by `tool_id` and `kind`."""
         tk = ToolKind(kind.upper()) if isinstance(kind, str) else kind
         tid = self._validate_tool_id(tool_id)
         cache_key = (tk.value, tid)
         if use_cache and cache_key in self._cache:
+            self._cache[cache_key] = self._active_profile(self._cache[cache_key], tid, tk)
             return self._cache[cache_key]
 
         p_path = self.profile_path(tid, tk)
         if p_path.is_file():
             try:
                 data = json.loads(p_path.read_text(encoding="utf-8"))
-                prof = ToolProfile.from_dict(data)
+                prof = self._active_profile(ToolProfile.from_dict(data), tid, tk)
             except Exception as exc:
                 raise ToolingError(f"Corrupt tool profile JSON at {p_path}: {exc}") from exc
             self._cache[cache_key] = prof

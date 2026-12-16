@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from freecad.bendseq.feature_flags import is_fast_search_enabled, is_debug_enabled
 
 try:
     import FreeCADGui
@@ -12,22 +13,13 @@ except ImportError:
 
 from freecad.bendseq.paths import ICONS as _ICON_ROOT
 
-from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr, interface_language
-from freecad.bendseq.commands.pressbrake_2d import (
-    PressBrake2DCommand, LoadPartCommand, ToolingTabCommand,
-    SequenceCatalogCommand,
-    BackgaugeCommand, ManualCommand, SettingsCommand,
-    FastSearchCommand, BendInformationCommand, BendInstructionsPdfCommand, MeshCheckCommand,
-)
-from freecad.bendseq.commands.tooling import (
-    ToolingCommand, SegmentStockCommand, VirtualClampsCommand, ToolLayoutCommand,
-)
 
-from freecad.bendseq.integration.dxf_manual import DxfManualCommand
-
+# Resolve command implementations only when the user invokes a command.
+# FreeCAD discovers workbenches on every GUI startup; importing the entire
+# simulator, DXF and tooling UI in this module is unnecessarily expensive.
 CMD_PRESSBRAKE_2D = "SMBS_PressBrake2D"
-CMD_TOOLING = "SMBS_Tooling"  # Preserve existing standalone library command
+CMD_TOOLING = "SMBS_Tooling"
 CMD_DXF_MANUAL = "SMBS_DxfManual"
 CMD_LOAD_PART = "SMBS_LoadPart"
 CMD_TOOLING_TAB = "SMBS_ToolingTab"
@@ -38,47 +30,114 @@ CMD_SETTINGS = "SMBS_Settings"
 CMD_FAST = "SMBS_FastSearch"
 CMD_INFORMATION = "SMBS_BendInformation"
 CMD_BEND_INSTRUCTIONS_PDF = "SMBS_BendInstructionsPdf"
+CMD_AUTO_TOOLING = "SMBS_AutoTooling"
 CMD_MESH = "SMBS_MeshCheck"
+
 COMMANDS_MAP = {
-    CMD_PRESSBRAKE_2D: PressBrake2DCommand,
-    CMD_DXF_MANUAL: DxfManualCommand,
-    CMD_LOAD_PART: LoadPartCommand,
-    CMD_TOOLING_TAB: ToolingTabCommand,
-    CMD_SEQUENCE_CATALOG: SequenceCatalogCommand,
-    CMD_BACKGAUGE: BackgaugeCommand,
-    CMD_MANUAL: ManualCommand,
-    CMD_SETTINGS: SettingsCommand,
-    CMD_FAST: FastSearchCommand,
-    CMD_INFORMATION: BendInformationCommand,
-    CMD_BEND_INSTRUCTIONS_PDF: BendInstructionsPdfCommand,
-    CMD_MESH: MeshCheckCommand,
-    CMD_TOOLING: ToolingCommand,
-    "SMBS_SegmentStock": SegmentStockCommand,
-    "SMBS_VirtualClamps": VirtualClampsCommand,
-    "SMBS_ToolLayout": ToolLayoutCommand,
+    CMD_PRESSBRAKE_2D: ("commands.pressbrake_2d", "PressBrake2DCommand"),
+    CMD_DXF_MANUAL: ("integration.dxf_manual", "DxfManualCommand"),
+    CMD_LOAD_PART: ("commands.pressbrake_2d", "LoadPartCommand"),
+    CMD_TOOLING_TAB: ("commands.pressbrake_2d", "ToolingTabCommand"),
+    CMD_SEQUENCE_CATALOG: ("commands.pressbrake_2d", "SequenceCatalogCommand"),
+    CMD_BACKGAUGE: ("commands.pressbrake_2d", "BackgaugeCommand"),
+    CMD_MANUAL: ("commands.pressbrake_2d", "ManualCommand"),
+    CMD_SETTINGS: ("commands.pressbrake_2d", "SettingsCommand"),
+    CMD_FAST: ("commands.pressbrake_2d", "FastSearchCommand"),
+    CMD_INFORMATION: ("commands.pressbrake_2d", "BendInformationCommand"),
+    CMD_BEND_INSTRUCTIONS_PDF: ("commands.pressbrake_2d", "BendInstructionsPdfCommand"),
+    CMD_AUTO_TOOLING: ("commands.pressbrake_2d", "AutoToolingCommand"),
+    CMD_MESH: ("commands.pressbrake_2d", "MeshCheckCommand"),
+    CMD_TOOLING: ("commands.tooling", "ToolingCommand"),
+    "SMBS_SegmentStock": ("commands.tooling", "SegmentStockCommand"),
+    "SMBS_VirtualClamps": ("commands.tooling", "VirtualClampsCommand"),
+    "SMBS_ToolLayout": ("commands.tooling", "ToolLayoutCommand"),
 }
-TOOLING_TOOLBAR = "pressbrakesim_tooling"
-_TOOLING_ACTIONS = [
-    "SMBS_ToolLayout",
-]
+
+
+# Command descriptors are small and contain no executable solver imports.
+_COMMAND_RESOURCES = {
+    "SMBS_PressBrake2D": ("btn_simulation.svg", "simulation", "open_the_coin3d_simulation_and_freecad_tasks_panel"),
+    "SMBS_DxfManual": ("btn_dxf_flat_pattern.svg", "dxf_flat_pattern", "assign_angles_to_bend_lines_in_a_dxf_flat"),
+    "SMBS_LoadPart": ("btn_part.svg", "part", "load_the_selected_sheetmetal_unfold"),
+    "SMBS_ToolingTab": ("btn_tooling.svg", "tooling_ab652d22", "open_simulator_tooling"),
+    "SMBS_SequenceCatalog": ("btn_sequences.svg", "sequences", "open_bend_sequences_saved_as_json"),
+    "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "preview_the_fcstd_backgauge_position_against_the_flat_outline"),
+    "SMBS_Manual": ("btn_sequence_checks.svg", "sequence_and_checks", "set_the_bend_order_manually_simulate_or_check_collisions"),
+    "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
+    "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
+    "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
+    "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
+    CMD_AUTO_TOOLING: ("btn_tool_layout.svg", "auto_tooling", "auto_tooling"),
+    "SMBS_MeshCheck": ("btn_mesh.svg", "Mesh 3D", "Mesh 3D"),
+    "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
+    "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
+    "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
+    "SMBS_ToolLayout": ("btn_tool_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
+}
+
+
+class _DeferredCommand:
+    """Lazy FreeCAD command wrapper with light resource and enablement paths."""
+
+    def __init__(self, command, module, class_name):
+        self._command = command
+        self._module = module
+        self._class_name = class_name
+        self._instance = None
+
+    def _resolve(self):
+        if self._instance is None:
+            from importlib import import_module
+            module = import_module("freecad.bendseq." + self._module)
+            self._instance = getattr(module, self._class_name)()
+        return self._instance
+
+    def GetResources(self):
+        from freecad.bendseq.icon_theme import icon_path
+        icon, name, tooltip = _COMMAND_RESOURCES[self._command]
+        return {
+            "Pixmap": str(icon_path(icon)),
+            "MenuText": tr(name),
+            "ToolTip": tr(tooltip),
+        }
+
+    def IsActive(self):
+        if self._command == CMD_FAST and not is_fast_search_enabled():
+            return False
+        # Polling this method must not import the large solver or UI modules.
+        if self._instance is not None:
+            return self._instance.IsActive()
+        if self._command in {
+            "SMBS_SequenceCatalog", "SMBS_Backgauge", "SMBS_Manual",
+            "SMBS_Settings", "SMBS_FastSearch", "SMBS_BendInformation",
+            "SMBS_BendInstructionsPdf", CMD_AUTO_TOOLING, "SMBS_MeshCheck",
+        }:
+            import sys
+            module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
+            return bool(module is not None and module._has_loaded_part())
+        return True
+
+    def Activated(self):
+        if self._command == CMD_FAST and not is_fast_search_enabled():
+            return
+        return self._resolve().Activated()
+
+
 _REGISTERED_COMMANDS: set[str] = set()
 
 
 def register_commands() -> None:
     if FreeCADGui is None:
         return
-    from freecad.bendseq.commands.pressbrake_2d import _qt
-    from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-    core, _, _ = _qt()
-    preferences = NativePreferences(core)
-    set_debug_log_enabled(preferences.value("debug_log/enabled", False, type=bool))
     registered = set(FreeCADGui.listCommands()) if hasattr(FreeCADGui, "listCommands") else set()
-    for name, cls in COMMANDS_MAP.items():
+    for name, (module, class_name) in COMMANDS_MAP.items():
+        if name == CMD_FAST and not is_fast_search_enabled():
+            continue
         if name in registered or name in _REGISTERED_COMMANDS:
             _REGISTERED_COMMANDS.add(name)
             continue
         # Do not swallow registration errors: broken installations must fail visibly.
-        FreeCADGui.addCommand(name, cls())
+        FreeCADGui.addCommand(name, _DeferredCommand(name, module, class_name))
         _REGISTERED_COMMANDS.add(name)
 
 
@@ -92,6 +151,7 @@ class _SMBSAutoOpenObserver:
         owner = self.workbench
         if owner is not None:
             owner._schedule_saved_document(document)
+
 
 
 _DISCLAIMER_ACKNOWLEDGED = False
@@ -108,18 +168,15 @@ def _show_manufacturing_disclaimer() -> None:
         if app is None:
             return
         if interface_language() == "ru":
-            title = "SMBS BendSeq — предупреждение"
-            message = (
-                "SMBS BendSeq является вспомогательным инструментом для "
-                "предварительной инженерной оценки, а не сертифицированной "
-                "системой подготовки производства.\n\n"
-                "До начала изготовления квалифицированный инженер и/или "
-                "опытный оператор обязан независимо проверить геометрию, "
-                "последовательность гибки, оснастку, зазоры и настройки станка.\n\n"
-                "Результаты могут содержать ошибки. Отсутствие обнаруженных "
-                "коллизий не гарантирует безопасность или возможность изготовления. "
-                "Программа предоставляется «КАК ЕСТЬ» (AS IS)."
+            # Keep all translated text in locale assets, not Python sources.
+            import json
+            from freecad.bendseq.paths import TRANSLATIONS
+            warning = json.loads(
+                (TRANSLATIONS / "ru" / "manufacturing_warning.json").read_text(
+                    encoding="utf-8"
+                )
             )
+            title, message = warning["title"], warning["message"]
         else:
             title = "SMBS BendSeq — Manufacturing Warning"
             message = (
@@ -135,7 +192,6 @@ def _show_manufacturing_disclaimer() -> None:
         QtWidgets.QMessageBox.warning(None, title, message)
         _DISCLAIMER_ACKNOWLEDGED = True
     except Exception:
-        # Keep startup robust if the host Qt UI is not available.
         try:
             import FreeCAD as App
             App.Console.PrintWarning(
@@ -146,6 +202,100 @@ def _show_manufacturing_disclaimer() -> None:
             pass
 
 
+def _sync_nxt_layouts(layouts, enabled):
+    """Keep one FAST next to Auto Tooling or let Nxt use the live toolbar."""
+    from dataclasses import replace
+    changed = False
+    for name in ("SMBSWorkbench", getattr(layouts, "SHARED", "*")):
+        layout = layouts.load(name)
+        if layout is None:
+            continue
+        areas = {}
+        for area, tokens in layout.areas.items():
+            kept = []
+            for token in tokens:
+                if token == CMD_FAST:
+                    continue
+                if isinstance(token, dict) and CMD_FAST in token.get("members", ()):
+                    members = [key for key in token["members"] if key != CMD_FAST]
+                    if not members:
+                        continue
+                    token = dict(token, members=members)
+                kept.append(token)
+            areas[area] = kept
+        removed = [key for key in layout.removed if key != CMD_FAST]
+        if enabled and name == "SMBSWorkbench":
+            for tokens in areas.values():
+                if CMD_AUTO_TOOLING in tokens:
+                    tokens.insert(tokens.index(CMD_AUTO_TOOLING), CMD_FAST)
+                    break
+        if not enabled and (areas != layout.areas or CMD_FAST in layout.removed):
+            removed.append(CMD_FAST)
+        if areas != layout.areas or removed != layout.removed:
+            layouts.save(name, replace(layout, areas=areas, removed=removed))
+            changed = True
+    return changed
+
+
+def _sync_nxt_fast():
+    # Nxt is optional. Only interact with an already loaded toolbar service.
+    import sys
+    for prefix in ("freecad.nxt", "nxt"):
+        layouts = sys.modules.get(prefix + ".toolbars.layouts")
+        if layouts is None:
+            continue
+        try:
+            if _sync_nxt_layouts(layouts, is_fast_search_enabled()):
+                services = sys.modules.get(prefix + ".app.services")
+                strip = getattr(services.instance(), "_tool_strip", None) if services else None
+                if strip is not None:
+                    strip.bridge.schedule()
+        except (AttributeError, TypeError, ValueError, RuntimeError, OSError):
+            # Incompatible Nxt versions must not prevent workbench activation.
+            continue
+
+
+def _sync_fast_actions():
+    """FreeCAD can restore QAction instances after building the workbench."""
+    if FreeCADGui is None or not hasattr(FreeCADGui, "getMainWindow"):
+        return
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        from PySide import QtGui as QtWidgets
+    window = FreeCADGui.getMainWindow()
+    if window is None:
+        return
+    _sync_nxt_fast()
+    captions = {
+        tr("fast_find_sequences_up_to_30_s"),
+        tr("fast_find_sequences_up_to_30_s", language="ru"),
+        tr("fast_find_sequences_up_to_30_s", language="en"),
+    }
+    # Restored actions may belong to a command group outside the window
+    # and have no objectName. Detach them from their actual containers.
+    enabled = is_fast_search_enabled()
+    candidates = []
+    for kind in (QtWidgets.QToolBar, QtWidgets.QMenu, QtWidgets.QMenuBar):
+        for container in window.findChildren(kind):
+            for action in container.actions():
+                label = action.text().split("\t", 1)[0].replace("&", "").strip()
+                if action.objectName() == CMD_FAST or label in captions:
+                    if enabled and kind == QtWidgets.QToolBar:
+                        candidates.append((container, action))
+                    else:
+                        container.removeAction(action)
+    if candidates:
+        # Prefer the registered action on the actual simulator toolbar.
+        candidates.sort(key=lambda pair: (
+            pair[1].objectName() == CMD_FAST,
+            any(a.objectName() == CMD_AUTO_TOOLING for a in pair[0].actions()),
+        ), reverse=True)
+        candidates[0][1].setVisible(True)
+        for container, action in candidates[1:]:
+            container.removeAction(action)
+
+
 class SMBSWorkbench(Workbench):
     MenuText = "PressBrakeSim"
     ToolTip = "SheetMetal press-brake bending preview and tooling"
@@ -153,24 +303,38 @@ class SMBSWorkbench(Workbench):
 
     def Initialize(self) -> None:
         register_commands()
+        # Commands have a single home. The toolbar follows the operator's
+        # workflow, while the menu contains the less frequent utilities.
         toolbar = [
-            CMD_DXF_MANUAL, CMD_TOOLING_TAB, CMD_PRESSBRAKE_2D,
-            CMD_FAST, CMD_INFORMATION, CMD_BEND_INSTRUCTIONS_PDF, CMD_MESH,
-            CMD_SETTINGS,
+            CMD_DXF_MANUAL, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
+            *([CMD_FAST] if is_fast_search_enabled() else []),
+            CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
+            "Separator", CMD_SETTINGS,
         ]
-        menu = [
-            *toolbar, CMD_SEQUENCE_CATALOG,
-            *_TOOLING_ACTIONS,
-        ]
+        menu = [CMD_SEQUENCE_CATALOG, "Separator",
+                "SMBS_ToolLayout", CMD_INFORMATION]
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)
-        self.appendToolbar(tr(TOOLING_TOOLBAR), _TOOLING_ACTIONS)
 
     def Activated(self) -> None:
+        if is_debug_enabled():
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
+            set_debug_log_enabled(True)
+            # Restore optional probes only for an already loaded workspace.
+            import sys
+            command_module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
+            if command_module is not None:
+                from freecad.bendseq.ui.lifecycle_debug import install
+                if command_module.get_workspace_widget() is not None:
+                    core, _, widgets = command_module._qt()
+                    install(core, widgets)
         _show_manufacturing_disclaimer()
         # FreeCAD owns toolbar icon size, text style, visibility and placement.
         if FreeCADGui is None:
             return
+        from PySide import QtCore
+        _sync_fast_actions()
+        QtCore.QTimer.singleShot(0, _sync_fast_actions)
         # On switching to SMBS, restore the active saved document even when
         # it was originally opened using a different FreeCAD workbench.
         import FreeCAD as App
@@ -186,8 +350,7 @@ class SMBSWorkbench(Workbench):
         name = getattr(document, "Name", None)
         if not name:
             return
-        from freecad.bendseq.commands.pressbrake_2d import _qt
-        QtCore, _QtGui, _QtWidgets = _qt()
+        from PySide import QtCore
         QtCore.QTimer.singleShot(0, lambda: self._resume_saved_document(name))
 
     def _resume_saved_document(self, name):
@@ -221,6 +384,7 @@ class SMBSWorkbench(Workbench):
             # The command builds native FreeCAD Tasks/MDI once; load_part()
             # validates the saved geometry and restores all settings.
             try:
+                from freecad.bendseq.commands.pressbrake_2d import PressBrake2DCommand
                 PressBrake2DCommand().Activated(
                     document=document, selection=unfold,
                 )
@@ -230,6 +394,14 @@ class SMBSWorkbench(Workbench):
                 )
 
     def Deactivated(self) -> None:
+        if is_debug_enabled():
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
+            set_debug_log_enabled(False)
+        # Never leave QApplication-wide hooks in other FreeCAD workbenches.
+        import sys
+        lifecycle = sys.modules.get("freecad.bendseq.ui.lifecycle_debug")
+        if lifecycle is not None:
+            lifecycle.uninstall()
         observer = getattr(self, "_smbs_open_observer", None)
         self._smbs_open_observer = None
         if observer is not None:
@@ -242,12 +414,10 @@ class SMBSWorkbench(Workbench):
 
 if FreeCADGui is not None and hasattr(FreeCADGui, "addWorkbench"):
     if "SMBSWorkbench" not in (FreeCADGui.listWorkbenches() if hasattr(FreeCADGui, "listWorkbenches") else {}):
-        # Register Preferences at startup, even before the user activates BendSeq.
+        # Register FreeCAD-native resources without importing simulator modules.
         FreeCADGui.addIconPath(str(_ICON_ROOT))
         FreeCADGui.addLanguagePath(str(_ICON_ROOT.parent / "translations"))
         FreeCADGui.updateLocale()
-        from freecad.bendseq.ui.mesh_preferences import migrate_mesh_preferences
-        migrate_mesh_preferences()
         FreeCADGui.addWorkbench(SMBSWorkbench())
         FreeCADGui.addPreferencePage(
             str(_ICON_ROOT.parent / "panels" / "MeshPreferences.ui"), "BendSeq"

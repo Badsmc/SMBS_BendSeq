@@ -32,7 +32,7 @@ class LoadingOrientationPreview:
 def plan_preview_loading_orientations(
     state, panel_vertices_xy: Mapping[str, Sequence[tuple[float, float]]],
     order: Sequence[str], *, deadband_mm: float = 10.0,
-    stations_xm_mm=(), centered_finger_count=0,
+    stations_xm_mm=(), centered_finger_count=0, spacing_mm=0.0,
 ) -> tuple[LoadingOrientationPreview, ...]:
     """Plan 180° machine-Z rotations along the supplied bending sequence.
 
@@ -103,7 +103,7 @@ def plan_preview_loading_orientations(
                         isolated, panel_vertices_xy, bend_id, None,
                         machine_placement=placement,
                     )
-                    stations = (centered_gauge_stations(faces, centered_finger_count)
+                    stations = (centered_gauge_stations(faces, centered_finger_count, spacing_mm)
                                 if centered_finger_count else stations_xm_mm)
                     contacts = tuple(
                         edge[0] for station in stations

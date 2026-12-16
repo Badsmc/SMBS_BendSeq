@@ -244,7 +244,7 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
 
 
 def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
-                         progress=None, on_collision=None):
+                         progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     start = perf_counter()
 
@@ -255,9 +255,17 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     sequence = copy(preview_cycle.sequence)
     sequence.fold_state = copy(sequence.fold_state)
     sequence.reset()
-    tooling = copy(preview_cycle.tooling)
+    from .segment_assembly_planner import punch_cutouts
+    operation_tools = operation_tools or {}
+    for previous in sequence.operation_steps[:start_index] if start_index else ():
+        sequence.fold_state.set_angle(previous.bend_id, previous.target_angle_deg)
+    if start_index:
+        sequence.select_operation(start_index)
+    fallback = getattr(preview_cycle, "manual_tooling", preview_cycle.tooling)
+    tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
     tool_cache = {}
     finished, findings, unresolved = [], [], []
+    unassigned = []
     unconfirmed_crossings = 0
     forming_contact_slivers = []
     conditional_findings = []
@@ -272,20 +280,37 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
         panel_meshes = _panel_meshes(session, sequence.fold_state, check_budget)
         for index, operation_id in enumerate(order):
             check_budget()
-            sequence.select_operation(index)
+            sequence.select_operation(start_index + index)
             bend_id = cycle.active_bend_id
             if operation_id != sequence.active_operation_id:
                 raise ValueError("Mesh sequence does not match the simulation order")
             if progress is not None:
                 progress(index, len(order), operation_id)
+            source = operation_tools.get(operation_id, fallback)
+            if operation_id in operation_tools and source.die is None:
+                unassigned.append(operation_id)
+                step = sequence.operation_steps[start_index + index]
+                sequence.fold_state.set_angle(step.bend_id, step.target_angle_deg)
+                continue
+            if operation_tools:
+                cycle.tooling = tooling = copy(source)
             cycle._sync_bounds_and_orientation_for_active_bend()
             bend = sequence.fold_state.bends[bend_id]
             points = bend.axis_xyz
             length = sum((a-b)**2 for a,b in zip(*points))**0.5
+            length = getattr(tooling, "length_override_mm", None) or length
             virtual_length = length if tooling.match_active_bend_length else None
-            if virtual_length not in tool_cache:
-                tool_cache[virtual_length] = _native_tool_trees(tooling, virtual_length, check_budget)
-            tools = tool_cache[virtual_length]
+            cache_key = (id(source), virtual_length)
+            if cache_key not in tool_cache:
+                tool_cache[cache_key] = _native_tool_trees(tooling, virtual_length, check_budget)
+            tools = tool_cache[cache_key]
+            if virtual_length is not None:
+                from .virtual_segments import cutouts as selected_cutouts, layout
+                saved = getattr(tooling, "virtual_segments", ())
+                parts = saved[0] if saved else layout(getattr(tooling, "punch", None), length, punch=True, clamps=virtual_clamps)
+                cutouts = selected_cutouts(parts)
+            else:
+                cutouts = punch_cutouts(tooling)
             start_angle = cycle.current_angle_deg
             target = cycle.target_angle_deg
             fractions = (0., .25, .5, .75, 1.)
@@ -312,6 +337,8 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                         for item in _sheet_triangles(session, cycle, panel_meshes, placement):
                             check_budget()
                             triangles.append(item)
+                        if not triangles:
+                            raise ValueError("Empty sheet mesh: " + operation_id)
                         last_pose, last_triangles = pose, triangles
                     tested = set()
                     tool_shapes = {}
@@ -345,11 +372,7 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
                                         session, sequence.fold_state, component, placement,
                                         tool_shapes[kind], panel_prisms, check_budget,
                                         min_overlap_mm3=min_overlap_mm3,
-                                        end_zone_length=(
-                                            tooling.end_zone_length_mm
-                                            if kind == "punch" and tooling.allow_end_zone_collision
-                                            else None
-                                        ),
+                                        end_zone_length=cutouts if kind == "punch" else None,
                                     )
                                     check_budget()
                                 volume, bounds, conditional, component_shape, tool_shape, common = confirmed[key]
@@ -394,11 +417,12 @@ def screen_mesh_sequence(session, preview_cycle, order, *, budget_seconds=60.0, 
     except Exception as exc:
         reason = f"{type(exc).__name__}: {exc}"
     return {
-        "completed": finished, "pending": list(order[len(finished):]),
+        "completed": finished, "pending": [op for op in order if op not in finished],
+        "unassigned": unassigned,
         "findings": findings, "unresolved": unresolved,
         "forming_contact_slivers": forming_contact_slivers,
         "conditional_findings": conditional_findings,
         "mesh_crossings_without_occ_penetration": unconfirmed_crossings,
-        "samples": samples, "reason": reason,
+        "samples": samples, "reason": reason or ("UNASSIGNED_TOOLING" if unassigned else ""),
         "elapsed_seconds": perf_counter()-start,
     }

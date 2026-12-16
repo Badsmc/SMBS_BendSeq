@@ -11,7 +11,16 @@ class FlangeDieTest(unittest.TestCase):
                      active_bend_id='B01', local_bend_dimensions_mm={'B01': 50, 'B02': 10, 'B03': 17})
         self.assertEqual(assess_flanges(session, NS(v_opening_mm=8))['short_bends'], ())
         self.assertEqual(assess_flanges(session, NS(v_opening_mm=32))['short_bends'],
-                         (('B02', 10), ('B03', 17)))
+                         (('B02', 10),))
+
+    def test_flat_flange_8_mm_on_v12_is_not_rejected(self):
+        session = NS(canonical_order=('B01','B02','B03'),
+                     local_bend_dimensions_mm={'B01':8,'B02':5.9,'B03':6})
+        check=assess_flanges(session,NS(v_opening_mm=12))
+        self.assertEqual(check['opening_mm'],12)
+        self.assertEqual(check['nominal_min_flange_mm'],6)
+        self.assertEqual(check['short_bends'],(('B02',5.9),))
+        self.assertEqual(check['rule'],'FLAT_FLANGE_V_HALF')
 
     def test_catalog_and_authoritative_datum_opening(self):
         self.assertEqual(die_opening_mm(NS(v_opening_mm='32,0')), 32)
@@ -54,6 +63,8 @@ class FlangeDieTest(unittest.TestCase):
         refresh(notify=True)
         self.assertTrue(display['visible'])
         self.assertIn('B02', display['text'])
+        self.assertIn('V/2=16.00',display['text'])
+        self.assertEqual(events[0]['nominal_min_flange_mm'],16)
         self.assertEqual(len(popups), 1)
         refresh(notify=True)
         self.assertEqual(len(popups), 1)

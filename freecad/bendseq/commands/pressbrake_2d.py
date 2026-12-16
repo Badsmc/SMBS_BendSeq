@@ -8,6 +8,8 @@ Uses the existing SheetMetal extraction and FoldState geometry:
 """
 from __future__ import annotations
 
+from freecad.bendseq.feature_flags import is_fast_search_enabled
+
 import hashlib
 import importlib
 import math
@@ -26,7 +28,7 @@ from freecad.bendseq.icon_theme import set_action_icon
 
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
     debug_event as _desktop_debug_event,
-    desktop_directory as _debug_desktop_directory,
+    is_debug_log_enabled,
 )
 from freecad.bendseq.core.kinematics2d.fold_sequence import (
     BendSequenceController,
@@ -740,6 +742,7 @@ class _SMBSNativeTaskPanel:
             workspace._task_stack, workspace.status,
             workspace.task_progress, workspace._task_status_chip,
             workspace._task_progress_caption, workspace._task_result_icons,
+            workspace.mesh_show_collision_btn,
         ):
             if not workspace._qt_is_valid(child):
                 continue
@@ -868,7 +871,7 @@ def show_workspace_controls(workspace, tab=None):
     caption = workspace._task_page_titles.get(section, tr("tasks"))
     header = getattr(workspace, "_task_section_label", None)
     if header is not None:
-        header.setTitle(caption)
+        header.setText(caption)
 
     active = bool(Gui.Control.activeDialog())
     panel = getattr(workspace, "_native_task_panel", None)
@@ -913,14 +916,13 @@ def show_workspace_controls(workspace, tab=None):
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(0)
 
-    # FreeCAD creates its native collapsible TaskBox from form.windowTitle.
-    # Use a normal Qt group box for the changing operator page title.
-    section_box = QtWidgets.QGroupBox(caption, form)
-    section_box.setObjectName("SMBS_TaskSection")
-    section_layout = QtWidgets.QVBoxLayout(section_box)
-    section_layout.addWidget(workspace._task_stack)
-    layout.addWidget(section_box)
-    workspace._task_section_label = section_box
+    from freecad.bendseq.ui.pressbrake_theme import heading
+    header = heading(QtWidgets.QLabel(caption, form), page=True)
+    header.setObjectName("SMBS_TaskSection")
+    header.setContentsMargins(OUTER_MARGIN, SECTION_GAP, OUTER_MARGIN, 0)
+    layout.addWidget(header)
+    layout.addWidget(workspace._task_stack)
+    workspace._task_section_label = header
 
     footer = QtWidgets.QFrame(form)
     footer.setObjectName("SMBS_TaskFooter")
@@ -934,6 +936,11 @@ def show_workspace_controls(workspace, tab=None):
     row.addWidget(workspace._task_progress_caption)
     footer_layout.addLayout(row)
     footer_layout.addWidget(workspace.task_progress)
+    footer_layout.addWidget(workspace.mesh_show_collision_btn)
+    workspace.mesh_show_collision_btn.setVisible(bool(
+        workspace.session is not None and workspace._mesh_collision_hits
+        and workspace._mesh_collision_identity == workspace._mesh_preview_identity()
+    ))
     workspace.status.setObjectName("SMBS_StatusLabel")
     workspace.status.setWordWrap(True)
     workspace.status.setMaximumHeight(16777215)
@@ -991,7 +998,7 @@ def activate_task_dialog(workspace, key):
 # These pages contain data or callbacks tied to a particular source part.
 _PART_TASK_KEYS = (
     "fast_results", "bend_information", "pdf_export", "mesh",
-    "tool_assembly", "backgauge", "cycle_config", "catalog", "prebend",
+    "tool_assembly", "backgauge", "cycle_config", "catalog", "prebend", "operation_tooling",
 )
 
 
@@ -1086,7 +1093,7 @@ def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
                     if panel.owns_active_dialog(Gui.Control):
                         header = getattr(workspace, "_task_section_label", None)
                         if header is not None and workspace._qt_is_valid(header):
-                            header.setTitle(workspace._task_page_titles.get(fallback, tr("tasks")))
+                            header.setText(workspace._task_page_titles.get(fallback, tr("tasks")))
         _desktop_debug_event("SPECIALIST_TASK_CLOSED", key=key, result=int(_result))
         page.deleteLater()
 
@@ -1166,8 +1173,11 @@ class PressBrake2DCommand:
                 _warn("SMBS saved selection rejected: " + str(exc))
         QtCore, _QtGui, QtWidgets = _qt()
         main = Gui.getMainWindow()
-        from freecad.bendseq.ui.lifecycle_debug import install
-        install(QtCore, QtWidgets)
+        # Lifetime instrumentation is strictly optional and only runs when
+        # the user's explicit Debug Log preference is enabled.
+        if is_debug_log_enabled():
+            from freecad.bendseq.ui.lifecycle_debug import install
+            install(QtCore, QtWidgets)
         mdi = main.findChild(QtWidgets.QMdiArea)
         if mdi is None:
             raise RuntimeError("FreeCAD MDI area was not found")
@@ -1254,7 +1264,7 @@ class PressBrake2DCommand:
                     _desktop_debug_event(
                         "WORKSPACE_UNEXPECTED_DELETE_BLOCKED",
                         object_name=watched.objectName(),
-                        stack=traceback.format_stack(limit=24),
+                        stack=traceback.format_stack(limit=24) if is_debug_log_enabled() else None,
                     )
                     return True
                 return False
@@ -1431,6 +1441,13 @@ class FastSearchCommand(_WorkspaceActionCommand):
     method = "_run_fast_sequence_search"
     icon = "btn_fast.svg"
 
+    def IsActive(self):
+        return is_fast_search_enabled() and super().IsActive()
+
+    def Activated(self):
+        if is_fast_search_enabled():
+            return super().Activated()
+
 
 class BendInformationCommand(_WorkspaceActionCommand):
     label = "information"
@@ -1442,6 +1459,12 @@ class BendInstructionsPdfCommand(_WorkspaceActionCommand):
     label = "bend_plan_pdf"
     method = "_save_bend_instructions_pdf"
     icon = "btn_bend_plan_pdf.svg"
+
+
+class AutoToolingCommand(_WorkspaceActionCommand):
+    label = "auto_tooling"
+    method = "_run_auto_tooling"
+    icon = "btn_tool_layout.svg"
 
 
 class MeshCheckCommand(_WorkspaceActionCommand):
@@ -1657,7 +1680,8 @@ class _PreviewPanel:
                 super().__init__()
                 self.session: LoadedPartSession | None = None
                 self.tool_library = ToolLibrary25D(library_root=library_root)
-                self.tooling_setup = ToolingSetup2D()
+                self._operation_overrides = {}
+                self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
                 self.cycle_config = CycleConfig()
                 # Machine cycle is the primary simulation; legacy Bend Only remains selectable.
                 self.execution_mode = CycleExecutionMode.FULL_CYCLE
@@ -1668,7 +1692,7 @@ class _PreviewPanel:
                 self._trace_directory = (
                     _pressbrake_user_data_directory() / "pressbrake_traces"
                 )
-                self.runtime_git_info = get_runtime_git_info()
+                self.runtime_git_info = get_runtime_git_info() if is_debug_log_enabled() else {}
                 self._saved_full_sequences = []
                 self._preview_only_planar_order = None
                 self._partial_preview_limit = None
@@ -1684,6 +1708,7 @@ class _PreviewPanel:
                 self._fast_advisory_orientation_keys: set[str] = set()
                 self._last_manual_sequence_report = None
                 self._latest_mesh_collision = None
+                self._collision_preview_tools = {}
                 self._mesh_collision_hits = ()
                 self._mesh_collision_index = None
                 self._mesh_collision_identity = None
@@ -1741,24 +1766,25 @@ class _PreviewPanel:
                 self._highlighted_end_zone_info: dict | None = None
                 self._staged_dnd_pending = False
                 self._staged_dnd_in_progress = False
-                _log(
-                    "PressBrakeSim startup: module={} | branch={} | commit={}".format(
-                        self.runtime_git_info["module_file"],
-                        self.runtime_git_info["git_branch"],
-                        self.runtime_git_info["git_commit"],
+                if is_debug_log_enabled():
+                    _log(
+                        "PressBrakeSim startup: module={} | branch={} | commit={}".format(
+                            self.runtime_git_info["module_file"],
+                            self.runtime_git_info["git_branch"],
+                            self.runtime_git_info["git_commit"],
+                        )
                     )
-                )
-                _desktop_debug_event(
-                    "SMBS_RUNTIME_READY",
-                    runtime=self.runtime_git_info,
-                    qt_version=QtCore.qVersion(),
-                    qt_binding=QtCore.__name__,
-                    cycle_config={
-                        "initial_clearance_mm":
-                            self.cycle_config.initial_clearance_mm,
-                        "mode": self.execution_mode.value,
-                    },
-                )
+                    _desktop_debug_event(
+                        "SMBS_RUNTIME_READY",
+                        runtime=self.runtime_git_info,
+                        qt_version=QtCore.qVersion(),
+                        qt_binding=QtCore.__name__,
+                        cycle_config={
+                            "initial_clearance_mm":
+                                self.cycle_config.initial_clearance_mm,
+                            "mode": self.execution_mode.value,
+                        },
+                    )
                 self.angle = 0.0
                 self.playing = False
                 self._last_tick_monotonic: float | None = None
@@ -1802,14 +1828,6 @@ class _PreviewPanel:
                 t_layout.setContentsMargins(16, 16, 16, 16)
                 t_layout.setSpacing(16)
 
-                t_row1 = QtWidgets.QHBoxLayout()
-                self.import_punch_btn = _button(QtWidgets, tr("import_punch"), self.import_punch_dialog, True)
-                self.import_die_btn = _button(QtWidgets, tr("import_die"), self.import_die_dialog, True)
-                self.tool_library_btn = _button(QtWidgets, tr("tooling_library"), self.open_full_tooling_library, True)
-                for w in (self.import_punch_btn, self.import_die_btn, self.tool_library_btn):
-                    t_row1.addWidget(w)
-                t_layout.addLayout(t_row1)
-
                 t_row2 = QtWidgets.QHBoxLayout()
                 t_row2.addWidget(QtWidgets.QLabel(tr("punch_ba8192e8")))
                 self.select_punch_combo = QtWidgets.QComboBox()
@@ -1824,40 +1842,6 @@ class _PreviewPanel:
                 t_row3.addWidget(self.select_die_combo, 1)
                 t_layout.addLayout(t_row3)
 
-                # Development virtual tool length & controlled punch end-zone policy
-                self.virtual_tool_len_checkbox = QtWidgets.QCheckBox(
-                    tr("virtual_tool_length_equals_bend_length")
-                )
-                self.virtual_tool_len_checkbox.setChecked(False)
-                self.virtual_tool_len_checkbox.setToolTip(
-                    tr("sets_the_virtual_punch_and_die_length_to_the")
-                )
-                self.virtual_tool_len_checkbox.toggled.connect(self._on_virtual_tool_length_toggled)
-                t_layout.addWidget(self.virtual_tool_len_checkbox)
-
-                ez_row = QtWidgets.QHBoxLayout()
-                ez_row.addWidget(QtWidgets.QLabel(tr("punch_end_zone_mm")))
-                self.end_zone_len_spin = QtWidgets.QDoubleSpinBox()
-                self.end_zone_len_spin.setRange(0.0, 200.0)
-                self.end_zone_len_spin.setDecimals(1)
-                self.end_zone_len_spin.setSingleStep(1.0)
-                self.end_zone_len_spin.setValue(10.0)
-                self.end_zone_len_spin.valueChanged.connect(self._on_end_zone_length_changed)
-                ez_row.addWidget(self.end_zone_len_spin)
-                t_layout.addLayout(ez_row)
-
-                self.allow_end_zone_checkbox = QtWidgets.QCheckBox(
-                    tr("conditional_punch_end_zone_allowance")
-                )
-                self.allow_end_zone_checkbox.setChecked(False)
-                self.allow_end_zone_checkbox.setToolTip(
-                    tr("allows_conditional_overlap_within_the_specified_regions_at_the")
-                )
-                self.allow_end_zone_checkbox.toggled.connect(self._on_allow_end_zone_toggled)
-                t_layout.addWidget(self.allow_end_zone_checkbox)
-                self.tooling_setup.end_zone_length_mm = float(self.end_zone_len_spin.value())
-                self.tooling_setup.allow_end_zone_collision = bool(self.allow_end_zone_checkbox.isChecked())
-
                 self.tooling_status = QtWidgets.QLabel(_tooling_status_text(self.tooling_setup))
                 self.tooling_status.setWordWrap(True)
                 t_layout.addWidget(self.tooling_status)
@@ -1869,14 +1853,14 @@ class _PreviewPanel:
                 root.addWidget(self.tooling_group)
 
                 # Phase 5B: Press Cycle section (Bend Only / Full Cycle, Ram Position, Cycle Phase, Speed & Config)
-                self.press_cycle_group = QtWidgets.QGroupBox(tr("simulation_mode"))
+                self.press_cycle_group = QtWidgets.QWidget()
                 pc_layout = QtWidgets.QVBoxLayout(self.press_cycle_group)
                 pc_layout.setContentsMargins(0, 0, 0, 0)
-                pc_layout.setSpacing(16)
+                pc_layout.setSpacing(SECTION_GAP)
 
                 pc_row1 = QtWidgets.QGridLayout()
-                pc_row1.setHorizontalSpacing(16)
-                pc_row1.setVerticalSpacing(16)
+                pc_row1.setHorizontalSpacing(SECTION_GAP)
+                pc_row1.setVerticalSpacing(SECTION_GAP)
                 pc_row1.addWidget(QtWidgets.QLabel(tr("mode")), 0, 0)
                 self.cycle_mode_combo = QtWidgets.QComboBox()
                 self.cycle_mode_combo.addItem(tr("bend_only"), CycleExecutionMode.BEND_ONLY.value)
@@ -1893,7 +1877,7 @@ class _PreviewPanel:
                 pc_row1.addWidget(self.cycle_speed_spin, 1, 1)
 
                 self.cycle_config_btn = _button(QtWidgets, tr("cycle_settings_17d1b587"), self.open_cycle_config_dialog, True)
-                pc_row1.addWidget(self.cycle_config_btn, 2, 1)
+                pc_row1.addWidget(self.cycle_config_btn, 2, 0, 1, 2)
                 pc_row1.setColumnStretch(0, 0)
                 pc_row1.setColumnStretch(1, 1)
                 pc_layout.addLayout(pc_row1)
@@ -1942,14 +1926,15 @@ class _PreviewPanel:
                 self.next_step_btn = _playback_button(QtCore, QtWidgets, ">>|", self.next_step, False)
                 self.fit_btn = _playback_button(QtCore, QtWidgets, tr("fit"), self.fit, True)
                 self.add_part_btn = _playback_button(QtCore, QtWidgets, "+", LoadPartCommand().Activated, True)
-                self.add_part_btn.setObjectName("SMBS_AddPart")
                 set_action_icon(self.add_part_btn, "btn_add_selected_unfold.svg", compact=True)
                 self.add_part_btn.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
                 buttons = (
                     self.add_part_btn, self.reset_btn, self.prev_step_btn, self.play_btn,
                     self.next_step_btn, self.fit_btn,
                 )
-                captions = (tr("add_the_selected_sheetmetal_unfold"), "Reset", "|<<", "Play / Pause", ">>|", "Fit")
+                captions = (tr("add_the_selected_sheetmetal_unfold"), tr("reset"),
+                            "← " + tr("step_ee899dd5"), self.play_btn.toolTip(),
+                            tr("step_ee899dd5") + " →", tr("fit"))
                 row.setColumnMinimumWidth(0, 0)
                 for col, (widget, caption) in enumerate(zip(buttons, captions)):
                     # Native compact controls: one row, no separate labels and
@@ -2018,7 +2003,7 @@ class _PreviewPanel:
                 self.operations.stage_drop_owner = self
                 self.operations.setHeaderLabels([
                     tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
-                    tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"),
+                    tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"), tr("punch") + " / " + tr("die"),
                 ])
                 self.operations.setDragDropMode(QtWidgets.QAbstractItemView.InternalMove)
                 self.operations.setDefaultDropAction(QtCore.Qt.MoveAction)
@@ -2040,7 +2025,7 @@ class _PreviewPanel:
                     tr("before_bend_gives_the_flat_pattern_distance_to_the")
                 )
                 self.operations.setAlternatingRowColors(True)
-                self.operations.setMinimumHeight(220)
+                self.operations.setMinimumHeight(max(168, self.operations.fontMetrics().height() * 10))
                 self.operations.setToolTip(
                     self.operations.toolTip() + tr("drag_the_rows_after_adding_a_pre_bend_the")
                 )
@@ -2075,6 +2060,8 @@ class _PreviewPanel:
 
             def _debug_session_context(self):
                 """Snapshot actual operator state, without Qt or OCC objects."""
+                if not is_debug_log_enabled():
+                    return {}
                 session = self.session
                 tooling = self.tooling_setup
                 return {
@@ -2104,6 +2091,8 @@ class _PreviewPanel:
                 }
 
             def _debug_ui_action(self, widget, action, value=None):
+                if not is_debug_log_enabled():
+                    return
                 try:
                     widget_name = str(widget.objectName() or "")
                     caption = (
@@ -2130,6 +2119,8 @@ class _PreviewPanel:
                 the MDI; newly embedded specialist settings are wired too.
                 No keyboard passwords or arbitrary document text is collected.
                 """
+                if not is_debug_log_enabled():
+                    return
                 for widget in (root or self).findChildren(QtWidgets.QWidget):
                     if widget.property("_smbs_debug_wired"):
                         continue
@@ -2201,14 +2192,28 @@ class _PreviewPanel:
                 self.task_progress = QtWidgets.QProgressBar(self)
                 self.task_progress.setObjectName("SMBS_TaskProgress")
                 self.task_progress.setTextVisible(False)
-                # Let the native QStyle determine the progress-bar height.
+                self.task_progress.setFixedHeight(max(5, self.fontMetrics().height() // 3))
+                self.task_progress.setStyleSheet(
+                    "QProgressBar {background: palette(midlight); border: none; border-radius: 2px;}"
+                    "QProgressBar::chunk {background: palette(highlight); border-radius: 2px;}"
+                )
                 self.task_progress.setRange(0, 100)
                 self.task_progress.setValue(0)
                 self._task_status_chip = QtWidgets.QLabel(tr("ready"), self)
                 self._task_status_chip.setObjectName("SMBS_StatusChip")
+                self._task_status_chip.setWordWrap(True)
                 self._task_status_chip.setProperty("state", "ready")
+                self._task_status_chip.setStyleSheet(
+                    "QLabel#SMBS_StatusChip {padding: 3px 7px; border-radius: 6px;"
+                    "border: 1px solid palette(mid);}"
+                    'QLabel#SMBS_StatusChip[state="running"] {border: 1px solid palette(highlight);}'
+                    'QLabel#SMBS_StatusChip[state="warning"], QLabel#SMBS_StatusChip[state="unverified"]'
+                    ' {border: 1px solid #d99014;}'
+                    'QLabel#SMBS_StatusChip[state="error"] {border: 1px solid #e45449;}'
+                )
                 self._task_progress_caption = QtWidgets.QLabel("0%", self)
                 self._task_progress_caption.setObjectName("SMBS_SectionCaption")
+                self._task_progress_caption.setWordWrap(True)
                 self._task_result_icons = QtWidgets.QWidget(self)
                 icons_layout = QtWidgets.QHBoxLayout(self._task_result_icons)
                 icons_layout.setContentsMargins(0, 0, 0, 0)
@@ -2216,7 +2221,7 @@ class _PreviewPanel:
                 self._task_result_buttons = {}
                 self._task_results = {}
                 self._mesh_task_result_identity = None
-                for key in ("FAST", "Mesh"):
+                for key in (("FAST", "Mesh") if is_fast_search_enabled() else ("Mesh",)):
                     button = QtWidgets.QToolButton(self._task_result_icons)
                     button.setObjectName("SMBS_Result" + key)
                     button.setAutoRaise(True)
@@ -2236,8 +2241,8 @@ class _PreviewPanel:
 
                 views = QtWidgets.QTabWidget(self)
                 views.setObjectName("SMBS_ViewerTabs")
-                views.setDocumentMode(True)
-                views.tabBar().setExpanding(False)
+                from freecad.bendseq.ui.pressbrake_theme import style_tabs
+                style_tabs(views)
                 self._last_3d_frame_at = -1.0
                 self._last_3d_debug_at = -1.0
                 self._last_3d_rendered_bend = None
@@ -2316,6 +2321,7 @@ class _PreviewPanel:
                 playback.setObjectName("SMBS_FixedPlayback")
                 playback_layout = QtWidgets.QVBoxLayout(playback)
                 playback_layout.setContentsMargins(0, 0, 0, 0)
+                playback_layout.setSpacing(SECTION_GAP)
                 sim_layout.addWidget(playback)
                 body = QtWidgets.QWidget()
                 sim_body = QtWidgets.QVBoxLayout(body)
@@ -2323,11 +2329,12 @@ class _PreviewPanel:
                 # Same native TaskView scrolling as SheetMetal and CAM.
                 sim_layout.addWidget(body)
                 for btn in (
-                    self.reset_btn, self.prev_step_btn, self.next_step_btn,
+                    self.add_part_btn, self.reset_btn, self.prev_step_btn, self.next_step_btn,
                     self.fit_btn,
                 ):
                     style_action(btn, compact=True)
-                style_action(self.play_btn, primary=True)
+                self.add_part_btn.setObjectName("SMBS_AddPart")
+                style_action(self.play_btn, primary=True, compact=True)
                 insert(playback_layout, entries[5])  # Reset / Prev / Play-Pause / Next / Fit
                 self.slider.setToolTip(
                     tr("drag_the_slider_to_preview_the_active_operation_between")
@@ -2340,6 +2347,7 @@ class _PreviewPanel:
                 self._manual_preview_notice.hide()
                 sim_body.addWidget(self._manual_preview_notice)
 
+                sim_body.setSpacing(SECTION_GAP)
                 self._coin_frame_status = QtWidgets.QLabel()
                 self._coin_frame_status.setWordWrap(True)
                 sim_body.addWidget(self._coin_frame_status)
@@ -2360,7 +2368,8 @@ class _PreviewPanel:
                 )
                 self.manual_order_input.returnPressed.connect(self._apply_typed_manual_order)
                 order_body.addWidget(self.manual_order_input)
-                select_lines = QtWidgets.QPushButton(tr("select_bend_lines_69c2093c"))
+                select_lines = QtWidgets.QToolButton()
+                select_lines.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
                 order_body.addWidget(style_action(select_lines, compact=True))
                 # Sequence guidance belongs in tooltips, not a permanent
                 # multi-line paragraph above operator controls.
@@ -2402,7 +2411,16 @@ class _PreviewPanel:
                 )
                 self.auto_orientation_checkbox.setParent(self)
                 self.auto_orientation_checkbox.hide()
-                self.operations.setMinimumHeight(220)
+                self.operations.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
+                self.operations.header().setResizeContentsPrecision(24)
+                self.operations.header().setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
+                self.operations.header().setStretchLastSection(True)
+                self.operations.setStyleSheet(
+                    "QTreeWidget#SMBS_Operations {border: 1px solid palette(mid); border-radius: 8px;}"
+                    "QTreeWidget#SMBS_Operations::item {padding: 4px 2px;}"
+                    "QHeaderView::section {padding: 4px; border: none;"
+                    " border-bottom: 1px solid palette(mid);}"
+                )
                 self.operations.setMaximumHeight(16777215)
                 self.operations.setSizePolicy(
                     QtWidgets.QSizePolicy.Expanding,
@@ -2540,11 +2558,12 @@ class _PreviewPanel:
                     self._save_operator_bend_template
                 )
                 playback_layout.addWidget(self.fast_save_template_btn)
+                self.fast_save_template_btn.setVisible(is_fast_search_enabled())
                 order_card.hide()
                 for widget in (self.manual_order_input, self.manual_simulate_btn,
                                self.saved_sequences_btn, self.manual_check_summary):
                     widget.hide()
-                select_lines.setText("☷")
+                select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
                 set_action_icon(select_lines, "btn_select_bend_lines.svg")
                 select_lines.setToolTip(tr("select_bend_lines_edit_order"))
                 fit_layout = self._playback_button_grid
@@ -2560,17 +2579,18 @@ class _PreviewPanel:
                     edit_layout.addWidget(button)
                 cancel_edit = QtWidgets.QPushButton(tr("cancel"))
                 set_action_icon(cancel_edit, "btn_cancel_editing.svg")
-                self.manual_undo_btn.setText(tr("back"))
                 edit_layout.addWidget(cancel_edit)
-                for button, text, hint in (
-                    (self.move_up_btn, "↑", tr("move_up")),
-                    (self.move_down_btn, "↓", tr("move_down")),
-                    (self.restore_order_btn, "↺", tr("restore_order")),
-                    (self.manual_undo_btn, "←", tr("undo_last_line")),
-                    (cancel_edit, "✕", tr("cancel_editing")),
+                for button, hint in (
+                    (self.move_up_btn, tr("move_up")),
+                    (self.move_down_btn, tr("move_down")),
+                    (self.restore_order_btn, tr("restore_order")),
+                    (self.manual_undo_btn, tr("undo_last_line")),
+                    (cancel_edit, tr("cancel_editing")),
                 ):
-                    button.setText(text)
-                    button.setToolTip(tr(hint))
+                    style_action(button, compact=True)
+                    button.setText("")
+                    button.setAccessibleName(hint)
+                    button.setToolTip(hint)
                     button.setMinimumWidth(24)
                     button.setMaximumWidth(16777215)
                     button.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
@@ -2585,7 +2605,7 @@ class _PreviewPanel:
                     # Only lightweight widget state, safe during FAST commit.
                     self._manual_selection_enabled = False
                     edit_controls.hide()
-                    select_lines.setText("☷")
+                    select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
                     set_action_icon(select_lines, "btn_select_bend_lines.svg")
                     select_lines.setToolTip(tr("select_bend_lines_edit_order"))
                     for button in playback_buttons:
@@ -2613,7 +2633,7 @@ class _PreviewPanel:
                         self._prefix_before_edit = list(self._manual_sequence_prefix)
                         self.activate_manual_mode()
                         edit_controls.show()
-                        select_lines.setText("✓")
+                        select_lines.setAccessibleName(tr("apply_bend_sequence"))
                         set_action_icon(select_lines, "btn_apply.svg")
                         select_lines.setToolTip(tr("apply_bend_sequence"))
                         for button in playback_buttons:
@@ -2622,17 +2642,16 @@ class _PreviewPanel:
 
                 select_lines.clicked.connect(toggle_sequence)
                 cancel_edit.clicked.connect(lambda: finish_sequence(cancel=True))
-                bottom_actions = QtWidgets.QHBoxLayout()
+                # One shared collision navigator follows the Mesh result across pages.
                 self.mesh_show_collision_btn = style_action(
-                    QtWidgets.QPushButton(tr("mesh_collisions")), compact=True,
+                    QtWidgets.QPushButton(tr("show_collision_in_3d"), self), compact=True,
                 )
                 self.mesh_show_collision_btn.setToolTip(
                     tr("show_the_next_confirmed_collision_return_to_the_standard")
                 )
                 self.mesh_show_collision_btn.clicked.connect(self._show_next_mesh_collision)
                 self.mesh_show_collision_btn.hide()
-                bottom_actions.addWidget(self.mesh_show_collision_btn)
-                sim_layout.addLayout(bottom_actions)
+                self.mesh_show_collision_btn.setAccessibleName(tr("mesh_next_view"))
 
                 # RETRACT warning belongs to Settings, not Simulation.
                 self.retract_warning_checkbox = QtWidgets.QCheckBox(
@@ -2645,26 +2664,26 @@ class _PreviewPanel:
 
                 tooling = QtWidgets.QWidget()
                 td_layout = QtWidgets.QVBoxLayout(tooling)
-                tooling_card, tooling_body = card(tr("tooling_and_machine"))
+                tooling_card, tooling_body = card("")
                 # One tooling context from the native toolbar, with exactly
                 # two internal pages requested by the operator.
                 tool_main = QtWidgets.QWidget()
                 tool_main_layout = QtWidgets.QFormLayout(tool_main)
-                tool_main_layout.setContentsMargins(
-                    SECTION_GAP, SECTION_GAP, SECTION_GAP, SECTION_GAP
-                )
+                tool_main_layout.setContentsMargins(0, 0, 0, 0)
                 tool_main_layout.setSpacing(SECTION_GAP)
                 tool_main_layout.setFieldGrowthPolicy(
                     QtWidgets.QFormLayout.AllNonFixedFieldsGrow
                 )
-                # Keep labels in a fixed left column, dropdowns on the
-                # right even when the Tasks dock is relatively narrow.
+                # Wrap long translated field names when the dock is narrow.
                 tool_main_layout.setRowWrapPolicy(
-                    QtWidgets.QFormLayout.DontWrapRows
+                    QtWidgets.QFormLayout.WrapLongRows
                 )
                 tool_main_layout.setLabelAlignment(
                     QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter
                 )
+                for combo in (self.select_punch_combo, self.select_die_combo):
+                    combo.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                    combo.setMinimumContentsLength(8)
                 self.select_punch_combo.setMinimumWidth(0)
                 self.select_die_combo.setMinimumWidth(0)
                 self.select_punch_combo.setSizePolicy(
@@ -2680,13 +2699,11 @@ class _PreviewPanel:
                 self.tooling_status.setParent(self)
                 self.tooling_status.hide()
                 tooling_body.addWidget(tool_main)
-                self.import_tooling_btn = style_action(QtWidgets.QPushButton(tr("import_1900fd2f")), compact=True)
-                self.import_tooling_btn.clicked.connect(self.open_full_tooling_library)
-                import_row = QtWidgets.QHBoxLayout()
-                import_row.addStretch(1)
-                import_row.addWidget(self.import_tooling_btn)
-                tooling_body.addLayout(import_row)
-                self.tool_library_btn.hide()
+                self.tool_library_btn = style_action(
+                    QtWidgets.QPushButton(tr("tooling_library"))
+                )
+                self.tool_library_btn.clicked.connect(self.open_full_tooling_library)
+                tooling_body.addWidget(self.tool_library_btn)
                 td_layout.addWidget(tooling_card)
                 td_layout.setAlignment(QtCore.Qt.AlignTop)
                 self._page_tooling = scroll_task_page(
@@ -2703,29 +2720,11 @@ class _PreviewPanel:
                 advanced_layout.setSpacing(SECTION_GAP)
 
                 cycle_card, cycle_body = card(tr("simulation_mode"))
-                self.press_cycle_group.setTitle("")
-                self.press_cycle_group.setFlat(True)
                 style_action(self.cycle_config_btn)
                 insert(cycle_body, entries[3])  # Mode / Full Cycle / Speed
                 # Only used by automatic search: deliberately hidden in ManualMode.
                 self.retract_warning_checkbox.hide()
                 settings_layout.addWidget(cycle_card)
-
-                tool_opts_card, tool_opts_layout = card(tr("tooling_settings"))
-                tool_opts_layout.addWidget(self.virtual_tool_len_checkbox)
-                zone_row = QtWidgets.QGridLayout()
-                zone_row.setHorizontalSpacing(SECTION_GAP)
-                end_zone_caption = QtWidgets.QLabel(
-                    tr("punch_end_zone_mm")
-                )
-                end_zone_caption.setWordWrap(True)
-                zone_row.addWidget(end_zone_caption, 0, 0)
-                zone_row.addWidget(self.end_zone_len_spin, 0, 1)
-                zone_row.setColumnStretch(0, 1)
-                zone_row.setColumnStretch(1, 0)
-                tool_opts_layout.addLayout(zone_row)
-                tool_opts_layout.addWidget(self.allow_end_zone_checkbox)
-                advanced_layout.addWidget(tool_opts_card)
 
                 from freecad.bendseq.core.kinematics2d.operation_cost import OperationWeights
                 preferences = NativePreferences(QtCore)
@@ -2737,37 +2736,15 @@ class _PreviewPanel:
                 diagnostics_card, diagnostics_body = card(
                     tr("results_diagnostics")
                 )
-                self._simulation_diagnostics_summary = QtWidgets.QLabel(
-                    tr("collision_check_has_not_run")
-                )
-                self._simulation_diagnostics_summary.setObjectName(
-                    "SMBS_SectionCaption"
-                )
-                self._simulation_diagnostics_summary.setWordWrap(True)
-                diagnostics_body.addWidget(self._simulation_diagnostics_summary)
-                self._on_physical_result_change(
-                    self.physical_check_result.text()
-                )
                 diagnostics_body.addWidget(self.physical_check_result)
                 insert(diagnostics_body, entries[9])
                 advanced_layout.addWidget(diagnostics_card)
 
-                from freecad.bendseq.core.kinematics2d.developer_debug_log import set_debug_log_enabled
-                debug_log = QtWidgets.QCheckBox(tr("log_smbs_activity_and_freecad_crashes"))
-                debug_log.setToolTip(str(_debug_desktop_directory() / "SMBS_debug_log.json"))
-                debug_log.setChecked(preferences.value("debug_log/enabled", False, type=bool))
-
-                def toggle_debug_log(enabled):
-                    preferences.setValue("debug_log/enabled", enabled)
-                    if not set_debug_log_enabled(enabled):
-                        self.status.setText(tr("could_not_create_the_desktop_log"))
-
-                debug_log.toggled.connect(toggle_debug_log)
-                settings_layout.addWidget(debug_log)
-                self.trace_checkbox = QtWidgets.QCheckBox(self)
-                self.trace_checkbox.hide()
-                self.trace_status = QtWidgets.QLabel(self)
-                self.trace_status.hide()
+                if is_debug_log_enabled():
+                    self.trace_checkbox = QtWidgets.QCheckBox(self)
+                    self.trace_checkbox.hide()
+                    self.trace_status = QtWidgets.QLabel(self)
+                    self.trace_status.hide()
 
                 advanced_toggle = style_action(
                     QtWidgets.QPushButton(tr("advanced")), compact=True
@@ -2820,12 +2797,6 @@ class _PreviewPanel:
                 # Keep orientation and verdicts visible in the narrow Tasks pane.
                 for col in (3, 4, 5, 6):
                     self.operations.setColumnHidden(col, compact)
-                self.operations.header().setSectionResizeMode(
-                    QtWidgets.QHeaderView.Stretch
-                )
-                self.operations.header().setSectionResizeMode(
-                    _LOADING_ORIENTATION_COLUMN, QtWidgets.QHeaderView.ResizeToContents
-                )
 
             def eventFilter(self, watched, event):
                 if (getattr(self, "_task_stack", None) is watched
@@ -2853,9 +2824,6 @@ class _PreviewPanel:
                 }.get(caption, caption)))
 
             def _on_physical_result_change(self, message):
-                if hasattr(self, "_simulation_diagnostics_summary"):
-                    self._simulation_diagnostics_summary.setText(str(message))
-                    self._simulation_diagnostics_summary.setToolTip(str(message))
                 # Status-bar reports the last actual validation outcome,
                 # never a synthetic success badge.
                 if hasattr(self, "status") and not getattr(
@@ -2868,13 +2836,15 @@ class _PreviewPanel:
                 self._task_progress_busy = bool(busy)
                 if busy:
                     self.task_progress.setRange(0, 0)
-                    self._task_progress_caption.setText(tr("working"))
+                    self._task_progress_caption.clear()
                 else:
                     self.task_progress.setRange(0, 100)
                     self._update_task_progress()
                 self._on_task_status_change(self.status.text())
 
             def _set_task_result(self, key, state, summary, details="", findings=""):
+                if key == "FAST" and not is_fast_search_enabled():
+                    return
                 summary, details, findings = (tr_message(value) for value in (summary, details, findings))
                 button = self._task_result_buttons[key]
                 prefix = "fast" if key == "FAST" else "mesh"
@@ -2888,6 +2858,8 @@ class _PreviewPanel:
                     self._mesh_task_result_identity = None
 
             def _show_task_result(self, key):
+                if key == "FAST" and not is_fast_search_enabled():
+                    return
                 if (key == "Mesh" and self._mesh_task_result_identity is not None
                         and (self.session is None
                              or self._mesh_task_result_identity != self._mesh_preview_identity())):
@@ -2970,14 +2942,11 @@ class _PreviewPanel:
                     (self.manual_exact_occ_btn, "btn_occ_overlap.svg"),
                     (self.fast_save_template_btn, "btn_save_bend_template.svg"),
                     (self.mesh_show_collision_btn, "btn_mesh_collisions.svg"),
-                    (self.import_tooling_btn, "btn_tooling_import.svg"),
                     (self.restore_order_btn, "btn_restore_order.svg"),
                     (self.manual_undo_btn, "btn_undo_last_line.svg"),
                     (self.manual_clear_btn, "btn_clear_order.svg"),
                     (self.show_task_panel_btn, "btn_show_controls.svg"),
                     (self.tool_library_btn, "btn_simulation_tool_library.svg"),
-                    (self.import_punch_btn, "btn_simulation_punch_import.svg"),
-                    (self.import_die_btn, "btn_simulation_die_import.svg"),
                     (self.cycle_config_btn, "btn_cycle_settings.svg"),
                 )
                 for widget, icon_name in icon_pairs:
@@ -2989,6 +2958,8 @@ class _PreviewPanel:
                         widget.setAccessibleName(widget.toolTip() or widget.text())
 
             def _on_trace_checkbox_toggled(self, enabled):
+                if not is_debug_log_enabled():
+                    return
                 if enabled:
                     if self.session is not None:
                         self._start_motion_trace(manual=True)
@@ -3000,6 +2971,8 @@ class _PreviewPanel:
                     self._finish_motion_trace("RECORDING_DISABLED")
 
             def _choose_trace_directory(self):
+                if not is_debug_log_enabled():
+                    return
                 if self.motion_trace is not None and self.motion_trace.is_open:
                     self.trace_status.setText(
                         tr("finish_the_current_recording_before_changing_folders")
@@ -3026,6 +2999,8 @@ class _PreviewPanel:
                     )
 
             def _open_trace_directory(self):
+                if not is_debug_log_enabled():
+                    return
                 try:
                     self._trace_directory.mkdir(parents=True, exist_ok=True)
                     target = QtCore.QUrl.fromLocalFile(
@@ -3041,13 +3016,15 @@ class _PreviewPanel:
                     _warn(message)
 
             def _start_motion_trace(self, manual=False):
+                if not is_debug_log_enabled():
+                    return
                 if self.session is None:
                     if manual:
                         self.trace_status.setText(
                             tr("load_a_part_before_starting_the_recording")
                         )
                     return
-                if not manual and not self.trace_checkbox.isChecked():
+                if not hasattr(self, "trace_checkbox") or (not manual and not self.trace_checkbox.isChecked()):
                     return
                 if self.motion_trace is not None and self.motion_trace.is_open:
                     self.trace_status.setText(
@@ -3161,6 +3138,8 @@ class _PreviewPanel:
                     self.motion_trace = None
 
             def _finish_motion_trace(self, reason="MANUAL_STOP"):
+                if not is_debug_log_enabled() and self.motion_trace is None:
+                    return
                 # Reset is a state change, not a request to discard logs.
                 # Enforce the recording contract at the finalization boundary,
                 # even if another controller/GUI path requests reason=RESET.
@@ -3209,7 +3188,8 @@ class _PreviewPanel:
                     self.status.setText(message)
 
             def _trace_event(self, name, **fields):
-                # Always-on Desktop JSON, independent of optional JSONL.
+                if not is_debug_log_enabled():
+                    return
                 _desktop_debug_event(str(name), **fields)
                 if self.motion_trace is not None and self.motion_trace.is_open:
                     try:
@@ -3219,6 +3199,8 @@ class _PreviewPanel:
 
             def _trace_drawn_frame(self, placement, ram_z, gauge_stations=(), gauge_contact=None):
                 """Sample diagnostics from the same placement sent to Coin3D."""
+                if not is_debug_log_enabled():
+                    return
                 if not self._playback_alive():
                     return
                 trace = self.motion_trace
@@ -3242,12 +3224,16 @@ class _PreviewPanel:
                     )
                     frame = make_frame_record(
                         session=self.session, press_cycle=pc, execution_mode=self.execution_mode,
-                        section=section, pose=WorkpiecePose2D(), tooling=self.tooling_setup,
+                        section=section, pose=WorkpiecePose2D(), tooling=pc.tooling if pc else self.tooling_setup,
                         dt_s=self._trace_frame_dt, view="Coin3D",
                     )
                     frame["rendered_machine_rotation"] = placement.rotation
                     frame["rendered_machine_translation_mm"] = placement.translation
                     frame["rendered_ram_z_mm"] = ram_z
+                    if pc is not None:
+                        frame["punch_id"] = getattr(pc.tooling.punch, "tool_id", None)
+                        frame["die_id"] = getattr(pc.tooling.die, "tool_id", None)
+                        frame["die_opening_mm"] = getattr(pc.coupled_kinematics, "die_opening_v_mm", None)
                     if gauge_contact is not None:
                         frame["rendered_backgauge"] = {
                             "stations_xm_mm": gauge_stations, "stop_face_sz_mm": gauge_contact,
@@ -3416,7 +3402,7 @@ class _PreviewPanel:
                     else:
                         fold_state = self.session.fold_state
                         placement = self._current_preview_machine_placement()
-                        ram_z = float(self.tooling_setup.ram_z_mm)
+                        ram_z = float(self.press_cycle.ram_z_mm)
                         current_verdict = self._manual_3d_verdicts.get(bend_id)
                         message = (
                             "OCC: {} (SAMPLED)".format(current_verdict) if current_verdict
@@ -3435,7 +3421,24 @@ class _PreviewPanel:
                     faces = transform_preview_faces(self._coin_fold_mesh_faces, placement)
                     viewer.set_sheet_faces(faces, highlighted=highlighted,
                                            transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
-                    tooling = self.tooling_setup
+                    op = mesh_hit["operation"] if mesh_hit else self.session.controller.active_operation_id
+                    selected = None if inspection or show_proposal else self._operation_tools().get(op)
+                    rejected_preview = False
+                    if not mesh_hit and selected and selected.die is None:
+                        selected = self._operation_tools(playback=True).get(op, selected)
+                        rejected_preview = selected.die is not None
+                        if rejected_preview:
+                            message = f"⚠ {op} · " + tr("mesh_collisions") + " · " + tr("rejected")
+                    if mesh_hit and op in self._collision_preview_tools:
+                        selected = self._collision_preview_tools[op]
+                        message = tr("auto_tooling") + " · " + tr("rejected") + " · " + message
+                    tooling = selected or self.tooling_setup
+                    tool_length = (tooling.length_override_mm or inspected_length
+                                   or math.dist(*fold_state.bends[bend_id].axis_xyz))
+                    if selected and selected.die is None:
+                        message = tr("auto_tooling_failed") + " " + op
+                    elif selected:
+                        message += f" · {selected.punch.name} / {selected.die.name}"
                     stations, contact, gauge_note = self._coin_backgauge_positions(
                         self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
                     )
@@ -3450,21 +3453,57 @@ class _PreviewPanel:
                         message = tr("segment_layout_preview", bend=bend_id)
                         if not tooling.visible:
                             tooling = replace(tooling, visible=True)
-                    if section_preview is None and not inspection and not mesh_hit:
+                    virtual_spans = None
+                    parts = None
+                    if (section_preview is None and not inspection
+                            and tooling.match_active_bend_length and tooling.visible):
+                        from ..core.kinematics2d.virtual_segments import layout, preview_spans
+                        length = tool_length
+                        parts = tooling.virtual_segments
+                        if not parts:
+                            cache_key = (id(tooling.punch), id(tooling.die), length,
+                                         getattr(viewer._machine, "clamp_config_key", None))
+                            if getattr(self, "_virtual_stock_key", None) != cache_key:
+                                try:
+                                    self._virtual_stock = (layout(tooling.punch, length, punch=True, clamps=self._virtual_clamps()),
+                                                           layout(tooling.die, length, punch=False))
+                                except (OSError, ValueError, TypeError) as exc:
+                                    _warn(str(exc))
+                                    self._virtual_stock = ((), ())
+                                self._virtual_stock_key = cache_key
+                            parts = self._virtual_stock
+                        virtual_spans = {kind: preview_spans(rows, length)
+                                           for kind, rows in zip(("punch", "die"), parts)
+                                           if len(rows) > 1} or None
+                        if any(parts):
+                            from .auto_tooling import segment_summary
+                            message += " · " + segment_summary(replace(
+                                tooling, virtual_segments=parts, active_bend_length_mm=length))
+                    if (section_preview is None and not inspection and not mesh_hit and not selected
+                            and not tooling.match_active_bend_length):
                         from freecad.bendseq.ui.tool_segment_display import suggested_sections
                         section_preview = suggested_sections(self, math.dist(*fold_state.bends[bend_id].axis_xyz))
                         if section_preview:
                             message += " · " + tr("suggested_segment_layout_visual_only")
+                    marks = None
+                    if not show_proposal and tooling.visible and tooling.punch is not None:
+                        from ..ui.tool_segment_display import punch_marks, mark_label
+                        mark_key = (id(tooling.punch), tooling.punch_section_spans_xm, parts, bend_id, tool_length,
+                                    tooling.match_active_bend_length)
+                        if getattr(self, "_mark_key", None) != mark_key:
+                            self._marks = punch_marks(tooling, tool_length,
+                                                      parts[0] if parts else None)
+                            self._mark_key = mark_key
+                        marks = self._marks
+                        if marks:
+                            message += " · " + mark_label(marks, tr)
                     viewer.update_tools(
-                        tooling, ram_z, active_bend_length_mm=(
-                            inspected_length if inspected_length is not None
-                            else math.dist(*fold_state.bends[bend_id].axis_xyz)
-                        ),
-                        section_preview=section_preview,
-                        transparency=self._mesh_tool_transparency/100 if mesh_hit else 0.0,
+                        tooling, ram_z, active_bend_length_mm=tool_length,
+                        section_preview=section_preview, virtual_spans=virtual_spans, marks=marks,
+                        transparency=self._mesh_tool_transparency/100 if mesh_hit else (0.45 if rejected_preview else 0.0),
                     )
                     viewer.set_collision_boxes(bounds)
-                    status = " · ".join(filter(None, (message, *messages, gauge_note, self._flange_die_warning(bend_id))))
+                    status = " · ".join(filter(None, (message, *messages, gauge_note, self._flange_die_warning(bend_id, tooling))))
                     if self._coin_frame_status.text() != status:
                         self._coin_frame_status.setText(status)
                     previous = self._last_3d_frame_at
@@ -3475,7 +3514,7 @@ class _PreviewPanel:
                         return False
                     if not inspection and not mesh_hit and not show_proposal:
                         self._trace_drawn_frame(placement, ram_z, stations, contact)
-                    if self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
+                    if is_debug_log_enabled() and self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
                         self._last_3d_debug_at = now
                         _desktop_debug_event(
                             "COIN3D_FRAME", bend_id=bend_id, face_count=len(faces),
@@ -3632,10 +3671,9 @@ class _PreviewPanel:
                     self.pause()
                 if assembly is not None:
                     self.tooling_setup.set_match_active_bend_length(False)
-                    blocked = self.virtual_tool_len_checkbox.blockSignals(True)
-                    self.virtual_tool_len_checkbox.setChecked(False)
-                    self.virtual_tool_len_checkbox.blockSignals(blocked)
                 self.tooling_setup.set_tool_assembly(assembly)
+                if assembly is None:
+                    self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
                 self._machine_pose_fault = None
                 self._last_manual_sequence_report = None
                 self._manual_3d_verdicts.clear()
@@ -3699,6 +3737,7 @@ class _PreviewPanel:
                 self._manual_retract_verdicts.clear()
                 self._conditional_bends_status.clear()
                 self._latest_mesh_collision = None
+                self._collision_preview_tools = {}
                 self._mesh_collision_hits = ()
                 self._mesh_collision_index = None
                 self._mesh_collision_identity = None
@@ -3708,6 +3747,25 @@ class _PreviewPanel:
                 self.draw()
 
             def _on_tool_inventory_changed(self, kind=None, tool_id=None):
+                from ..core.kinematics2d.virtual_segments import clear_cache
+                clear_cache()
+                self._virtual_stock_key = None
+                self._mark_key = None
+                # A changed stock list must not leave pinned layouts pointing at removed pieces.
+                from ..ui.operation_tooling import operation_setup
+                for op, setup in list(self._operation_overrides.items()):
+                    try:
+                        self._operation_overrides[op] = operation_setup(
+                            setup, setup.punch, setup.die, setup.active_bend_length_mm, setup.length_override_mm,
+                            self._virtual_clamps())
+                    except (OSError, ValueError, TypeError):
+                        self._operation_overrides.pop(op)
+                self._auto_plan = None
+                self._latest_mesh_collision = None
+                self._clear_manual_check_feedback()
+                if self.session is not None:
+                    self._set_collision_views(())
+                    self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
                 self._simulation_layout_key = None
                 if kind is not None:
                     key = str(getattr(kind, "value", kind)).lower()
@@ -3718,8 +3776,8 @@ class _PreviewPanel:
                 if self.tooling_setup.tool_assembly is not None:
                     self._apply_tool_assembly(None)
                     self.status.setText(tr("stock_or_clamps_changed_calculate_the_layout_again"))
-                elif kind is None:
-                    self.draw()
+                elif self.session is not None:
+                    self._update_3d_preview(force=True)
 
             def _on_clamp_config_changed(self):
                 """Invalidate layout proposals and refresh the visible machine immediately."""
@@ -3966,39 +4024,6 @@ class _PreviewPanel:
                     pass
                 return 0.0
 
-            def _on_virtual_tool_length_toggled(self, enabled: bool):
-                if enabled and self.tooling_setup.tool_assembly is not None:
-                    self._close_tool_assembly_report()
-                    self._apply_tool_assembly(None)
-                self._manual_3d_verdicts.clear()
-                self._manual_retract_verdicts.clear()
-                self._clear_manual_check_feedback()
-                bend_len = self._active_bend_length_mm()
-                if hasattr(self.tooling_setup, "set_match_active_bend_length"):
-                    self.tooling_setup.set_match_active_bend_length(bool(enabled), bend_len)
-                if self.press_cycle is not None and hasattr(self.press_cycle, "set_match_active_bend_length"):
-                    self.press_cycle.set_match_active_bend_length(bool(enabled))
-                self._update_tooling_status_label()
-                self.draw()
-
-            def _on_end_zone_length_changed(self, val: float):
-                self._manual_3d_verdicts.clear()
-                self._manual_retract_verdicts.clear()
-                self._clear_manual_check_feedback()
-                try:
-                    fval = max(0.0, float(val))
-                except (TypeError, ValueError):
-                    return
-                self.tooling_setup.end_zone_length_mm = fval
-                self._update_tooling_status_label()
-
-            def _on_allow_end_zone_toggled(self, enabled: bool):
-                self._manual_3d_verdicts.clear()
-                self._manual_retract_verdicts.clear()
-                self._clear_manual_check_feedback()
-                self.tooling_setup.allow_end_zone_collision = bool(enabled)
-                self._update_tooling_status_label()
-
             def _prompt_end_zone_conditional_dialog(self, bend_id: str, ez_analysis) -> bool:
                 """Confirm an END_ZONE_ONLY punch collision in the selected UI language.
                 Return True when the operator accepts the warning, False on cancellation.
@@ -4132,6 +4157,8 @@ class _PreviewPanel:
 
             def _run_fast_sequence_search(self):
                 """Opt-in bounded shortlist; NEVER claim 3D clearance."""
+                if not is_fast_search_enabled():
+                    return
                 import FreeCADGui as Gui
                 if self.session is None:
                     self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
@@ -5527,7 +5554,8 @@ class _PreviewPanel:
                 finger_count = len(self._backgauge_stations()) if (
                     model is not None and model.automatic and model.cad_geometry_enabled
                 ) else 0
-                key = (id(self.session), id(self.session.fold_state), order, finger_count)
+                key = (id(self.session), id(self.session.fold_state), order, finger_count,
+                       model.fixed_spacing_mm if finger_count else 0.0)
                 if key == self._ergonomic_loading_cache_key:
                     self._ergonomic_loading_status = self._ergonomic_loading_cache_status
                     return self._ergonomic_loading_cache
@@ -5541,6 +5569,7 @@ class _PreviewPanel:
                         order,
                         deadband_mm=0.0,
                         centered_finger_count=finger_count,
+                        spacing_mm=model.fixed_spacing_mm if finger_count else 0.0,
                     )
                     choices = {
                         item.bend_id: item.reverse_axis
@@ -5671,6 +5700,7 @@ class _PreviewPanel:
                             self.backgauge_model.initial_feed_preview_mm
                             if self.backgauge_model is not None else 0.0
                         )
+                        self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
                         return self.press_cycle
                 ctrl = getattr(self.session, "controller", None)
                 if ctrl is None:
@@ -5693,6 +5723,7 @@ class _PreviewPanel:
                     self.backgauge_model.initial_feed_preview_mm
                     if self.backgauge_model is not None else 0.0
                 )
+                self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
                 self.press_cycle.set_execution_mode(self.execution_mode)
                 return self.press_cycle
 
@@ -5849,6 +5880,8 @@ class _PreviewPanel:
                 self._clear_manual_check_feedback()
                 try:
                     self.tooling_setup.select_punch(punch)
+                    if self.tooling_setup.tool_assembly is None:
+                        self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
                 except ToolingError as exc:
                     self.status.setText(str(exc))
                     return
@@ -5877,6 +5910,8 @@ class _PreviewPanel:
                 self._clear_manual_check_feedback()
                 try:
                     self.tooling_setup.select_die(die)
+                    if self.tooling_setup.tool_assembly is None:
+                        self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
                 except ToolingError as exc:
                     self.status.setText(str(exc))
                     return
@@ -6169,39 +6204,42 @@ class _PreviewPanel:
                 self._machine_pose_fault = None
                 self._last_3d_frame_at = -1.0
                 self.tooling_setup.set_tool_assembly(None)
+                self.tooling_setup.set_match_active_bend_length(True)
                 self._close_tool_assembly_report()
                 self._simulation_source = None
                 if prepared_session is None:
                     unfold = resolve_selected_unfold(doc, selection)
                     self._simulation_source = (doc.Name, unfold)
+                self._operation_overrides.clear()
                 self.session = new_session
                 self._preview_3d.clear_preview()
                 self._coin_fold_mesh_key = None
                 self._coin_fold_mesh_faces = ()
-                _desktop_debug_event(
-                    "PART_GEOMETRY_LOADED",
-                    document_name=str(doc.Name),
-                    document_path=str(getattr(doc, "FileName", "") or ""),
-                    part_label=new_session.part_label,
-                    fixed_panel=new_session.fixed_panel,
-                    panel_vertices=new_session.panel_vertices_xy,
-                    bends=[
-                        {
-                            "id": bend.bend_id,
-                            "angle_deg": bend.angle_deg,
-                            "fixed_panel": bend.fixed_panel,
-                            "moving_panel": bend.moving_panel,
-                            "axis_xyz": bend.axis_xyz,
-                            "thickness_mm": bend.bend_zone.thickness_mm
-                            if bend.bend_zone else None,
-                            "inner_radius_mm": bend.bend_zone.inner_radius_mm
-                            if bend.bend_zone else None,
-                            "bend_allowance_mm": bend.bend_zone.bend_allowance_mm
-                            if bend.bend_zone else None,
-                        }
-                        for bend in new_session.ordered_bends
-                    ],
-                )
+                if is_debug_log_enabled():
+                    _desktop_debug_event(
+                        "PART_GEOMETRY_LOADED",
+                        document_name=str(doc.Name),
+                        document_path=str(getattr(doc, "FileName", "") or ""),
+                        part_label=new_session.part_label,
+                        fixed_panel=new_session.fixed_panel,
+                        panel_vertices=new_session.panel_vertices_xy,
+                        bends=[
+                            {
+                                "id": bend.bend_id,
+                                "angle_deg": bend.angle_deg,
+                                "fixed_panel": bend.fixed_panel,
+                                "moving_panel": bend.moving_panel,
+                                "axis_xyz": bend.axis_xyz,
+                                "thickness_mm": bend.bend_zone.thickness_mm
+                                if bend.bend_zone else None,
+                                "inner_radius_mm": bend.bend_zone.inner_radius_mm
+                                if bend.bend_zone else None,
+                                "bend_allowance_mm": bend.bend_zone.bend_allowance_mm
+                                if bend.bend_zone else None,
+                            }
+                            for bend in new_session.ordered_bends
+                        ],
+                    )
                 self._smbs_document_name = str(doc.Name)
                 panel = getattr(self, "_native_task_panel", None)
                 if panel is not None and panel.owns_active_dialog(Gui.Control):
@@ -6221,6 +6259,7 @@ class _PreviewPanel:
                 self._selected_planar_gauge_positions = {}
                 self._selected_planar_gauge_model_id = None
                 self._backgauge_preview_cache.clear()
+                self._auto_plan = None
                 self._manual_sequence_prefix = (
                     list(new_session.bend_order)
                     if getattr(new_session.unfold_data, "dxf_manual", False)
@@ -6956,6 +6995,20 @@ class _PreviewPanel:
                     tr("result_embedded_in_the_open_document_save_it_as")
                 )
 
+            def _virtual_clamps(self):
+                """Match the centered row displayed when no explicit positions are saved."""
+                from ..core.geometry_backend.io.clamp_validator import ClampValidatorError
+                try:
+                    config = self._current_clamp_config()
+                except ClampValidatorError as exc:
+                    raise ValueError(str(exc)) from exc
+                machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
+                width = getattr(machine, "ram_mount_width", 0.0)
+                if not config.centres_mm and width:
+                    count = int((width + config.gap_between_mm) / (config.width_mm + config.gap_between_mm))
+                    config = replace(config, clamp_count=count)
+                return config
+
             def _current_clamp_config(self):
                 """Use per-document clamps, otherwise current library defaults."""
                 if self._project_clamp_config is not None:
@@ -7179,17 +7232,7 @@ class _PreviewPanel:
                 opts = payload["tooling"]
                 try:
                     self.tooling_setup.set_match_active_bend_length(
-                        bool(opts["match_active_bend_length"]),
-                        self._active_bend_length_mm(),
-                    )
-                    self.virtual_tool_len_checkbox.setChecked(
-                        bool(opts["match_active_bend_length"])
-                    )
-                    self.end_zone_len_spin.setValue(
-                        float(opts["end_zone_length_mm"])
-                    )
-                    self.allow_end_zone_checkbox.setChecked(
-                        bool(opts["allow_end_zone_collision"])
+                        True, self._active_bend_length_mm(),
                     )
                     self.retract_warning_checkbox.setChecked(
                         bool(payload["simulation"]["retract_warning"])
@@ -7201,6 +7244,7 @@ class _PreviewPanel:
                     try:
                         assembly = self._calculate_common_tool_assembly(prefix or order)
                         self._verify_tool_assembly_geometry(assembly)
+                        self.tooling_setup.set_match_active_bend_length(False)
                         self.tooling_setup.set_tool_assembly(assembly)
                     except Exception as exc:
                         warnings.append(tr("tool_section_assembly_could_not_be_restored") + str(exc))
@@ -7288,12 +7332,76 @@ class _PreviewPanel:
                     note += tr("limitations") + "; ".join(warnings)
                 return note
 
+            def _run_auto_tooling(self):
+                from .auto_tooling import run
+                if self._native_task_panel is None:
+                    show_workspace_controls(self, tab=1)
+                run(self, QtCore, QtWidgets)
+
+            def _tool_plan_key(self):
+                return (id(self.session), tuple(self._manual_sequence_prefix), self._mesh_preview_identity())
+
+            def _operation_tools(self, *, playback=False):
+                plan = getattr(self, "_auto_plan", None)
+                if plan is not None and plan[0] != self._tool_plan_key():
+                    self._auto_plan = plan = None
+                auto = plan[2 if playback else 1] if plan else {}
+                return {**auto, **self._operation_overrides} if self._operation_overrides else auto
+
+            def _operation_tool_button_clicked(self, _checked=False):
+                self._edit_operation_tooling(self.sender().property("operationId"))
+
+            def _edit_operation_tooling(self, op):
+                if self.session is None or self.timer.isActive() or self._task_progress_busy:
+                    self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
+                    return
+                step = next((s for s in self.session.controller.operation_steps if s.operation_id == op), None)
+                if step is None:
+                    return
+                previous = getattr(self, "_task_dialogs", {}).get("operation_tooling")
+                if previous is not None:
+                    previous.reject()
+                from ..ui.operation_tooling import show_editor
+                show_editor(self, step, QtCore, QtGui, QtWidgets, embed_task_dialog)
+
+            def _set_operation_tooling(self, op, setup):
+                if setup is None:
+                    self._operation_overrides.pop(op, None)
+                else:
+                    self._operation_overrides[op] = setup
+                self._manual_3d_verdicts.clear()
+                self._manual_retract_verdicts.clear()
+                self._clear_manual_check_feedback()
+                self._backgauge_preview_cache.clear()
+                self._latest_mesh_collision = None
+                self._set_collision_views(())
+                self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
+                self._ensure_press_cycle_controller()
+                self._update_operations_visual_state()
+                self._update_3d_preview(force=True)
+                self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
+
             def _mesh_preview_identity(self):
                 return (
                     self._current_native_tooling_identity(),
                     tuple(self.session.controller.operation_steps),
                     self._effective_operation_orientation_map(),
                     frozenset(self._fast_advisory_orientation_keys), interface_language(),
+                )
+
+            def _set_collision_views(self, hits, preview_tools=None):
+                if self._mesh_collision_index is not None or hits:
+                    self._collision_display_active = False
+                self._mesh_collision_index = None
+                self._mesh_collision_hits = tuple(hits)
+                self._collision_preview_tools = preview_tools or {}
+                self._mesh_collision_identity = self._mesh_preview_identity()
+                caption = tr("show_collision_in_3d")
+                if preview_tools:
+                    caption += " · " + tr("rejected")
+                self.mesh_show_collision_btn.setText(caption)
+                self.mesh_show_collision_btn.setVisible(
+                    bool(hits) and self._native_task_panel is not None
                 )
 
             def _mesh_view_groups(self):
@@ -7315,6 +7423,9 @@ class _PreviewPanel:
                 index = 0 if index is None else index + 1
                 self._collision_display_active = index < len(self._mesh_view_groups())
                 self._mesh_collision_index = index if self._collision_display_active else None
+                self.mesh_show_collision_btn.setText(
+                    tr("mesh_next_view") if self._collision_display_active else tr("show_collision_in_3d")
+                )
                 self._open_coin_preview()
 
             def _open_mesh_menu(self):
@@ -7327,22 +7438,32 @@ class _PreviewPanel:
                 default_budget, default_overlap = mesh_defaults()
                 dialog = QtWidgets.QDialog(self)
                 dialog.setWindowTitle("Mesh 3D")
+                from freecad.bendseq.ui.pressbrake_theme import style_action, SECTION_GAP
                 form = QtWidgets.QFormLayout(dialog)
+                form.setSpacing(SECTION_GAP)
+                form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
+                def field(key, control):
+                    label = QtWidgets.QLabel(tr(key))
+                    label.setWordWrap(True)
+                    label.setBuddy(control)
+                    control.setAccessibleName(label.text())
+                    form.addRow(label, control)
+
                 budget = QtWidgets.QSpinBox()
                 budget.setRange(1, 3600)
                 budget.setValue(default_budget)
-                form.addRow(tr("time_limit_s"), budget)
+                field("time_limit_s", budget)
                 overlap = QtWidgets.QDoubleSpinBox()
                 overlap.setDecimals(6)
                 overlap.setRange(0.000001, 1000.0)
                 overlap.setSingleStep(0.0001)
                 overlap.setValue(default_overlap)
-                form.addRow(tr("minimum_penetration_volume_mm"), overlap)
+                field("minimum_penetration_volume_mm", overlap)
                 mode = QtWidgets.QComboBox()
                 mode.addItem(tr("mesh_grouped_mode"),True)
                 mode.addItem(tr("mesh_exact_mode"),False)
                 mode.setCurrentIndex(0 if self._mesh_grouped else 1)
-                form.addRow(tr("mesh_view_mode"),mode)
+                field("mesh_view_mode", mode)
                 sheet_alpha = QtWidgets.QSpinBox()
                 tool_alpha = QtWidgets.QSpinBox()
                 for spin,value,label in ((sheet_alpha,self._mesh_sheet_transparency,"mesh_sheet_alpha"),
@@ -7350,11 +7471,7 @@ class _PreviewPanel:
                     spin.setRange(0,100)
                     spin.setSuffix(" %")
                     spin.setValue(value)
-                    form.addRow(tr(label),spin)
-                next_hit = QtWidgets.QPushButton(tr("mesh_next_view"))
-                set_action_icon(next_hit, "btn_collision_next.svg")
-                form.addRow(next_hit)
-                next_hit.clicked.connect(self._show_next_mesh_collision)
+                    field(label, spin)
 
                 def view_changed(*_):
                     previous = self._mesh_grouped
@@ -7373,8 +7490,8 @@ class _PreviewPanel:
                 mode.currentIndexChanged.connect(view_changed)
                 sheet_alpha.valueChanged.connect(view_changed)
                 tool_alpha.valueChanged.connect(view_changed)
-                run = QtWidgets.QPushButton(tr("run_mesh"))
-                export = QtWidgets.QPushButton(tr("save_latest_collision"))
+                run = style_action(QtWidgets.QPushButton(tr("run_mesh")), primary=True)
+                export = style_action(QtWidgets.QPushButton(tr("save_latest_collision")))
                 set_action_icon(run, "btn_run_mesh.svg")
                 set_action_icon(export, "btn_collision_export.svg")
                 form.addRow(run)
@@ -7468,18 +7585,14 @@ class _PreviewPanel:
                         budget_seconds=default_budget,
                         min_overlap_mm3=default_overlap,
                         progress=progress, on_collision=capture_collision,
+                        operation_tools=self._operation_tools(), virtual_clamps=self._virtual_clamps(),
                     )
                     self._latest_mesh_collision = latest_collision
                     _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
-                    if self._mesh_collision_index is not None:
-                        self._collision_display_active = False
-                    self._mesh_collision_index = None
-                    self._mesh_collision_hits = (
+                    self._set_collision_views(
                         tuple(report["findings"])
                         + tuple({**hit, "conditional": True} for hit in report["conditional_findings"])
                     )
-                    self._mesh_collision_identity = self._mesh_preview_identity()
-                    self.mesh_show_collision_btn.setVisible(bool(self._mesh_collision_hits))
                     if self._mesh_collision_hits:
                         self._collision_display_active = False
                         self._show_next_mesh_collision()
@@ -7519,6 +7632,8 @@ class _PreviewPanel:
                     if report["pending"]:
                         details += "\n" + tr("remaining", order=", ".join(report["pending"]))
                         reason = report["reason"]
+                        if reason == "UNASSIGNED_TOOLING":
+                            reason = tr("auto_tooling_failed") + " " + ", ".join(report["unassigned"])
                         details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
                     self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
                     self._mesh_task_result_identity = self._mesh_collision_identity
@@ -7578,11 +7693,8 @@ class _PreviewPanel:
                 locked_controls = (
                     self.manual_validate_3d_btn,
                     self.manual_simulate_btn, self.manual_order_input,
-                    self.saved_sequences_btn, self.add_part_btn, self.import_tooling_btn,
+                    self.saved_sequences_btn, self.add_part_btn,
                     self.select_punch_combo, self.select_die_combo,
-                    self.virtual_tool_len_checkbox,
-                    self.allow_end_zone_checkbox, self.end_zone_len_spin,
-                    self.import_punch_btn, self.import_die_btn,
                     self.tool_library_btn, self.move_up_btn,
                     self.move_down_btn, self.restore_order_btn,
                     self.manual_undo_btn, self.manual_clear_btn,
@@ -8291,6 +8403,8 @@ class _PreviewPanel:
                 )
 
             def _qt_debug_state(self):
+                if not is_debug_log_enabled():
+                    return {}
                 objects = ("timer", "_flat_view", "_flat_scene", "_viewer_tabs", "play_btn")
                 return {
                     "closing": self._closing,
@@ -8419,7 +8533,7 @@ class _PreviewPanel:
                 scene.clear()
                 self._flat_drawn_operation_ids = ()
                 if self.session is None:
-                    scene.addSimpleText(tr("flat_pattern_not_loaded"))
+                    scene.addSimpleText(tr("flat_pattern_not_loaded")).setBrush(view.palette().text())
                     return
                 polygon_pen = QtGui.QPen(QtGui.QColor("#738194"))
                 polygon_pen.setWidthF(0.35)
@@ -8467,7 +8581,7 @@ class _PreviewPanel:
                         if staged or not self._manual_selection_enabled
                         else bool(steps) and steps[-1].bend_id == bend_id
                     )
-                    color = "#e67e22" if active else ("#219653" if chosen else "#2864ac")
+                    color = "#a54400" if active else ("#12633b" if chosen else "#204e89")
                     pen = QtGui.QPen(QtGui.QColor(color))
                     pen.setWidthF(2.3 if active else 1.4)
                     pen.setCosmetic(True)
@@ -8529,7 +8643,9 @@ class _PreviewPanel:
                     "NOT_EVALUATED": tr("not_run"),
                     "UNVERIFIED": tr("not_checked"),
                 }.get(retract_status, "—")
-                flange_warning = self._flange_die_warning(b.bend_id)
+                op = self.session.controller.operation_at(idx - 1)
+                flange_warning = self._flange_die_warning(
+                    b.bend_id, self._operation_tools().get(op.operation_id, self.tooling_setup))
                 flat_mm = self.session.local_bend_dimensions_mm.get(b.bend_id)
                 gauge = (
                     None if (
@@ -8540,7 +8656,6 @@ class _PreviewPanel:
                     else self._backgauge_preview_position(idx - 1)
                 )
                 face_s = gauge[0].s_mm if gauge is not None and gauge[0] is not None else None
-                op = self.session.controller.operation_at(idx - 1)
                 if self.session.controller.has_stages:
                     done = (idx <= self.session.controller.completed_step_count)
                     status_str = (
@@ -9114,6 +9229,22 @@ class _PreviewPanel:
                                 for col, label in enumerate(cols) if label
                             ),
                         )
+                        tool_btn = self.operations.itemWidget(item, 10)
+                        if tool_btn is None:
+                            tool_btn = QtWidgets.QToolButton(self.operations)
+                            tool_btn.setObjectName("SMBS_OperationTooling")
+                            set_action_icon(tool_btn, "btn_tool_layout.svg", compact=True)
+                            tool_btn.clicked.connect(self._operation_tool_button_clicked)
+                            self.operations.setItemWidget(item, 10, tool_btn)
+                        tool_btn.setProperty("operationId", op.operation_id)
+                        fixed = self._operation_overrides.get(op.operation_id)
+                        label = f"{op.operation_id} · {tr('punch')} / {tr('die')}"
+                        if fixed:
+                            label += f" · {fixed.punch.name} / {fixed.die.name} · {fixed.active_bend_length_mm:g} mm"
+                        tool_btn.setToolTip(label)
+                        tool_btn.setAccessibleName(label)
+                        tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+                        tool_btn.setText("✓" if fixed else "")
                         if self.operations.itemWidget(item, 9) is None:
                             if op.kind == "PREBEND":
                                 # Quick action next to Edit, plus the prominent
@@ -9709,6 +9840,11 @@ class _PreviewPanel:
                 if self._playback_alive():
                     self.timer.stop()
                 self._closing = True
+                # Global diagnostics must not survive the workspace that
+                # installed them; they are reinstalled on explicit reopening.
+                if is_debug_log_enabled():
+                    from freecad.bendseq.ui.lifecycle_debug import uninstall
+                    uninstall()
                 # A user may close the simulator first and press Ctrl+S in
                 # FreeCAD afterwards. Stage the final live JSON before losing
                 # this workspace's observer; the CAD file still requires a
@@ -9777,7 +9913,7 @@ class _PreviewPanel:
                         not model.cad_geometry_enabled):
                     return {}
                 finger_count = len(self._backgauge_stations())
-                key = (id(session), tuple(session.bend_order), finger_count,
+                key = (id(session), tuple(session.bend_order), finger_count, model.fixed_spacing_mm,
                        tuple(sorted(orientations.items())),
                        frozenset(self._fast_advisory_orientation_keys))
                 cached = self._machine_gauge_envelope_cache
@@ -9787,7 +9923,7 @@ class _PreviewPanel:
                     sequenced_gauge_envelopes,
                 )
                 values, errors = sequenced_gauge_envelopes(
-                    session, finger_count=finger_count,
+                    session, finger_count=finger_count, spacing_mm=model.fixed_spacing_mm,
                     reverse_axis_by_bend=orientations,
                     rear_frame_bend_ids=self._fast_advisory_orientation_keys,
                 )
@@ -9797,13 +9933,15 @@ class _PreviewPanel:
                           .format(bend_id, reason))
                 return values
 
-            def _flange_die_warning(self, bend_id):
+            def _flange_die_warning(self, bend_id, setup=None):
                 from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
-                check = assess_flanges(self.session, self.tooling_setup.die)
+                if setup is None:
+                    setup = self._operation_tools().get(bend_id, self.tooling_setup)
+                check = assess_flanges(self.session, setup.die)
                 for bid, flange in check["short_bends"]:
                     if bid == bend_id:
                         return tr("flange_below_die_opening", bend=bid, flange=flange,
-                                  opening=check["opening_mm"])
+                                  opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
                 return ""
 
             def _refresh_flange_warning(self, *, notify=False):
@@ -9814,7 +9952,7 @@ class _PreviewPanel:
                 die = self.tooling_setup.die
                 check = assess_flanges(self.session, die)
                 warnings = [tr("flange_below_die_opening", bend=bid, flange=flange,
-                               opening=check["opening_mm"])
+                               opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])
                             for bid, flange in check["short_bends"]]
                 if die is not None and self.session is not None:
                     if check["opening_mm"] is None:
@@ -9825,7 +9963,7 @@ class _PreviewPanel:
                 banner.setText(text)
                 banner.setVisible(bool(text))
                 signature = (id(self.session), getattr(die, "tool_id", None),
-                             check["opening_mm"], tuple(check["dimensions_mm"].items()))
+                             check["opening_mm"], check["nominal_min_flange_mm"], tuple(check["dimensions_mm"].items()))
                 if signature != self._flange_warning_signature:
                     self._flange_warning_signature = signature
                     _desktop_debug_event("FLANGE_DIE_CHECK", die=getattr(die, "tool_id", None),

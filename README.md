@@ -2,7 +2,7 @@
 
 **SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order manually or search for candidates with **FAST**, and preview the part and tooling in 3D. Use **Mesh 3D** to check the selected sequence for sampled tool collisions.
 
-**Version 0.2.0 — development preview.** Native FreeCAD integration and Windows runtime checks have been improved. Full cross-platform acceptance and manufacturing validation remain pending.
+**Version 0.2.0 — public preview.** Native FreeCAD integration and Windows runtime checks have been improved. Full cross-platform acceptance and manufacturing validation remain pending.
 
 > **Intended use — preliminary assessment only.** This addon helps users explore bend sequences and assess a part before production. Calculated sequences, workpiece orientations, backgauge values and collision results may be incorrect or incomplete. A sequence shown as clear is not a guarantee that the part can be manufactured or that the machine setup is safe. Verify the proposed sequence, tooling, clearances and machine settings independently with a qualified operator before using them on a press brake.
 
@@ -10,35 +10,37 @@
 
 ## Workflow demonstrations
 
-The animations below play directly in the README. Click an animation or the **Watch full video** link to open the original MP4.
+The animations below link to optional documentation media stored in a historical source snapshot; none of these MP4, GIF or PNG files are included in Addon Manager installations. Click an animation or the **Watch full video** link to open the MP4.
 
 ### 1. DXF flat pattern
 
 Import an ASCII DXF, choose the relevant drawing layers, assign bend angles in operation order, and set the sheet thickness, inside radius, K factor and outline joining tolerance. Select **Calculate** to generate the folded part.
 
-![DXF — bend-line selection and angle assignment](docs/media/dxf.png)
+![DXF — bend-line selection and angle assignment](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.png)
 
-[![DXF — workflow demonstration](docs/media/dxf.gif)](docs/media/dxf.mp4)
+[![DXF — workflow demonstration](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.gif)](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.mp4)
 
-[▶ Watch full DXF video](docs/media/dxf.mp4)
+[▶ Watch full DXF video](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/dxf.mp4)
 
 ### 2. 3D bending simulation
 
 Preview the selected operation in the FreeCAD viewport with the workpiece, segmented punch and die, clamps and machine geometry. Inspect the setup and workpiece orientation before running sampled collision checks.
 
-![Bend — 3D workpiece and press-brake tooling](docs/media/bend.png)
+![Bend — 3D workpiece and press-brake tooling](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.png)
 
-[![Bend — bending simulation](docs/media/bend.gif)](docs/media/bend.mp4)
+[![Bend — bending simulation](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.gif)](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.mp4)
 
-[▶ Watch full Bend video](docs/media/bend.mp4)
+[▶ Watch full Bend video](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/bend.mp4)
 
 ### 3. PDF bend instructions
 
 Export a workshop instruction sheet with the flat pattern, operation table, bend angle and direction, backgauge values, punch and die profiles, suggested segment layouts and before/after bending illustrations. Verify collision clearance separately; the illustrations are not a clearance certificate.
 
-[![PDF — bend-instruction demonstration](docs/media/pdf.gif)](docs/media/pdf.mp4)
+[![PDF — bend-instruction demonstration](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/pdf.gif)](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/pdf.mp4)
 
-[▶ Watch full PDF video](docs/media/pdf.mp4)
+[▶ Watch full PDF video](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/docs/media/pdf.mp4)
+
+Maintainer contact: **aleksejev.vi@gmail.com**. Please report non-sensitive bugs using GitHub Issues; send private security concerns directly by email.
 
 ## Requirements
 
@@ -67,7 +69,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 
 ### Manual installation
 
-1. Download the [ZIP for the `main` branch (0.1.0)](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). For the 0.2.0 development preview, use the [`develop` ZIP](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/develop.zip).
+1. Download the [0.2.0 ZIP from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
 2. Find your user `Mod` directory by running this in FreeCAD's Python console:
 
    ```python
@@ -87,7 +89,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 3. **Set the bend order.** Select bend lines or reorder operations in **Simulation**. To search for candidates, run **FAST**, select a sequence, and review the part orientation at each bend.
 4. **Check and document the sequence.** Run **Mesh 3D**. Open **Information** to review the bend table or export it to TechDraw.
 
-Sample models are available in [`demo/parts/`](demo/parts); see the [demo index](demo/README.md) for descriptions and collision examples.
+Optional sample models are hosted outside the addon installation in the [demo parts archive](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts); see the [demo index](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/README.md) for descriptions and collision examples.
 
 ## Collision checks
 
@@ -109,7 +111,7 @@ FAST proposes bend sequences. Mesh checks sampled positions of the part against 
 
 For a session linked to a SheetMetal unfold, saving the document in FreeCAD with **Ctrl+S** embeds SMBS session data in the `.FCStd`. Keep the external tooling files available when moving the project to another installation. See [FCStd save and restore](docs/FCSTD_NATIVE_AUTOSAVE.md) for details.
 
-To investigate an error, enable **Log SMBS activity and FreeCAD crashes** in SMBS settings and reproduce the problem. The desktop log is named `SMBS_debug_log.json`. Include the FreeCAD version, the SMBS version and commit, and the steps to reproduce the issue when reporting it. [Report an issue](https://github.com/Badsmc/SMBS_BendSeq/issues).
+To investigate an error, set `debug=true` under `[Features]` in the installed add-on’s `settings.ini`, restart FreeCAD and activate PressBrakeSim. Reproduce the problem, then restore `debug=false` and restart. This switch overrides saved GUI preferences. Existing logs are preserved and may contain document paths and geometry. The desktop log is named `SMBS_debug_log.json`. Include the FreeCAD version, the SMBS version and commit, and the steps to reproduce the issue when reporting it. [Report an issue](https://github.com/Badsmc/SMBS_BendSeq/issues).
 
 See the [tooling library notes](freecad/bendseq/resources/default_toollibrary/README.md) for local tooling setup.
 
@@ -117,7 +119,7 @@ See the [tooling library notes](freecad/bendseq/resources/default_toollibrary/RE
 
 See the [documentation index](docs/README.md) for tooling, PDF export, staged bends, project persistence and development guides.
 
-`main` contains the public 0.1.0 preview; `develop` contains the 0.2.0 development preview. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
+`main` contains the public 0.2.0 preview; `develop` is used for ongoing development. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
 
 Original code is licensed under [LGPL-2.1-or-later](LICENSE-Code); original non-code resources under [CC-BY-SA-4.0](LICENSE-Assets). Bundled CAD authorship is confirmed by maintainer Badsmc. See [licensing](LICENSE.md) and [CAD provenance](docs/ASSET_PROVENANCE.md).
 
@@ -131,8 +133,29 @@ To test through Addon Manager before official indexing, add `https://github.com/
 
 ## Native package and user data
 
-The current development package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
+The 0.2.0 package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
 
 Writable tooling, segment inventories, configs, templates and saved sequences are stored under `FreeCAD.getUserAppDataDir()/BendSeq/`. Existing installation data is copied and SHA-256 verified on first library access; original files and existing destination files are preserved. Conflicts are retained for review.
 
 See [data migration, acceptance and rollback](docs/NATIVE_PACKAGE_MIGRATION.md).
+
+## Contributors
+
+- [Badsmc](https://github.com/Badsmc) — project creator and maintainer; CAD models, requirements and practical testing.
+- [ChatGPT (OpenAI)](https://chatgpt.com/) — AI assistance with code development, debugging, repository organization and documentation.
+
+[Русская версия предупреждения и отказа от ответственности](README_RU.md).
+
+## Disclaimer & Limitation of Liability
+
+SMBS BendSeq is an **auxiliary engineering and simulation tool for preliminary assessment only**. It is not a certified engineering system, a machine controller, or a substitute for professional engineering judgement.
+
+The software, its documentation, calculations, geometric unfoldings, bend sequences, workpiece orientations, tooling suggestions, backgauge values, collision checks and exported drawings or data are provided **"AS IS"**, without warranties of any kind, express or implied, including accuracy, merchantability or fitness for a particular purpose. Results may be inaccurate, incomplete or unsuitable for a particular material, tooling set, press brake or manufacturing process.
+
+**Mandatory independent verification before manufacturing:** Before any generated sequence, geometry, drawing, tooling arrangement, machine setting or other output is used for prototyping or production, it must be reviewed and validated by a qualified engineer and/or experienced press-brake operator. The responsible specialist must verify material properties, bend allowances, tooling compatibility, clearances, machine limits, workpiece handling and the complete manufacturing procedure. A successful calculation or a collision-free result in SMBS BendSeq does **not** certify that a part can be manufactured safely.
+
+To the maximum extent permitted by applicable law, the authors and copyright holders disclaim liability for loss or damage arising from use of, or inability to use, this software, including material scrap, damaged tooling or machinery, production downtime, data loss, business interruption or personal injury. Nothing in this notice excludes or limits liability where such exclusion or limitation is prohibited by applicable law.
+
+By installing or using this Add-on, you acknowledge that it is an auxiliary tool, that its outputs require independent professional verification, and that you are responsible for decisions made using those outputs.
+
+This notice is not individual legal advice.
