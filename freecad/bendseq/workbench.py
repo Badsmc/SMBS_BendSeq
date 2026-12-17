@@ -37,6 +37,7 @@ CMD_MANUAL = "SMBS_Manual"
 CMD_SETTINGS = "SMBS_Settings"
 CMD_FAST = "SMBS_FastSearch"
 CMD_INFORMATION = "SMBS_BendInformation"
+CMD_ABOUT = "SMBS_About"
 CMD_BEND_INSTRUCTIONS_PDF = "SMBS_BendInstructionsPdf"
 CMD_AUTO_TOOLING = "SMBS_AutoTooling"
 CMD_MESH = "SMBS_MeshCheck"
@@ -52,6 +53,7 @@ COMMANDS_MAP = {
     CMD_SETTINGS: ("commands.pressbrake_2d", "SettingsCommand"),
     CMD_FAST: ("commands.pressbrake_2d", "FastSearchCommand"),
     CMD_INFORMATION: ("commands.pressbrake_2d", "BendInformationCommand"),
+    CMD_ABOUT: ("ui.about", "AboutCommand"),
     CMD_BEND_INSTRUCTIONS_PDF: ("commands.pressbrake_2d", "BendInstructionsPdfCommand"),
     CMD_AUTO_TOOLING: ("commands.pressbrake_2d", "AutoToolingCommand"),
     CMD_MESH: ("commands.pressbrake_2d", "MeshCheckCommand"),
@@ -74,6 +76,7 @@ _COMMAND_RESOURCES = {
     "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
     "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
     "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
+    CMD_ABOUT: ("btn_information.svg", "about_bendseq", "about_bendseq"),
     "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
     CMD_AUTO_TOOLING: ("btn_tool_layout.svg", "auto_tooling", "auto_tooling"),
     "SMBS_MeshCheck": ("btn_mesh.svg", "collision_check", "run_mesh"),
@@ -264,6 +267,7 @@ def _sync_fast_actions():
     # and have no objectName. Detach them from their actual containers.
     enabled = is_fast_search_enabled()
     candidates = []
+    menu_fast = None
     for kind in (QtWidgets.QToolBar, QtWidgets.QMenu, QtWidgets.QMenuBar):
         for container in window.findChildren(kind):
             for action in container.actions():
@@ -271,8 +275,14 @@ def _sync_fast_actions():
                 if action.objectName() == CMD_FAST or label in captions:
                     if enabled and kind == QtWidgets.QToolBar:
                         candidates.append((container, action))
+                    elif (enabled and kind == QtWidgets.QMenu
+                          and container.title().replace("&", "") == SMBSWorkbench.MenuText
+                          and menu_fast is None):
+                        menu_fast = action
                     else:
                         container.removeAction(action)
+    if menu_fast is not None:
+        menu_fast.setVisible(True)
     if candidates:
         # Prefer the registered action on the actual simulator toolbar.
         candidates.sort(key=lambda pair: (
@@ -291,15 +301,14 @@ class SMBSWorkbench(Workbench):
 
     def Initialize(self) -> None:
         register_commands()
-        # Commands have a single home. The toolbar follows the operator's
-        # workflow, while the menu contains the less frequent utilities.
+        # Use the same command IDs on both surfaces, including optional FAST.
+        # Menu users get the same workflow without needing the toolbar.
         toolbar = [
             CMD_DXF_MANUAL, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
         ]
-        menu = [CMD_SEQUENCE_CATALOG, "Separator",
-                "SMBS_ToolLayout", CMD_INFORMATION]
+        menu = [*toolbar, "Separator", "SMBS_ToolLayout", "Separator", CMD_ABOUT]
         self.appendMenu(self.MenuText, menu)
         self.appendToolbar(self.MenuText, toolbar)
 

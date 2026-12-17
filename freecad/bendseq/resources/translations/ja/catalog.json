@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "BendSeq について",
+  "about_version": "バージョン: {version}",
   "auto_tooling": "金型の自動選択",
   "auto_tooling_order": "先に曲げ順序の手動指定を完了してください。",
   "auto_tooling_failed": "次の工程に適したパンチとダイの組み合わせがライブラリにありません。",

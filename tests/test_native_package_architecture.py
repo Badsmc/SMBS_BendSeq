@@ -71,7 +71,9 @@ assert not commands["SMBS_AutoTooling"].IsActive()
 assert ("SMBS_FastSearch" in commands) == wb.is_fast_search_enabled()
 assert commands["SMBS_DxfManual"].IsActive()
 assert "freecad.bendseq.commands.pressbrake_2d" not in sys.modules
-assert len(commands) == 16 + int(wb.is_fast_search_enabled()), commands.keys()
+assert len(commands) == 17 + int(wb.is_fast_search_enabled()), commands.keys()
+assert commands["SMBS_About"].IsActive()
+assert "freecad.bendseq.ui.about" not in sys.modules
 assert "SMBS_MeshCheck" in commands and "SMBS_BendInstructionsPdf" in commands
 assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 '''

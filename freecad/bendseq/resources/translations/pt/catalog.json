@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "Sobre o BendSeq",
+  "about_version": "Versão: {version}",
   "auto_tooling": "Seleção automática de ferramentas",
   "auto_tooling_order": "Conclua primeiro a definição manual da sequência de dobras.",
   "auto_tooling_failed": "Não há um par de ferramentas adequado na biblioteca para estas operações:",

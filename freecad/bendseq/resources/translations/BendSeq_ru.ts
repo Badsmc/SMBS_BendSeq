@@ -113,6 +113,16 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>{bend}: отверстие попадает в зону гиба.</translation>
     </message>
     <message>
+      <source>About BendSeq</source>
+      <comment>about_bendseq</comment>
+      <translation>О BendSeq</translation>
+    </message>
+    <message>
+      <source>Version: {version}</source>
+      <comment>about_version</comment>
+      <translation>Версия: {version}</translation>
+    </message>
+    <message>
       <source>above</source>
       <comment>above</comment>
       <translation>сверху</translation>

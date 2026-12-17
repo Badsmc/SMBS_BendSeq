@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "O aplikaci BendSeq",
+  "about_version": "Verze: {version}",
   "auto_tooling": "Automatický výběr nástrojů",
   "auto_tooling_order": "Nejprve dokončete ruční zadání pořadí ohybů.",
   "auto_tooling_failed": "V knihovně není vhodná dvojice nástrojů pro tyto operace:",

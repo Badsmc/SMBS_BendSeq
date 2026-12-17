@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "Acerca de BendSeq",
+  "about_version": "Versión: {version}",
   "auto_tooling": "Selección automática de herramientas",
   "auto_tooling_order": "Termine de definir manualmente el orden de plegado.",
   "auto_tooling_failed": "No hay una pareja de herramientas adecuada en la biblioteca para estas operaciones:",

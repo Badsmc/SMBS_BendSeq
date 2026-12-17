@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "Über BendSeq",
+  "about_version": "Version: {version}",
   "auto_tooling": "Automatische Werkzeugauswahl",
   "auto_tooling_order": "Legen Sie zuerst die Biegereihenfolge vollständig fest.",
   "auto_tooling_failed": "Kein passendes Werkzeugpaar in der Bibliothek für folgende Schritte:",

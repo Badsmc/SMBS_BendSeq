@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "BendSeq 정보",
+  "about_version": "버전: {version}",
   "auto_tooling": "금형 자동 선택",
   "auto_tooling_order": "먼저 수동으로 절곡 순서를 모두 지정하세요.",
   "auto_tooling_failed": "다음 공정에 적합한 펀치와 다이 조합이 라이브러리에 없습니다.",

@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "Over BendSeq",
+  "about_version": "Versie: {version}",
   "auto_tooling": "Automatische gereedschapskeuze",
   "auto_tooling_order": "Voltooi eerst de handmatige buigvolgorde.",
   "auto_tooling_failed": "Geen geschikt gereedschapspaar in de bibliotheek voor deze bewerkingen:",

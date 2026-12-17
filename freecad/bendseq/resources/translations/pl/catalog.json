@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "O BendSeq",
+  "about_version": "Wersja: {version}",
   "auto_tooling": "Automatyczny dobór narzędzi",
   "auto_tooling_order": "Najpierw dokończ ręczne ustalanie kolejności gięć.",
   "auto_tooling_failed": "W bibliotece brak odpowiedniej pary narzędzi dla operacji:",

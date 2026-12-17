@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "О BendSeq",
+  "about_version": "Версия: {version}",
   "auto_tooling": "Автоподбор оснастки",
   "auto_tooling_order": "Завершите назначение порядка гибов.",
   "auto_tooling_failed": "Оснастка из библиотеки не подошла для операций",

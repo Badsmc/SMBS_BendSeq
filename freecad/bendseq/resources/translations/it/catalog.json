@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "Informazioni su BendSeq",
+  "about_version": "Versione: {version}",
   "auto_tooling": "Selezione automatica degli utensili",
   "auto_tooling_order": "Completare prima la sequenza di piegatura manuale.",
   "auto_tooling_failed": "Nessuna coppia di utensili adatta in libreria per le operazioni seguenti:",

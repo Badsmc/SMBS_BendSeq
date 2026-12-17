@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "关于 BendSeq",
+  "about_version": "版本：{version}",
   "auto_tooling": "自动选择模具",
   "auto_tooling_order": "请先手动设置完整的折弯顺序。",
   "auto_tooling_failed": "模具库中没有适用于以下工序的上下模组合：",

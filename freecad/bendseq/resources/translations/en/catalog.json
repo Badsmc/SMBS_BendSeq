@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "About BendSeq",
+  "about_version": "Version: {version}",
   "auto_tooling": "Auto tooling",
   "auto_tooling_order": "Complete the manual bend order first.",
   "auto_tooling_failed": "No suitable library pair for operations",

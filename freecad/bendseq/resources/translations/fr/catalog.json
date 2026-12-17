@@ -1,4 +1,6 @@
 {
+  "about_bendseq": "À propos de BendSeq",
+  "about_version": "Version : {version}",
   "auto_tooling": "Sélection automatique des outils",
   "auto_tooling_order": "Terminez d’abord la définition manuelle de l’ordre des plis.",
   "auto_tooling_failed": "Aucun couple poinçon-matrice adapté dans la bibliothèque pour les opérations suivantes :",
