@@ -18,6 +18,14 @@ class ToolAssembly:
     die_spans_xm: SectionSpans
     clamp_spans_xm: SectionSpans
 
+    # None preserves historical cutout inference. A verified plain stock
+    # choice must not inherit allowances from same-length handed stock.
+    punch_cutouts_mm: tuple[float, float] | None = None
+
+    @property
+    def punch_center_xm(self):
+        return (self.punch_spans_xm[0][0] + self.punch_spans_xm[-1][1]) / 2
+
     @classmethod
     def from_plan(cls, plan):
         if plan["status"] == "ASSEMBLY_SEARCH_LIMIT":

@@ -65,9 +65,9 @@ def suggested_pdf_path(workspace):
     return label + ".pdf"
 
 
-def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z):
+def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z, station=0.):
     placement = compute_machine_pose(
-        state, bend_id, phase=phase,
+        state, bend_id, phase=phase, desired_midpoint_xm=station,
         support_plane_zm=support_z,
         reverse_axis=reverse, rear_panel_vertices_xy=rear_frame,
     )
@@ -235,6 +235,9 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
         title += f" · {setup.die_length_override_mm:g} {tr('unit_mm')}"
     if kind == "punch" and getattr(tool, "punch_reversed", False):
         title += " · 180°"
+    assembly = getattr(setup, "tool_assembly", None)
+    if kind == "punch" and getattr(assembly, "punch_cutouts_mm", None) is not None:
+        title += f" · X = {assembly.punch_center_xm:+.2f} {tr('unit_mm')}"
     if not segment_text or (segments in ("", "—") and not getattr(setup, "virtual_segments", ())):
         return title
     spans = getattr(setup, f"{kind}_section_spans_xm")
@@ -489,7 +492,8 @@ def _collision_sample_scene(workspace, hit, tooling, options,
     sheet = build_sheet_preview_faces(state,session.panel_vertices_xy,bid,None,
         machine_placement=placement,panel_meshes=getattr(session.unfold_data,"panel_meshes",None))
     length = dist(*state.bends[bid].axis_xyz)
-    axis = ((0,-length/2,0),(0,length/2,0))
+    station = getattr(tooling, "station_xm_mm", 0.)
+    axis = ((0,station-length/2,0),(0,station+length/2,0))
     length = tooling.length_override_mm or length
     ram_z = float(hit["ram_z_mm"])
     meshes = _cached_meshes(native_by_length, tooling, length)
@@ -776,10 +780,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             # Sheet-only poses have a common reference plane and no simulated ram motion.
             stroke = 0.0
         outer_radius = state.bends[bid].bend_zone.outer_radius_mm
-        before = _operation_faces(session, state, bid, "APPROACH", reverse, rear_frame, outer_radius)
+        station = getattr(tooling, "station_xm_mm", 0.)
+        before = _operation_faces(session, state, bid, "APPROACH", reverse, rear_frame, outer_radius, station)
         state.set_angle(bid, operation.target_angle_deg)
         after = _operation_faces(session, state, bid, "BOTTOM", reverse, rear_frame,
-                                 bend_support_plane_zm(outer_radius, stroke))
+                                 bend_support_plane_zm(outer_radius, stroke), station)
 
         stations, stop, note = (), None, ""
         model = workspace.backgauge_model
@@ -794,14 +799,14 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 envelopes = tuple(gauge_rear_envelope_from_faces(before, x) for x in stations)
                 stop, note = visual_gauge_target(model, bid, envelopes, translate=tr)
             elif not model.part_label or model.part_label == session.part_label:
-                stations = workspace._backgauge_stations()
+                stations = tuple(x + station for x in workspace._backgauge_stations())
                 stop, note = visual_gauge_target(model, bid, (), translate=tr)
 
         gauges.append(f"{stop.s_mm:.2f}" if stop is not None else row[4])
         if not options.includes("cards"):
             continue
         note = " · ".join(tr_message(part) for part in note.split(" · ") if part.strip())
-        axis = ((0, -length / 2, 0), (0, length / 2, 0))
+        axis = ((0, station-length/2, 0), (0, station+length/2, 0))
         length = tooling.length_override_mm or length
         if not paired:
             scenes = (before, after)
@@ -864,7 +869,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if not card_options.includes(label):
                 continue
             name = f"smbs-{index}-{label}.png"
-            section = (faces, 0.0, tr("pdf_setup") if label == "before" else tr("pdf_bottom"),
+            section = (faces, station, tr("pdf_setup") if label == "before" else tr("pdf_bottom"),
                        tr("pdf_nominal"))
             # Prefer the after panel, or before if after has been disabled.
             if sample_section is not None and (label == "after" or not options.includes("after")):

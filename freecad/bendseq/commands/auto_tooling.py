@@ -63,6 +63,97 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
     return setup
 
 
+def _supported_stock_setups(base, punch, die, length, clamps, layout_cache):
+    """Retry a virtual clamp rejection with real stock, never a stretched shift."""
+    from ..core.geometry_backend.io.clamp_validator import ClampConfig
+    from ..core.kinematics2d.segment_assembly_planner import (
+        _segment_combinations, read_inventory, read_positions, supported_punch_spans,
+    )
+    from ..core.kinematics2d.tooling_assembly import ToolAssembly, clamp_spans_for_centres
+    from ..user_data_migration import relocated_path
+
+    if not isinstance(clamps, ClampConfig) or not clamps.centres_mm:
+        return
+    p_source, d_source = (getattr(tool, "source_file", None) for tool in (punch, die))
+    if not all(path and str(path).lower().endswith(".fcstd") for path in (p_source, d_source)):
+        return
+    p_path, d_path = map(relocated_path, (p_source, d_source))
+    key = p_path, length
+    if key not in layout_cache:
+        stock = {}
+        # A cutout-only segment must not be used as if it were full-length.
+        for row in read_positions(p_path):
+            if not row.get("cutout_side"):
+                n = row["length_mm"]
+                stock[n] = stock.get(n, 0) + row["quantity"]
+        rows = [dict(length_mm=n, quantity=q) for n, q in stock.items()]
+        # Keep the actual blocks fixed. Solve locally at the closest clamp
+        # and closest adjacent-clamp midpoint on each side of the press.
+        centers = clamps.centres_mm
+        midpoints = tuple((left + right) / 2 for left, right in zip(centers, centers[1:]))
+        stations = {0.0}
+        for values in (centers, midpoints):
+            for sign in (-1, 1):
+                nearby = min((x for x in values if sign*x > 1e-6), key=abs, default=None)
+                if nearby is not None:
+                    stations.add(nearby)
+        # A translated, combined layout is not allowed to introduce unsupported sheet length.
+        positions = []
+        for x in sorted(stations, key=lambda x: (abs(x), x)):
+            local = replace(clamps, positions_mm=tuple(c-x for c in centers), clamp_count=0)
+            for spans in supported_punch_spans(rows, length, local):
+                absolute = tuple((a+x, b+x) for a,b in spans)
+                size = sum(b-a for a,b in spans)
+                positions.append((round(size, 6), x, absolute))
+        layout_cache[key] = sorted(positions, key=lambda entry: (entry[0], abs(entry[1])))
+    key_die = d_path, length, "die"
+    if key_die not in layout_cache:
+        stock = read_inventory(d_path)
+        spans = []
+        if stock:
+            # Preserve the selected real die length, including one-piece dies
+            # that are much longer than the local bend.
+            solutions, _ = _segment_combinations(stock, length, max(r["length_mm"] for r in stock))
+            if not solutions:
+                return
+            total, counts = solutions[0]
+            if sum(qty for _, qty in counts) > 512:
+                return
+            cursor = -total / 2
+            for size, qty in counts:
+                for _ in range(qty):
+                    spans.append((cursor, cursor + size))
+                    cursor += size
+        # A die without segment stock may still have sufficient native CAD.
+        layout_cache[key_die] = tuple(spans)
+    die_spans = layout_cache[key_die]
+    clamp_spans = clamp_spans_for_centres(clamps.centres_mm, clamps.width_mm)
+    for _, x, spans in layout_cache[key]:
+        d_spans = die_spans
+        if x and not d_spans:
+            # Shift the full native die when there is no separate stock list.
+            from ..core.kinematics2d.native_tool_loader import load_native_die
+            from ..core.kinematics2d.verified_tool_spans import span_from_native_shape
+            key_native = d_path, "die_native"
+            if key_native not in layout_cache:
+                layout_cache[key_native] = span_from_native_shape(load_native_die(d_path), "DIE")
+            d_spans = (layout_cache[key_native],)
+        d_spans = tuple((a+x, b+x) for a, b in d_spans)
+        assembly = ToolAssembly(length, spans, d_spans, clamp_spans, punch_cutouts_mm=(0., 0.))
+        setup = replace(base, punch=punch, die=die, active_bend_length_mm=length,
+                        match_active_bend_length=False, virtual_segments=(), length_override_mm=None,
+                        die_length_override_mm=None, punch_section_offsets_xm=(), die_section_offsets_xm=(),
+                        station_xm_mm=x, tool_assembly=assembly)
+        yield setup
+
+
+def _stock_covers_bend(setup, length):
+    native = verified_fixed_tool_spans(setup)
+    x = setup.station_xm_mm
+    return all(lo <= x - length / 2 + 1e-6 and hi >= x + length / 2 - 1e-6
+               for lo, hi in (native.punch_span_xm, native.die_span_xm))
+
+
 def _end_targets(findings, length):
     """Rank centred spans by the inner edge of a one-sided overlap."""
     targets = {}
@@ -161,8 +252,10 @@ def _minimize_changes(steps, choices):
                 die = prior.die.tool_id != setup.die.tool_id
                 punch = prior.punch.tool_id != setup.punch.tool_id
                 turn = not punch and punch_angle(prior.punch) != punch_angle(setup.punch)
-                span = (prior.active_bend_length_mm, prior.die_length_override_mm, prior.virtual_segments)
-                changed = span != (setup.active_bend_length_mm, setup.die_length_override_mm, setup.virtual_segments)
+                span = (prior.active_bend_length_mm, prior.die_length_override_mm, prior.virtual_segments,
+                        prior.tool_assembly, prior.station_xm_mm)
+                changed = span != (setup.active_bend_length_mm, setup.die_length_override_mm, setup.virtual_segments,
+                                    setup.tool_assembly, setup.station_xm_mm)
                 return total + die + punch, dies + die, flips + turn, lengths + changed
             prev = min(frontier, key=score) if frontier else None
             row.append((score(prev) if prev else (0, 0, 0, 0), op, setup, prev))
@@ -190,6 +283,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         from ..core.kinematics2d.segment_assembly_planner import selection_planner
         planner = selection_planner(clamps)
     preferred = base
+    layout_cache = {}
     if is_debug_log_enabled():
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                     dies=[d.tool_id for d in dies])
@@ -245,21 +339,23 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             # pair, keeping its length, sections and die exactly the same.
             queue = deque([(fixed.punch, fixed, False)]) if fixed else deque(
                 (tool, None, hasattr(tool, "punch_reversed")) for tool in punches)
+            supported_stock = deque()
             shorter = deque()
             deferred = deque()
-            while queue or shorter:
+            while queue or supported_stock or shorter:
                 if not queue:
                     if op in chosen:
                         break
-                    tool, variants, retry = shorter[0]
+                    retry_queue = supported_stock or shorter
+                    tool, variants, retry = retry_queue[0]
                     try:
                         queue.append((tool, next(variants), retry))
                     except StopIteration:
-                        shorter.popleft()
+                        retry_queue.popleft()
                         continue
-                    except (OSError, ValueError, TypeError) as exc:
+                    except (OSError, ValueError, TypeError, RuntimeError) as exc:
                         error = str(exc)
-                        shorter.popleft()
+                        retry_queue.popleft()
                         continue
                 punch, prepared, can_reverse = queue.popleft()
                 profile = ScreenProfile() if is_debug_log_enabled() else None
@@ -282,8 +378,15 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if setup is not None and source is not punch:
                         setup = replace(setup, punch=punch)
                     if setup is None:
-                        if (not fixed and prepared is None and base.match_active_bend_length
-                                and limits[0] > 0 and failure.get("reason") == "NO_SUPPORTED_PUNCH_LAYOUT"):
+                        clamp_rejected = (not fixed and prepared is None and base.match_active_bend_length
+                                          and failure.get("reason") == "NO_SUPPORTED_PUNCH_LAYOUT")
+                        if (not fixed and prepared is None and failure.get("reason") in {
+                                "NO_SUPPORTED_PUNCH_LAYOUT", "NO_CLAMP_COMPATIBLE_ASSEMBLY",
+                                "NO_INVENTORY_COMBINATION", "PUNCH_COVERAGE", "DIE_COVERAGE",
+                        }):
+                            supported_stock.append((punch, _supported_stock_setups(
+                                base, punch, die, length, clamps, layout_cache), can_reverse))
+                        if clamp_rejected and limits[0] > 0:
                             from ..core.kinematics2d.virtual_segments import layout
                             seed = replace(base, punch=punch, die=die, tool_assembly=None,
                                            punch_section_offsets_xm=(), die_section_offsets_xm=(),
@@ -308,8 +411,15 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         else:
                             record(punch, die, "SKIPPED_LOWER_RANK")
                         continue
+                    if (getattr(setup.tool_assembly, "punch_cutouts_mm", None) is not None
+                            and not _stock_covers_bend(setup, length)):
+                        record(punch, die, "NATIVE_STOCK_COVERAGE", length)
+                        continue
                     debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
-                                punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
+                                punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments,
+                                station_xm_mm=setup.station_xm_mm,
+                                punch_spans_xm=setup.punch_section_spans_xm,
+                                die_spans_xm=setup.die_section_spans_xm)
                     screen = mesh_steps if background else screen_mesh_sequence
                     previous_hits = sheet_samples.hits
                     previous_skips = sheet_samples.skips.copy()
@@ -367,6 +477,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         debug_event("AUTO_TOOLING_LENGTH_RETRY", operation=op, punch=punch.tool_id,
                                     die=die.tool_id, target_span_mm=targets)
                         shorter.append((punch, _shorter_setups(setup, length, limits, clamps, targets), can_reverse))
+                    if (not fixed and prepared is None and clamps is not None
+                            and op not in chosen and setup.match_active_bend_length):
+                        supported_stock.append((punch, _supported_stock_setups(
+                            base, punch, die, length, clamps, layout_cache), can_reverse))
                     if can_reverse:
                         flipped = oriented_punch(punch, not punch.punch_reversed)
                         queue.appendleft((flipped, replace(setup, punch=flipped), False))
@@ -410,8 +524,14 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     for op, selected in chosen.items():
         debug_event("AUTO_TOOLING_SELECTED", operation=op, punch=selected.punch.tool_id,
                     die=selected.die.tool_id, punch_angle_deg=punch_angle(selected.punch),
-                    punch_mm=selected.active_bend_length_mm,
-                    die_mm=selected.die_length_override_mm or selected.active_bend_length_mm)
+                    punch_mm=(selected.effective_punch_length_mm() if selected.punch_section_spans_xm
+                              else selected.active_bend_length_mm),
+                    die_mm=(selected.effective_die_length_mm() if selected.die_section_spans_xm
+                            else getattr(selected.die, "length_mm", None) if selected.tool_assembly
+                            else selected.die_length_override_mm or selected.active_bend_length_mm),
+                    station_xm_mm=selected.station_xm_mm,
+                    punch_spans_xm=selected.punch_section_spans_xm,
+                    die_spans_xm=selected.die_section_spans_xm)
     if totals:
         elapsed = perf_counter() - run_start
         debug_event("AUTO_TOOLING_PROFILE", elapsed_seconds=elapsed, stage_seconds=totals,
@@ -444,6 +564,16 @@ def playback_plan(plan, previews):
 
 
 def segment_summary(setup):
+    assembly = getattr(setup, "tool_assembly", None)
+    if getattr(assembly, "punch_cutouts_mm", None) is not None:
+        def describe_spans(spans):
+            return " + ".join(f"{end-start:g}" for start, end in spans)
+        punch = describe_spans(assembly.punch_spans_xm)
+        die = describe_spans(assembly.die_spans_xm)
+        station = f" · X ({tr('bend')}) = {setup.station_xm_mm:+.2f} {tr('unit_mm')}" if setup.station_xm_mm else ""
+        return (f"{tr('applied_layout')} · {tr('punch_segments')}: {punch} {tr('unit_mm')}"
+                f" · X = {assembly.punch_center_xm:+.2f} {tr('unit_mm')}"
+                + (f" / {tr('die_segments')}: {die} {tr('unit_mm')}" if die else "") + station)
     if not setup.virtual_segments:
         return ""
     def describe(parts):
@@ -572,8 +702,9 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     summary_count = len(lines)
     for op, setup in chosen.items():
         lines.append(f"{op} · {punch_label(setup.punch)} / {setup.die.name}")
-        if setup.virtual_segments:
-            lines.append(segment_summary(setup))
+        summary = segment_summary(setup)
+        if summary:
+            lines.append(summary)
         options = alternatives[op]
         if len(options) > 1:
             lines.append("    " + tr("punches", count=len(options)) + " · " +
@@ -588,8 +719,9 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         view = dialog.addButton(tr("show_collision_in_3d"), box.ActionRole)
         for op, (s, _) in previews.items():
             lines.append(f"{op} · {punch_label(s.punch)} / {s.die.name}")
-            if s.virtual_segments:
-                lines.append(segment_summary(s))
+            summary = segment_summary(s)
+            if summary:
+                lines.append(summary)
     if stock_lines:
         lines.extend(["", tr("segments"), *stock_lines])
     dialog.setTextFormat(QtCore.Qt.PlainText)

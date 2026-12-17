@@ -2387,6 +2387,8 @@ class ToolingSetup2D:
     # Explicit virtual working span, independent of the sheet axis and its alignment.
     length_override_mm: Optional[float] = None
     die_length_override_mm: Optional[float] = None
+    # Machine X of the bend line for a clamp-supported per-operation layout.
+    station_xm_mm: float = 0.0
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:
@@ -2457,8 +2459,8 @@ class ToolingSetup2D:
 
     def effective_die_length_mm(self, fallback_bend_length_mm: Optional[float] = None) -> Optional[float]:
         """Return effective die length (mm) in current mode (virtual bend length or library fixed)."""
-        if self.tool_assembly is not None:
-            return sum(hi - lo for lo, hi in self.tool_assembly.die_spans_xm)
+        if self.die_section_spans_xm:
+            return sum(hi - lo for lo, hi in self.die_section_spans_xm)
         if self.match_active_bend_length and self.die_length_override_mm is not None:
             return self.die_length_override_mm
         if self.match_active_bend_length:

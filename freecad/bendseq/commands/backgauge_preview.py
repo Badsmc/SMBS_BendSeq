@@ -51,10 +51,22 @@ def backgauge_preview_mixin(_warn):
                       .format(bend_id, reason))
             return values
 
-        def _gauge_limit_geometry(self, index):
+        def _gauge_tooling(self, index):
+            controller = self.session.controller
+            bid = self.session.bend_order[index]
+            steps = getattr(controller, "operation_steps", ())
+            active_id = getattr(controller, "active_operation_id", None)
+            active = next((op for op in steps
+                           if op.operation_id == active_id and op.bend_id == bid), None)
+            operation = active or next((op for op in steps if op.bend_id == bid), None)
+            if operation is None:
+                return getattr(self, "tooling_setup", None)
+            return self._operation_tools(playback=True).get(operation.operation_id, self.tooling_setup)
+
+        def _gauge_limit_geometry(self, index, tooling=None):
             from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope
             bounds, face_span = load_gauge_envelope(self.tool_library.library_root)
-            tooling = self.tooling_setup
+            tooling = tooling or self._gauge_tooling(index)
             polygons = tooling.die_polygons_machine()
             outline = polygons[0] if polygons else ()
             bid = self.session.bend_order[index]
@@ -62,17 +74,18 @@ def backgauge_preview_mixin(_warn):
             effective = tooling.effective_die_length_mm(length)
             spans = tooling.die_section_spans_xm
             if not spans and effective is not None:
-                spans = ((-effective / 2.0, effective / 2.0),)
+                x = getattr(tooling, "station_xm_mm", 0.)
+                spans = ((x - effective / 2.0, x + effective / 2.0),)
             return bounds, face_span, outline, spans
 
-        def _limit_gauge_height(self, index, position, preferred_z, *, stations=None):
+        def _limit_gauge_height(self, index, position, preferred_z, *, stations=None, tooling=None):
             from freecad.bendseq.core.kinematics2d.gauge_motion_limits import bounded_gauge_height
-            bounds, face_span, outline, spans = self._gauge_limit_geometry(index)
+            bounds, face_span, outline, spans = self._gauge_limit_geometry(index, tooling)
             model = self.backgauge_model
             result = bounded_gauge_height(
                 position.z_mm, preferred_z, model.z_min_mm, model.z_max_mm,
                 s_mm=position.s_mm,
-                stations=self._gauge_stations_for_index(index) if stations is None else stations,
+                stations=self._gauge_stations_for_index(index, tooling) if stations is None else stations,
                 gauge_bounds=bounds, face_z_span=face_span,
                 die_polygon=outline, die_spans=spans,
             )
@@ -82,7 +95,7 @@ def backgauge_preview_mixin(_warn):
             from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugePosition2D
             return BackgaugePosition2D(position.s_mm, result.z_mm), note
 
-        def _backgauge_preview_position(self, index):
+        def _backgauge_preview_position(self, index, tooling=None):
             """Shared setup position of the CAD stop face for the table and viewer."""
             model, session = self.backgauge_model, self.session
             if (model is None or session is None or
@@ -100,11 +113,10 @@ def backgauge_preview_mixin(_warn):
                 frozenset(self._fast_advisory_orientation_keys),
             )
             try:
-                bounds = self._gauge_limit_geometry(index)
+                bounds = self._gauge_limit_geometry(index, tooling)
             except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:
                 return None, tr("gauge_limit_geometry_unavailable", error=str(exc))
-            key += (id(self.tooling_setup.die), self.tooling_setup.die_machine_transform.to_matrix_tuple(),
-                    bounds)
+            key += (bounds, getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.))
             if key in self._backgauge_preview_cache:
                 return self._backgauge_preview_cache[key]
             bend_id = order[index]
@@ -121,7 +133,7 @@ def backgauge_preview_mixin(_warn):
                     requested_z = position.z_mm
                     previous = self._backgauge_preview_position(index - 1) if index > 0 else None
                     preferred = previous[0].z_mm if model.automatic and previous and previous[0] else position.z_mm
-                    position, limited_note = self._limit_gauge_height(index, position, preferred)
+                    position, limited_note = self._limit_gauge_height(index, position, preferred, tooling=tooling)
                     note = " · ".join(filter(None, (note, limited_note)))
                     _desktop_debug_event(
                         "BACKGAUGE_SETUP_LIMITS", bend=bend_id,
@@ -139,19 +151,19 @@ def backgauge_preview_mixin(_warn):
             self._backgauge_preview_cache[key] = result
             return result
 
-        def _coin_backgauge_positions(self, index, *, at_collision=False):
+        def _coin_backgauge_positions(self, index, *, at_collision=False, tooling=None):
             """Read the existing machine setup and feed the Coin CAD fingers."""
             model, session = self.backgauge_model, self.session
             if (model is None or session is None or
                     not model.cad_geometry_enabled):
                 return (), None, ""
-            start = self._backgauge_preview_position(index)
+            start = self._backgauge_preview_position(index, tooling)
             if start is None:
                 return (), None, ""
             pos, note = start
             if pos is None:
                 return (), None, note
-            stations = self._gauge_stations_for_index(index)
+            stations = self._gauge_stations_for_index(index, tooling)
             s, z = pos.s_mm, pos.z_mm
             controller = self.press_cycle
             phase = getattr(getattr(controller, "phase", None), "value", "")
@@ -174,15 +186,18 @@ def backgauge_preview_mixin(_warn):
                     note = " · ".join(filter(None, (note, target[1])))
             from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugePosition2D
             position, limit_note = self._limit_gauge_height(
-                index, BackgaugePosition2D(s, z), z, stations=stations)
+                index, BackgaugePosition2D(s, z), z, stations=stations, tooling=tooling)
             note = " · ".join(filter(None, (note, limit_note)))
             return (stations, (position.s_mm, position.z_mm), note) if position else ((), None, note)
 
-        def _gauge_stations_for_index(self, index):
+        def _gauge_stations_for_index(self, index, tooling=None):
             if not self.backgauge_model.automatic:
-                return self._backgauge_stations()
-            orientations = self._effective_loading_orientation_map()
-            bend_id = self.session.bend_order[index]
-            return self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[0]
+                stations = self._backgauge_stations()
+            else:
+                orientations = self._effective_loading_orientation_map()
+                bend_id = self.session.bend_order[index]
+                stations = self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[0]
+            x = getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.)
+            return tuple(value + x for value in stations)
 
     return BackgaugePreview

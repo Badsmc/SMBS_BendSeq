@@ -210,6 +210,7 @@ def coin_preview_mixin(_warn):
                     message += f" · {selected.punch.name} / {selected.die.name}"
                 stations, contact, gauge_note = self._coin_backgauge_positions(
                     self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
+                    tooling=tooling,
                 )
                 messages = viewer.update_machine(
                     self.tool_library.library_root, tooling, ram_z,
@@ -249,6 +250,11 @@ def coin_preview_mixin(_warn):
                         from .auto_tooling import segment_summary
                         message += " · " + segment_summary(replace(
                             tooling, virtual_segments=parts, active_bend_length_mm=length))
+                if selected is not None and not tooling.match_active_bend_length:
+                    from .auto_tooling import segment_summary
+                    summary = segment_summary(tooling)
+                    if summary:
+                        message += " · " + summary
                 if (section_preview is None and not inspection and not mesh_hit and not selected
                         and not tooling.match_active_bend_length):
                     from freecad.bendseq.ui.tool_segment_display import suggested_sections

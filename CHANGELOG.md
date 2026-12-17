@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- When a centred tool layout is unsupported, Auto Tooling tries real stock at alternate clamp-supported positions. Short bends can move with the punch, die and backgauge instead of forcing the punch into a clamp gap. Clamp positions, clamp support rules and manually assigned pairs are unchanged.
+- Simulation, sampled collision checks and PDF diagrams use the same selected bend position. Saved positions are rechecked against current stock and configured clamps before being restored. These previews do not certify machine travel, mounting or clearance over the entire cycle.
+
 ## 0.2.1 — 2026-12-16
 
 ### Added

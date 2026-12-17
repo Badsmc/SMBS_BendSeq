@@ -569,6 +569,28 @@ def decode_snapshot(raw):
         if length is not None and (type(length) not in (float, int)
                                    or not math.isfinite(length) or length <= 0):
             raise EmbeddedSessionError("Invalid operation length")
+        if "supported_stock" in row:
+            stock = row["supported_stock"]
+            keys = ("punch_spans_xm", "die_spans_xm")
+            if (row["virtual"] or row["punch"] is None or row["die"] is None or length is not None
+                    or not isinstance(stock, dict) or set(stock) - {"station_xm_mm"} != set(keys)):
+                raise EmbeddedSessionError("Invalid supported stock placement")
+            station = stock.get("station_xm_mm", 0.)
+            if type(station) not in (int, float) or not math.isfinite(station) or abs(station) > 10000:
+                raise EmbeddedSessionError("Invalid supported stock station")
+            for key in keys:
+                spans = stock[key]
+                if (not isinstance(spans, list) or len(spans) > 512
+                        or key == keys[0] and not spans):
+                    raise EmbeddedSessionError("Invalid supported stock spans")
+                prior = -math.inf
+                for span in spans:
+                    if (not isinstance(span, list) or len(span) != 2
+                            or any(type(x) not in (int, float) or not math.isfinite(x) or abs(x) > 10000
+                                   for x in span)
+                            or span[1] - span[0] <= .001 or span[0] < prior - 1e-6):
+                        raise EmbeddedSessionError("Invalid supported stock span")
+                    prior = span[1]
         if row["punch"] is None and row["die"] is None:
             continue
         for ref in (row["punch"], row["die"]):

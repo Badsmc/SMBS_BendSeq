@@ -732,11 +732,10 @@ class PressCycleController:
         # The next stage can revisit the same physical bend after other bends.
         # Never use the unique physical order to locate a staged operation.
         if getattr(self.sequence, "has_stages", False):
-            next_id = self.sequence.operation_at(
-                self.sequence.active_index + 1
-            ).bend_id
+            step = self.sequence.operation_at(self.sequence.active_index + 1)
+            next_id, next_op = step.bend_id, step.operation_id
         else:
-            next_id = self.sequence.order[self.sequence.active_index + 1]
+            next_id = next_op = self.sequence.order[self.sequence.active_index + 1]
         nxt = self.sequence.bend_for(next_id)
         zone = active.bend_zone
         next_zone = nxt.bend_zone
@@ -799,10 +798,12 @@ class PressCycleController:
                 raise PressCycleError(
                     f"UNSUPPORTED: Missing authoritative BendZone geometry for next bend '{nxt.bend_id}'"
                 )
+            next_tooling = (self._operation_tools or {}).get(next_op, self.manual_tooling)
             end_pose = compute_machine_pose(
                 self.sequence.fold_state,
                 nxt.bend_id,
                 phase="TRANSFER_TARGET",
+                desired_midpoint_xm=getattr(next_tooling, "station_xm_mm", 0.),
                 support_plane_zm=next_outer_r,
                 reverse_axis=self._loading_reverse_axis_for_step(
                     self.sequence.active_index + 1
@@ -1019,7 +1020,7 @@ class PressCycleController:
 
         return False
 
-    def current_workpiece_placement_3d(self, desired_midpoint_xm: float = 0.0) -> PlacementTransform3D:
+    def current_workpiece_placement_3d(self, desired_midpoint_xm: float | None = None) -> PlacementTransform3D:
         """Authoritative rigid 3D workpiece placement in Machine Coordinates.
 
         Returns:
@@ -1088,7 +1089,8 @@ class PressCycleController:
             fold_state,
             self.active_bend_id,
             phase=pose_phase,
-            desired_midpoint_xm=float(desired_midpoint_xm),
+            desired_midpoint_xm=(getattr(self.tooling, "station_xm_mm", 0.)
+                                 if desired_midpoint_xm is None else float(desired_midpoint_xm)),
             support_plane_zm=support_z,
             reverse_axis=self._loading_reverse_axis_for_step(
                 getattr(self.sequence, "active_index", 0)

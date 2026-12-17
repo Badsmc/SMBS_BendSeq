@@ -326,6 +326,7 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             return compute_machine_pose(
                 fs, bid,
                 phase="BEND_ONLY",
+                desired_midpoint_xm=getattr(getattr(pc, "tooling", None), "station_xm_mm", 0.),
                 support_plane_zm=float(sheet_support_z),
                 reverse_axis=bool(reverse_axis_for_operation(
                     orientations, bid, self.session.controller.active_operation_id

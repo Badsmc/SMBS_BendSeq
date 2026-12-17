@@ -17,11 +17,19 @@ class UnavailablePair(ToolingSetup2D):
 def assignment_row(setup, pinned):
     if isinstance(setup, UnavailablePair) and setup.saved_row is not None:
         return dict(setup.saved_row)
-    return dict(pinned=pinned,
+    row = dict(pinned=pinned,
                 punch_reversed=bool(getattr(setup.punch, "punch_reversed", False)),
                 punch=tool_reference(setup.punch), die=tool_reference(setup.die),
                 virtual=bool(setup.match_active_bend_length),
                 length_mm=setup.length_override_mm, die_length_mm=setup.die_length_override_mm)
+    assembly = getattr(setup, "tool_assembly", None)
+    if getattr(assembly, "punch_cutouts_mm", None) is not None:
+        row["supported_stock"] = {
+            "station_xm_mm": setup.station_xm_mm,
+            "punch_spans_xm": tuple(tuple(span) for span in assembly.punch_spans_xm),
+            "die_spans_xm": tuple(tuple(span) for span in assembly.die_spans_xm),
+        }
+    return row
 
 
 def capture(panel):
@@ -36,9 +44,10 @@ def capture(panel):
 
 def restore(panel, rows, warnings):
     from ..ui.operation_tooling import operation_setup
-    from .auto_tooling import candidate_setup
+    from .auto_tooling import _stock_covers_bend, _supported_stock_setups, candidate_setup
 
     profiles = {}
+    layout_cache = {}
     manual, automatic = {}, {}
     base = panel.tooling_setup
 
@@ -71,7 +80,17 @@ def restore(panel, rows, warnings):
             punch = load(row["punch"], ToolKind.PUNCH, row.get("punch_reversed"))
             die = load(row["die"], ToolKind.DIE)
             length = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
-            if row["virtual"]:
+            if "supported_stock" in row:
+                saved = row["supported_stock"]
+                p_spans, d_spans = (tuple(map(tuple, saved[kind + "_spans_xm"])) for kind in ("punch", "die"))
+                setup = next((candidate for candidate in _supported_stock_setups(
+                    base, punch, die, length, panel._virtual_clamps(), layout_cache)
+                    if candidate.station_xm_mm == saved.get("station_xm_mm", 0.)
+                    and candidate.punch_section_spans_xm == p_spans
+                    and candidate.die_section_spans_xm == d_spans), None)
+                if setup is None or not _stock_covers_bend(setup, length):
+                    raise ValueError("Saved stock position unavailable; repeat automatic tooling")
+            elif row["virtual"]:
                 setup = operation_setup(base, punch, die, length, row["length_mm"],
                                         panel._virtual_clamps(), die_length=row.get("die_length_mm"))
             else:

@@ -101,6 +101,9 @@ def read_inventory(fcstd_path):
 
 def punch_cutouts(tooling):
     """Machine X widths for this profile only. No implicit mirror."""
+    assembly = getattr(tooling, "tool_assembly", None)
+    if assembly is not None and assembly.punch_cutouts_mm is not None:
+        return assembly.punch_cutouts_mm if any(assembly.punch_cutouts_mm) else None
     from ...user_data_migration import relocated_path
     source = getattr(getattr(tooling, "punch", None), "source_file", None)
     if not source or not str(source).lower().endswith(".fcstd"):
@@ -362,6 +365,76 @@ def _place_punch(lengths, bend_length_mm, config, zones, max_clamp_gap):
         if best.rank[0] == 1.0:
             break
     return best
+
+
+def supported_punch_spans(stock, bend_length_mm, clamps):
+    """Offer real, full-coverage positions for an unchanged centred bend.
+
+    Use the same fixed clamp rules as the physical assembly planner. Try the
+    centre, left and right when supported. Representative positions are bounded;
+    the caller must still check the actual CAD at each offered position.
+    """
+    if not isinstance(clamps, ClampConfig) or not clamps.centres_mm:
+        return ()
+    stock = validate_inventory(stock)
+    if not stock:
+        return ()
+    config = replace(clamps, repositionable=False, no_gaps_between_punches=True,
+                     joints_must_be_on_clamps=True)
+    zones = clamp_spans_for_centres(config.centres_mm, config.width_mm)
+    # A complete assembly cannot physically span beyond these bounds by
+    # more than the maximum allowed overhang at both ends.
+    width = zones[-1][1] - zones[0][0]
+    allowance = width + 2 * config.overhang_ratio * max(r["length_mm"] for r in stock) - bend_length_mm
+    if allowance < 0:
+        return ()
+    # Always include single pieces even when enumerating the combinations
+    # hits its deterministic bound on a dense inventory.
+    combos, _ = _segment_combinations(stock, bend_length_mm, allowance, max_states=20000)
+    combos = sorted(set(combos) | {
+        (r["length_mm"], ((r["length_mm"], 1),))
+        for r in stock if bend_length_mm <= r["length_mm"] <= bend_length_mm + allowance
+    }, key=lambda c: (c[0], sum(n for _, n in c[1]), c[1]))
+    positions = {}
+    attempted = 0
+    for total, counts in combos[:_MAX_STOCK_COMBINATIONS]:
+        if sum(n for _, n in counts) > 512:
+            continue
+        lengths = [size for size, n in counts for _ in range(n)]
+        for order in _unique_segment_orders(lengths, max_orders=128):
+            attempted += 1
+            if attempted > 512:
+                return tuple(positions[k][1] for k in (0, -1, 1) if k in positions)
+            cursor = -total / 2
+            chain = []
+            for length in order:
+                chain.append(PunchSegment(cursor, cursor + length))
+                cursor += length
+            for shift in _punch_shifts(chain, bend_length_mm, zones, config):
+                direction = -1 if shift < -CONTACT_EPS_MM else 1 if shift > CONTACT_EPS_MM else 0
+                existing = positions.get(direction)
+                if existing and total > existing[0][0]:
+                    continue
+                moved = tuple(PunchSegment(seg.start_mm + shift, seg.end_mm + shift) for seg in chain)
+                if moved[0].start_mm > -bend_length_mm / 2 + CONTACT_EPS_MM or (
+                        moved[-1].end_mm < bend_length_mm / 2 - CONTACT_EPS_MM):
+                    continue
+                if any(not any(left + CONTACT_EPS_MM < segment.end_mm < right - CONTACT_EPS_MM
+                               for left, right in zones) for segment in moved[:-1]):
+                    continue
+                valid = _validate_clamps(moved, config)
+                if valid:
+                    _, supports = valid
+                    # Prefer stability over grazing the margin of a clamp.
+                    grip = min(max(overlap for _, overlap in contact) / seg.length_mm
+                               for contact, seg in zip(supports, moved))
+                    rank = total, len(order), -round(grip, 8), abs(shift)
+                    if existing is None or rank < existing[0]:
+                        spans = tuple((seg.start_mm, seg.end_mm) for seg in moved)
+                        positions[direction] = rank, spans
+        if len(positions) == 3:
+            break
+    return tuple(positions[k][1] for k in (0, -1, 1) if k in positions)
 
 
 def plan_punch_for_bend(punch_inventory, bend_length_mm,
