@@ -137,7 +137,6 @@ def build_pdf_preferences():
             widget.setEnabled(cards)
         details = cards or content["reference"].isChecked()
         content["tool_details"].setEnabled(details)
-        content["calculated_flange"].setEnabled(content["reference"].isChecked())
         content["segment_text"].setEnabled(content["reference"].isChecked() or
                                            (cards and content["tool_details"].isChecked()))
         content["part_inset"].setEnabled(checks["part"].isChecked() or right_view.currentData()=="section")

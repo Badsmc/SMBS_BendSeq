@@ -1,10 +1,10 @@
 """Operator reference table for the bend instruction PDF."""
 from html import escape
 from freecad.bendseq.ui.localization import tr
-from math import dist, isfinite, radians, tan
+from math import dist, isfinite
 from colorsys import hls_to_rgb
 
-from freecad.bendseq.core.kinematics2d.gauge_preview import local_flange_boundaries
+from .pdf_folded_dimension import folded_length_text
 from freecad.bendseq.ui.tool_section_preview import draw_tool_section
 
 
@@ -33,47 +33,6 @@ def reference_columns(count, landscape):
 
 def reference_width(columns, landscape):
     return max(960 if landscape else 670, 155 + 76*columns)
-
-
-def _outside_correction(bend):
-    zone = bend.bend_zone
-    angle = abs(zone.fold_angle_deg)
-    if not (0 < angle < 180 and zone.outer_radius_mm > 0 and zone.bend_allowance_mm > 0):
-        raise ValueError("Incomplete bend zone")
-    return zone.outer_radius_mm * tan(radians(angle) / 2) - zone.bend_allowance_mm / 2
-
-
-def _outside_flange(session, bid):
-    """Shortest local flat pitch converted to virtual outside sharp corners."""
-    try:
-        bends = session.fold_state.bends
-        others = [(key, bend) for key, bend in bends.items() if key != bid]
-
-        def axis(bend):
-            return tuple((x, y) for x, y, _ in bend.axis_xyz)
-
-        pitch, boundaries = local_flange_boundaries(
-            axis(bends[bid]), session.panel_build.outline_vertices_xy,
-            (axis(bend) for _, bend in others))
-        length = pitch + _outside_correction(bends[bid])
-        results = {round(length + (0 if i is None else _outside_correction(others[i][1])), 2)
-                   for i in boundaries}
-        if len(results) == 1:
-            value = results.pop()
-            if isfinite(value) and value > 0:
-                refs = tuple(dict.fromkeys(None if i is None else others[i][0] for i in boundaries))
-                return value, refs
-    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError):
-        pass
-    return None
-
-
-def _flange_cell(result):
-    if result is None:
-        return "—"
-    value, refs = result
-    limits = " / ".join(escape(tr("pdf_flange_edge") if ref is None else str(ref)) for ref in refs)
-    return f"{value:.2f}<br>↔ {limits}"
 
 
 def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
@@ -150,7 +109,7 @@ def _segment_rows(session, operations, manual, assigned, options):
 
 
 def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams, options,
-                core, gui, colors, direction):
+                core, gui, colors, direction, *, folded_lengths=()):
     thickness = getattr(session.unfold_data, "thickness_mm", None)
     if not thickness:
         zone = getattr(session.fold_state.bends[operations[0].bend_id], "bend_zone", None)
@@ -165,9 +124,9 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
     lengths = [getattr(assigned.get(op.operation_id, manual), "length_override_mm", None)
                for op in operations]
     segments, fills = _segment_rows(session, operations, manual, assigned, options)
-    include_flange = options.includes("calculated_flange")
-    flanges = ({bid: _outside_flange(session, bid) for bid in dict.fromkeys(op.bend_id for op in operations)}
-               if include_flange else {})
+    include_flange = options.includes("folded_edge_length")
+    if include_flange and not folded_lengths:
+        folded_lengths = (None,) * len(operations)
     for start in range(0, len(operations), capacity):
         ops = operations[start:start+capacity]
         numbers = range(start+1, start+1+len(ops))
@@ -178,8 +137,8 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         ]
         rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [escape(gauges[n-1]) for n in numbers]))
         if include_flange:
-            rows.append((tr("pdf_outside") + ", " + tr("unit_mm"),
-                         [_flange_cell(flanges[op.bend_id]) for op in ops]))
+            rows.append((tr("pdf_outside") + "<br>L, " + tr("unit_mm"),
+                         [folded_length_text(folded_lengths[n-1]) for n in numbers]))
         if options.includes("tool_details") and any(lengths):
             rows.append((tr("pdf_manual_length") + ", " + tr("unit_mm"), [
                 f"{value:g}" if value else "—" for value in lengths[start:start+capacity]]))
@@ -216,18 +175,28 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         yield html
 
 
-def gauge_only_tables(operations, gauges):
-    """Keep S available even when both operation cards and reference are hidden."""
+def gauge_only_tables(operations, gauges, folded_lengths=()):
+    """Keep operator dimensions available even without cards or reference."""
     for start in range(0, len(operations), 16):
-        rows = zip(operations[start:start+16], gauges[start:start+16], strict=True)
+        limit = start + 16
+        rows = zip(operations[start:limit], gauges[start:limit], strict=True)
+        lengths = folded_lengths[start:limit]
         title = tr("pdf_stop_distance")
         html = (f'<h1>{escape(title)}</h1><table width="100%" cellspacing="2" cellpadding="5">'
                 f'<tr bgcolor="#dceafb"><th>{escape(tr("operation"))}</th>'
-                f'<th>S, {escape(tr("unit_mm"))}</th></tr>')
-        for op, value in rows:
-            html += f'<tr bgcolor="#f0f4f9"><td>{escape(op.operation_id)}</td><td>{escape(value)}</td></tr>'
+                f'<th>S, {escape(tr("unit_mm"))}</th>')
+        if lengths:
+            html += f'<th>{escape(tr("pdf_outside"))}<br>L, {escape(tr("unit_mm"))}</th>'
+        html += "</tr>"
+        for i, (op, value) in enumerate(rows):
+            html += f'<tr bgcolor="#f0f4f9"><td>{escape(op.operation_id)}</td><td>{escape(value)}</td>'
+            if lengths:
+                html += f'<td>{folded_length_text(lengths[i])}</td>'
+            html += "</tr>"
         html += "</table>"
-        values = gauges[start:start+16]
+        values = gauges[start:limit]
+        if lengths:
+            html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
         if any(value.endswith("*") for value in values):
             html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'
         if "—" in values:

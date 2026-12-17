@@ -3367,14 +3367,14 @@ Punch end zone: {:.1f} mm</source>
       <translation>Линия гиба</translation>
     </message>
     <message>
-      <source>Calculated outside flange</source>
-      <comment>pdf_content_calculated_flange</comment>
-      <translation>Расчётный размер наружной полки</translation>
-    </message>
-    <message>
       <source>Flat pattern</source>
       <comment>pdf_content_flat_pattern</comment>
       <translation>Развёртка</translation>
+    </message>
+    <message>
+      <source>Folded dimension to gauged edge</source>
+      <comment>pdf_content_folded_edge_length</comment>
+      <translation>Размер до кромки упора после гиба</translation>
     </message>
     <message>
       <source>Backgauge and flange information</source>
@@ -3447,14 +3447,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Вписать весь станок вместо рабочей зоны</translation>
     </message>
     <message>
-      <source>free edge</source>
-      <comment>pdf_flange_edge</comment>
-      <translation>свободная кромка</translation>
-    </message>
-    <message>
-      <source>From the bend to the indicated edge or the adjacent bend, measured to the theoretical outside corner intersections. This is not a drawing dimension. A dash means unavailable.</source>
+      <source>L is the calculated dimension after this bend, from the theoretical outside corner to the same edge used for S. A dash means that edge or dimension could not be established. Check against the drawing.</source>
       <comment>pdf_flange_note</comment>
-      <translation>От гиба до указанной кромки или соседнего гиба, по теоретическим наружным углам. Это не размер с чертежа. Прочерк означает, что расчёт недоступен.</translation>
+      <translation>L — расчётный размер после этого гиба: вдоль наружной плоскости от теоретического угла до той же кромки, что для S. Прочерк — кромка или размер не определены. Сверяйте с чертежом.</translation>
     </message>
     <message>
       <source>Destination folder does not exist.</source>
@@ -3572,9 +3567,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Путь сохранения PDF</translation>
     </message>
     <message>
-      <source>Outside flange (calculated)</source>
+      <source>Finished dimension to gauged edge</source>
       <comment>pdf_outside</comment>
-      <translation>Наружная полка (расчёт)</translation>
+      <translation>Размер после гиба до кромки упора</translation>
     </message>
     <message>
       <source>Overlap volume</source>

@@ -1,0 +1,99 @@
+from math import copysign, radians, tan
+from types import SimpleNamespace as NS
+from unittest import TestCase
+
+from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugeModel2D, BackgaugePosition2D
+from freecad.bendseq.core.kinematics2d.bend_zone import bend_parameters, make_bend_zone
+from freecad.bendseq.core.kinematics2d.machine_pose_contract import compute_machine_pose
+from freecad.bendseq.core.kinematics2d.panel_graph import GraphEdge, PanelGraph
+from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
+from freecad.bendseq.core.kinematics2d.preview_mesh_3d import build_sheet_preview_faces
+from freecad.bendseq.ui.pdf_backgauge import gauge_for_pdf
+from freecad.bendseq.ui.pdf_folded_dimension import folded_edge_length, locate_gauged_edges
+
+
+def _rectangle(a, b):
+    return ((a, -12.5), (b, -12.5), (b, 12.5), (a, 12.5))
+
+
+def _sheet(t=1.5, k=.31, angle=-60, inner=1., fixed="center", edge=89.5625229793):
+    axes = (("B01", 0., "middle", "center", angle), ("B02", 69.3728010423, "end", "middle", -angle))
+    graph_edges, zones = [], []
+    for bid, x, a, b, fold in axes:
+        axis = ((x, 12.5), (x, -12.5))
+        ref = inner if fold > 0 else inner + t
+        zone = make_bend_zone(bid, axis, bend_parameters(copysign(180 - abs(fold), fold), ref, t, k))
+        graph_edges.append(GraphEdge(bid, a, b, fold, tuple((*pt, 0.) for pt in axis), zone))
+        zones.append(zone.half_width_mm)
+    patches = {
+        "center": _rectangle(-117.8, -zones[0]),
+        "middle": _rectangle(zones[0], axes[1][1] - zones[1]),
+        "end": _rectangle(axes[1][1] + zones[1], edge),
+    }
+    return FoldState(PanelGraph(patches, graph_edges), fixed), _rectangle(-117.8, edge), patches
+
+
+def _gauged_pose(state, outline, panels, bid, *, reverse, model=None):
+    zone = state.bends[bid].bend_zone
+    placement = compute_machine_pose(state, bid, phase="APPROACH",
+                                     support_plane_zm=zone.outer_radius_mm, reverse_axis=reverse)
+    faces = build_sheet_preview_faces(state, panels, bid, None, machine_placement=placement)
+    workspace = NS(backgauge_model=model, session=NS(part_label="T", controller=NS(has_stages=False)))
+    gauge = gauge_for_pdf(workspace, 0, NS(bend_id=bid), faces, 0.)
+    return gauge, locate_gauged_edges(state, outline, faces, placement, gauge, model)
+
+
+class FoldedDimensionTest(TestCase):
+    def test_same_edge_controls_both_sirmi_toe_operations(self):
+        for k, expected in ((.31, (90.24, 20.87)), (.56, (90.04, 20.67))):
+            state, outline, panels = _sheet(k=k)
+            for i, bid in enumerate(("B01", "B02")):
+                gauge, edges = _gauged_pose(state, outline, panels, bid, reverse=(i == 1))
+                self.assertAlmostEqual(gauge.stop.s_mm, (89.5625229793, 20.189721937)[i])
+                self.assertEqual({panel for panel, _ in edges}, {"end"})
+                state.set_angle(bid, state.bends[bid].angle_deg)
+                self.assertEqual(folded_edge_length(state, bid, edges), expected[i])
+
+    def test_prior_bend_is_transferred_and_affects_both_dimensions(self):
+        state, outline, panels = _sheet()
+        state.set_angle("B02", 60.)
+        gauge, edges = _gauged_pose(state, outline, panels, "B01", reverse=False)
+        self.assertLess(gauge.stop.s_mm, 89.56)
+        self.assertEqual({panel for panel, _ in edges}, {"end"})
+        state.set_angle("B01", -60.)
+        self.assertLess(folded_edge_length(state, "B01", edges), 90.24)
+
+    def test_angle_thickness_radius_and_fixed_side(self):
+        for t, inner, angle in ((.8, .4, 27.), (3, 1.5, -90.), (4, 3, 125.)):
+            for fixed in ("center", "end"):
+                with self.subTest(t=t, angle=angle, fixed=fixed):
+                    state, _, _ = _sheet(t=t, inner=inner, angle=angle, fixed=fixed)
+                    edges = (("end", (89.5625229793, 0.)),)
+                    state.set_angle("B01", angle)
+                    phi = radians(abs(angle))
+                    want = 89.5625229793 + (inner+t)*tan(phi/2) - (inner+.31*t)*phi/2
+                    self.assertEqual(folded_edge_length(state, "B01", edges), round(want, 2))
+
+    def test_partial_stage_uses_current_and_not_final_angle(self):
+        state, _, _ = _sheet()
+        edges = (("end", (89.5625229793, 0.)),)
+        state.set_angle("B01", -30.)
+        self.assertEqual(folded_edge_length(state, "B01", edges), 89.85)
+        state.set_angle("B01", -60.)
+        self.assertEqual(folded_edge_length(state, "B01", edges), 90.24)
+        self.assertIsNone(folded_edge_length(state, "B01", ()))
+
+    def test_manual_stop_in_free_space_does_not_invent_length(self):
+        state, outline, panels = _sheet()
+        model = BackgaugeModel2D(10, 4, {"B01": BackgaugePosition2D(125, .75)})
+        gauge, edges = _gauged_pose(state, outline, panels, "B01", reverse=False, model=model)
+        self.assertEqual(gauge.stop.s_mm, 120.)
+        self.assertFalse(edges)
+
+    def test_automatic_clearance_not_in_folded_edge_length(self):
+        state, outline, panels = _sheet()
+        model = BackgaugeModel2D(10, 4, {}, automatic=True, edge_clearance_mm=2.)
+        gauge, edges = _gauged_pose(state, outline, panels, "B01", reverse=False, model=model)
+        self.assertAlmostEqual(gauge.stop.s_mm, 91.5625229793)
+        state.set_angle("B01", -60.)
+        self.assertEqual(folded_edge_length(state, "B01", edges), 90.24)

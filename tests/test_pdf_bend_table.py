@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 import unittest
 
-from freecad.bendseq.ui.pdf_bend_table import bend_tables, _outside_flange
+from freecad.bendseq.ui.pdf_bend_table import bend_tables, gauge_only_tables
 from freecad.bendseq.ui.pdf_export_options import PdfOptions
 
 
@@ -13,12 +13,6 @@ class BendTableTest(unittest.TestCase):
         self.bends = dict(A=bend(23.65), B=bend(70.95))
         self.session = NS(fold_state=NS(bends=self.bends), unfold_data=NS(thickness_mm=1.5),
                           panel_build=NS(outline_vertices_xy=((0,0),(150,0),(150,50),(0,50))))
-
-    def test_outside_edge_and_between_bends(self):
-        self.assertEqual(_outside_flange(self.session, "A"), (25.0, (None,)))
-        self.assertEqual(_outside_flange(self.session, "B"), (50.0, ("A",)))
-        self.bends["A"].bend_zone = None
-        self.assertIsNone(_outside_flange(self.session, "B"))
 
     def test_pages_assignments_and_visibility(self):
         ops = [NS(operation_id=str(i), bend_id="A", target_angle_deg=-47) for i in range(16)]
@@ -38,36 +32,23 @@ class BendTableTest(unittest.TestCase):
         self.assertNotIn("Punch", html)
         self.assertIn("23.65", html)
 
-    def test_opt_in_marks_dimension_and_endpoint_without_hiding_stop(self):
-        from math import radians
+    def test_both_dimensions_and_staged_measurements(self):
         from freecad.bendseq.ui.localization import tr
-
-        # Sirmi toe: visible DXF spans, thickness 1.5, inside radius 1, K=0.31.
-        zone = NS(fold_angle_deg=60, outer_radius_mm=2.5,
-                  bend_allowance_mm=radians(60) * (1 + 1.5 * .31))
-        axes = {"L": -83.6964975756, "A": -14.3236965333, "B": 14.3236965333,
-                "R": 83.6964975756}
-        session = NS(
-            fold_state=NS(bends={bid: NS(axis_xyz=((x, -12.5, 0), (x, 12.5, 0)), bend_zone=zone)
-                                 for bid, x in axes.items()}),
-            unfold_data=NS(thickness_mm=1.5),
-            panel_build=NS(outline_vertices_xy=((-103.8862195126, -12.5), (103.8862195126, -12.5),
-                                                (103.8862195126, 12.5), (-103.8862195126, 12.5))),
-        )
-        ops = [NS(operation_id=bid, bend_id=bid, target_angle_deg=60) for bid in ("A", "L")]
+        ops = [NS(operation_id=f"A.{i}", bend_id="A", target_angle_deg=angle)
+               for i, angle in enumerate((30, 60), 1)]
         options = PdfOptions()
-        args = (session, "Sirmi toe", ops, ["89.56", "20.19*"], None,
-                {}, [], options, None, None, {}, lambda _: "Up")
-        default = next(bend_tables(*args))
-        self.assertIn("20.19*", default)
-        self.assertNotIn(tr("pdf_outside"), default)
-        self.assertNotIn(tr("pdf_flange_note"), default)
-        options.content["calculated_flange"] = True
-        shown = next(bend_tables(*args))
-        self.assertIn("20.19*", shown)
-        self.assertIn("30.00<br>↔ B", shown)
-        self.assertIn("20.87<br>↔ " + tr("pdf_flange_edge"), shown)
-        self.assertIn(tr("pdf_flange_note"), shown)
+        stops = ["89.56*", "89.22*"]
+        args = (self.session, "Sirmi toe", ops, stops, None, {}, [], options,
+                None, None, {}, lambda _: "Up")
+        html = next(bend_tables(*args, folded_lengths=[89.80, 90.24]))
+        for needle in ("89.56*", "89.80", "90.24", tr("pdf_flange_note")):
+            self.assertIn(needle, html)
+        self.assertIn("90.24", next(gauge_only_tables(ops, stops, [89.80, 90.24])))
+        options.content["folded_edge_length"] = False
+        html = next(bend_tables(*args, folded_lengths=[89.80, 90.24]))
+        self.assertIn("89.56*", html)
+        self.assertNotIn("90.24", html)
+        self.assertNotIn(tr("pdf_flange_note"), html)
 
     def test_flat_line_colors_follow_first_use(self):
         from freecad.bendseq.ui.pdf_bend_table import bend_colors
