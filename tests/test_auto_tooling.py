@@ -179,6 +179,11 @@ class AutoToolingTest(unittest.TestCase):
                              [(2.5, 0), (5, 0)])
             self.assertEqual([auto._shortfalls(x, 175) for x in variants((0, 2.5))], [(0, 2.5)])
             self.assertEqual(len(variants((5, 2.5))), 5)
+            for x1, x2 in ((-87.5, -84), (84, 87.5)):
+                targets = auto._end_targets([dict(tool="punch", overlap_bbox_xyz_mm=dict(
+                    xmin=x1, xmax=x2))], 175)
+                ranked = auto._shorter_setups(setup, 175, (5, 0), NS(centres_mm=(0,)), targets)
+                self.assertEqual([x.length_override_mm for x in ranked], [165, 170])
 
     def test_short_candidate_requires_its_own_clear_screen(self):
         from dataclasses import replace
@@ -198,6 +203,32 @@ class AutoToolingTest(unittest.TestCase):
                 lambda *args: None, limits=(5, 0))
         self.assertEqual(trials, [None, 48, 45])
         self.assertEqual(auto._shortfalls(chosen["B02"], 50), (2.5, 0))
+        self.assertFalse(errors or blocked)
+
+    def test_later_locked_punch_guides_earlier_free_choice(self):
+        p1, p2, die = self.tools
+        first = ToolingSetup2D(punch=p1, die=die)
+        second = ToolingSetup2D(punch=p2, die=die)
+        plan = auto._minimize_changes(self.steps, {"B02": [first, second], "B01": [second]})
+        self.assertIs(plan["B02"], second)
+        self.assertIs(plan["B01"], second)
+
+    def test_shorter_supported_stock_after_no_full_layout(self):
+        punch, _, die = self.tools
+        punch.source_file = "P.FCStd"
+        def layout(tool, size, **kwargs):
+            return ((45, "", 0),) if tool is punch and size == 45 else ()
+        report = dict(samples=15, pending=[], unresolved=[], findings=[], conditional_findings=[])
+        with patch("freecad.bendseq.core.kinematics2d.virtual_segments.inventory", return_value=("LOADED", "", [])), \
+                patch("freecad.bendseq.core.kinematics2d.virtual_segments.layout", side_effect=layout), \
+                patch("freecad.bendseq.core.kinematics2d.segment_assembly_planner.read_inventory",
+                      return_value=[dict(length_mm=45, quantity=1)]), \
+                patch.object(auto, "screen_mesh_sequence", return_value=report) as screen:
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps[:1], [punch, die], 30, .001,
+                lambda *args: None, clamps=NS(centres_mm=(0,)), limits=(2.5, 0))
+        self.assertEqual(screen.call_count, 1)
+        self.assertEqual(chosen["B02"].length_override_mm, 45)
         self.assertFalse(errors or blocked)
 
     def test_retry_then_reuse_in_manual_order(self):

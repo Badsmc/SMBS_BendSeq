@@ -63,7 +63,22 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
     return setup
 
 
-def _shorter_setups(setup, length, limits, clamps):
+def _end_targets(findings, length):
+    """Rank centred spans by the inner edge of a one-sided overlap."""
+    targets = {}
+    for hit in findings:
+        kind = hit.get("tool")
+        box = hit.get("overlap_bbox_xyz_mm") or {}
+        lo, hi = box.get("xmin"), box.get("xmax")
+        if kind not in ("punch", "die") or lo is None or hi is None or lo <= 0 <= hi:
+            continue
+        span = 2 * min(abs(lo), abs(hi))
+        if 0 < span < length:
+            targets[kind] = min(span, targets.get(kind, length))
+    return targets
+
+
+def _shorter_setups(setup, length, limits, clamps, targets=None):
     """Centred stock only. Every returned combination still needs a full screen."""
     from ..core.kinematics2d.segment_assembly_planner import read_inventory, _segment_combinations
     from ..core.kinematics2d.virtual_segments import layout
@@ -73,9 +88,17 @@ def _shorter_setups(setup, length, limits, clamps):
     for index, (tool, limit) in enumerate(zip((setup.punch, setup.die), limits)):
         sizes = [(length, setup.virtual_segments[index])]
         options.append(sizes)
+        kind = "die" if index else "punch"
+        def log_sizes(reason):
+            debug_event("AUTO_TOOLING_LENGTH_OPTIONS", kind=kind, tool=tool.tool_id,
+                        reason=reason, limit_per_side_mm=limit, bend_mm=length,
+                        target_span_mm=(targets or {}).get(kind),
+                        available_mm=[size for size, _ in sizes[1:]])
         if limit <= 0 or not getattr(tool, "source_file", None):
+            log_sizes("DISABLED" if limit <= 0 else "NO_SOURCE")
             continue
         if index == 0 and not getattr(clamps, "centres_mm", ()):
+            log_sizes("NO_CLAMPS")
             continue
         stock = read_inventory(relocated_path(tool.source_file))
         combos, limited = _segment_combinations(stock, length, 0, shortfall_mm=2*limit)
@@ -88,6 +111,12 @@ def _shorter_setups(setup, length, limits, clamps):
             parts = layout(tool, size, punch=index == 0, clamps=clamps if index == 0 else None)
             if parts and abs(sum(part[0] for part in parts)-size) <= 1e-6:
                 sizes.append((size, parts))
+        log_sizes("AVAILABLE" if len(sizes) > 1 else "NO_SUPPORTED_STOCK_IN_RANGE")
+    # Keep every fallback. A bounding box is only a hint, never a clearance test.
+    for kind, sizes in zip(("punch", "die"), options):
+        target = (targets or {}).get(kind)
+        if target:
+            sizes.sort(key=lambda item: (item[0] >= target, -item[0]))
     for punch, upper in options[0]:
         for die, lower in options[1]:
             if punch == die == length:
@@ -107,15 +136,53 @@ def select_tools(*args, **kwargs):
     return run_inline(_selection_steps(*args, **kwargs))
 
 
+def _minimize_changes(steps, choices):
+    """Dynamic programming over screened candidates. Gaps split the plan."""
+    plan = {}
+    frontier = []
+    def finish():
+        if frontier:
+            node = min(frontier, key=lambda entry: entry[0])
+            while node:
+                _, op, setup, node = node
+                plan[op] = setup
+
+    for step in steps:
+        op = step.operation_id
+        if not choices.get(op):
+            finish()
+            frontier = []
+            continue
+        row = []
+        for setup in choices[op]:
+            def score(prev):
+                total, dies, flips, lengths = prev[0]
+                prior = prev[2]
+                die = prior.die.tool_id != setup.die.tool_id
+                punch = prior.punch.tool_id != setup.punch.tool_id
+                turn = not punch and punch_angle(prior.punch) != punch_angle(setup.punch)
+                span = (prior.active_bend_length_mm, prior.die_length_override_mm, prior.virtual_segments)
+                changed = span != (setup.active_bend_length_mm, setup.die_length_override_mm, setup.virtual_segments)
+                return total + die + punch, dies + die, flips + turn, lengths + changed
+            prev = min(frontier, key=score) if frontier else None
+            row.append((score(prev) if prev else (0, 0, 0, 0), op, setup, prev))
+        frontier = row
+    finish()
+    return plan
+
+
 def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None, background=False, limits=(0., 0.)):
     run_start = perf_counter()
     totals = {}
     _resources("start")
+    debug_event("AUTO_TOOLING_LIMITS", punch_per_side_mm=limits[0], die_per_side_mm=limits[1],
+                clamp_centres_mm=getattr(clamps, "centres_mm", ()))
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
     short = {d.tool_id: dict(assess_flanges(session, d)["short_bends"]) for d in dies}
     chosen, blocked, incomplete = {}, [], {}
+    choices = {}
     base = getattr(cycle, "manual_tooling", cycle.tooling)
     panel_geometry = PanelGeometry()
     planner = None
@@ -214,6 +281,14 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if setup is not None and source is not punch:
                         setup = replace(setup, punch=punch)
                     if setup is None:
+                        if (not fixed and prepared is None and base.match_active_bend_length
+                                and limits[0] > 0 and failure.get("reason") == "NO_SUPPORTED_PUNCH_LAYOUT"):
+                            from ..core.kinematics2d.virtual_segments import layout
+                            seed = replace(base, punch=punch, die=die, tool_assembly=None,
+                                           punch_section_offsets_xm=(), die_section_offsets_xm=(),
+                                           virtual_segments=((), layout(die, length, punch=False)))
+                            variants = _shorter_setups(seed, length, (limits[0], 0), clamps)
+                            shorter.append((punch, variants, can_reverse))
                         record(punch, die, failure["reason"], failure)
                         if stock_failures is not None:
                             stock_failures[op] = length
@@ -249,6 +324,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     debug_event("AUTO_TOOLING_SCREEN", operation=op, punch=punch.tool_id,
                                 die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
                                 rejected_early=rejected_early,
+                                model_span_mm=report.get("model_span_mm", {}),
                                 shortfall_per_side_mm=_shortfalls(setup, length),
                                 reused_sheet_poses=sheet_samples.hits - previous_hits,
                                 reused_clear_die_samples=sheet_samples.skips["die"] - previous_skips["die"],
@@ -280,7 +356,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         conditional_example = (setup, hits)
                     if (not fixed and prepared is None and setup.match_active_bend_length
                             and any(limits) and op not in chosen):
-                        shorter.append((punch, _shorter_setups(setup, length, limits, clamps), can_reverse))
+                        targets = _end_targets(report["findings"], length)
+                        debug_event("AUTO_TOOLING_LENGTH_RETRY", operation=op, punch=punch.tool_id,
+                                    die=die.tool_id, target_span_mm=targets)
+                        shorter.append((punch, _shorter_setups(setup, length, limits, clamps, targets), can_reverse))
                     if can_reverse:
                         flipped = oriented_punch(punch, not punch.punch_reversed)
                         queue.appendleft((flipped, replace(setup, punch=flipped), False))
@@ -288,6 +367,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     continue
                 record(punch, die, "CLEAR")
                 die_options.append(punch)
+                choices.setdefault(op, []).append(setup)
                 # Rank only clear pairs. Keep the preferred die on ties.
                 if (op not in chosen or
                         sum(map(bool, setup.virtual_segments)) >
@@ -302,16 +382,26 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             example = conditional_example
         if example is not None and rejected is not None:
             rejected[op] = example
-        if op in chosen:
-            debug_event("AUTO_TOOLING_SELECTED", operation=op, punch=preferred.punch.tool_id,
-                        die=preferred.die.tool_id, punch_angle_deg=punch_angle(preferred.punch))
-        else:
+        if op not in chosen:
             if example is not None and previews is not None:
                 previews[op] = example
             if error:
                 incomplete[op] = error
             else:
                 blocked.append(op)
+    # Preserve stock coverage and avoid introducing a shortfall for fewer changes.
+    for op, best in chosen.items():
+        def rank(candidate):
+            size = candidate.active_bend_length_mm or 0
+            return (sum(map(bool, candidate.virtual_segments)), candidate.length_override_mm,
+                    candidate.die_length_override_mm, size)
+        choices[op] = [candidate for candidate in choices[op] if rank(candidate) == rank(best)]
+    chosen.update(_minimize_changes(steps, choices))
+    for op, selected in chosen.items():
+        debug_event("AUTO_TOOLING_SELECTED", operation=op, punch=selected.punch.tool_id,
+                    die=selected.die.tool_id, punch_angle_deg=punch_angle(selected.punch),
+                    punch_mm=selected.active_bend_length_mm,
+                    die_mm=selected.die_length_override_mm or selected.active_bend_length_mm)
     if totals:
         elapsed = perf_counter() - run_start
         debug_event("AUTO_TOOLING_PROFILE", elapsed_seconds=elapsed, stage_seconds=totals,

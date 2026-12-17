@@ -508,6 +508,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     fallback = getattr(preview_cycle, "manual_tooling", preview_cycle.tooling)
     tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
     tool_cache = {}
+    model_spans = {}
     finished, findings, unresolved = [], [], []
     unassigned = []
     unconfirmed_crossings = 0
@@ -553,6 +554,11 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 tool_cache[cache_key] = yield from _native_tool_trees(
                     tooling, virtual_length, check_budget, start + budget_seconds)
             tools = tool_cache[cache_key]
+            if profile:
+                for kind, (tool, _) in tools.items():
+                    box = getattr(tool.machine_shape, "BoundBox", None)
+                    if box is not None:
+                        model_spans[kind] = float(box.XLength)
             if virtual_length is not None:
                 from .virtual_segments import cutouts as selected_cutouts, layout
                 saved = getattr(tooling, "virtual_segments", ())
@@ -741,6 +747,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     except Exception as exc:
         reason = f"{type(exc).__name__}: {exc}"
     return {
+        "model_span_mm": model_spans,
         "completed": finished, "pending": [op for op in order if op not in finished],
         "unassigned": unassigned,
         "findings": findings, "unresolved": unresolved,
