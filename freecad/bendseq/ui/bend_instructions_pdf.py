@@ -21,7 +21,8 @@ from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValida
 from freecad.bendseq.core.kinematics2d.coupled_kinematics_2d import CoupledAirBendingKinematics
 from .pdf_backgauge import PdfGauge, gauge_for_pdf
 from .pdf_folded_dimension import (
-    folded_edge_length, folded_edge_span, folded_length_text, locate_gauged_edges,
+    folded_edge_length, folded_length_text, formed_flange_extent,
+    gauged_flange_extent, locate_gauged_edges,
 )
 from freecad.bendseq.core.kinematics2d.machine_pose_contract import bend_support_plane_zm, compute_machine_pose
 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import native_tool_meshes
@@ -378,7 +379,7 @@ def _notice(message, *, confirmed=False):
 
 
 def _operation_html(index, total, operation, initial_angle, reverse, details, options,
-                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False, edge_span=False):
+                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False):
     target = operation.target_angle_deg
     html = (f'<table width="100%" cellspacing="0" cellpadding="8"><tr>'
             f'<td bgcolor="#105fb7" width="22%" align="center" style="color:white;font-size:21px">'
@@ -427,8 +428,7 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
     if paired:
         html += '</tr></table>'
     if options.includes("folded_edge_length"):
-        note_key = "pdf_edge_span_note" if edge_span else "pdf_flange_note"
-        html += f'<p class="muted">{escape(tr(note_key))}</p>'
+        html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
     if section_note:
         html += f'<p class="muted">{escape(section_note)}</p>'
     return html + f'<p class="muted">{escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))}</p>'
@@ -762,7 +762,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
     gauges = []
     folded_lengths = []
-    folded_spans = []
     include_flange = options.includes("folded_edge_length")
     mark("setup")
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
@@ -775,6 +774,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         outer_radius = state.bends[bid].bend_zone.outer_radius_mm
         station = getattr(tooling, "station_xm_mm", 0.)
         gauged_edges = ()
+        flange_extent = None
         try:
             placement = compute_machine_pose(state, bid, phase="APPROACH",
                                              support_plane_zm=outer_radius, reverse_axis=reverse,
@@ -791,6 +791,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if include_flange and stop_info.stop is not None:
             gauged_edges = locate_gauged_edges(state, session.panel_build.outline_vertices_xy,
                                              before, placement, stop_info, model)
+            if not gauged_edges:
+                flange_extent = gauged_flange_extent(state, bid, before, placement, stop_info, model)
         if is_debug_log_enabled():
             debug_event("PDF_BACKGAUGE_DISTANCE", operation=operation.operation_id,
                         s_mm=stop_info.stop.s_mm if stop_info.stop is not None else None,
@@ -811,14 +813,12 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             stroke = 0.0
         state.set_angle(bid, operation.target_angle_deg)
         folded_length = folded_edge_length(state, bid, gauged_edges) if include_flange else None
+        if folded_length is None and flange_extent is not None:
+            folded_length = formed_flange_extent(state, bid, flange_extent)
         folded_lengths.append(folded_length)
-        span = None
-        if include_flange and folded_length is None:
-            span = folded_edge_span(state, bid, session.panel_build.outline_vertices_xy,
-                                    session.panel_vertices_xy)
-        folded_spans.append(span)
         if include_flange and is_debug_log_enabled():
-            debug_event("PDF_FOLDED_EDGE_LENGTH", operation=operation.operation_id, length_mm=folded_length, edge_span_mm=span,
+            debug_event("PDF_FOLDED_EDGE_LENGTH", operation=operation.operation_id, length_mm=folded_length,
+                        formed_return=flange_extent is not None,
                         gauged_panels=sorted({str(panel) for panel, _ in gauged_edges}))
         if not cards:
             continue
@@ -906,9 +906,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],
                                                         segment_text=options.includes("segment_text"))))
         details.append((tr("pdf_stop_distance"), stop_info.card_value()))
-        if span is not None:
-            details.append((tr("pdf_edge_span"), f"W = {span:.2f} {tr('unit_mm')}"))
-        elif include_flange:
+        if include_flange:
             value = folded_length_text(folded_length)
             details.append((tr("pdf_outside"), f"L = {value} {tr('unit_mm')}" if folded_length is not None else value))
         start = index - index % positions_per_page
@@ -919,7 +917,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, card_options,
                                conditional=mark_label(marks, tr) if marks else "", hits=operation_hits,
                                rejected_tool=operation.operation_id in rejected,
-                               section_note=section_note, warnings=card_warnings, wide=wide, edge_span=span is not None)
+                               section_note=section_note, warnings=card_warnings, wide=wide)
         pages.append((html, (x, y, width, height), 1000 if wide else 670))
     mark("operation_cards")
     collision_pages = []
@@ -955,12 +953,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         drawing = Path(suggested_pdf_path(workspace)).stem
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
                                     diagrams, options, qt_core, gui, _COLORS, _bend_direction,
-                                     folded_lengths=folded_lengths, folded_spans=folded_spans))
+                                     folded_lengths=folded_lengths))
 
     if not reference and not pages:
         from .pdf_bend_table import gauge_only_tables
-        gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else (),
-                                             folded_spans if include_flange else ()))
+        gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else ()))
     else:
         gauge_pages = []
     document.setHtml("<html><body></body></html>")

@@ -109,7 +109,7 @@ def _segment_rows(session, operations, manual, assigned, options):
 
 
 def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams, options,
-                core, gui, colors, direction, *, folded_lengths=(), folded_spans=()):
+                core, gui, colors, direction, *, folded_lengths=()):
     thickness = getattr(session.unfold_data, "thickness_mm", None)
     if not thickness:
         zone = getattr(session.fold_state.bends[operations[0].bend_id], "bend_zone", None)
@@ -136,14 +136,9 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
             (tr("bend_angle"), [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
         rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [escape(gauges[n-1]) for n in numbers]))
-        spans = folded_spans[start:start+len(ops)] if include_flange else ()
-        has_span = any(value is not None for value in spans)
         if include_flange:
             rows.append((tr("pdf_outside") + "<br>L, " + tr("unit_mm"),
                          [folded_length_text(folded_lengths[n-1]) for n in numbers]))
-        if has_span:
-            rows.append((tr("pdf_edge_span") + "<br>W, " + tr("unit_mm"),
-                         [folded_length_text(value) for value in spans]))
         if options.includes("tool_details") and any(lengths):
             rows.append((tr("pdf_manual_length") + ", " + tr("unit_mm"), [
                 f"{value:g}" if value else "—" for value in lengths[start:start+capacity]]))
@@ -173,8 +168,6 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         html += "</table>"
         if include_flange:
             html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
-        if has_span:
-            html += f'<p class="muted">{escape(tr("pdf_edge_span_note"))}</p>'
         if any(gauges[n-1].endswith("*") for n in numbers):
             html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'
         if any(gauges[n-1] == "—" for n in numbers):
@@ -182,36 +175,28 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         yield html
 
 
-def gauge_only_tables(operations, gauges, folded_lengths=(), folded_spans=()):
+def gauge_only_tables(operations, gauges, folded_lengths=()):
     """Keep operator dimensions available even without cards or reference."""
     for start in range(0, len(operations), 16):
         limit = start + 16
         rows = zip(operations[start:limit], gauges[start:limit], strict=True)
         lengths = folded_lengths[start:limit]
-        spans = folded_spans[start:limit]
-        has_span = any(value is not None for value in spans)
         title = tr("pdf_stop_distance")
         html = (f'<h1>{escape(title)}</h1><table width="100%" cellspacing="2" cellpadding="5">'
                 f'<tr bgcolor="#dceafb"><th>{escape(tr("operation"))}</th>'
                 f'<th>S, {escape(tr("unit_mm"))}</th>')
         if lengths:
             html += f'<th>{escape(tr("pdf_outside"))}<br>L, {escape(tr("unit_mm"))}</th>'
-        if has_span:
-            html += f'<th>{escape(tr("pdf_edge_span"))}<br>W, {escape(tr("unit_mm"))}</th>'
         html += "</tr>"
         for i, (op, value) in enumerate(rows):
             html += f'<tr bgcolor="#f0f4f9"><td>{escape(op.operation_id)}</td><td>{escape(value)}</td>'
             if lengths:
                 html += f'<td>{folded_length_text(lengths[i])}</td>'
-            if has_span:
-                html += f'<td>{folded_length_text(spans[i])}</td>'
             html += "</tr>"
         html += "</table>"
         values = gauges[start:limit]
         if lengths:
             html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
-        if has_span:
-            html += f'<p class="muted">{escape(tr("pdf_edge_span_note"))}</p>'
         if any(value.endswith("*") for value in values):
             html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'
         if "—" in values:

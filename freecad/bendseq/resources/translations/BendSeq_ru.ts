@@ -3422,16 +3422,6 @@ Punch end zone: {:.1f} mm</source>
       <translation>Чертёж</translation>
     </message>
     <message>
-      <source>Edge-to-edge after bend</source>
-      <comment>pdf_edge_span</comment>
-      <translation>Между краями после гиба</translation>
-    </message>
-    <message>
-      <source>W: outside-to-outside between the two sheet edges in the section at the bend midpoint. This is not a backgauge setting.</source>
-      <comment>pdf_edge_span_note</comment>
-      <translation>W: наружный размер между двумя торцами в сечении посередине линии гиба. Это не настройка упора.</translation>
-    </message>
-    <message>
       <source>The PDF is empty.</source>
       <comment>pdf_empty</comment>
       <translation>Файл PDF пуст.</translation>
@@ -3457,9 +3447,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Вписать весь станок вместо рабочей зоны</translation>
     </message>
     <message>
-      <source>L is the calculated dimension after this bend, from the theoretical outside corner to the same edge used for S. A dash means that edge or dimension could not be established. Check against the drawing.</source>
+      <source>L: calculated outside dimension after the bend, along the flange to the gauged edge or return. A dash means it could not be established. Check against the drawing.</source>
       <comment>pdf_flange_note</comment>
-      <translation>L — расчётный размер после этого гиба: вдоль наружной плоскости от теоретического угла до той же кромки, что для S. Прочерк — кромка или размер не определены. Сверяйте с чертежом.</translation>
+      <translation>L — расчётный наружный размер после гиба вдоль полки до кромки или уже согнутого отгиба, который касается упора. Прочерк — размер не определён. Сверяйте с чертежом.</translation>
     </message>
     <message>
       <source>Destination folder does not exist.</source>
@@ -3577,9 +3567,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Путь сохранения PDF</translation>
     </message>
     <message>
-      <source>Finished dimension to gauged edge</source>
+      <source>Outside flange on the gauged side</source>
       <comment>pdf_outside</comment>
-      <translation>Размер после гиба до кромки упора</translation>
+      <translation>Наружный размер полки со стороны упора</translation>
     </message>
     <message>
       <source>Overlap volume</source>

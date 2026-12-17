@@ -8,16 +8,21 @@ from freecad.bendseq.core.kinematics2d.machine_pose_contract import compute_mach
 from freecad.bendseq.core.kinematics2d.panel_graph import GraphEdge, PanelGraph
 from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
 from freecad.bendseq.core.kinematics2d.preview_mesh_3d import build_sheet_preview_faces
-from freecad.bendseq.ui.pdf_backgauge import gauge_for_pdf
-from freecad.bendseq.ui.pdf_folded_dimension import folded_edge_length, locate_gauged_edges
+from freecad.bendseq.ui.pdf_backgauge import PdfGauge, gauge_for_pdf
+from freecad.bendseq.ui.pdf_folded_dimension import (
+    folded_edge_length, formed_flange_extent, gauged_flange_extent, locate_gauged_edges,
+)
 
 
 def _rectangle(a, b):
     return ((a, -12.5), (b, -12.5), (b, 12.5), (a, 12.5))
 
 
-def _sheet(t=1.5, k=.31, angle=-60, inner=1., fixed="center", edge=89.5625229793):
-    axes = (("B01", 0., "middle", "center", angle), ("B02", 69.3728010423, "end", "middle", -angle))
+def _sheet(t=1.5, k=.31, angle=-60, inner=1., fixed="center", edge=89.5625229793,
+           pitch=69.3728010423, return_angle=None):
+    if return_angle is None:
+        return_angle = -angle
+    axes = (("B01", 0., "middle", "center", angle), ("B02", pitch, "end", "middle", return_angle))
     graph_edges, zones = [], []
     for bid, x, a, b, fold in axes:
         axis = ((x, 12.5), (x, -12.5))
@@ -97,3 +102,27 @@ class FoldedDimensionTest(TestCase):
         self.assertAlmostEqual(gauge.stop.s_mm, 91.5625229793)
         state.set_angle("B01", -60.)
         self.assertEqual(folded_edge_length(state, "B01", edges), 90.24)
+
+    def test_return_first_then_active_bend_gives_22_not_whole_part_width(self):
+        # Reproduces the B07 -> B03 section independently of the remote panels.
+        pitch = 19.301216618754523
+        state, outline, panels = _sheet(angle=90., pitch=pitch, return_angle=90.,
+                                        edge=pitch + 8.650608309377262)
+        state.set_angle("B02", 90.)
+        placement = compute_machine_pose(state, "B01", phase="APPROACH",
+                                         support_plane_zm=2.5, reverse_axis=True)
+        faces = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=placement)
+        model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
+        s = 20.650608309377262
+        gauge = PdfGauge(BackgaugePosition2D(s, 2.), (-5., 5.), nominal=False)
+        self.assertFalse(locate_gauged_edges(state, outline, faces, placement, gauge, model))
+        extent = gauged_flange_extent(state, "B01", faces, placement, gauge, model)
+        self.assertAlmostEqual(extent, s)
+        for incorrect in (
+            PdfGauge(BackgaugePosition2D(s, 2.), (-5., 5.), nominal=True),
+            PdfGauge(BackgaugePosition2D(s, 2.), (-5., 5.), "Z limit", nominal=False),
+            PdfGauge(BackgaugePosition2D(s+2., 2.), (-5., 5.), nominal=False),
+        ):
+            self.assertIsNone(gauged_flange_extent(state, "B01", faces, placement, incorrect, model))
+        state.set_angle("B01", 90.)
+        self.assertEqual(formed_flange_extent(state, "B01", extent), 22.)

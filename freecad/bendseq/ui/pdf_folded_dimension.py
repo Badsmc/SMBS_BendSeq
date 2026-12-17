@@ -107,53 +107,64 @@ def folded_length_text(value):
     return "—" if value is None else f"{value:.2f}"
 
 
-def _section_ends(zone, outline):
-    """Free ends of the continuous blank section through the bend midpoint."""
-    a, b = zone.axis_xy
-    center = tuple((u + v) / 2 for u, v in zip(a, b))
-    along, across = zone.axis_dir_xy, zone.left_xy
-    coords = []
-    for xy in outline:
-        offset = tuple(v - c for v, c in zip(xy, center))
-        coords.append((_dot(offset, along), _dot(offset, across)))
-    cuts = sorted(s + (t - s) * x / (x - y)
-                  for (x, s), (y, t) in zip(coords, coords[1:] + coords[:1])
-                  if (x > 0) != (y > 0))
-    if len(cuts) % 2:
-        return ()
-    for lo, hi in zip(cuts[::2], cuts[1::2]):
-        if lo < -1e-6 and hi > 1e-6:
-            return tuple(tuple(c + u*d for c, u in zip(center, across)) for d in (lo, hi))
-    return ()
+def gauged_flange_extent(state, bend_id, faces, placement, gauge, model):
+    """Trace the controlling section to the active flange's flat coordinates.
 
-
-def folded_edge_span(state, bend_id, outline, panels):
-    """Outside-to-outside span between terminal faces at the bend midpoint.
-
-    Measure along the line joining the centers of the two folded end faces,
-    extending to the outermost point of each thickness. Use the already
-    folded pose, not the flat width or a machine-axis bounding box.
+    A stop can seat on a previously formed return, not just a cut edge.
+    The entire gauged side moves rigidly relative to the active flange for
+    this single operation. Its projected extent can therefore be measured
+    in the adjoining panel's own frame without treating it as a free edge.
     """
+    if (model is None or not model.automatic or gauge.stop is None
+            or not gauge.stations or gauge.nominal or gauge.note):
+        return None
     bend = state.bends[bend_id]
     zone = bend.bend_zone
-    if zone is None or abs(state.angles[bend_id]) < 1e-7:
+    if zone is None:
         return None
-    ends = _section_ends(zone, outline)
-    if not ends:
+    wanted_s = gauge.stop.s_mm - model.edge_clearance_mm
+    panels = {str(panel): panel for panel in state.transforms}
+    inverse = placement.inverse()
+    sides = set()
+    values = []
+    for x in gauge.stations:
+        rear = gauge_rear_envelope_from_faces(faces, x)
+        if rear is None or abs(wanted_s - rear[0]) > .05:
+            continue
+        rear_s, _ = rear
+        for face in faces:
+            cut = [(u, s, z) for s, u, z in face.vertices]
+            hits = [(s, z) for s, z in slice_polygon_3d_at_x(cut, target_x=x)
+                    if abs(s-rear_s) <= 1e-5]
+            if not hits:
+                continue
+            if face.kind.startswith("panel_"):
+                panel = panels.get(face.identifier)
+            elif face.kind.startswith("zone_") and face.identifier != str(bend_id):
+                other = state.bends.get(face.identifier)
+                panel = other.fixed_panel if other is not None else None
+            else:
+                return None  # The active bend itself is not a flange reference.
+            if panel is None:
+                return None
+            moving_side = panel in bend.moving_subtree
+            sides.add(moving_side)
+            adjacent = bend.moving_panel if moving_side else bend.fixed_panel
+            sign = 1 if moving_side == bend.moving_left else -1
+            for s, z in hits:
+                point = _flat_point(state.transforms[adjacent], inverse.apply((x, -s, z)))
+                values.append(sign * zone.signed_offset(point[:2]))
+    if (len(sides) != 1 or not values or max(values) - min(values) > .05
+            or min(values) <= zone.half_width_mm):
         return None
-    tips = []
-    for xy in ends:
-        owners = [panel for panel in state.transforms
-                  if _on_blank_edge(xy, tuple(panels.get(panel, ())))]
-        if len(owners) != 1:
-            return None  # The end has no unique rigid-panel reference.
-        tf = state.transforms[owners[0]]
-        tips.append(tuple(tf.point((*xy, z)) for z in (0., -zone.thickness_mm)))
-    first, second = tips
-    center_delta = tuple(((c + d) - (a + b))/2 for a, b, c, d in zip(*first, *second))
-    length = hypot(*center_delta)
-    if not isfinite(length) or length <= 1e-7:
+    return max(values)
+
+
+def formed_flange_extent(state, bend_id, extent):
+    """Outside dimension to the gauged extent after this bend."""
+    zone = state.bends[bend_id].bend_zone
+    angle = state.angles[bend_id]
+    if extent is None or zone is None or not 0 < abs(angle) < 180:
         return None
-    direction = tuple(v/length for v in center_delta)
-    span = max(_dot(tuple(v-u for u, v in zip(a, b)), direction) for a in first for b in second)
-    return span if isfinite(span) and span > 0 else None
+    length = extent + zone.arc_start_offset(angle) + zone.outer_radius_mm * tan(radians(abs(angle))/2)
+    return round(length, 2) if isfinite(length) and length > 0 else None
