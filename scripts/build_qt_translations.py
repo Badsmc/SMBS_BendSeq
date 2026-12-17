@@ -14,11 +14,11 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1] / "freecad/bendseq" / "resources/translations"
 # Qt Designer uses the form class as its translation context.
-UI_RU = {
-    "Mesh 3D": "Mesh 3D",
-    "Mesh verification defaults": "\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 Mesh",
-    "Time limit (s)": "\u041b\u0438\u043c\u0438\u0442 \u0432\u0440\u0435\u043c\u0435\u043d\u0438 (\u0441)",
-    "Minimum penetration volume (mm\u00b3)": "\u041c\u0438\u043d\u0438\u043c\u0430\u043b\u044c\u043d\u044b\u0439 \u043e\u0431\u044a\u0451\u043c \u043f\u0440\u043e\u043d\u0438\u043a\u043d\u043e\u0432\u0435\u043d\u0438\u044f (\u043c\u043c\u00b3)",
+UI_KEYS = {
+    "Collision check": "collision_check",
+    "Default settings": "collision_defaults",
+    "Time limit (s)": "time_limit_s",
+    "Minimum penetration volume (mm³)": "minimum_penetration_volume_mm",
 }
 
 
@@ -40,7 +40,8 @@ def generate():
                       '      <translation>' + escape(russian[key]) + '</translation>',
                       '    </message>'])
     lines.extend(['  </context>', '  <context>', '    <name>BendSeqMeshPreferences</name>'])
-    for source, translated in UI_RU.items():
+    for source, key in UI_KEYS.items():
+        translated = russian[key]
         lines.extend(['    <message>', '      <source>' + escape(source) + '</source>',
                       '      <translation>' + escape(translated) + '</translation>',
                       '    </message>'])

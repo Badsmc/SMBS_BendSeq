@@ -157,26 +157,15 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             try:
                 restore_message = self._restore_embedded_smbs_json(doc)
             except StaleGeometryError as exc:
-                from ..ui.localization import interface_language
                 from PySide import QtWidgets
                 _warn("Embedded SMBS state not restored: " + str(exc))
-                ru = interface_language() == "ru"
-                prompt = (
-                    "Геометрия изменилась. Старый план не применён. Разрешить замену "
-                    "старого плана новым при сохранении FCStd? При ответе «Нет» "
-                    "старый план останется в файле, новый план не сохранится."
-                    if ru else
-                    "Geometry changed. The previous plan was not applied. Replace it "
-                    "with the new plan when saving the FCStd? No keeps the old plan "
-                    "and prevents saving the new one."
-                )
+                prompt = tr("stale_plan_prompt")
                 box = QtWidgets.QMessageBox
                 allowed = box.question(self, "PressBrakeSim", prompt + "\n" + str(exc),
                                        box.Yes | box.No, box.No) == box.Yes
                 self._smbs_allow_auto_embed = allowed
                 self._smbs_auto_embed_error = "" if allowed else str(exc)
-                restore_message = (("Новый план будет записан при сохранении FCStd."
-                                    if ru else "Save the FCStd to store the new plan.")
+                restore_message = (tr("stale_plan_save")
                                    if allowed else tr("automatic_json_saving_is_unavailable", error=exc))
                 _desktop_debug_event("FCSTD_STALE_PLAN", reason=str(exc), replace_on_save=allowed)
             except Exception as exc:

@@ -5,6 +5,7 @@ The half-open edge rule preserves concave boundaries and holes. Only
 closed contours are filled; open boundaries remain visibly unfilled.
 """
 from collections import defaultdict
+from freecad.bendseq.ui.localization import tr
 from math import isfinite
 from freecad.bendseq.ui.pdf_export_options import face_layer, visible_faces
 
@@ -110,11 +111,11 @@ def draw_section(painter, core, gui, faces, x, caption, evidence, *, options, le
         painter.setClipRect(left,0,width,270)
         painter.fillRect(core.QRectF(left,0,width,270),gui.QColor("#ffffff"))
         painter.setPen(gui.QColor("#34465a"))
-        painter.drawText(core.QRectF(left+4,3,width-8,18),core.Qt.AlignCenter,f"2D section · X={x:+.2f} mm")
+        painter.drawText(core.QRectF(left+4,3,width-8,18),core.Qt.AlignCenter,f"2D {tr('cross_section')} · X={x:+.2f} {tr('unit_mm')}")
         painter.drawText(core.QRectF(left+4,22,width-8,20),core.Qt.AlignCenter,caption)
         if any(face_layer(f) == "collision" for f in faces) and not any(
                 key[0] == "collision" for key,_ in groups):
-            evidence = "No overlap cut at this plane; see recorded evidence"
+            evidence = tr("pdf_no_cut")
         flags = core.Qt.AlignCenter
         wrap = core.Qt.TextWordWrap
         # PySide6 scoped enums expose .value; PySide2 flags are int-like.
@@ -126,7 +127,7 @@ def draw_section(painter, core, gui, faces, x, caption, evidence, *, options, le
         if not points:
             points = [p for _,paths in groups for path,_ in paths for p in path]
         if not points:
-            painter.drawText(core.QRectF(left+4,50,width-8,170),core.Qt.AlignCenter,"Section unavailable")
+            painter.drawText(core.QRectF(left+4,50,width-8,170),core.Qt.AlignCenter,tr("section_unavailable"))
             return
         xs,zs = zip(*points)
         sx,sz = (min(xs)+max(xs))/2,(min(zs)+max(zs))/2

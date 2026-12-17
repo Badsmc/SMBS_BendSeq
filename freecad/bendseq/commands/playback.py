@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 import traceback
-from freecad.bendseq.ui.localization import tr
+from freecad.bendseq.ui.localization import phase_label, tr, tr_message
 from freecad.bendseq.icon_theme import set_action_icon
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
     debug_event as _desktop_debug_event,
@@ -289,7 +289,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 else:
                     self.session.pause()
                 self._stop_timer()
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return
             self._configure_for_active_bend()
             self._update_tooling_status_label()
@@ -305,12 +305,12 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 if not self.timer.isActive():
                     self.timer.start()
                 self.status.setText(tr("auto_play_bend_timer_ms",
-                                       mode=self.execution_mode.value,
+                                       mode=phase_label(self.execution_mode.value),
                                        bend=self.session.active_bend_id,
                                        timer=self.timer.interval()))
             else:
                 self.status.setText(tr("auto_play_did_not_start_status",
-                                       status=self.session.playback_status.value,
+                                       status=phase_label(self.session.playback_status.value),
                                        reason=self._machine_pose_fault or tr("check_the_sequence_state")))
             _log("Play All started at bend {}".format(self.session.active_bend_id))
 
@@ -360,7 +360,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 else:
                     self.session.pause()
                 self._stop_timer()
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return
             self._configure_for_active_bend()
             self._update_tooling_status_label()
@@ -426,7 +426,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 else:
                     self.session.next_step()
             except SequenceError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return
             self._configure_for_active_bend()
             self._update_tooling_status_label()
@@ -447,7 +447,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 else:
                     self.session.previous_step()
             except SequenceError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return
             self._configure_for_active_bend()
             self._update_tooling_status_label()
@@ -496,7 +496,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             if self.session.playback_status != PlaybackStatus.PLAYING:
                 self._stop_timer()
                 self.status.setText(
-                    tr("auto_play_stopped", status=self.session.playback_status.value)
+                    tr("auto_play_stopped", status=phase_label(self.session.playback_status.value))
                 )
                 return
             now = time.monotonic()
@@ -572,7 +572,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     reason = (
                         tr("occ_collision_angle_ram_z_mm")
                     ).format(
-                        native_hit["bend_id"], hit_phase,
+                        native_hit["bend_id"], phase_label(hit_phase),
                         float(native_pose["signed_angle_deg"]),
                         float(native_pose["ram_z_mm"]),
                         tr("saved_occ_frame_displayed_in_coin3d")
@@ -596,7 +596,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     self._update_3d_preview(force=True)
                     self._finish_motion_trace("PLAYBACK_COMPLETED")
                     self.status.setText(tr("auto_play_completed_bends",
-                                           mode=self.execution_mode.value,
+                                           mode=phase_label(self.execution_mode.value),
                                            count=len(self.session.bend_order),
                                            warning=(tr("manual_preview_without_collision_checks")
                                                     if self._manual_preview_unverified else "")))
@@ -610,8 +610,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     )
                     self.status.setText(
                         tr("auto_play_bend_angle_ms",
-                            mode=self.execution_mode.value,
-                            phase=phase,
+                            mode=phase_label(self.execution_mode.value),
+                            phase=phase_label(phase),
                             bend=self.session.active_bend_id,
                             angle=self.session.current_angle_deg,
                             timer=self.timer.interval(),

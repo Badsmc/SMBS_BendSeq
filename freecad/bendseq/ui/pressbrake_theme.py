@@ -1,7 +1,9 @@
 """Presentation helpers scoped to BendSeq widgets, using the active Qt palette."""
 from __future__ import annotations
 
-from freecad.bendseq.ui.localization import language_metadata
+from functools import lru_cache
+
+from freecad.bendseq.ui.localization import interface_language, language_metadata, tr
 
 OUTER_MARGIN = 8
 SECTION_PADDING = 10
@@ -61,9 +63,31 @@ def style_tabs(tabs):
     bar.setDrawBase(False)
 
 
+@lru_cache(maxsize=16)
+def _status_prefixes(language):
+    # Match the translated start of a message, never arbitrary tool names.
+    groups = (
+        ("error", "Error", ("error", "invalid_configuration", "auto_tooling_failed", "confirmed_collisions")),
+        ("unverified", "Unverified", ("unverified_5f496335", "collisions_not_checked")),
+        ("warning", "Warning", ("warning", "shortfall_warning", "the_check_is_incomplete",
+                                "conditional_end_zone_overlaps", "conditional", "not_checked")),
+        ("running", "Running", ("checking_for_collisions", "calculating", "working")),
+        ("success", "Ready", ("completed", "auto_tooling_ok", "no_collisions_found_at_the_checked_positions")),
+    )
+    return tuple((state, label, tuple(tr(key, language=language).split("{", 1)[0].strip().casefold()
+                                     for key in keys))
+                 for state, label, keys in groups)
+
+
 def classify_status(message: str) -> tuple[str, str]:
     """Conservative visual classification, never infer physical safety."""
     raw = str(message or "")
+    language = interface_language()
+    text = raw.strip().casefold()
+    text = text.removeprefix(tr("collision_check", language=language).casefold() + " · ")
+    for state, label, prefixes in _status_prefixes(language):
+        if any(prefix and text.startswith(prefix) for prefix in prefixes):
+            return state, label
     upper = raw.upper()
     lower = raw.lower()
     tokens = language_metadata("ru").get("status_tokens", {})

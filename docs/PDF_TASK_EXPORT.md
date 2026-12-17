@@ -15,14 +15,14 @@ the native file picker. Existing files require a second explicit Generate click.
   the real section geometry and removes distinct segment colors/seam strokes.
 - Working-area crop (default) or full-machine fit. Settings persist in QSettings;
   export does not change live tooling, visibility or motion.
-- Collision evidence is optional and comes only from a matching Mesh result.
+- Collision evidence is optional and comes only from a matching collision check result.
   A separate page reconstructs the recorded sampled workpiece pose and ram Z.
   The last retained exact confirmed intersection can be tessellated; other
   findings show the reported overlap bounding box, explicitly labeled.
   Conditional findings are labeled. No new collision test is run. No matching
   findings is not a clearance verdict. Backgauge is omitted on these pages
   because its exact sample position is not saved.
-- The document stays English; UI uses the FreeCAD language.
+- Operator sheets and the export panel use the current FreeCAD interface language. Tool names, operation IDs and drawing names are preserved.
 
 Headless tests cover configuration, alpha/visibility, crop, AABB coordinates,
 stale evidence and legacy startup. Real FreeCAD/Qt PDF rendering, transparency
@@ -30,7 +30,7 @@ appearance, and TaskPanel lifecycle still need interactive acceptance.
 
 ## Grouped collision evidence
 
-Mesh Tasks offers By bend (default) or Exact sample. Each staged operation is
+The Collision check task offers By bend (default) or Exact sample. Each staged operation is
 separate. The grouped reference is the largest confirmed finding, or largest
 conditional finding if none confirmed. Recorded AABB corners are transferred
 through source and reference panel rigid transforms; changed deformable bend
@@ -38,4 +38,4 @@ zones are marked as whole components, not invented exact overlaps. Red is
 confirmed, orange conditional. The map is not simultaneous collision geometry.
 Part and tool transparency controls affect collision viewing only. PDF export
 uses the same grouping by default, lists each finding, and can be switched to
-individual samples. The Mesh checking algorithm is unchanged.
+individual samples. The collision checking algorithm is unchanged.

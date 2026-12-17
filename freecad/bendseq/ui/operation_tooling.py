@@ -105,7 +105,7 @@ def show_editor(panel, step, core, gui, qt, embed):
     spin.setObjectName("SMBS_OperationLength")
     spin.setDecimals(2)
     spin.setRange(.01, max(100000., length))
-    spin.setSuffix(" mm")
+    spin.setSuffix(" " + tr("unit_mm"))
     override = current.length_override_mm
     spin.setValue(override or length)
     follow.setChecked(override is None)
@@ -117,7 +117,7 @@ def show_editor(panel, step, core, gui, qt, embed):
     die_spin.setObjectName("SMBS_OperationDieLength")
     die_spin.setDecimals(2)
     die_spin.setRange(0, max(100000., length))
-    die_spin.setSuffix(" mm")
+    die_spin.setSuffix(" " + tr("unit_mm"))
     die_spin.setSpecialValueText("= " + tr("punch"))
     die_spin.setValue(current.die_length_override_mm or 0)
 

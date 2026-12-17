@@ -16,7 +16,7 @@ from freecad.bendseq.ui.pdf_export_options import (
 from freecad.bendseq.ui.pdf_cross_section import draw_section, section_x
 from freecad.bendseq.ui.tool_segment_display import profile_faces, marked_sections, mark_label, punch_marks, segment_color, suggested_sections
 from freecad.bendseq.ui.coin3d_machine import CLAMP_HEIGHT_MM, load_frame_meshes, load_gauge_mesh
-from freecad.bendseq.ui.localization import tr as _translate, tr_message
+from freecad.bendseq.ui.localization import phase_label, tr, tr_message
 from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValidatorError, load_clamp_config
 from freecad.bendseq.core.kinematics2d.coupled_kinematics_2d import CoupledAirBendingKinematics
 from freecad.bendseq.core.kinematics2d.gauge_preview import (
@@ -33,13 +33,16 @@ from freecad.bendseq.core.kinematics2d.preview_mesh_3d import (
 from freecad.bendseq.core.kinematics2d.staged_orientation import reverse_axis_for_operation
 
 
-def tr(source, **values):
-    """Operator PDFs use English independently of the FreeCAD interface."""
-    return _translate(source, language="en", **values)
-
-
 def _stage_name(operation):
-    return {"SINGLE": "Bend", "PREBEND": "Prebend", "FINISH": "Finish bend"}[operation.kind]
+    return tr({"SINGLE": "bend", "PREBEND": "prebend", "FINISH": "finish_bend"}[operation.kind])
+
+
+def _tool_name(value):
+    return tr(value) if value in ("punch", "die") else str(value)
+
+
+def _counts(confirmed, total):
+    return f"{tr('pdf_confirmed')}: {confirmed} · {tr('pdf_conditional')}: {total-confirmed}"
 
 
 def suggested_pdf_path(workspace):
@@ -161,7 +164,7 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
                 painter.drawText(core.QRectF(offset, 2, width, 20), core.Qt.AlignCenter, active_bend)
         if section_inset:
             painter.setClipping(False)
-            draw_section(painter, core, gui, *(section or (faces, 0.0, "Nominal pose", "")),
+            draw_section(painter, core, gui, *(section or (faces, 0.0, tr("pdf_nominal"), "")),
                          options=options, left=354, width=246)
     finally:
         painter.end()
@@ -229,7 +232,7 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
         return "—"
     title = tool.name if tool.name == tool.tool_id else f"{tool.name} ({tool.tool_id})"
     if getattr(setup, "die_length_override_mm", None) is not None and kind == "die":
-        title += f" · {setup.die_length_override_mm:g} mm"
+        title += f" · {setup.die_length_override_mm:g} {tr('unit_mm')}"
     if kind == "punch" and getattr(tool, "punch_reversed", False):
         title += " · 180°"
     if not segment_text or (segments in ("", "—") and not getattr(setup, "virtual_segments", ())):
@@ -238,7 +241,7 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     selected = getattr(setup, "virtual_segments", ())
     if selected:
         parts = selected[0 if kind == "punch" else 1]
-        segments = " + ".join(f"{size:g} mm" for size, _, _ in parts) or tr("virtual")
+        segments = " + ".join(f"{size:g} {tr('unit_mm')}" for size, _, _ in parts) or tr("virtual")
     status = tr("applied_layout") if spans else tr("suggested_segments")
     return f"{title} · {status} — {tr(segments)}"
 
@@ -350,7 +353,7 @@ def _flat_pattern_image(session, operations, core, gui):
 def _flat_html(session, operations, core, gui, diagrams):
     image = _flat_pattern_image(session, operations, core, gui)
     diagrams.append(("smbs-flat.png", image))
-    return (f'<h1>Flat pattern · {len(operations)} operations</h1>'
+    return (f'<h1>{tr("pdf_content_flat_pattern")} · {tr("pdf_operations")}: {len(operations)}</h1>'
             f'<p><img width="650" height="{image.height()*650/image.width():.0f}" src="smbs-flat.png"></p>')
 
 
@@ -394,14 +397,14 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
                      f'<td>{escape(value)}</td></tr>')
         html += '</table>'
     if conditional:
-        html += _notice(conditional + " · translucent amber cutout")
+        html += _notice(conditional + " · " + tr("pdf_amber"))
     if hits:
         count = sum(not hit.get("conditional") for hit in hits)
-        source = tr("collision_check") + (" · Rejected tooling" if rejected_tool else "")
-        if any(_sample_phase(h) == "Start of approach" for h in hits):
-            source += " · Overlap at start of approach"
-        html += _notice(f"{source} · Confirmed: {count} · Conditional: {len(hits)-count}"
-                        " · See collision evidence", confirmed=bool(count))
+        source = tr("collision_check") + (" · " + tr("pdf_rejected") if rejected_tool else "")
+        if any(h.get("phase") == "APPROACH" and h.get("fraction") == 0 for h in hits):
+            source += " · " + tr("pdf_initial_overlap")
+        html += _notice(" · ".join((source, _counts(count, len(hits)), tr("pdf_evidence"))),
+                        confirmed=bool(count))
     if warnings:
         html += _notice(" ".join(warnings))
     views = [(key, tr(title)) for key, title in (("before", "setup_before_bending"),
@@ -452,8 +455,8 @@ def _scene_extent(scenes, sheets, axis, options):
 
 def _sample_phase(hit):
     if hit.get("phase") == "APPROACH" and hit.get("fraction") == 0:
-        return "Start of approach"
-    return str(hit.get("phase", ""))
+        return tr("pdf_start")
+    return phase_label(hit.get("phase", ""))
 
 
 def _operation_orientation(workspace, orientations, index, operation):
@@ -462,14 +465,14 @@ def _operation_orientation(workspace, orientations, index, operation):
 
 
 def _sample_caption(hit):
-    status = "Conditional" if hit.get("conditional") else "Collision"
+    status = tr("pdf_conditional") if hit.get("conditional") else tr("collision_951bdd0b")
     return f"{status}: {_sample_phase(hit)} {float(hit.get('angle_deg', 0)):.1f}°"
 
 
 def _sample_evidence_label(box):
     if not box:
-        return "Overlap geometry unavailable"
-    return "Intersection mesh" if box[0].identifier == "overlap_solid" else "Recorded overlap bounds"
+        return tr("pdf_no_geometry")
+    return tr("pdf_solid") if box[0].identifier == "overlap_solid" else tr("pdf_bounds")
 
 
 def _collision_sample_scene(workspace, hit, tooling, options,
@@ -497,7 +500,7 @@ def _collision_sample_scene(workspace, hit, tooling, options,
     box = collision_box_faces(hit.get("overlap_bbox_xyz_mm"))
     # Use the actual confirmed intersection solid when it is retained for
     # this exact sample. Other findings retain only the reported AABB.
-    overlap_label = "Red box: recorded overlap bounding box, not exact intersection solid."
+    overlap_label = tr("pdf_red_bounds")
     latest = getattr(workspace,"_latest_mesh_collision",None)
     if latest and latest[0] == hit:
         try:
@@ -506,11 +509,11 @@ def _collision_sample_scene(workspace, hit, tooling, options,
                                         "collision","overlap_solid") for triangle in triangles)
             if exact:
                 box = exact
-                overlap_label = "Red geometry: tessellated confirmed intersection solid for this sample."
+                overlap_label = tr("pdf_red_solid")
         except _CAD_ERRORS:
             pass
     if not box:
-        overlap_label = "Overlap geometry unavailable; recorded collision metadata only."
+        overlap_label = tr("pdf_no_geometry")
     if hit.get("conditional"):
         box = tuple(replace(face,kind="collision_conditional") for face in box)
     return sheet, axis, (*bed_faces, *mounts, *clamps, *tools), box, overlap_label
@@ -545,10 +548,7 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
             if face.identifier in marks:
                 box.append(replace(face,kind="collision" if marks[face.identifier]==1 else "collision_conditional"))
         box = tuple(box)
-        overlap_label = ("Combined material-attached map: red = confirmed, orange = conditional. "
-                         "Boxes are recorded overlap bounds mapped to a reference pose; "
-                         "whole-component marks are used where the bend zone deforms. "
-                         "Findings did not necessarily occur simultaneously.")
+        overlap_label = tr("pdf_map_note")
     faces = (*machine,*sheet,*box)
     name = f"smbs-collision-{index}.png"
     diagrams.append((name,_diagram(core,gui,faces,_scene_extent((faces,),(sheet,),axis,options),
@@ -557,45 +557,41 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
     if marks:
         overlap_label += " · " + mark_label(marks, tr)
     if hit["operation"] in getattr(workspace, "_collision_preview_tools", {}):
-        overlap_label += " · Rejected tooling"
-    status = "Conditional finding" if hit.get("conditional") else "Confirmed sampled collision"
+        overlap_label += " · " + tr("pdf_rejected")
+    status = tr("pdf_conditional") if hit.get("conditional") else tr("pdf_confirmed")
     if options.group_collisions and group:
         return _finding_tables(group, hit, name, overlap_label)
-    return [f'<h1>Collision evidence · {escape(str(hit["operation"]))}</h1>'
+    return [f'<h1>{tr("pdf_evidence")} · {escape(str(hit["operation"]))}</h1>'
             + _notice(status, confirmed=not hit.get("conditional")) +
-            f'<p>{escape(_sample_phase(hit))} · {escape(str(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
-            f'<p>Overlap volume: {float(hit["occ_overlap_volume_mm3"]):.6g} mm³ · Ram Z: {float(hit["ram_z_mm"]):.3f} mm</p>'
+            f'<p>{escape(_sample_phase(hit))} · {escape(_tool_name(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
+            f'<p>{tr("pdf_overlap")}: {float(hit["occ_overlap_volume_mm3"]):.6g} {tr("unit_mm")}³ · {tr("pdf_ram")}: {float(hit["ram_z_mm"]):.3f} {tr("unit_mm")}</p>'
             f'<p><img width="600" height="270" src="{name}"></p>'
-            f'<p>{escape(overlap_label)} Sheet pose is the recorded collision check sample; '
-            'tooling uses the available native mesh or profile preview. '
-            'Backgauge omitted: its exact sample pose is not recorded. '
-            'Sampled findings do not certify continuous collision clearance.</p>']
+            f'<p>{escape(overlap_label)} {escape(tr("pdf_sample_note"))} '
+            f'{escape(tr("pdf_clearance_note"))}</p>']
 
 
 def _finding_tables(group, hit, name, overlap_label):
     """Repeat the combined map and distinguish totals from each page's findings."""
     count = sum(not h.get("conditional") for h in group)
-    summary = _notice(f"All samples · Confirmed: {count} · Conditional: {len(group)-count}",
-                      confirmed=bool(count))
+    summary = _notice(tr("pdf_all_samples") + " · " + _counts(count, len(group)), confirmed=bool(count))
     sheets = []
     for start in range(0, len(group), 10):
         end = min(start+10, len(group))
-        html = (f'<h1>Collision map · {escape(str(hit["operation"]))}</h1>' + summary +
-                f'<p>Reference pose · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
+        html = (f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
+                f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
                 f'<p align="center"><img width="640" height="288" src="{name}"></p>'
                 f'<p class="muted">{escape(overlap_label)}</p>'
-                f'<h2>Findings {start+1}–{end} of {len(group)}</h2>'
-                '<table cellspacing="0" cellpadding="5" width="100%"><tr><th>No.</th><th>Phase</th>'
-                '<th>Tool</th><th>Component</th><th>Finding</th><th>mm³</th></tr>')
+                f'<h2>{tr("pdf_findings")} {start+1}–{end} / {len(group)}</h2>'
+                f'<table cellspacing="0" cellpadding="5" width="100%"><tr><th>№</th><th>{tr("pdf_phase")}</th>'
+                f'<th>{tr("tool")}</th><th>{tr("pdf_component")}</th><th>{tr("pdf_finding")}</th><th>{tr("unit_mm")}³</th></tr>')
         for i, sample in enumerate(group[start:end], start+1):
             color = "#f2f5f9" if i % 2 else "#ffffff"
-            finding, ink = ("Conditional", "#804500") if sample.get("conditional") else ("Confirmed", "#a12419")
+            finding, ink = (tr("pdf_conditional"), "#804500") if sample.get("conditional") else (tr("pdf_confirmed"), "#a12419")
             html += (f'<tr bgcolor="{color}"><td>{i}</td><td>{escape(_sample_phase(sample))}</td>'
-                     f'<td>{escape(str(sample["tool"]))}</td><td>{escape(str(sample["component"]))}</td>'
+                     f'<td>{escape(_tool_name(sample["tool"]))}</td><td>{escape(str(sample["component"]))}</td>'
                      f'<td style="color:{ink}"><b>{finding}</b></td>'
                      f'<td>{float(sample["occ_overlap_volume_mm3"]):.6g}</td></tr>')
-        sheets.append(html + '</table><p class="muted">Backgauge omitted because its position was not recorded. '
-                      'Sampled findings do not certify continuous clearance.</p>')
+        sheets.append(html + f'</table><p class="muted">{escape(tr("pdf_clearance_note"))}</p>')
     return sheets
 
 
@@ -617,7 +613,8 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
         painter.drawLine(4, height+42, width-4, height+42)
         painter.setPen(gui.QColor("#485e72"))
         painter.drawText(4, height+60, tr("bend_instructions"))
-        painter.drawText(width-115, height+60, f"Page {number} / {total}")
+        footer = f"{tr('pdf_page')} {number} / {total}"
+        painter.drawText(width-painter.fontMetrics().boundingRect(footer).width()-6, height+60, footer)
         painter.translate(0, 36)
         for html, (x, y, w, h), text_width in sheet:
             document.setTextWidth(text_width)
@@ -650,7 +647,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
 
     options = options or PdfOptions(positions_per_page=positions_per_page,large_first=large_first)
     if not options.has_content():
-        raise ValueError("Select at least one PDF section.")
+        raise ValueError(tr("pdf_select_section"))
     positions_per_page,large_first = options.positions_per_page,options.large_first
     if isinstance(positions_per_page, bool) or not isinstance(positions_per_page, int) or not 1 <= positions_per_page <= 10:
         raise ValueError("positions_per_page must be an integer from 1 to 10")
@@ -703,7 +700,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             clamp_height,clamp_depth = config.height_mm,config.depth_mm
         except (OSError, ValueError, ClampValidatorError):
             if options.shows("clamps"):
-                warnings.append("Clamp configuration unavailable.")
+                warnings.append(tr("pdf_missing_clamps"))
 
     # Resolve global virtual stock once per operation, even for table-only exports.
     if manual.match_active_bend_length and (manual.punch or manual.die):
@@ -803,7 +800,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         gauges.append(f"{stop.s_mm:.2f}" if stop is not None else row[4])
         if not options.includes("cards"):
             continue
-        note = " · ".join(tr_message(part, language="en") for part in note.split(" · ") if part.strip())
+        note = " · ".join(tr_message(part) for part in note.split(" · ") if part.strip())
         axis = ((0, -length / 2, 0), (0, length / 2, 0))
         length = tooling.length_override_mm or length
         if not paired:
@@ -844,14 +841,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                     native_by_length=native_by_length)
                 sample_section = ((*sample_machine, *sample_sheet, *box), section_x(hit, box),
                                   _sample_caption(hit), _sample_evidence_label(box))
-                section_note = (f"Right collision section: recorded collision check sample, "
-                                f"{_sample_phase(hit)}, {float(hit.get('angle_deg', 0)):.1f}°; "
-                                f"{len(operation_hits)} finding(s) for this operation. "
-                                "See collision evidence pages for details. "
-                                "The left image remains the nominal operation pose. "
-                                "Backgauge omitted from the recorded sample section.")
+                section_note = (f"{tr('pdf_section_note')} {_sample_caption(hit)} · "
+                                f"{tr('pdf_findings')}: {len(operation_hits)}")
             except _CAD_ERRORS as exc:
-                section_note = f"Recorded collision section unavailable: {exc}. See collision evidence."
+                section_note = f"{tr('section_unavailable')}: {tr_message(exc)}. {tr('pdf_evidence')}"
         card_options = options
         card_warnings = warnings
         if paired and tooling.match_active_bend_length:
@@ -860,7 +853,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if min(length, die_size) < axis_length - 1e-6:
                 card_warnings = [*warnings, tr("shortfall_warning")]
         if not paired:
-            card_warnings = ["Incomplete tooling. Sheet geometry only. Machine motion and clearance are not verified."]
+            card_warnings = [tr("pdf_missing_tools") + ". " + tr("pdf_sheet_only")]
             content = options.content.copy()
             if not options.shows("part"):
                 content.update(before=False, after=False)
@@ -871,8 +864,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if not card_options.includes(label):
                 continue
             name = f"smbs-{index}-{label}.png"
-            section = (faces, 0.0, "Setup" if label == "before" else "Bottom",
-                       "Nominal pose — not a clearance verdict")
+            section = (faces, 0.0, tr("pdf_setup") if label == "before" else tr("pdf_bottom"),
+                       tr("pdf_nominal"))
             # Prefer the after panel, or before if after has been disabled.
             if sample_section is not None and (label == "after" or not options.includes("after")):
                 section = sample_section
@@ -881,13 +874,13 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                              section=section)))
 
         gauge_text = "—" if stop is None else (
-            f"S = {stop.s_mm:.2f} mm · Z = {stop.z_mm:+.2f} mm"
-            + (" · X = " + ", ".join(f"{x:+.2f}" for x in stations) + " mm" if stations else "")
+            f"S = {stop.s_mm:.2f} {tr('unit_mm')} · Z = {stop.z_mm:+.2f} {tr('unit_mm')}"
+            + (" · X = " + ", ".join(f"{x:+.2f}" for x in stations) + " " + tr("unit_mm") if stations else "")
         )
         details = []
         if options.includes("tool_details"):
             if tooling.length_override_mm is not None:
-                details.append((tr("punch") if getattr(tooling, "die_length_override_mm", None) else "Tool length", f"{tooling.length_override_mm:g} mm · virtual"))
+                details.append((tr("punch") if getattr(tooling, "die_length_override_mm", None) else tr("pdf_tool_length"), f"{tooling.length_override_mm:g} {tr('unit_mm')} · {tr('virtual')}"))
             for kind, column in (("punch", -2), ("die", -1)):
                 if options.shows(kind):
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],
@@ -916,8 +909,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             op = hit["operation"]
             tooling = replace(rejected.get(op) or assigned.get(op, manual), visible=True)
             if not _has_pair(tooling):
-                collision_pages.append(f'<h1>Collision evidence · {escape(str(op))}</h1>'
-                                       '<p>Incomplete tooling. Recorded scene unavailable.</p>')
+                collision_pages.append(f'<h1>{tr("pdf_evidence")} · {escape(str(op))}</h1>'
+                                       f'<p>{tr("pdf_missing_tools")}. {tr("pdf_unavailable")}.</p>')
                 continue
             bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
             try:
@@ -926,10 +919,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                     punch_outline=punch_outline,punch_top=punch_top,clamp_spans=clamp_spans,
                     clamp_height=clamp_height,clamp_depth=clamp_depth,native_by_length=native_by_length,group=group))
             except _CAD_ERRORS as exc:
-                collision_pages.append(f'<h1>Sampled collision · {escape(str(hit.get("operation","")))}</h1>'
-                                       f'<p>Evidence image unavailable: {escape(str(exc))}</p>')
+                collision_pages.append(f'<h1>{tr("pdf_evidence")} · {escape(str(hit.get("operation","")))}</h1>'
+                                       f'<p>{tr("pdf_unavailable")}: {escape(tr_message(exc))}</p>')
         if not collision_pages:
-            collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run the collision check to obtain current sampled evidence.</p>')
+            collision_pages.append(f'<h1>{tr("pdf_evidence")}</h1><p>{tr("pdf_no_findings")}</p>')
 
     reference = []
     mark("collision_pages")

@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..icon_theme import set_action_icon
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
-from ..ui.localization import interface_language, tr, tr_message
+from ..ui.localization import interface_language, phase_label, tr, tr_message
 from ..ui.native_preferences import NativePreferences
 
 
@@ -149,7 +149,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             for kind, key, initial in zip(("punch", "die"), SHORT_KEYS, shortfall_limits()):
                 limit = QtWidgets.QDoubleSpinBox()
                 limit.setRange(0., 100000.)
-                limit.setSuffix(" mm")
+                limit.setSuffix(" " + tr("unit_mm"))
                 limit.setValue(initial)
                 limit.valueChanged.connect(lambda value, k=key: changed(value, k))
                 limits.append(limit)
@@ -233,7 +233,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                     ("Sheet", hit["component"], component, (0.7, 0.7, 0.7), 75),
                     ("Tool", tr({"punch": "punch_44f13e39", "die": "die_f5194d67"}[hit["tool"]]),
                      tool, (0.5, 0.6, 0.8), 75),
-                    ("Overlap", f'{hit["operation"]} · {hit["phase"]}',
+                    ("Overlap", f'{hit["operation"]} · {phase_label(hit["phase"])}',
                      common, (1.0, 0.0, 0.0), 0),
                 ):
                     obj = doc.addObject("Part::Feature", name)
@@ -319,10 +319,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 for item in entries:
                     finding = (
                         f"{tr(label)} — {item['operation']}, {tr(tool_names[item['tool']])}, "
-                        f"{item['component']}, {item['phase']}"
+                        f"{item['component']}, {phase_label(item['phase'])}"
                     )
                     if item.get("reason"):
-                        finding += f" — {item['reason']}"
+                        finding += f" — {tr_message(item['reason'])}"
                     findings.append(finding)
             details = tr(
                 "bends_checked_time_s",

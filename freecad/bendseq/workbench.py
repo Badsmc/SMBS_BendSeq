@@ -175,28 +175,8 @@ def _show_manufacturing_disclaimer() -> None:
         app = QtWidgets.QApplication.instance()
         if app is None:
             return
-        if interface_language() == "ru":
-            # Keep all translated text in locale assets, not Python sources.
-            import json
-            from freecad.bendseq.paths import TRANSLATIONS
-            warning = json.loads(
-                (TRANSLATIONS / "ru" / "manufacturing_warning.json").read_text(
-                    encoding="utf-8"
-                )
-            )
-            title, message = warning["title"], warning["message"]
-        else:
-            title = "SMBS BendSeq — Manufacturing Warning"
-            message = (
-                "SMBS BendSeq is an auxiliary tool for preliminary engineering "
-                "assessment, not a certified production-planning system.\n\n"
-                "Before manufacturing, a qualified engineer and/or experienced "
-                "press-brake operator must independently verify the geometry, "
-                "bend sequence, tooling, clearances and machine settings.\n\n"
-                "Results may be inaccurate. No detected collision does not "
-                "guarantee safety or manufacturability. The software is provided "
-                "AS IS, without warranty."
-            )
+        title = "SMBS BendSeq — " + tr("warning")
+        message = tr("manufacturing_notice")
         QtWidgets.QMessageBox.warning(None, title, message)
         _DISCLAIMER_ACKNOWLEDGED = True
     except Exception:

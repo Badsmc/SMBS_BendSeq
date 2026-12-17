@@ -1,6 +1,6 @@
 # SMBS BendSeq · PressBrakeSim 0.2.1
 
-**SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order and select tooling for each operation, and preview the part and tooling in 3D. Use **Mesh 3D** to check the selected sequence for sampled tool collisions.
+**SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order and select tooling for each operation, and preview the part and tooling in 3D. Use **Collision check** to check the selected sequence for sampled tool collisions.
 
 **Version 0.2.1 — public preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
 
@@ -18,7 +18,7 @@
 
 ### Changed
 
-- Simulation, sampled Mesh checks and PDF instructions use the tooling assigned to each operation. Virtual punch layouts check joint positions against clamp locations.
+- Simulation, sampled collision checks and PDF instructions use the tooling assigned to each operation. Virtual punch layouts check joint positions against clamp locations.
 - PDF export works with incomplete or missing tooling. Those operations show the sheet alone. The PDF and the default simulation view now share the same orientation.
 - FreeCAD loads the simulator when needed. Global diagnostic hooks are opt-in and are removed when the workspace closes or the workbench is deactivated.
 
@@ -102,27 +102,27 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
    ```
 
 3. Extract the archive into `Mod/SMBS_BendSeq/`. Keep `package.xml`, the temporary `Init.py` / `InitGui.py` entrypoints and the complete `freecad/` directory inside that folder. The implementation is in `freecad/bendseq`, including its headless `core` and resources. Do not create `freecad/__init__.py`.
-4. Restart FreeCAD and select **PressBrakeSim**. SMBS displays English or Russian according to the FreeCAD language setting.
+4. Restart FreeCAD and select **PressBrakeSim**. The interface and operator PDFs follow the FreeCAD language setting. Supported languages are English, Russian, German, French, Spanish, Italian, Portuguese, Polish, Czech, Dutch, Chinese, Japanese and Korean. Other languages fall back to English.
 
 ## Quick start
 
 1. **Load a flat pattern.** Select a SheetMetal unfold in the model tree and open **Simulation**. For an ASCII DXF, open **DXF flat pattern**, enable the relevant layers, assign angles to the bend lines, and click **Calculate**.
 2. **Set the bend order.** Select the bend lines in order in **Simulation** and review the part orientation at each step.
 3. **Choose tooling.** Run **Auto tooling** after completing the sequence, select a common pair under **Tooling**, or assign a pair to an individual bend.
-4. **Check the setup.** Run **Mesh 3D** and review the findings. Repeat the check after changing the order, tools or lengths.
+4. **Check the setup.** Run **Collision check** and review the findings. Repeat the check after changing the order, tools or lengths.
 5. **Export the PDF.** Select the sections you need in **Tasks**. You can also export a draft before choosing tools.
 
 Optional sample models are hosted outside the addon installation in the [demo parts archive](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts); see the [demo index](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/README.md) for descriptions and collision examples.
 
 ## Collision checks
 
-Open **Mesh 3D** in FreeCAD's **Tasks** panel. Set the time limit in seconds and the minimum penetration volume in mm³, then click **Run Mesh**. If the time limit is reached, review which operations were checked and which are still pending.
+Open **Collision check** in FreeCAD's **Tasks** panel. Set the time limit in seconds and the minimum penetration volume in mm³, then click **Check for collisions**. If the time limit is reached, review which operations were checked and which are still pending.
 
-The PDF export Tasks panel has a **Separate workpiece view** selector: **3D** keeps the existing inset; **2D — Cross-section** slices the placed preview geometry at the middle of the active bend. Enable collision evidence separately to include recorded findings. If the unchanged setup has recorded Mesh findings, the after-bending inset instead shows a section through a representative actual collision sample, with its phase, angle and machine X coordinate. Confirmed findings are red; conditional findings are orange. Exact retained intersection meshes and recorded overlap bounds are explicitly distinguished. Other findings remain in the collision evidence appendix; disable grouping to obtain one page per sample. A nominal section is not evidence of clearance. The left 3D view remains the nominal pose.
+The PDF export Tasks panel has a **Separate workpiece view** selector: **3D** keeps the existing inset; **2D — Cross-section** slices the placed preview geometry at the middle of the active bend. Enable collision evidence separately to include recorded findings. If the unchanged setup has recorded collision findings, the after-bending inset instead shows a section through a representative actual collision sample, with its phase, angle and machine X coordinate. Confirmed findings are red; conditional findings are orange. Exact retained intersection meshes and recorded overlap bounds are explicitly distinguished. Other findings remain in the collision evidence appendix; disable grouping to obtain one page per sample. A nominal section is not evidence of clearance. The left 3D view remains the nominal pose.
 
 **Save latest collision…** exports the most recent confirmed collision for the current setup to a separate `.FCStd`. The intersecting volume is shown in red and the colliding bodies are translucent.
 
-Mesh checks sampled positions of the part against the selected punch and die. Its result applies to the reported samples and tool geometry. Continuous motion, the backgauge, clamps and the machine frame are outside the scope of this check.
+Collision check tests sampled positions of the part against the selected punch and die. Its result applies to the reported samples and tool geometry. Continuous motion, the backgauge, clamps and the machine frame are outside the scope of this check.
 
 ## Tooling
 

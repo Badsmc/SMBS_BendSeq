@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from freecad.bendseq.ui.localization import tr
+from freecad.bendseq.ui.localization import tr, tr_message
 from freecad.bendseq.icon_theme import set_action_icon
 from freecad.bendseq.core.kinematics2d.fold_sequence import PlaybackStatus
 from freecad.bendseq.core.kinematics2d.press_cycle import (
@@ -165,7 +165,7 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                     self.set_cycle_config(cfg)
                     dlg.accept()
                 except PressCycleError as exc:
-                    self.status.setText(str(exc))
+                    self.status.setText(tr_message(exc))
 
             btn_ok.clicked.connect(on_apply)
             btn_cancel.clicked.connect(dlg.reject)

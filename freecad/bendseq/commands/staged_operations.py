@@ -293,7 +293,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                     reason=str(exc),
                     operation_ids=operation_ids,
                 )
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 self._populate_operations()
                 return
             _desktop_debug_event(
@@ -413,7 +413,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
             try:
                 action_fn()
             except SequenceError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 self._sync_playback_buttons()
                 return
             # Move Up/Down and Restore replace the manually numbered prefix.

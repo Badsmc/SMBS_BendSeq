@@ -4,7 +4,7 @@ import traceback
 
 from ..core.kinematics2d.fold_sequence import SequenceError, parse_manual_bend_order
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event, is_debug_log_enabled
-from .localization import tr
+from .localization import tr, tr_message
 
 
 def manual_sequence_mixin(QtWidgets, show_workspace_controls):
@@ -72,7 +72,7 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
                     self.manual_order_input.text(), self.session.canonical_order,
                 )
             except SequenceError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return False
             if selected == tuple(self._manual_sequence_prefix):
                 self._sync_manual_order_input()
@@ -172,7 +172,7 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
             except SequenceError as exc:
                 _desktop_debug_event("MANUAL_ORDER_SEQUENCE_ERROR", error=str(exc),
                                      prefix=prefix, traceback=traceback.format_exc())
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return False
             self._manual_sequence_prefix = list(prefix)
             self._manual_3d_verdicts.clear()

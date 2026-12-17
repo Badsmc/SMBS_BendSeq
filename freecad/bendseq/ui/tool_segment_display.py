@@ -133,7 +133,7 @@ def punch_marks(tooling, length, parts=None):
 
 def mark_label(widths, translate):
     return " · ".join([translate("conditional")] + [
-        f"{translate(side)} {size:g} mm"
+        f"{translate(side)} {size:g} {translate('unit_mm')}"
         for side, size in zip(("left", "right"), widths) if size])
 
 

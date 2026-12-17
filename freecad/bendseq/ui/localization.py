@@ -75,7 +75,7 @@ def resolve_language(freecad_language="", system_language="en"):
     if resolved:
         return resolved
     for code in _SUPPORTED:
-        if token in language_metadata(code).get("locale_names", ()):
+        if any(token == name.casefold() for name in language_metadata(code).get("locale_names", ())):
             return code
     return "en"
 
@@ -156,7 +156,8 @@ def tr_message(message, *, language=None):
     if language not in _SUPPORTED:
         language = "en"
     if value.startswith("UNVERIFIED: "):
-        return "UNVERIFIED: " + tr_message(value[len("UNVERIFIED: "):], language=language)
+        prefix = "UNVERIFIED" if language == "en" else tr("unverified_5f496335", language=language)
+        return prefix + ": " + tr_message(value[len("UNVERIFIED: "):], language=language)
     exact = _catalog(language).get(_translation_key(value))
     if exact is not None:
         return exact
@@ -189,3 +190,18 @@ def tr_message(message, *, language=None):
         return "".join(output)
     return value
 
+
+_PHASE_LABELS = {
+    "APPROACH": "pdf_approach", "CONTACT": "pdf_contact", "BENDING": "bend",
+    "FORMING": "bend", "BOTTOM": "pdf_bottom", "RETRACT": "pdf_retract",
+    "IDLE": "waiting", "LOAD_TO_GAUGE": "phase_gauge", "STEP_COMPLETE": "phase_done",
+    "TRANSFER": "phase_transfer", "COMPLETED": "completed", "PLAYING": "running",
+    "PAUSED": "pause", "BEND_ONLY": "bend_only", "FULL_CYCLE": "full_cycle",
+    "RETURN": "pdf_retract", "SETUP": "pdf_setup",
+}
+
+
+def phase_label(phase):
+    """Preserve unknown phase IDs and translate known ones only for display."""
+    key = _PHASE_LABELS.get(str(phase).upper())
+    return tr(key) if key else str(phase)

@@ -204,10 +204,10 @@ def show_pdf_export_task(workspace, embed):
             export_bend_instructions_pdf(workspace,str(destination),core,gui,bend_rows(workspace),options=options)
             size = destination.stat().st_size
             if not size:
-                raise OSError("PDF output is empty")
+                raise OSError(tr("pdf_empty"))
             with destination.open("rb") as stream:
                 if stream.read(5) != b"%PDF-":
-                    raise OSError("Output does not contain a PDF header")
+                    raise OSError(tr("pdf_bad_header"))
         except Exception as exc:
             debug_event("PDF_EXPORT_FAILED", path=str(destination),
                         elapsed_seconds=perf_counter()-started,

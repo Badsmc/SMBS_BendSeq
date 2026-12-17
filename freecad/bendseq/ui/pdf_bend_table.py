@@ -1,5 +1,6 @@
-"""Operator reference table for the English bend instruction PDF."""
+"""Operator reference table for the bend instruction PDF."""
 from html import escape
+from freecad.bendseq.ui.localization import tr
 from math import dist, isfinite, radians, tan
 from colorsys import hls_to_rgb
 
@@ -129,8 +130,8 @@ def _segment_rows(session, operations, manual, assigned, options):
     if not shades:
         return [], []
     if len(kinds) == 2 and values["punch"] == values["die"]:
-        return [("Segments, mm", values["punch"])], fills
-    return [(kind.title() + "<br>segments, mm", values[kind]) for kind in kinds], fills
+        return [(tr("segments") + ", " + tr("unit_mm"), values["punch"])], fills
+    return [(tr(kind) + "<br>" + tr("segments") + ", " + tr("unit_mm"), values[kind]) for kind in kinds], fills
 
 
 def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams, options,
@@ -139,7 +140,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
     if not thickness:
         zone = getattr(session.fold_state.bends[operations[0].bend_id], "bend_zone", None)
         thickness = getattr(zone, "thickness_mm", None)
-    metal = f"{thickness:.2f} mm" if thickness and isfinite(thickness) and thickness > 0 else "—"
+    metal = f"{thickness:.2f} {tr('unit_mm')}" if thickness and isfinite(thickness) and thickness > 0 else "—"
     capacity = reference_columns(len(operations), options.landscape)
     text_width = reference_width(capacity, options.landscape)
     label_pct = min(26, 15000/text_width)
@@ -153,19 +154,19 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         ops = operations[start:start+capacity]
         numbers = range(start+1, start+1+len(ops))
         rows = [
-            ("Bend no.", [f'<b style="color:{inks[op.bend_id]}">{n:02d}</b><br>{escape(op.operation_id)}' for n, op in zip(numbers, ops)]),
-            ("Direction", [escape(direction(op.target_angle_deg)) for op in ops]),
-            ("Bend angle", [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
+            (tr("pdf_bend_number"), [f'<b style="color:{inks[op.bend_id]}">{n:02d}</b><br>{escape(op.operation_id)}' for n, op in zip(numbers, ops)]),
+            (tr("bend_direction"), [escape(direction(op.target_angle_deg)) for op in ops]),
+            (tr("bend_angle"), [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
         if options.includes("gauge_text"):
-            rows.append(("Bend line to stop<br>S, mm", [escape(gauges[n-1]) for n in numbers]))
-            rows.append(("Outside flange<br>Nominal, mm", [outside_flange(session, op.bend_id) for op in ops]))
+            rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [escape(gauges[n-1]) for n in numbers]))
+            rows.append((tr("pdf_outside") + ", " + tr("unit_mm"), [outside_flange(session, op.bend_id) for op in ops]))
         if options.includes("tool_details") and any(lengths):
-            rows.append(("Manual tool<br>length, mm", [
+            rows.append((tr("pdf_manual_length") + ", " + tr("unit_mm"), [
                 f"{value:g}" if value else "—" for value in lengths[start:start+capacity]]))
         for kind in ("punch", "die"):
             if options.includes("tool_details") and options.shows(kind):
-                rows.append((kind.title(), [
+                rows.append((tr(kind), [
                     _profile(assigned.get(op.operation_id, manual), kind, n, diagrams, options,
                              core, gui, colors, width) for n, op in zip(numbers, ops)]))
         segment_start = len(rows)
@@ -173,8 +174,8 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         html = ""
         if not start:
             html = ('<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#e6effc"><tr>'
-                    f'<td width="65%">Drawing<br><b style="font-size:18px">{escape(drawing)}</b></td>'
-                    f'<td>Sheet thickness<br><b style="font-size:18px">{metal}</b></td></tr></table>')
+                    f'<td width="65%">{escape(tr("pdf_drawing"))}<br><b style="font-size:18px">{escape(drawing)}</b></td>'
+                    f'<td>{escape(tr("thickness_mm"))}<br><b style="font-size:18px">{metal}</b></td></tr></table>')
         html += '<table width="100%" cellspacing="2" cellpadding="4">'
         for i, (title, cells) in enumerate(rows):
             bg = "#dceafb" if not i else "#f0f4f9" if i%2 else "#f9fafc"
@@ -188,6 +189,5 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
             html += "</tr>"
         html += "</table>"
         if start+capacity >= len(operations) and options.includes("gauge_text"):
-            html += ('<p class="muted">Outside flange uses the shortest local flat span and the final '
-                     'outside corner intersections. Check against the drawing. A dash means unavailable.</p>')
+            html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
         yield html

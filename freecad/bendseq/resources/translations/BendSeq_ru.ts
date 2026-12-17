@@ -328,14 +328,14 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>Оснастка из библиотеки не подошла для операций</translation>
     </message>
     <message>
-      <source>Mesh uses the current manual tools for operations without a selected pair.</source>
+      <source>The collision check uses manually assigned tools for operations without a selected pair.</source>
       <comment>auto_tooling_fallback</comment>
-      <translation>Для операций без подобранной пары Mesh использует текущую ручную оснастку.</translation>
+      <translation>Если для гиба не подобрана пара, проверка коллизий использует оснастку, назначенную вручную.</translation>
     </message>
     <message>
-      <source>Tools selected for all operations. No collisions found at the sampled Mesh positions.</source>
+      <source>Tools selected for all operations. No collisions found at the sampled positions.</source>
       <comment>auto_tooling_ok</comment>
-      <translation>Для всех операций подобрана оснастка. В проверенных положениях Mesh коллизий не обнаружено.</translation>
+      <translation>Для всех операций подобрана оснастка. В проверенных положениях коллизий не обнаружено.</translation>
     </message>
     <message>
       <source>Complete the manual bend order first.</source>
@@ -900,9 +900,19 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>Коллизия</translation>
     </message>
     <message>
+      <source>Collision check</source>
+      <comment>collision_check</comment>
+      <translation>Проверка коллизий</translation>
+    </message>
+    <message>
       <source>Collision check has not run</source>
       <comment>collision_check_has_not_run</comment>
       <translation>Проверка коллизий ещё не выполнена</translation>
+    </message>
+    <message>
+      <source>Default settings</source>
+      <comment>collision_defaults</comment>
+      <translation>Настройки по умолчанию</translation>
     </message>
     <message>
       <source>Collision in both orientations: </source>
@@ -940,9 +950,9 @@ Mode was not saved. Fix the CAD model.</source>
       <translation>БЕЗ ПРОВЕРКИ КОЛЛИЗИЙ</translation>
     </message>
     <message>
-      <source>Common layout applied. Run Mesh to check for collisions.</source>
+      <source>Common layout applied. Check for collisions.</source>
       <comment>common_layout_applied_run_mesh_to_check_for_collisions</comment>
-      <translation>Общий набор применён. Запустите Mesh для проверки коллизий.</translation>
+      <translation>Общий набор применён. Запустите проверку коллизий.</translation>
     </message>
     <message>
       <source>Common tool assembly active in Coin3D and OCC · </source>
@@ -1093,7 +1103,7 @@ Mode was not saved. Fix the CAD model.</source>
     <message>
       <source>Could not read:</source>
       <comment>could_not_read</comment>
-      <translation></translation>
+      <translation>Не удалось прочитать:</translation>
     </message>
     <message>
       <source>Could not read:
@@ -1572,9 +1582,9 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>FAST: {:.3f} с, дополнительные этапы: {:.3f} с (последняя 2D: {:.3f} с). Проб {}, кеш {}, предварительно без 2D-пересечений {}, с 2D-препятствиями {}. Сторон контура: {}, отдельных поисков: {}, повторных постановок: {}, пропущено по бюджету: {}. FAST с грубой проверкой: {} новых вариантов, дополнительные развороты: {} новых вариантов. Грубый отсев: {} подозрительных переходов, исключённых вариантов: {}. Всего вариантов: {} (видно: {}). Если подходящих нет, включите показ отклонённых вариантов для диагностики. Таблицу можно сортировать по заголовкам; кандидаты не отклонены автоматически. Оснастка по длине, зажимы, контакт CAD-упора, полная траектория и 3D-коллизии НЕ подтверждены.</translation>
     </message>
     <message>
-      <source>FAST: {seconds:.3f} s, states: {states}, transitions: {transitions}. 2D axis checks: {checks}, penalized: {penalized}, inconclusive: {unknown}. Saved templates are listed first and checked again in 2D. Sequences still require a Mesh check.</source>
+      <source>FAST: {seconds:.3f} s, states: {states}, transitions: {transitions}. 2D axis checks: {checks}, penalized: {penalized}, inconclusive: {unknown}. Saved templates are listed first and checked again in 2D. Sequences still require a collision check.</source>
       <comment>fast_s_states_transitions_2d_axis_checks_penalized_inconclusive</comment>
-      <translation>FAST: {seconds:.3f} с, состояний: {states}, переходов: {transitions}. 2D-проверки на оси: {checks}, со штрафом: {penalized}, без вывода: {unknown}. Сохранённые шаблоны предлагаются первыми и перепроверяются в 2D. Варианты требуют проверки в Mesh.</translation>
+      <translation>FAST: {seconds:.3f} с, состояний: {states}, переходов: {transitions}. 2D-проверки на оси: {checks}, со штрафом: {penalized}, без вывода: {unknown}. Сохранённые шаблоны предлагаются первыми и перепроверяются в 2D. Для найденных вариантов нужно проверить коллизии.</translation>
     </message>
     <message>
       <source>FAST: search failed: {error}</source>
@@ -2198,7 +2208,7 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Сначала загрузите развёртку SheetMetal.</translation>
     </message>
     <message>
-      <source>Load automatic or manual search results from JSON. Penalties reflect the weights used at search time. Applying a sequence checks it against current tooling. Run Mesh for sampled 3D verification.</source>
+      <source>Load automatic or manual search results from JSON. Penalties reflect the weights used at search time. Applying a sequence checks it against current tooling. Run the collision check for sampled 3D verification.</source>
       <comment>load_automatic_or_manual_search_results_from_json_penalties</comment>
       <translation>Загрузите JSON автоматического/ручного поиска. Штрафы относятся к весам на момент расчёта. Назначение перепроверяет порядок на текущей оснастке. 2D не подтверждает безопасность в 3D.</translation>
     </message>
@@ -2303,19 +2313,32 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>РУЧНАЯ СИМУЛЯЦИЯ: {} · {}</translation>
     </message>
     <message>
+      <source>SMBS BendSeq is an auxiliary tool for preliminary engineering assessment, not a certified production-planning system.
+
+Before manufacturing, a qualified engineer and/or experienced press-brake operator must independently verify the geometry, bend sequence, tooling, clearances and machine settings.
+
+Results may be inaccurate. No detected collision does not guarantee safety or manufacturability. The software is provided AS IS, without warranty.</source>
+      <comment>manufacturing_notice</comment>
+      <translation>SMBS BendSeq предназначен для предварительной инженерной оценки и не сертифицирован для подготовки производства.
+
+До начала изготовления квалифицированный инженер или опытный оператор листогиба должен независимо проверить геометрию, последовательность гибов, оснастку, зазоры и настройки станка.
+
+Результаты могут содержать ошибки. Отсутствие обнаруженных коллизий не гарантирует безопасность или возможность изготовления. Программа предоставляется «как есть», без гарантий.</translation>
+    </message>
+    <message>
       <source>  MAX. PENETRATION at checked positions: punch={:.6f} mm³, die={:.6f} mm³</source>
       <comment>max_penetration_at_checked_positions_punch_mm_die_mm</comment>
       <translation>  МАКС. ПРОНИКНОВЕНИЕ за проверенные положения: пуансон={:.6f} мм³, матрица={:.6f} мм³</translation>
     </message>
     <message>
-      <source>Mesh 3D (60 s)</source>
+      <source>Collision check (60 s)</source>
       <comment>mesh_3d_60_s</comment>
-      <translation>Mesh 3D (60 с)</translation>
+      <translation>Проверка коллизий (60 с)</translation>
     </message>
     <message>
-      <source>Mesh collisions</source>
+      <source>Collisions</source>
       <comment>mesh_collisions</comment>
-      <translation>Коллизии Mesh</translation>
+      <translation>Коллизии</translation>
     </message>
     <message>
       <source>Some zones marked by entire affected component</source>
@@ -2343,9 +2366,9 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>По гибам — общая карта</translation>
     </message>
     <message>
-      <source>Mesh: load a part and stop the simulation.</source>
+      <source>Collision check: load a part and stop the simulation.</source>
       <comment>mesh_load_a_part_and_stop_the_simulation</comment>
-      <translation>Mesh: загрузите деталь и остановите симуляцию.</translation>
+      <translation>Проверка коллизий: загрузите деталь и остановите симуляцию.</translation>
     </message>
     <message>
       <source>Next collision view</source>
@@ -2353,14 +2376,14 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Следующий кадр коллизий</translation>
     </message>
     <message>
-      <source>Mesh panel geometry does not match the workpiece</source>
+      <source>Panel geometry in the collision check does not match the workpiece</source>
       <comment>mesh_panel_geometry_does_not_match_the_workpiece</comment>
-      <translation>Геометрия панелей Mesh не совпадает с деталью</translation>
+      <translation>Геометрия панелей при проверке коллизий не совпадает с заготовкой</translation>
     </message>
     <message>
-      <source>Mesh sequence does not match the simulation order</source>
+      <source>The collision check and simulation use different bend sequences</source>
       <comment>mesh_sequence_does_not_match_the_simulation_order</comment>
-      <translation>Порядок Mesh не совпадает с порядком симуляции</translation>
+      <translation>Порядок гибов при проверке коллизий не совпадает с порядком в симуляции</translation>
     </message>
     <message>
       <source>Part transparency</source>
@@ -3244,19 +3267,79 @@ Punch end zone: {:.1f} mm</source>
       <translation>Пауза</translation>
     </message>
     <message>
+      <source>All samples</source>
+      <comment>pdf_all_samples</comment>
+      <translation>Все положения</translation>
+    </message>
+    <message>
+      <source>Translucent amber cutout</source>
+      <comment>pdf_amber</comment>
+      <translation>Полупрозрачный янтарный вырез</translation>
+    </message>
+    <message>
+      <source>Approach</source>
+      <comment>pdf_approach</comment>
+      <translation>Подвод</translation>
+    </message>
+    <message>
+      <source>Invalid PDF header.</source>
+      <comment>pdf_bad_header</comment>
+      <translation>Некорректный заголовок PDF.</translation>
+    </message>
+    <message>
+      <source>Bend no.</source>
+      <comment>pdf_bend_number</comment>
+      <translation>№ гиба</translation>
+    </message>
+    <message>
+      <source>Bottom</source>
+      <comment>pdf_bottom</comment>
+      <translation>Нижняя точка</translation>
+    </message>
+    <message>
+      <source>Recorded overlap bounds</source>
+      <comment>pdf_bounds</comment>
+      <translation>Границы пересечения</translation>
+    </message>
+    <message>
       <source>Choose file…</source>
       <comment>pdf_choose_file</comment>
       <translation>Выбрать файл…</translation>
     </message>
     <message>
-      <source>Current recorded Mesh findings: {count}. Collision pages show sampled evidence, not clearance certification.</source>
+      <source>Backgauge omitted because its position was not recorded. Samples do not certify continuous clearance.</source>
+      <comment>pdf_clearance_note</comment>
+      <translation>Задний упор не показан, его положение не записано. Проверка отдельных положений не гарантирует зазор на всём ходе.</translation>
+    </message>
+    <message>
+      <source>Current recorded collision check findings: {count}. Collision pages show sampled evidence, not clearance certification.</source>
       <comment>pdf_collision_notice</comment>
-      <translation>Текущих результатов Mesh: {count}. Страницы коллизий показывают проверенные положения, а не гарантируют отсутствие столкновений.</translation>
+      <translation>Результатов проверки коллизий: {count}. Страницы коллизий показывают проверенные положения, а не гарантируют отсутствие столкновений.</translation>
+    </message>
+    <message>
+      <source>Component</source>
+      <comment>pdf_component</comment>
+      <translation>Компонент</translation>
+    </message>
+    <message>
+      <source>Conditional</source>
+      <comment>pdf_conditional</comment>
+      <translation>Условные</translation>
     </message>
     <message>
       <source>File exists. Press Generate PDF again to overwrite.</source>
       <comment>pdf_confirm_overwrite</comment>
       <translation>Файл существует. Нажмите «Создать PDF» повторно для перезаписи.</translation>
+    </message>
+    <message>
+      <source>Confirmed</source>
+      <comment>pdf_confirmed</comment>
+      <translation>Подтверждённые</translation>
+    </message>
+    <message>
+      <source>Contact</source>
+      <comment>pdf_contact</comment>
+      <translation>Контакт</translation>
     </message>
     <message>
       <source>After bending</source>
@@ -3319,9 +3402,39 @@ Punch end zone: {:.1f} mm</source>
       <translation>Содержимое документа</translation>
     </message>
     <message>
+      <source>Drawing</source>
+      <comment>pdf_drawing</comment>
+      <translation>Чертёж</translation>
+    </message>
+    <message>
+      <source>The PDF is empty.</source>
+      <comment>pdf_empty</comment>
+      <translation>Файл PDF пуст.</translation>
+    </message>
+    <message>
+      <source>Collision evidence</source>
+      <comment>pdf_evidence</comment>
+      <translation>Данные о коллизиях</translation>
+    </message>
+    <message>
+      <source>Finding</source>
+      <comment>pdf_finding</comment>
+      <translation>Результат</translation>
+    </message>
+    <message>
+      <source>Findings</source>
+      <comment>pdf_findings</comment>
+      <translation>Результаты</translation>
+    </message>
+    <message>
       <source>Fit full machine instead of work area</source>
       <comment>pdf_fit_machine</comment>
       <translation>Вписать весь станок вместо рабочей зоны</translation>
+    </message>
+    <message>
+      <source>Outside flange uses the shortest local flat span and final outside corner intersections. Check the drawing. A dash means unavailable.</source>
+      <comment>pdf_flange_note</comment>
+      <translation>Наружная полка рассчитана по кратчайшему местному участку развёртки и пересечениям наружных граней после гибки. Сверьте с чертежом. Прочерк означает отсутствие данных.</translation>
     </message>
     <message>
       <source>Destination folder does not exist.</source>
@@ -3337,6 +3450,11 @@ Punch end zone: {:.1f} mm</source>
       <source>One collision map per operation</source>
       <comment>pdf_group_collisions</comment>
       <translation>Одна карта коллизий на операцию</translation>
+    </message>
+    <message>
+      <source>Overlap at start of approach</source>
+      <comment>pdf_initial_overlap</comment>
+      <translation>Пересечение в начале подвода</translation>
     </message>
     <message>
       <source>Landscape A4</source>
@@ -3379,9 +3497,79 @@ Punch end zone: {:.1f} mm</source>
       <translation>Пуансон</translation>
     </message>
     <message>
+      <source>Manual tool length</source>
+      <comment>pdf_manual_length</comment>
+      <translation>Длина оснастки вручную</translation>
+    </message>
+    <message>
+      <source>Collision map</source>
+      <comment>pdf_map</comment>
+      <translation>Карта коллизий</translation>
+    </message>
+    <message>
+      <source>Red marks confirmed overlaps, orange conditional ones. Bounds are mapped to a reference pose. Deforming zones may highlight entire components. Findings can occur at different times.</source>
+      <comment>pdf_map_note</comment>
+      <translation>Красным отмечены подтверждённые пересечения, оранжевым — условные. Границы перенесены в опорное положение. В зонах деформации может выделяться весь компонент. Пересечения могли возникнуть в разное время.</translation>
+    </message>
+    <message>
+      <source>Clamp configuration unavailable.</source>
+      <comment>pdf_missing_clamps</comment>
+      <translation>Конфигурация зажимов недоступна.</translation>
+    </message>
+    <message>
+      <source>Incomplete tooling</source>
+      <comment>pdf_missing_tools</comment>
+      <translation>Неполный комплект оснастки</translation>
+    </message>
+    <message>
+      <source>No overlap cut here. See collision evidence.</source>
+      <comment>pdf_no_cut</comment>
+      <translation>В сечении нет пересечения. См. данные о коллизии.</translation>
+    </message>
+    <message>
+      <source>No matching samples for this setup. Clearance is unverified. Run the collision check again.</source>
+      <comment>pdf_no_findings</comment>
+      <translation>Для этой настройки нет подходящих записей. Зазоры не проверены. Повторите проверку коллизий.</translation>
+    </message>
+    <message>
+      <source>Overlap geometry unavailable</source>
+      <comment>pdf_no_geometry</comment>
+      <translation>Геометрия пересечения недоступна</translation>
+    </message>
+    <message>
+      <source>Nominal pose — clearance unverified</source>
+      <comment>pdf_nominal</comment>
+      <translation>Номинальное положение, зазор не проверен</translation>
+    </message>
+    <message>
+      <source>Operations</source>
+      <comment>pdf_operations</comment>
+      <translation>Операции</translation>
+    </message>
+    <message>
       <source>PDF destination</source>
       <comment>pdf_output_path</comment>
       <translation>Путь сохранения PDF</translation>
+    </message>
+    <message>
+      <source>Nominal outside flange</source>
+      <comment>pdf_outside</comment>
+      <translation>Наружная полка, номинал</translation>
+    </message>
+    <message>
+      <source>Overlap volume</source>
+      <comment>pdf_overlap</comment>
+      <translation>Объём пересечения</translation>
+    </message>
+    <message>
+      <source>Page</source>
+      <comment>pdf_page</comment>
+      <translation>Стр.</translation>
+    </message>
+    <message>
+      <source>Phase</source>
+      <comment>pdf_phase</comment>
+      <translation>Этап</translation>
     </message>
     <message>
       <source>Highlight punch segments</source>
@@ -3389,9 +3577,84 @@ Punch end zone: {:.1f} mm</source>
       <translation>Выделять сегменты пуансона</translation>
     </message>
     <message>
+      <source>Ram Z</source>
+      <comment>pdf_ram</comment>
+      <translation>Траверса Z</translation>
+    </message>
+    <message>
+      <source>Red box shows recorded bounds, not the exact intersection.</source>
+      <comment>pdf_red_bounds</comment>
+      <translation>Красная рамка показывает границы, а не точную форму пересечения.</translation>
+    </message>
+    <message>
+      <source>Red mesh shows the confirmed intersection at this sample.</source>
+      <comment>pdf_red_solid</comment>
+      <translation>Красная сетка показывает подтверждённое пересечение в этом положении.</translation>
+    </message>
+    <message>
+      <source>Reference pose</source>
+      <comment>pdf_reference_pose</comment>
+      <translation>Опорное положение</translation>
+    </message>
+    <message>
+      <source>Rejected tooling</source>
+      <comment>pdf_rejected</comment>
+      <translation>Отклонённая оснастка</translation>
+    </message>
+    <message>
+      <source>Retract</source>
+      <comment>pdf_retract</comment>
+      <translation>Отвод</translation>
+    </message>
+    <message>
+      <source>Recorded sheet pose with native tool mesh or profile preview.</source>
+      <comment>pdf_sample_note</comment>
+      <translation>Показано записанное положение листа и сетка оснастки либо эскиз её профиля.</translation>
+    </message>
+    <message>
       <source>3D scene layers</source>
       <comment>pdf_scene_layers</comment>
       <translation>Элементы 3D-сцены</translation>
+    </message>
+    <message>
+      <source>Right section: recorded sample without backgauge. Left: nominal pose. See collision evidence.</source>
+      <comment>pdf_section_note</comment>
+      <translation>Справа показано сечение в момент проверки без заднего упора, слева — номинальное положение. См. данные о коллизиях.</translation>
+    </message>
+    <message>
+      <source>Select at least one PDF section.</source>
+      <comment>pdf_select_section</comment>
+      <translation>Выберите хотя бы один раздел PDF.</translation>
+    </message>
+    <message>
+      <source>Setup</source>
+      <comment>pdf_setup</comment>
+      <translation>Установка</translation>
+    </message>
+    <message>
+      <source>Sheet geometry only. Machine motion and clearance are unverified.</source>
+      <comment>pdf_sheet_only</comment>
+      <translation>Показана только деталь. Ход станка и зазоры не проверены.</translation>
+    </message>
+    <message>
+      <source>Intersection mesh</source>
+      <comment>pdf_solid</comment>
+      <translation>Сетка пересечения</translation>
+    </message>
+    <message>
+      <source>Start of approach</source>
+      <comment>pdf_start</comment>
+      <translation>Начало подвода</translation>
+    </message>
+    <message>
+      <source>Bend line to stop</source>
+      <comment>pdf_stop_distance</comment>
+      <translation>От линии гиба до упора</translation>
+    </message>
+    <message>
+      <source>Tool length</source>
+      <comment>pdf_tool_length</comment>
+      <translation>Длина оснастки</translation>
     </message>
     <message>
       <source>Transparency</source>
@@ -3402,6 +3665,11 @@ Punch end zone: {:.1f} mm</source>
       <source>0% opaque; 100% invisible</source>
       <comment>pdf_transparency_hint</comment>
       <translation>0% непрозрачно; 100% невидимо</translation>
+    </message>
+    <message>
+      <source>Image unavailable</source>
+      <comment>pdf_unavailable</comment>
+      <translation>Изображение недоступно</translation>
     </message>
     <message>
       <source>Show</source>
@@ -3427,6 +3695,21 @@ Punch end zone: {:.1f} mm</source>
       <source>Periodic SPLINE curves are unsupported.</source>
       <comment>periodic_spline_curves_are_unsupported</comment>
       <translation>Периодические SPLINE пока не поддерживаются.</translation>
+    </message>
+    <message>
+      <source>Step complete</source>
+      <comment>phase_done</comment>
+      <translation>Этап завершён</translation>
+    </message>
+    <message>
+      <source>Position at backgauge</source>
+      <comment>phase_gauge</comment>
+      <translation>Установка по упору</translation>
+    </message>
+    <message>
+      <source>Repositioning</source>
+      <comment>phase_transfer</comment>
+      <translation>Перемещение детали</translation>
     </message>
     <message>
       <source>Physical bend: {bend}\nFinal angle: {angle:+.2f}° (unchanged)\nSet an intermediate absolute angle and drag only the pre-bend row between the fixed operations.</source>
@@ -4056,19 +4339,19 @@ All other operations, their order and angles will stay the same.</source>
       <translation>{tool}: разворот {state}</translation>
     </message>
     <message>
-      <source>Run Mesh</source>
+      <source>Check for collisions</source>
       <comment>run_mesh</comment>
-      <translation>Запустить Mesh</translation>
+      <translation>Проверить на коллизии</translation>
     </message>
     <message>
-      <source>Run Mesh again for the current part and tooling.</source>
+      <source>Run the collision check again for the current part and tooling.</source>
       <comment>run_mesh_again_for_the_current_part_and_tooling</comment>
-      <translation>Повторите Mesh-проверку для текущей детали и оснастки.</translation>
+      <translation>Повторите проверку коллизий для текущей детали и оснастки.</translation>
     </message>
     <message>
-      <source>Run Mesh again for the current setup.</source>
+      <source>Run the collision check again for the current setup.</source>
       <comment>run_mesh_again_for_the_current_setup</comment>
-      <translation>Запустите Mesh заново для текущей конфигурации.</translation>
+      <translation>Повторите проверку коллизий для текущей конфигурации.</translation>
     </message>
     <message>
       <source>running</source>
@@ -4201,9 +4484,9 @@ All other operations, their order and angles will stay the same.</source>
       <translation>Поиск ещё не запускался.</translation>
     </message>
     <message>
-      <source>Search took {seconds:.2f} s. Use Mesh to check for 3D collisions.</source>
+      <source>Search took {seconds:.2f} s. Run the 3D collision check.</source>
       <comment>search_took_s_use_mesh_to_check_for_3d</comment>
-      <translation>Поиск занял {seconds:.2f} с. 3D-коллизии проверяются отдельно через Mesh.</translation>
+      <translation>Поиск занял {seconds:.2f} с. Запустите проверку коллизий в 3D.</translation>
     </message>
     <message>
       <source>searching</source>
@@ -4516,6 +4799,16 @@ Simulation and Verification are ready.</source>
       <translation>короткая сторона к упору; КОНТАКТ НЕ ПРОВЕРЕН</translation>
     </message>
     <message>
+      <source>Maximum shortening per side</source>
+      <comment>shortfall_per_side</comment>
+      <translation>Максимальное укорочение с каждой стороны</translation>
+    </message>
+    <message>
+      <source>Warning! Shorter tooling may cause bending defects. Check support and both ends of the bend.</source>
+      <comment>shortfall_warning</comment>
+      <translation>Внимание! При укорочении оснастки деталь может согнуться с дефектом. Проверьте опору и оба края гиба.</translation>
+    </message>
+    <message>
       <source>Show candidates excluded by the coarse 2D check</source>
       <comment>show_candidates_excluded_by_the_coarse_2d_check</comment>
       <translation>Показывать исключённые грубой 2D-проверкой</translation>
@@ -4771,6 +5064,16 @@ Solids: {solids} | Faces: {faces}
       <source>Stage order is invalid. Press Reset.</source>
       <comment>stage_order_is_invalid_press_reset</comment>
       <translation>Нарушен порядок этапов. Выполните Reset.</translation>
+    </message>
+    <message>
+      <source>Geometry changed. The previous plan was not applied. Replace it with the new plan when saving the FCStd? No keeps the old plan and prevents saving the new one.</source>
+      <comment>stale_plan_prompt</comment>
+      <translation>Геометрия изменилась. Старый план не применён. Заменить его новым при сохранении FCStd? При ответе «Нет» в файле останется старый план, а новый не сохранится.</translation>
+    </message>
+    <message>
+      <source>Save the FCStd to store the new plan.</source>
+      <comment>stale_plan_save</comment>
+      <translation>Новый план будет записан при сохранении FCStd.</translation>
     </message>
     <message>
       <source>Start</source>
@@ -5402,6 +5705,11 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <translation>Неожиданная ошибка: {error}</translation>
     </message>
     <message>
+      <source>mm</source>
+      <comment>unit_mm</comment>
+      <translation>мм</translation>
+    </message>
+    <message>
       <source>unknown</source>
       <comment>unknown</comment>
       <translation>неизвестен</translation>
@@ -5641,20 +5949,20 @@ JSON: {}</translation>
   <context>
     <name>BendSeqMeshPreferences</name>
     <message>
-      <source>Mesh 3D</source>
-      <translation>Mesh 3D</translation>
+      <source>Collision check</source>
+      <translation>Проверка коллизий</translation>
     </message>
     <message>
-      <source>Mesh verification defaults</source>
-      <translation>Параметры проверки Mesh</translation>
+      <source>Default settings</source>
+      <translation>Настройки по умолчанию</translation>
     </message>
     <message>
       <source>Time limit (s)</source>
-      <translation>Лимит времени (с)</translation>
+      <translation>Лимит времени, с</translation>
     </message>
     <message>
       <source>Minimum penetration volume (mm³)</source>
-      <translation>Минимальный объём проникновения (мм³)</translation>
+      <translation>Минимальный объём проникновения, мм³</translation>
     </message>
   </context>
 </TS>

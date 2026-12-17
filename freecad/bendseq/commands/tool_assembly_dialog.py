@@ -201,7 +201,7 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
                         )
                     reports.append((bend_id, by_length[length]))
             except (OSError, ValueError, KeyError, ClampValidatorError) as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return
 
             def describe_sections(label, spans, clamp_spans=()):

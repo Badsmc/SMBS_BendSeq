@@ -7,7 +7,11 @@ from ..core.kinematics2d.tooling_25d import (
     ToolKind, ToolProfile, ToolingError, ValidationStatus,
     import_tool_from_dxf, import_tool_from_step,
 )
-from ..ui.localization import tr
+from ..ui.localization import tr, tr_message
+
+
+def _validation_label(status):
+    return tr("verified" if status == ValidationStatus.GEOMETRY_VERIFIED else status.value.lower())
 
 
 def tool_selection_mixin(QtWidgets, _warn):
@@ -47,7 +51,7 @@ def tool_selection_mixin(QtWidgets, _warn):
             self.select_punch_combo.clear()
             self.select_punch_combo.addItem(tr("none_selected_cb3ce06b"), None)
             for idx, p in enumerate(punches, 1):
-                self.select_punch_combo.addItem(f"{p.name} ({p.validation_status.value})", p.tool_id)
+                self.select_punch_combo.addItem(f"{p.name} ({_validation_label(p.validation_status)})", p.tool_id)
                 if cur_p == p.tool_id:
                     self.select_punch_combo.setCurrentIndex(idx)
             self.select_punch_combo.blockSignals(False)
@@ -56,7 +60,7 @@ def tool_selection_mixin(QtWidgets, _warn):
             self.select_die_combo.clear()
             self.select_die_combo.addItem(tr("none_selected_3435e2d6"), None)
             for idx, d in enumerate(dies, 1):
-                self.select_die_combo.addItem(f"{d.name} ({d.validation_status.value})", d.tool_id)
+                self.select_die_combo.addItem(f"{d.name} ({_validation_label(d.validation_status)})", d.tool_id)
                 if cur_d == d.tool_id:
                     self.select_die_combo.setCurrentIndex(idx)
             self.select_die_combo.blockSignals(False)
@@ -96,7 +100,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                 if self.tooling_setup.tool_assembly is None:
                     self.tooling_setup.set_match_active_bend_length(True, self._active_bend_length_mm())
             except ToolingError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return False
             self._close_tool_assembly_report()
             if self.session is not None and (
@@ -105,7 +109,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                 try:
                     self._align_selected_tools()
                 except ToolingError as exc:
-                    self.status.setText(str(exc))
+                    self.status.setText(tr_message(exc))
             if self.press_cycle is not None:
                 self.press_cycle.on_tooling_changed()
             self._refresh_tooling_combos()
@@ -139,7 +143,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                 prof = self.tool_library.load_tool(str(tid), ToolKind.PUNCH)
                 self.select_punch(prof)
             except ToolingError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
 
         def select_die_from_combo(self):
             tid = self.select_die_combo.currentData()
@@ -150,7 +154,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                 prof = self.tool_library.load_tool(str(tid), ToolKind.DIE)
                 self.select_die(prof)
             except ToolingError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
 
         def align_tooling(self):
             try:
@@ -162,7 +166,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                     bend_id=bend_id,
                 )
             except ToolingError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(tr_message(exc))
                 return
             if self.press_cycle is not None:
                 self.press_cycle.on_tooling_changed()
@@ -254,7 +258,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                 )
                 self.status.setText(
                     tr("tool_imported_and_saved",
-                       name=prof.name, kind=prof.kind.value, status=prof.validation_status.value)
+                       name=prof.name, kind=tr(prof.kind.value.lower()), status=_validation_label(prof.validation_status))
                 )
             except Exception as exc:
                 msg = tr("tool_import_failed", error=exc)
@@ -277,7 +281,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                     self._refresh_tooling_combos()
             except Exception as exc:
                 QtWidgets.QMessageBox.warning(
-                    self, tr("tooling_library"), str(exc)
+                    self, tr("tooling_library"), tr_message(exc)
                 )
 
     return ToolSelection
