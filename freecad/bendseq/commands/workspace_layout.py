@@ -18,7 +18,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 """
             # The existing constructor builds these items in a known order.
             entries = [root.takeAt(0) for _ in range(root.count())]
-            if len(entries) != 10:
+            if len(entries) != 8:
                 raise RuntimeError(
                     "Unexpected PressBrakeSim layout: {} items".format(len(entries))
                 )
@@ -184,11 +184,11 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 style_action(btn, compact=True)
             self.add_part_btn.setObjectName("SMBS_AddPart")
             style_action(self.play_btn, primary=True, compact=True)
-            insert(playback_layout, entries[5])  # Reset / Prev / Play-Pause / Next / Fit
+            insert(playback_layout, entries[4])  # Reset / Prev / Play-Pause / Next / Fit
             self.slider.setToolTip(
                 tr("drag_the_slider_to_preview_the_active_operation_between")
             )
-            insert(playback_layout, entries[6])  # angle slider
+            insert(playback_layout, entries[5])  # angle slider
             self._manual_preview_notice = QtWidgets.QLabel(
                 tr("manual_preview_collisions_unchecked")
             )
@@ -226,7 +226,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 self.move_up_btn, self.move_down_btn, self.restore_order_btn,
             ):
                 style_action(btn, compact=True)
-            insert(order_body, entries[7])  # move up/down/restore grid
+            insert(order_body, entries[6])  # move up/down/restore grid
 
             undo_row = QtWidgets.QVBoxLayout()
             undo_row.setSpacing(SECTION_GAP)
@@ -275,7 +275,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 QtWidgets.QSizePolicy.Expanding,
                 QtWidgets.QSizePolicy.Expanding,
             )
-            insert(order_body, entries[8], 1)  # actual sequence table
+            insert(order_body, entries[7], 1)  # actual sequence table
             self.manual_simulate_btn = style_action(
                 QtWidgets.QPushButton(tr("simulate_without_checking")), compact=True
             )
@@ -502,7 +502,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self.mesh_show_collision_btn.hide()
             self.mesh_show_collision_btn.setAccessibleName(tr("mesh_next_view"))
 
-            # RETRACT warning belongs to Settings, not Simulation.
+            # Retain saved RETRACT options for legacy plans.
             self.retract_warning_checkbox = QtWidgets.QCheckBox(
                 tr("retract_continue_2d_search_with_a_warning")
             )
@@ -559,21 +559,11 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 tooling, "SMBS_ToolingScroll"
             )
             # All active tooling widgets have been reparented.
+            self.physical_check_result.setParent(self)
+            self.physical_check_result.hide()
             self.tooling_group.deleteLater()
 
-            settings = QtWidgets.QWidget()
-            settings_layout = QtWidgets.QVBoxLayout(settings)
-            advanced = QtWidgets.QWidget(settings)
-            advanced_layout = QtWidgets.QVBoxLayout(advanced)
-            advanced_layout.setContentsMargins(0, 0, 0, 0)
-            advanced_layout.setSpacing(SECTION_GAP)
-
-            cycle_card, cycle_body = card(tr("simulation_mode"))
-            style_action(self.cycle_config_btn)
-            insert(cycle_body, entries[3])  # Mode / Full Cycle / Speed
-            # Only used by automatic search: deliberately hidden in ManualMode.
             self.retract_warning_checkbox.hide()
-            settings_layout.addWidget(cycle_card)
 
             from freecad.bendseq.core.kinematics2d.operation_cost import OperationWeights
             preferences = NativePreferences(QtCore)
@@ -582,36 +572,11 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 for key, default in OperationWeights().to_dict().items()
             }
 
-            diagnostics_card, diagnostics_body = card(
-                tr("results_diagnostics")
-            )
-            diagnostics_body.addWidget(self.physical_check_result)
-            insert(diagnostics_body, entries[9])
-            advanced_layout.addWidget(diagnostics_card)
-
             if is_debug_log_enabled():
                 self.trace_checkbox = QtWidgets.QCheckBox(self)
                 self.trace_checkbox.hide()
                 self.trace_status = QtWidgets.QLabel(self)
                 self.trace_status.hide()
-
-            advanced_toggle = style_action(
-                QtWidgets.QPushButton(tr("advanced")), compact=True
-            )
-            advanced_toggle.setCheckable(True)
-            set_action_icon(advanced_toggle, "btn_advanced.svg")
-            advanced_toggle.setChecked(False)
-            advanced_toggle.setToolTip(
-                tr("tooling_parameters_additional_occ_checks_and_diagnostics")
-            )
-            advanced_toggle.toggled.connect(advanced.setVisible)
-            settings_layout.addWidget(advanced_toggle)
-            settings_layout.addWidget(advanced)
-            advanced.hide()
-            settings_layout.addStretch(1)
-            self._page_settings = scroll_task_page(
-                settings, "SMBS_SettingsScroll"
-            )
 
             # Core pages match the operator toolbar actions.
             # Only the selected page is shown. Specialist QDialogs may be
@@ -619,7 +584,6 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             page_specs = (
                 (tr("tooling_ab652d22"), self._page_tooling),
                 (tr("simulation"), self._page_simulation),
-                (tr("settings"), self._page_settings),
             )
             self._task_page_titles = {}
             for name, page in page_specs:
@@ -652,8 +616,9 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             show_workspace_controls(self, tab=0)
 
         def open_settings_dialog(self):
-            """Show all configuration controls on one contextual page."""
-            show_workspace_controls(self, tab=2)
+            # Backward compatibility for existing user shortcuts.
+            import FreeCADGui
+            FreeCADGui.showPreferences("BendSeq")
 
         def _apply_svg_button_icons(self):
             """Use the same industrial SVG family in task controls.
@@ -684,7 +649,6 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 (self.manual_clear_btn, "btn_clear_order.svg"),
                 (self.show_task_panel_btn, "btn_show_controls.svg"),
                 (self.tool_library_btn, "btn_simulation_tool_library.svg"),
-                (self.cycle_config_btn, "btn_cycle_settings.svg"),
             )
             if is_fast_search_enabled():
                 icon_pairs += ((self.fast_save_template_btn, "btn_save_bend_template.svg"),)

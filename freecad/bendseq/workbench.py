@@ -297,7 +297,6 @@ class SMBSWorkbench(Workbench):
             CMD_DXF_MANUAL, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
-            "Separator", CMD_SETTINGS,
         ]
         menu = [CMD_SEQUENCE_CATALOG, "Separator",
                 "SMBS_ToolLayout", CMD_INFORMATION]
@@ -408,4 +407,6 @@ if FreeCADGui is not None and hasattr(FreeCADGui, "addWorkbench"):
         FreeCADGui.updateLocale()
         FreeCADGui.addWorkbench(SMBSWorkbench())
         from freecad.bendseq.ui.mesh_preferences import CollisionPreferences
-        FreeCADGui.addPreferencePage(CollisionPreferences, "BendSeq")
+        from freecad.bendseq.ui.workbench_preferences import SimulationPreferences, PdfPreferences
+        for page in (SimulationPreferences, CollisionPreferences, PdfPreferences):
+            FreeCADGui.addPreferencePage(page, "BendSeq")

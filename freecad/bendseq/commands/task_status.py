@@ -39,6 +39,9 @@ def task_status_mixin(QtCore, QtWidgets):
         def _set_task_busy(self, busy):
             """Use indeterminate progress for unbounded DFS/OCC searches."""
             self._task_progress_busy = bool(busy)
+            pending = getattr(self, "_pending_simulation_preferences", None)
+            if pending and not busy and not self._closing:
+                self.apply_simulation_preferences(*pending)
             if busy:
                 self.task_progress.setRange(0, 0)
                 self._task_progress_caption.clear()

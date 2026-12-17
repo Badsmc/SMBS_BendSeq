@@ -1,4 +1,4 @@
-"""All PDF settings are hosted inside the existing native Tasks stack."""
+"""FreeCAD PDF preferences and a compact destination task."""
 from dataclasses import asdict
 from pathlib import Path
 import json
@@ -10,15 +10,10 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr, tr_message
-from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS, CONTENT, SECTIONS, current_collision_hits
+from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS, CONTENT, SECTIONS
 
 
-def show_pdf_export_task(workspace, embed):
-    from freecad.bendseq.commands.pressbrake_2d import _qt
-    from freecad.bendseq.ui.bend_instructions_pdf import export_bend_instructions_pdf, suggested_pdf_path
-    from freecad.bendseq.ui.bend_information import bend_rows
-    core, gui, qt = _qt()
-    prefs = NativePreferences(core)
+def pdf_options(prefs):
     try:
         current = prefs.value("pdf/options_v3","",type=str)
         stored = current or prefs.value("pdf/options_v2","",type=str)
@@ -27,22 +22,16 @@ def show_pdf_export_task(workspace, embed):
                             large_first=prefs.value("pdf/large_first",False,type=bool)))
     except (ValueError, TypeError, KeyError):
         saved = PdfOptions()
-    dialog = qt.QDialog(workspace)
-    layout = qt.QVBoxLayout(dialog)
-    path = qt.QLineEdit(suggested_pdf_path(workspace))
-    if not Path(path.text()).is_absolute():
-        path.setText(str(Path.home() / path.text()))
-    path.setAccessibleName(tr("pdf_output_path"))
-    layout.addWidget(qt.QLabel(tr("pdf_output_path")))
-    layout.addWidget(path)
-    browse = qt.QPushButton(tr("pdf_choose_file"))
-    set_action_icon(browse, "btn_pdf_choose_file.svg")
-    layout.addWidget(browse)
-    def choose():
-        filename,_ = qt.QFileDialog.getSaveFileName(workspace,tr("save_bend_instructions_as_pdf"),path.text(),"PDF (*.pdf)")
-        if filename:
-            path.setText(filename)
-    browse.clicked.connect(choose)
+    return saved
+
+
+def build_pdf_preferences():
+    from ..commands.workspace_runtime import _qt
+    core, _, qt = _qt()
+    prefs = NativePreferences(core)
+    page = qt.QWidget()
+    page.setWindowTitle("PDF")
+    layout = qt.QVBoxLayout(page)
     sections = qt.QGroupBox(tr("pdf_document_content"))
     modes = qt.QVBoxLayout(sections)
     labels = {
@@ -111,21 +100,9 @@ def show_pdf_export_task(workspace, embed):
         content[key] = check
         content_layout.addWidget(check)
     tabs.addTab(content_box, tr("information"))
-    notice = qt.QLabel()
-    notice.setWordWrap(True)
-    layout.addWidget(notice)
     reset = qt.QPushButton(tr("reset"))
     set_action_icon(reset, "btn_pdf_reset.svg")
-    export = qt.QPushButton(tr("pdf_generate"))
-    set_action_icon(export, "btn_pdf_generate.svg")
-    actions = qt.QHBoxLayout()
-    actions.addWidget(reset)
-    actions.addWidget(export)
-    layout.addLayout(actions)
-    feedback = qt.QLabel()
-    feedback.setWordWrap(True)
-    layout.addWidget(feedback)
-
+    layout.addWidget(reset)
     def values():
         return PdfOptions(visible={k:w.isChecked() for k,w in checks.items()},
             transparency={k:w.value() for k,w in alpha.items()},
@@ -151,11 +128,8 @@ def show_pdf_export_task(workspace, embed):
         for k,w in content.items():
             w.setChecked(options.content[k])
 
-    def update_notice(*_):
+    def update_controls(*_):
         grouped.setEnabled(collision.isChecked())
-        notice.setVisible(collision.isChecked())
-        hits = current_collision_hits(workspace)
-        notice.setText(tr("pdf_collision_notice",count=len(hits)))
         for k in ("punch","die"):
             (punch_segments if k=="punch" else die_segments).setEnabled(checks[k].isChecked())
         cards = content["cards"].isChecked()
@@ -166,8 +140,61 @@ def show_pdf_export_task(workspace, embed):
         content["segment_text"].setEnabled(content["reference"].isChecked() or
                                            (cards and content["tool_details"].isChecked()))
         content["gauge_text"].setEnabled(details)
-        export.setEnabled(values().has_content())
         content["part_inset"].setEnabled(checks["part"].isChecked() or right_view.currentData()=="section")
+
+    reset.clicked.connect(lambda: (load(PdfOptions()),update_controls()))
+    for w in (*checks.values(), *content.values()):
+        w.toggled.connect(update_controls)
+    def right_view_selected(*_):
+        if right_view.currentData() == "section":
+            content["part_inset"].setChecked(True)
+        update_controls()
+    # activated is user-driven: loading stored options must not override them.
+    right_view.activated.connect(right_view_selected)
+
+    def load_settings():
+        load(pdf_options(prefs))
+        update_controls()
+
+    def save_settings():
+        options = values()
+        if not options.has_content():
+            qt.QMessageBox.warning(page, "PDF", tr("pdf_select_section"))
+            load_settings()
+            return
+        prefs.setValue("pdf/options_v3", json.dumps(asdict(options)))
+
+    return page, load_settings, save_settings
+
+
+def show_pdf_export_task(workspace, embed):
+    from freecad.bendseq.commands.pressbrake_2d import _qt
+    from freecad.bendseq.ui.bend_instructions_pdf import export_bend_instructions_pdf, suggested_pdf_path
+    from freecad.bendseq.ui.bend_information import bend_rows
+    core, gui, qt = _qt()
+    prefs = NativePreferences(core)
+    dialog = qt.QDialog(workspace)
+    layout = qt.QVBoxLayout(dialog)
+    path = qt.QLineEdit(suggested_pdf_path(workspace))
+    if not Path(path.text()).is_absolute():
+        path.setText(str(Path.home() / path.text()))
+    path.setAccessibleName(tr("pdf_output_path"))
+    layout.addWidget(qt.QLabel(tr("pdf_output_path")))
+    layout.addWidget(path)
+    browse = qt.QPushButton(tr("pdf_choose_file"))
+    set_action_icon(browse, "btn_pdf_choose_file.svg")
+    layout.addWidget(browse)
+    def choose():
+        filename,_ = qt.QFileDialog.getSaveFileName(workspace,tr("save_bend_instructions_as_pdf"),path.text(),"PDF (*.pdf)")
+        if filename:
+            path.setText(filename)
+    browse.clicked.connect(choose)
+    export = qt.QPushButton(tr("pdf_generate"))
+    set_action_icon(export, "btn_pdf_generate.svg")
+    layout.addWidget(export)
+    feedback = qt.QLabel()
+    feedback.setWordWrap(True)
+    layout.addWidget(feedback)
 
     def save(*_):
         if workspace.session is None or workspace._task_progress_busy or workspace.timer.isActive():
@@ -175,7 +202,7 @@ def show_pdf_export_task(workspace, embed):
             return
         if not workspace._apply_typed_manual_order():
             return
-        options = values()
+        options = pdf_options(prefs)
         target = path.text().strip()
         if not target:
             feedback.setText(tr("pdf_output_path"))
@@ -200,7 +227,6 @@ def show_pdf_export_task(workspace, embed):
                     document=getattr(workspace, "_smbs_document_name", None),
                     options=asdict(options))
         try:
-            prefs.setValue("pdf/options_v3",json.dumps(asdict(options)))
             export_bend_instructions_pdf(workspace,str(destination),core,gui,bend_rows(workspace),options=options)
             size = destination.stat().st_size
             if not size:
@@ -221,22 +247,9 @@ def show_pdf_export_task(workspace, embed):
             workspace.status.setText(tr("bend_instructions_saved_as_pdf"))
         finally:
             export.setEnabled(True)
-            update_notice()
+
     def changed(*_):
         dialog._confirmed_path = None
     path.textChanged.connect(changed)
-    reset.clicked.connect(lambda: (load(PdfOptions()),update_notice()))
-    for spin in alpha.values():
-        spin.valueChanged.connect(update_notice)
-    for w in (*checks.values(), *content.values()):
-        w.toggled.connect(update_notice)
-    def right_view_selected(*_):
-        if right_view.currentData() == "section":
-            content["part_inset"].setChecked(True)
-        update_notice()
-    # activated is user-driven: loading stored options must not override them.
-    right_view.activated.connect(right_view_selected)
     export.clicked.connect(save)
-    load(saved)
-    update_notice()
-    embed(workspace,dialog,tr("save_bend_instructions_as_pdf"),"pdf_export")
+    embed(workspace, dialog, tr("save_bend_instructions_as_pdf"), "pdf_export")

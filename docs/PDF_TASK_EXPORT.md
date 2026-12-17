@@ -1,8 +1,7 @@
 # Configurable PDF operator instructions (feature/pdf-task-export)
 
-Click Bend plan PDF with a loaded part and selected tooling. The settings are
-a specialist page of the existing native FreeCAD Tasks stack. Close section
-returns to the previous task; the MDI and simulation remain independent.
+Configure PDF output in Edit → Preferences → BendSeq → PDF.
+Click Bend plan PDF with a loaded part to choose the destination and generate the file.
 The destination is editable directly; the optional Choose file button invokes
 the native file picker. Existing files require a second explicit Generate click.
 
@@ -13,8 +12,8 @@ the native file picker. Existing files require a second explicit Generate click.
   machine frame/ram, clamps, gauge and collision evidence. 100% hides a layer.
 - Punch and die segment highlighting is independent: disabling it preserves
   the real section geometry and removes distinct segment colors/seam strokes.
-- Working-area crop (default) or full-machine fit. Settings persist in QSettings;
-  export does not change live tooling, visibility or motion.
+- Working-area crop (default) or full-machine fit. Settings persist in FreeCAD preferences.
+  Export does not change live tooling, visibility or motion.
 - Collision evidence is optional and comes only from a matching collision check result.
   A separate page reconstructs the recorded sampled workpiece pose and ram Z.
   The last retained exact confirmed intersection can be tessellated; other

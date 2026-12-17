@@ -72,14 +72,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             if show_controls:
                 show_workspace_controls(self, tab=1)
             try:
-                # Only the physical Full Cycle uses the same APPROACH,
-                # BENDING, BOTTOM and RETRACT path as native OCC. Keep the
-                # legacy Bend Only fallback for never-validated previews.
-                self.set_cycle_mode(
-                    CycleExecutionMode.FULL_CYCLE
-                    if matched_occ_report is not None
-                    else CycleExecutionMode.BEND_ONLY
-                )
+                # Recorded OCC samples require the full ram trajectory.
+                if matched_occ_report is not None:
+                    self.set_cycle_mode(CycleExecutionMode.FULL_CYCLE)
                 pc = self._ensure_press_cycle_controller()
                 if pc is not None:
                     pc.reset()

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event, is_debug_log_enabled
-from ..core.kinematics2d.press_cycle import CycleConfig, CycleExecutionMode
+from ..ui.workbench_preferences import simulation_defaults
 from ..core.kinematics2d.tooling_25d import ToolLibrary25D, ToolingSetup2D
 from ..feature_flags import is_debug_enabled
 from ..icon_theme import set_action_icon
@@ -41,9 +41,7 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self.tool_library = ToolLibrary25D(library_root=library_root)
     self._operation_overrides = {}
     self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
-    self.cycle_config = CycleConfig()
-    # Machine cycle is the primary simulation; legacy Bend Only remains selectable.
-    self.execution_mode = CycleExecutionMode.FULL_CYCLE
+    self.execution_mode, self.cycle_config = simulation_defaults()
     self.press_cycle = None
     self._machine_pose_fault = None
     self.motion_trace = None
@@ -168,8 +166,7 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     )
     root.setSpacing(SECTION_GAP)
     title = QtWidgets.QLabel("PressBrakeSim")
-    # Keep its layout slot (used by the original 11-item
-    # reparenting contract), but the MDI title already names
+    # Keep its layout slot. The MDI title already names
     # the simulator. A second large heading wastes CAD space.
     title.hide()
     root.addWidget(title)
@@ -211,53 +208,9 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     t_layout.addWidget(self.physical_check_result)
     root.addWidget(self.tooling_group)
 
-    # Phase 5B: Press Cycle section (Bend Only / Full Cycle, Ram Position, Cycle Phase, Speed & Config)
-    self.press_cycle_group = QtWidgets.QWidget()
-    pc_layout = QtWidgets.QVBoxLayout(self.press_cycle_group)
-    pc_layout.setContentsMargins(0, 0, 0, 0)
-    pc_layout.setSpacing(SECTION_GAP)
-
-    pc_row1 = QtWidgets.QGridLayout()
-    pc_row1.setHorizontalSpacing(SECTION_GAP)
-    pc_row1.setVerticalSpacing(SECTION_GAP)
-    pc_row1.addWidget(QtWidgets.QLabel(tr("mode")), 0, 0)
-    self.cycle_mode_combo = QtWidgets.QComboBox()
-    self.cycle_mode_combo.addItem(tr("bend_only"), CycleExecutionMode.BEND_ONLY.value)
-    self.cycle_mode_combo.addItem(tr("full_cycle"), CycleExecutionMode.FULL_CYCLE.value)
-    self.cycle_mode_combo.setCurrentIndex(1)
-    self.cycle_mode_combo.currentIndexChanged.connect(self._on_cycle_mode_combo_changed)
-    pc_row1.addWidget(self.cycle_mode_combo, 0, 1)
-    pc_row1.addWidget(QtWidgets.QLabel(tr("speed_s")), 1, 0)
-    self.cycle_speed_spin = QtWidgets.QDoubleSpinBox()
-    self.cycle_speed_spin.setRange(1.0, 720.0)
-    self.cycle_speed_spin.setValue(self.cycle_config.bend_rate_deg_s)
-    self.cycle_speed_spin.setSingleStep(15.0)
-    self.cycle_speed_spin.valueChanged.connect(self._on_cycle_speed_changed)
-    pc_row1.addWidget(self.cycle_speed_spin, 1, 1)
-
-    self.cycle_config_btn = _button(QtWidgets, tr("cycle_settings_17d1b587"), self.open_cycle_config_dialog, True)
-    pc_row1.addWidget(self.cycle_config_btn, 2, 0, 1, 2)
-    pc_row1.setColumnStretch(0, 0)
-    pc_row1.setColumnStretch(1, 1)
-    pc_layout.addLayout(pc_row1)
-
-    pc_row2 = QtWidgets.QVBoxLayout()
-    self.cycle_phase_label = QtWidgets.QLabel(tr("cycle_phase_idle"))
-    self.ram_position_label = QtWidgets.QLabel(
-        tr("ram_position_mm_stroke_mm",
-           height=self.tooling_setup.ram_z_mm, stroke=0.0)
-    )
-    pc_row2.addWidget(self.cycle_phase_label)
-    pc_row2.addWidget(self.ram_position_label)
-    pc_layout.addLayout(pc_row2)
-    self.loading_orientation_status = QtWidgets.QLabel(
-        tr("operator_backgauge_feed_direction_pending")
-    )
-    self.loading_orientation_status.setWordWrap(True)
-    self.cycle_phase_label.setWordWrap(True)
-    self.ram_position_label.setWordWrap(True)
-    pc_layout.addWidget(self.loading_orientation_status)
-    root.addWidget(self.press_cycle_group)
+    # Retain the orientation feedback sink used by diagnostics.
+    self.loading_orientation_status = QtWidgets.QLabel(self)
+    self.loading_orientation_status.hide()
 
     self._auto_select_default_tooling()
     self._refresh_tooling_combos()
@@ -363,9 +316,9 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     )
     root.addWidget(self.operations)
 
-    self.check_result = QtWidgets.QLabel()
+    self.check_result = QtWidgets.QLabel(self)
     self.check_result.setWordWrap(True)
-    root.addWidget(self.check_result)
+    self.check_result.hide()
 
     self._install_workspace_layout(root, QtCore, QtWidgets)
     self._flange_warning_banner = QtWidgets.QLabel(self)

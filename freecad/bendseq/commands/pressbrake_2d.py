@@ -336,37 +336,6 @@ class _PreviewPanel:
                     )
                     return
                 self.tooling_status.setText(_tooling_status_text(self.tooling_setup))
-                self._update_press_cycle_labels()
-
-            def _update_press_cycle_labels(self):
-                if self.press_cycle is not None:
-                    phase_val = getattr(getattr(self.press_cycle, "phase", None), "value", "IDLE")
-                    sim_val = getattr(getattr(self.press_cycle, "simulation_mode", None), "value", "NORMAL")
-                    contact_val = getattr(getattr(self.press_cycle, "contact_kind", None), "value", "SURFACE")
-                    ram_z = float(getattr(self.press_cycle, "ram_z_mm", 0.0) or 0.0)
-                    ram_stroke = float(getattr(self.press_cycle, "ram_stroke_mm", 0.0) or 0.0)
-                    lift = self.press_cycle.assisted_retract_lift_mm()
-                    self.cycle_phase_label.setText(
-                        tr("cycle_phase",
-                           phase=phase_val, mode=sim_val, contact=contact_val)
-                        + (tr("proposed_lift_mm_unverified", lift=lift)
-                           if lift > 0.0 else "")
-                    )
-                    self.ram_position_label.setText(
-                        tr("ram_position_mm_stroke_mm",
-                           height=ram_z, stroke=ram_stroke)
-                    )
-                else:
-                    sim_val = getattr(getattr(self.cycle_config, "simulation_mode", None), "value", "NORMAL")
-                    ram_z = float(getattr(self.tooling_setup, "ram_z_mm", 0.0) or 0.0)
-                    ram_stroke = float(getattr(self.tooling_setup, "ram_stroke_mm", 0.0) or 0.0)
-                    self.cycle_phase_label.setText(
-                        tr("cycle_phase_idle_ed82db72", mode=sim_val)
-                    )
-                    self.ram_position_label.setText(
-                        tr("ram_position_mm_stroke_mm",
-                           height=ram_z, stroke=ram_stroke)
-                    )
 
             def _virtual_clamps(self):
                 """Match the centered row displayed when no explicit positions are saved."""

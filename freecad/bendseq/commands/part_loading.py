@@ -86,6 +86,10 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 self._simulation_source = (doc.Name, unfold)
             self._release_part_results()
             self.session = new_session
+            # A saved project may override these defaults during restoration below.
+            from ..ui.workbench_preferences import simulation_defaults
+            self.execution_mode, self.cycle_config = simulation_defaults()
+            self.session.controller.speed_deg_per_sec = self.cycle_config.bend_rate_deg_s
             self._preview_3d.clear_preview()
             self._coin_fold_mesh_key = None
             self._coin_fold_mesh_faces = ()

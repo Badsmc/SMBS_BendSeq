@@ -88,4 +88,9 @@ class CollisionPreferences:
         self.form.overlap.setValue(overlap)
 
     def saveSettings(self):
+        from ..commands.workspace_windows import get_workspace_widget
         save_mesh_defaults(self.form.budget.value(), self.form.overlap.value())
+        workspace = get_workspace_widget()
+        dialog = getattr(workspace, "_task_dialogs", {}).get("mesh")
+        if dialog is not None and workspace._qt_is_valid(dialog):
+            dialog.reload_limits()

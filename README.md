@@ -110,15 +110,17 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 2. **Set the bend order.** Select the bend lines in order in **Simulation** and review the part orientation at each step.
 3. **Choose tooling.** Run **Auto tooling** after completing the sequence, select a common pair under **Tooling**, or assign a pair to an individual bend.
 4. **Check the setup.** Run **Collision check** and review the findings. Repeat the check after changing the order, tools or lengths.
-5. **Export the PDF.** Select the sections you need in **Tasks**. You can also export a draft before choosing tools.
+5. **Export the PDF.** Choose sections in **Edit → Preferences → BendSeq → PDF**. In **Tasks**, choose the destination and generate the file. You can also export a draft before choosing tools.
 
 Optional sample models are hosted outside the addon installation in the [demo parts archive](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts); see the [demo index](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/README.md) for descriptions and collision examples.
 
 ## Collision checks
 
+Under **Edit → Preferences → BendSeq**, use **Simulation** to select Bend only or Full cycle and set the motion parameters. Restoring a saved plan restores its cycle settings. **Collision check** and automatic tool selection share the time limit and minimum penetration volume. Editing either field in the check task updates the next automatic search immediately.
+
 Open **Collision check** in FreeCAD's **Tasks** panel. Set the time limit in seconds and the minimum penetration volume in mm³, then click **Check for collisions**. If the time limit is reached, review which operations were checked and which are still pending.
 
-The PDF export Tasks panel has a **Separate workpiece view** selector: **3D** keeps the existing inset; **2D — Cross-section** slices the placed preview geometry at the middle of the active bend. Enable collision evidence separately to include recorded findings. If the unchanged setup has recorded collision findings, the after-bending inset instead shows a section through a representative actual collision sample, with its phase, angle and machine X coordinate. Confirmed findings are red; conditional findings are orange. Exact retained intersection meshes and recorded overlap bounds are explicitly distinguished. Other findings remain in the collision evidence appendix; disable grouping to obtain one page per sample. A nominal section is not evidence of clearance. The left 3D view remains the nominal pose.
+The PDF preferences page has a **Separate workpiece view** selector: **3D** keeps the existing inset; **2D — Cross-section** slices the placed preview geometry at the middle of the active bend. Enable collision evidence separately to include recorded findings. If the unchanged setup has recorded collision findings, the after-bending inset instead shows a section through a representative actual collision sample, with its phase, angle and machine X coordinate. Confirmed findings are red; conditional findings are orange. Exact retained intersection meshes and recorded overlap bounds are explicitly distinguished. Other findings remain in the collision evidence appendix; disable grouping to obtain one page per sample. A nominal section is not evidence of clearance. The left 3D view remains the nominal pose.
 
 **Save latest collision…** exports the most recent confirmed collision for the current setup to a separate `.FCStd`. The intersecting volume is shown in red and the colliding bodies are translucent.
 

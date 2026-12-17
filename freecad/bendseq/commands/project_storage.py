@@ -274,11 +274,6 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                     config_dict["simulation_mode"]
                 )
                 restored_config = CycleConfig(**config_dict)
-                self.cycle_speed_spin.blockSignals(True)
-                self.cycle_speed_spin.setValue(
-                    restored_config.bend_rate_deg_s
-                )
-                self.cycle_speed_spin.blockSignals(False)
                 self.set_cycle_config(restored_config)
                 self.set_cycle_mode(
                     CycleExecutionMode(

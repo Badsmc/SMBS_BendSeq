@@ -67,6 +67,8 @@ class OptionalToolingTest(TestCase):
                     panel.tooling_setup = ToolingSetup2D(punch=tool if kind == "punch" else None,
                                                         die=tool if kind == "die" else None)
                     task.show_pdf_export_task(panel, lambda w, d, *_: setattr(w, "dialog", d))
+                    self.assertFalse(panel.dialog.findChildren(qt.QTabWidget))
+                    self.assertFalse(panel.dialog.findChildren(qt.QCheckBox))
                     target = Path(tmp) / (kind + ".pdf")
                     panel.dialog.findChild(qt.QLineEdit).setText(str(target))
                     button = next(b for b in panel.dialog.findChildren(qt.QPushButton)

@@ -201,8 +201,23 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                     and self._mesh_collision_identity == self._mesh_preview_identity()
                 )
 
-            def start_check():
+            # Auto tooling can be started without running this check first.
+            def save_limits(*_):
                 save_mesh_defaults(budget.value(), overlap.value())
+
+            def reload_limits():
+                for control, value in zip((budget, overlap), mesh_defaults()):
+                    previous = control.blockSignals(True)
+                    try:
+                        control.setValue(value)
+                    finally:
+                        control.blockSignals(previous)
+
+            dialog.reload_limits = reload_limits
+            budget.valueChanged.connect(save_limits)
+            overlap.valueChanged.connect(save_limits)
+
+            def start_check():
                 self._run_mesh_sequence_check(
                     on_finished=lambda: refresh_export() if self._qt_is_valid(export) else None
                 )

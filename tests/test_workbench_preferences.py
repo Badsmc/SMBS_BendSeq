@@ -1,0 +1,55 @@
+"""Preference pages should work before a part is loaded and while Tasks is open."""
+import os
+import unittest
+from unittest.mock import patch, Mock
+from types import SimpleNamespace as NS
+
+from freecad.bendseq.ui import workbench_preferences as pages, pdf_export_task as pdf
+from freecad.bendseq.commands.workspace_runtime import _qt
+
+
+class PreferencePages(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        try:
+            cls.core, cls.gui, cls.qt = _qt()
+        except ImportError:
+            raise unittest.SkipTest("Qt unavailable")
+        cls.app = cls.qt.QApplication.instance() or cls.qt.QApplication([])
+
+    def test_simulation_defaults_and_apply(self):
+        data = {}
+        group = NS(GetString=data.get, GetFloat=data.get, SetString=data.__setitem__,
+                   SetFloat=data.__setitem__)
+        panel = Mock(_closing=False)
+        with patch.object(pages, "_group", return_value=group), patch(
+                "freecad.bendseq.commands.workspace_windows.get_workspace_widget", return_value=panel):
+            page = pages.SimulationPreferences()
+            page.saveSettings()
+            panel.apply_simulation_preferences.assert_not_called()
+            page.mode.setCurrentIndex(0)
+            page.inputs["bend_rate_deg_s"].setValue(120)
+            page.inputs["bottom_dwell_s"].setValue(.25)
+            page.saveSettings()
+            mode, config = pages.simulation_defaults()
+            self.assertEqual(mode.value, "BEND_ONLY")
+            self.assertEqual(config.bend_rate_deg_s, 120)
+            self.assertEqual(config.bottom_dwell_s, .25)
+            panel.apply_simulation_preferences.assert_called_once_with(mode, config)
+            data["bend_rate_deg_s"] = -1
+            self.assertGreater(pages.simulation_defaults()[1].bend_rate_deg_s, 0)
+
+    def test_pdf_round_trip_and_cancel(self):
+        data = {}
+        prefs = NS(value=lambda k, d, **kw: data.get(k, d), setValue=data.__setitem__)
+        with patch.object(pdf, "NativePreferences", return_value=prefs), patch.object(pdf, "set_action_icon"):
+            page = pages.PdfPreferences()
+            count = next(spin for spin in page.form.findChildren(self.qt.QSpinBox) if spin.maximum() == 10)
+            count.setValue(8)
+            self.assertFalse(data)
+            page.saveSettings()
+            count.setValue(2)
+            page.loadSettings()
+            self.assertEqual(count.value(), 8)
+            self.assertEqual(pdf.pdf_options(prefs).positions_per_page, 8)

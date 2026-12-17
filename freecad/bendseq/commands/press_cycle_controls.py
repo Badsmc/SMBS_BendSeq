@@ -1,12 +1,11 @@
 """Press cycle configuration, timer and playback controls."""
 from __future__ import annotations
 
-import math
-from freecad.bendseq.ui.localization import tr, tr_message
+from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.icon_theme import set_action_icon
 from freecad.bendseq.core.kinematics2d.fold_sequence import PlaybackStatus
 from freecad.bendseq.core.kinematics2d.press_cycle import (
-    CycleConfig, CycleExecutionMode, PressCycleController, PressCycleError,
+    CycleConfig, CycleExecutionMode, PressCycleController,
 )
 
 
@@ -54,18 +53,7 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
             self._machine_pose_fault = None
             if self.press_cycle is not None:
                 self.press_cycle.set_execution_mode(resolved)
-            idx = 1 if resolved == CycleExecutionMode.FULL_CYCLE else 0
-            if self.cycle_mode_combo.currentIndex() != idx:
-                self.cycle_mode_combo.blockSignals(True)
-                self.cycle_mode_combo.setCurrentIndex(idx)
-                self.cycle_mode_combo.blockSignals(False)
-            self._update_press_cycle_labels()
             self.draw()
-
-        def _on_cycle_mode_combo_changed(self, _index: int):
-            data = self.cycle_mode_combo.currentData()
-            if data in (CycleExecutionMode.BEND_ONLY.value, CycleExecutionMode.FULL_CYCLE.value):
-                self.set_cycle_mode(CycleExecutionMode(data))
 
         def set_cycle_config(self, config: CycleConfig) -> None:
             self.cycle_config = config
@@ -73,103 +61,20 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                 self.session.controller.speed_deg_per_sec = float(config.bend_rate_deg_s)
             if self.press_cycle is not None:
                 self.press_cycle.set_config(config)
-            self._update_press_cycle_labels()
             self.draw()
 
-        def _on_cycle_speed_changed(self, val: float):
-            try:
-                fval = float(val)
-            except (TypeError, ValueError):
+        def apply_simulation_preferences(self, mode, config):
+            if self._task_progress_busy:
+                self._pending_simulation_preferences = (mode, config)
                 return
-            if not math.isfinite(fval) or fval <= 0.0:
+            self._pending_simulation_preferences = None
+            if self.session is None:
+                self.execution_mode, self.cycle_config = mode, config
                 return
-            new_cfg = CycleConfig(
-                approach_speed_mm_s=self.cycle_config.approach_speed_mm_s,
-                retract_speed_mm_s=self.cycle_config.retract_speed_mm_s,
-                bend_rate_deg_s=fval,
-                bend_duration_s=self.cycle_config.bend_duration_s,
-                initial_clearance_mm=self.cycle_config.initial_clearance_mm,
-                preview_stroke_mm=self.cycle_config.preview_stroke_mm,
-                bottom_dwell_s=self.cycle_config.bottom_dwell_s,
-            )
-            self.set_cycle_config(new_cfg)
-
-        def open_cycle_config_dialog(self):
-            if activate_task_dialog(self, "cycle_config"):
-                return
-            dlg = QtWidgets.QDialog(self)
-            dlg.setWindowTitle(tr("press_cycle_settings_kinematic_preview"))
-            vbox = QtWidgets.QVBoxLayout(dlg)
-
-            note = QtWidgets.QLabel(
-                tr("these_settings_control_punch_movement_and_angle_change_in")
-            )
-            note.setWordWrap(True)
-            vbox.addWidget(note)
-
-            form = QtWidgets.QFormLayout()
-            sp_app = QtWidgets.QDoubleSpinBox()
-            sp_app.setRange(0.5, 500.0)
-            sp_app.setValue(self.cycle_config.approach_speed_mm_s)
-            form.addRow(tr("approach_speed_mm_s"), sp_app)
-
-            sp_ret = QtWidgets.QDoubleSpinBox()
-            sp_ret.setRange(0.5, 500.0)
-            sp_ret.setValue(self.cycle_config.retract_speed_mm_s)
-            form.addRow(tr("retract_speed_mm_s"), sp_ret)
-
-            sp_rate = QtWidgets.QDoubleSpinBox()
-            sp_rate.setRange(1.0, 720.0)
-            sp_rate.setValue(self.cycle_config.bend_rate_deg_s)
-            form.addRow(tr("bend_rate_s"), sp_rate)
-
-            sp_clr = QtWidgets.QDoubleSpinBox()
-            sp_clr.setRange(0.5, 200.0)
-            sp_clr.setValue(self.cycle_config.initial_clearance_mm)
-            form.addRow(tr("initial_clearance_mm"), sp_clr)
-
-            sp_strk = QtWidgets.QDoubleSpinBox()
-            sp_strk.setRange(0.5, 150.0)
-            sp_strk.setValue(self.cycle_config.preview_stroke_mm)
-            form.addRow(tr("preview_stroke_mm"), sp_strk)
-
-            sp_dwell = QtWidgets.QDoubleSpinBox()
-            sp_dwell.setRange(0.0, 30.0)
-            sp_dwell.setSingleStep(0.05)
-            sp_dwell.setValue(self.cycle_config.bottom_dwell_s)
-            form.addRow(tr("bottom_dwell_s"), sp_dwell)
-            vbox.addLayout(form)
-
-            btn_row = QtWidgets.QHBoxLayout()
-            btn_ok = QtWidgets.QPushButton(tr("apply"))
-            btn_cancel = QtWidgets.QPushButton(tr("cancel"))
-            set_action_icon(btn_ok, "btn_apply.svg")
-            set_action_icon(btn_cancel, "btn_dialog_cancel.svg")
-            btn_row.addWidget(btn_ok)
-            btn_row.addWidget(btn_cancel)
-            vbox.addLayout(btn_row)
-
-            def on_apply():
-                try:
-                    cfg = CycleConfig(
-                        approach_speed_mm_s=float(sp_app.value()),
-                        retract_speed_mm_s=float(sp_ret.value()),
-                        bend_rate_deg_s=float(sp_rate.value()),
-                        initial_clearance_mm=float(sp_clr.value()),
-                        preview_stroke_mm=float(sp_strk.value()),
-                        bottom_dwell_s=float(sp_dwell.value()),
-                    )
-                    self.cycle_speed_spin.blockSignals(True)
-                    self.cycle_speed_spin.setValue(cfg.bend_rate_deg_s)
-                    self.cycle_speed_spin.blockSignals(False)
-                    self.set_cycle_config(cfg)
-                    dlg.accept()
-                except PressCycleError as exc:
-                    self.status.setText(tr_message(exc))
-
-            btn_ok.clicked.connect(on_apply)
-            btn_cancel.clicked.connect(dlg.reject)
-            embed_task_dialog(self, dlg, tr("cycle_settings"), "cycle_config")
+            if self.timer.isActive() or self.playing:
+                self.pause()
+            self.set_cycle_config(config)
+            self.set_cycle_mode(mode)
 
         def _playback_alive(self):
             return (not self._closing and self._qt_is_valid(self)
