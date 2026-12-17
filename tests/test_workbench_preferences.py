@@ -57,9 +57,8 @@ class PreferencePages(unittest.TestCase):
             data["bend_rate_deg_s"] = -1
             self.assertGreater(pages.simulation_defaults()[1].bend_rate_deg_s, 0)
 
-    def test_mesh_task_has_run_but_no_transparency_or_collision_export(self):
+    def test_mesh_task_only_has_run_button(self):
         from freecad.bendseq.commands import mesh_review
-        from freecad.bendseq.ui import mesh_preferences as mesh
         from freecad.bendseq.ui.localization import tr
         opened = []
         run_check = Mock()
@@ -72,16 +71,12 @@ class PreferencePages(unittest.TestCase):
         panel = Workspace()
         panel.session = object()
         panel._task_progress_busy = False
-        panel._mesh_grouped = True
-        with patch.object(mesh_review, "NativePreferences"), patch.object(mesh_review, "set_action_icon"), \
-                patch.object(mesh, "mesh_defaults", return_value=(60, .0001)), \
-                patch.object(mesh, "shortfall_limits", return_value=(0., 0.)):
+        with patch.object(mesh_review, "set_action_icon"):
             panel._open_mesh_menu()
         dialog, = opened
-        run, = dialog.findChildren(self.qt.QPushButton)
+        run, = dialog.findChildren(self.qt.QWidget)
+        self.assertIsInstance(run, self.qt.QPushButton)
         self.assertEqual(run.text(), tr("run_mesh"))
-        self.assertFalse(any(spin.suffix() == " %" for spin in dialog.findChildren(self.qt.QSpinBox)))
-        self.assertEqual(len(dialog.findChildren(self.qt.QComboBox)), 1)
         run.click()
         run_check.assert_called_once_with()
 

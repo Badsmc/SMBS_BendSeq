@@ -5,7 +5,6 @@ from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debu
 from ..icon_theme import set_action_icon
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
 from ..ui.localization import interface_language, phase_label, tr, tr_message
-from ..ui.native_preferences import NativePreferences
 
 
 def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
@@ -109,90 +108,14 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 return
             if activate_task_dialog(self, "mesh"):
                 return
-            from freecad.bendseq.ui.mesh_preferences import mesh_defaults, save_mesh_defaults
-            preferences = NativePreferences(QtCore)
-            default_budget, default_overlap = mesh_defaults()
+            from ..ui.pressbrake_theme import style_action, SECTION_GAP
             dialog = QtWidgets.QDialog(self)
             dialog.setWindowTitle(tr("collision_check"))
-            from freecad.bendseq.ui.pressbrake_theme import style_action, SECTION_GAP
-            form = QtWidgets.QFormLayout(dialog)
-            form.setSpacing(SECTION_GAP)
-            form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
-            def field(key, control):
-                label = QtWidgets.QLabel(tr(key))
-                label.setWordWrap(True)
-                label.setBuddy(control)
-                control.setAccessibleName(label.text())
-                form.addRow(label, control)
-
-            budget = QtWidgets.QSpinBox()
-            budget.setRange(1, 3600)
-            budget.setValue(default_budget)
-            field("time_limit_s", budget)
-            overlap = QtWidgets.QDoubleSpinBox()
-            overlap.setDecimals(6)
-            overlap.setRange(0.000001, 1000.0)
-            overlap.setSingleStep(0.0001)
-            overlap.setValue(default_overlap)
-            field("minimum_penetration_volume_mm", overlap)
-            from ..ui.mesh_preferences import SHORT_KEYS, shortfall_limits, shortfall_warning, _group
-            caption = tr("shortfall_per_side")
-            note = QtWidgets.QLabel(tr("auto_tooling") + " · " + tr("virtual") + "\n" + caption)
-            note.setWordWrap(True)
-            form.addRow(note)
-            limits = []
-            warning = QtWidgets.QLabel(shortfall_warning())
-            warning.setWordWrap(True)
-            def changed(value, key):
-                _group().SetFloat(key, value)
-                warning.setVisible(any(spin.value() > 0 for spin in limits))
-            for kind, key, initial in zip(("punch", "die"), SHORT_KEYS, shortfall_limits()):
-                limit = QtWidgets.QDoubleSpinBox()
-                limit.setRange(0., 100000.)
-                limit.setSuffix(" " + tr("unit_mm"))
-                limit.setValue(initial)
-                limit.valueChanged.connect(lambda value, k=key: changed(value, k))
-                limits.append(limit)
-                field(kind, limit)
-            form.addRow(warning)
-            warning.setVisible(any(spin.value() > 0 for spin in limits))
-            mode = QtWidgets.QComboBox()
-            mode.addItem(tr("mesh_grouped_mode"),True)
-            mode.addItem(tr("mesh_exact_mode"),False)
-            mode.setCurrentIndex(0 if self._mesh_grouped else 1)
-            field("mesh_view_mode", mode)
-            def view_changed(*_):
-                previous = self._mesh_grouped
-                self._mesh_grouped = bool(mode.currentData())
-                preferences.setValue("mesh/grouped_view",self._mesh_grouped)
-                if previous != self._mesh_grouped:
-                    self._mesh_collision_index = None
-                    self._collision_display_active = False
-                    if self.session and self._mesh_collision_identity == self._mesh_preview_identity() and self._mesh_collision_hits:
-                        self._show_next_mesh_collision()
-                        return
-                if self._collision_display_active:
-                    self._update_3d_preview(force=True)
-            mode.currentIndexChanged.connect(view_changed)
+            layout = QtWidgets.QVBoxLayout(dialog)
+            layout.setSpacing(SECTION_GAP)
             run = style_action(QtWidgets.QPushButton(tr("run_mesh")), primary=True)
             set_action_icon(run, "btn_run_mesh.svg")
-            form.addRow(run)
-
-            # Auto tooling can be started without running this check first.
-            def save_limits(*_):
-                save_mesh_defaults(budget.value(), overlap.value())
-
-            def reload_limits():
-                for control, value in zip((budget, overlap), mesh_defaults()):
-                    previous = control.blockSignals(True)
-                    try:
-                        control.setValue(value)
-                    finally:
-                        control.blockSignals(previous)
-
-            dialog.reload_limits = reload_limits
-            budget.valueChanged.connect(save_limits)
-            overlap.valueChanged.connect(save_limits)
+            layout.addWidget(run)
 
             run.clicked.connect(self._run_mesh_sequence_check)
             embed_task_dialog(self, dialog, tr("collision_check"), "mesh")

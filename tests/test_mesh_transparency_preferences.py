@@ -35,19 +35,40 @@ class MeshTransparencyPreferences(unittest.TestCase):
         page.transparency = [Mock(), Mock()]
         page.transparency[0].value.return_value = 25
         page.transparency[1].value.return_value = 70
+        page._core = None
+        page.display_mode = Mock()
+        page.display_mode.currentData.return_value = True
+        page.shortfalls = [Mock(), Mock()]
+        page.shortfalls[0].value.return_value = 1.25
+        page.shortfalls[1].value.return_value = 2.
         old_hit = object()
-        task = Mock()
         ws = SimpleNamespace(_mesh_sheet_transparency=35, _mesh_tool_transparency=55,
                              _collision_display_active=True, _mesh_collision_index=2,
                              _latest_mesh_collision=old_hit, _update_3d_preview=Mock(),
-                             _task_dialogs={"mesh": task}, _qt_is_valid=lambda obj: True)
-        with patch("freecad.bendseq.commands.workspace_windows.get_workspace_widget", return_value=ws):
+                             _mesh_grouped=True)
+        with patch("freecad.bendseq.commands.workspace_windows.get_workspace_widget", return_value=ws), \
+                patch.object(prefs, "save_mesh_grouped_view") as save_mode:
             page.saveSettings()
             page.saveSettings()
+            save_mode.assert_called_with(True, None)
+            self.assertEqual(ws._mesh_collision_index, 2)
+            ws._update_3d_preview.assert_called_once_with(force=True)
+            page.display_mode.currentData.return_value = False
+            page.saveSettings()
+            self.assertEqual(ws._mesh_collision_index, 0)
+            self.assertFalse(ws._mesh_grouped)
+            self.assertEqual(ws._update_3d_preview.call_count, 2)
         self.assertEqual(prefs.mesh_transparency(), (25, 70))
         self.assertEqual((ws._mesh_sheet_transparency, ws._mesh_tool_transparency), (25, 70))
         self.assertIs(ws._latest_mesh_collision, old_hit)
-        self.assertEqual(ws._mesh_collision_index, 2)
-        ws._update_3d_preview.assert_called_once_with(force=True)
-        self.assertEqual(task.reload_limits.call_count, 2)
         self.assertEqual(prefs.mesh_defaults(), (120, .0002))
+        self.assertEqual(prefs.shortfall_limits(), (1.25, 2.))
+
+    def test_grouping_keeps_existing_native_preference_key(self):
+        native = Mock()
+        native.value.return_value = False
+        with patch.object(prefs, "NativePreferences", return_value=native):
+            self.assertFalse(prefs.mesh_grouped_view(None))
+            native.value.assert_called_once_with("mesh/grouped_view", True, type=bool)
+            prefs.save_mesh_grouped_view(True)
+            native.setValue.assert_called_once_with("mesh/grouped_view", True)
