@@ -63,19 +63,23 @@ def remap_corners(corners, source, target):
 
 def projected_zones(graph, fixed_panel, group, reference=None, *, grouped=True):
     reference = reference or representative_hit(group)
-    target, target_place = sample_state(graph,fixed_panel,reference)
-    # Adjacent findings often belong to one sampled sheet pose.
-    previous_pose = reference["sampled_machine_pose"]
+    # Old or incomplete evidence must not be remapped into an invented pose.
+    previous_pose = reference.get("sampled_machine_pose")
+    target, target_place = (sample_state(graph, fixed_panel, reference)
+                            if grouped and previous_pose else (None, None))
     source, source_place = target, target_place
     result = []
     for hit in group:
         component = hit["component"]
         corners = bbox_corners(hit.get("overlap_bbox_xyz_mm"))
         mapped = False
+        pose = hit.get("sampled_machine_pose")
+        if grouped and (target is None or not pose):
+            corners = ()
         if hit is not reference and grouped and corners:
-            if hit["sampled_machine_pose"] != previous_pose:
+            if pose != previous_pose:
                 source, source_place = sample_state(graph, fixed_panel, hit)
-                previous_pose = hit["sampled_machine_pose"]
+                previous_pose = pose
             if component in target.transforms and component in source.transforms:
                 panel = component
             elif (component in target.bends and component in source.bends

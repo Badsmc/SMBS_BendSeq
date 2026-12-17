@@ -130,7 +130,8 @@ class AutoToolingTest(unittest.TestCase):
             return dict(pending=[], unresolved=[], samples=15, findings=[],
                         conditional_findings=[] if flipped else [{"operation": "B02"}])
         with patch.object(auto, "mesh_steps", side_effect=check), \
-                patch("freecad.bendseq.ui.mesh_preferences.mesh_defaults", return_value=(30,.001)):
+                patch("freecad.bendseq.ui.mesh_preferences.mesh_defaults", return_value=(30,.001)), \
+                patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits", return_value=(0., 0.)):
             auto.run_inline(auto._run_selection(panel, MagicMock(), MagicMock(), "Auto", self.steps[:1], Mock()))
         self.assertTrue(panel._auto_plan[1]["B02"].punch.punch_reversed)
         self.assertIs(panel._auto_plan[1]["B02"], panel._auto_plan[2]["B02"])

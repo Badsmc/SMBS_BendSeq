@@ -246,6 +246,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             queue = deque([(fixed.punch, fixed, False)]) if fixed else deque(
                 (tool, None, hasattr(tool, "punch_reversed")) for tool in punches)
             shorter = deque()
+            deferred = deque()
             while queue or shorter:
                 if not queue:
                     if op in chosen:
@@ -299,7 +300,13 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if (op in chosen and setup.die.tool_id != chosen[op].die.tool_id
                             and sum(map(bool, setup.virtual_segments)) <=
                             sum(map(bool, chosen[op].virtual_segments))):
-                        record(punch, die, "SKIPPED_LOWER_RANK")
+                        # This die could still win with a later punch. If it does,
+                        # screen its deferred alternatives before reporting them.
+                        if alternatives is not None:
+                            deferred.append((punch, setup, can_reverse))
+                            record(punch, die, "DEFERRED_LOWER_RANK")
+                        else:
+                            record(punch, die, "SKIPPED_LOWER_RANK")
                         continue
                     debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
                                 punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments)
@@ -374,6 +381,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         sum(map(bool, chosen[op].virtual_segments))):
                     chosen[op] = preferred = setup
                     chosen_options = die_options
+                    if deferred:
+                        queue.extend(deferred)
+                        deferred.clear()
             if op in chosen and (not preferred.virtual_segments or all(preferred.virtual_segments)):
                 break
         if alternatives is not None and chosen_options:

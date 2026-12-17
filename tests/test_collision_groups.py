@@ -28,8 +28,10 @@ class CollisionGroupsTest(unittest.TestCase):
         self.assertEqual(len(cg.BOX_EDGES),12)
 
     def test_changed_bend_zone_uses_component_not_false_box(self):
-        ref=dict(component="P",operation="B01",phase="BOTTOM",overlap_bbox_xyz_mm=B)
-        hit=dict(component="B01",operation="B01",phase="BENDING",conditional=True,overlap_bbox_xyz_mm=B)
+        ref=dict(component="P",operation="B01",phase="BOTTOM",overlap_bbox_xyz_mm=B,
+                 sampled_machine_pose={"angles_deg": {"B01": 90}})
+        hit=dict(component="B01",operation="B01",phase="BENDING",conditional=True,overlap_bbox_xyz_mm=B,
+                 sampled_machine_pose={"angles_deg": {"B01": 45}})
         state=lambda angle:NS(transforms={"P":NS(rotation=I,translation=(0,0,0))},
             bends={"B01":NS(fixed_panel="P")},angles={"B01":angle})
         place=PlacementTransform3D(I,(0,0,0))
@@ -38,3 +40,12 @@ class CollisionGroupsTest(unittest.TestCase):
         self.assertTrue(zones[1]["component_only"])
         self.assertEqual(cg.component_colors(zones),{"B01":2})
         self.assertEqual(cg.component_colors(zones,all_components=True),{"P":1,"B01":2})
+
+    def test_missing_pose_keeps_component_without_inventing_overlap_bounds(self):
+        hit = dict(component="B01", operation="B01", phase="BENDING", overlap_bbox_xyz_mm=B)
+        with patch.object(cg, "sample_state") as sample:
+            zone, = cg.projected_zones(None, None, (hit,))
+        sample.assert_not_called()
+        self.assertTrue(zone["component_only"])
+        self.assertEqual(zone["corners_xyz"], ())
+        self.assertFalse(zone["mapped"])

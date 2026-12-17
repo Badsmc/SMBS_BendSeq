@@ -67,16 +67,29 @@ class VirtualSegmentsTest(unittest.TestCase):
             t.validation_status = auto.ValidationStatus.GEOMETRY_VERIFIED
         session = NS(fold_state=NS(bends={"B": NS(axis_xyz=((0,0,0),(195,0,0)))}))
         steps = [NS(operation_id="B", bend_id="B")]
-        options = {}
         clear = dict(pending=[], unresolved=[], samples=15, findings=[], conditional_findings=[])
-        with patch.object(auto, "screen_mesh_sequence", return_value=clear):
-            chosen, blocked, errors = auto.select_tools(
-                session, NS(tooling=self.base), steps, tools, 30, 0.001,
-                lambda *args: None, alternatives=options)
-        self.assertFalse(blocked or errors)
-        self.assertIs(chosen["B"].punch, self.punch)
-        self.assertIs(chosen["B"].die, self.die)
-        self.assertEqual(len(options["B"]), 2)
+        for order in (tools, [tools[1], tools[0], *tools[2:]]):
+            for blocked_alternative in (False, True):
+                with self.subTest(punch_order=order[0].tool_id, blocked=blocked_alternative):
+                    options, calls = {}, []
+
+                    def screen(*args, operation_tools, **kwargs):
+                        pair = operation_tools["B"]
+                        calls.append((pair.punch.tool_id, pair.die.tool_id))
+                        if blocked_alternative and pair.punch is tools[0] and pair.die is self.die:
+                            return dict(clear, conditional_findings=[{"operation": "B"}])
+                        return clear
+
+                    with patch.object(auto, "screen_mesh_sequence", side_effect=screen):
+                        chosen, blocked, errors = auto.select_tools(
+                            session, NS(tooling=self.base), steps, order, 30, 0.001,
+                            lambda *args: None, alternatives=options)
+                    self.assertFalse(blocked or errors)
+                    self.assertIs(chosen["B"].punch, self.punch)
+                    self.assertIs(chosen["B"].die, self.die)
+                    self.assertEqual(calls.count((tools[0].tool_id, self.die.tool_id)), 1)
+                    self.assertEqual({p.tool_id for p in options["B"]},
+                                     {self.punch.tool_id} if blocked_alternative else {"0", "1"})
 
     def test_copied_profile_uses_stock_beside_active_library_model(self):
         from freecad.bendseq.core.kinematics2d.parametric_tool import (
