@@ -1131,6 +1131,8 @@
   "pdf_retract": "Terugloop",
   "stale_plan_prompt": "De geometrie is gewijzigd. Het vorige plan is niet toegepast. Vervangen bij het opslaan van FCStd? Nee behoudt het oude plan en voorkomt dat het nieuwe wordt opgeslagen.",
   "stale_plan_save": "Sla het FCStd-bestand op om het nieuwe plan te bewaren.",
+  "general_preferences": "Algemeen",
+  "hide_manufacturing_popup": "Waarschuwing verbergen bij het openen van de werkbank",
   "manufacturing_notice": "SMBS BendSeq ondersteunt een voorlopige technische beoordeling en is geen gecertificeerd productieplanningssysteem.\n\nVóór productie moet een gekwalificeerd ingenieur of ervaren kantbankoperator de geometrie, buigvolgorde, gereedschappen, vrije ruimten en machine-instellingen onafhankelijk controleren.\n\nDe resultaten kunnen onnauwkeurig zijn. Geen gedetecteerde botsingen geeft geen garantie op veiligheid of maakbaarheid. De software wordt in de huidige staat geleverd, zonder garantie.",
   "pdf_rejected": "Afgekeurd gereedschap",
   "pdf_amber": "Doorzichtige amberkleurige uitsparing",

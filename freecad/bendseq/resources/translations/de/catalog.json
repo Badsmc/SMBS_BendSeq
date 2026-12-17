@@ -1131,6 +1131,8 @@
   "pdf_retract": "Rückhub",
   "stale_plan_prompt": "Die Geometrie hat sich geändert. Der alte Plan wurde nicht angewendet. Beim Speichern der FCStd-Datei ersetzen? Bei Nein bleibt der alte Plan erhalten und der neue wird nicht gespeichert.",
   "stale_plan_save": "Speichern Sie die FCStd-Datei, um den neuen Plan zu sichern.",
+  "general_preferences": "Allgemein",
+  "hide_manufacturing_popup": "Warnhinweis beim Öffnen des Arbeitsbereichs ausblenden",
   "manufacturing_notice": "SMBS BendSeq dient der vorläufigen technischen Beurteilung und ist kein zertifiziertes Produktionsplanungssystem.\n\nVor der Fertigung muss eine qualifizierte Ingenieurfachkraft oder eine erfahrene Bedienperson der Abkantpresse Geometrie, Biegefolge, Werkzeuge, Freiräume und Maschineneinstellungen unabhängig prüfen.\n\nErgebnisse können fehlerhaft sein. Auch wenn keine Kollision erkannt wurde, sind Sicherheit und Herstellbarkeit nicht garantiert. Die Software wird ohne Gewähr im vorliegenden Zustand bereitgestellt.",
   "pdf_rejected": "Verworfene Werkzeuge",
   "pdf_amber": "Halbtransparenter gelber Ausschnitt",

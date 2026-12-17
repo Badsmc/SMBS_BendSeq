@@ -1131,6 +1131,8 @@
   "pdf_retract": "Návrat",
   "stale_plan_prompt": "Geometrie se změnila. Původní plán nebyl použit. Nahradit ho při uložení FCStd? Volba Ne zachová původní plán a nový se neuloží.",
   "stale_plan_save": "Uložením FCStd uložíte nový plán.",
+  "general_preferences": "Obecné",
+  "hide_manufacturing_popup": "Skrýt upozornění při otevření pracovního prostředí",
   "manufacturing_notice": "SMBS BendSeq slouží k předběžnému technickému posouzení a není certifikovaným systémem plánování výroby.\n\nPřed výrobou musí kvalifikovaný technik nebo zkušený pracovník obsluhy ohraňovacího lisu nezávisle ověřit geometrii, pořadí ohybů, nástroje, vůle a nastavení stroje.\n\nVýsledky mohou být nepřesné. Nezjištění kolize nezaručuje bezpečnost ani vyrobitelnost. Software se poskytuje v daném stavu bez záruky.",
   "pdf_rejected": "Odmítnuté nástroje",
   "pdf_amber": "Průsvitný jantarový výřez",

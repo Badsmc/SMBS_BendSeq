@@ -1131,6 +1131,8 @@
   "pdf_retract": "Wycofanie",
   "stale_plan_prompt": "Geometria się zmieniła. Nie zastosowano poprzedniego planu. Zastąpić go przy zapisie FCStd? Wybór Nie zachowa stary plan i uniemożliwi zapis nowego.",
   "stale_plan_save": "Zapisz FCStd, aby utrwalić nowy plan.",
+  "general_preferences": "Ogólne",
+  "hide_manufacturing_popup": "Ukryj ostrzeżenie przy otwieraniu stołu warsztatowego",
   "manufacturing_notice": "SMBS BendSeq służy do wstępnej oceny technicznej i nie jest certyfikowanym systemem planowania produkcji.\n\nPrzed produkcją wykwalifikowany inżynier lub doświadczony operator prasy krawędziowej musi niezależnie sprawdzić geometrię, kolejność gięć, narzędzia, luzy i ustawienia maszyny.\n\nWyniki mogą być niedokładne. Brak wykrytych kolizji nie gwarantuje bezpieczeństwa ani możliwości wykonania. Oprogramowanie jest dostarczane w stanie obecnym, bez gwarancji.",
   "pdf_rejected": "Odrzucone narzędzia",
   "pdf_amber": "Półprzezroczyste bursztynowe wycięcie",

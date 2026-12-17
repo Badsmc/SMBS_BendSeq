@@ -1131,6 +1131,8 @@
   "pdf_retract": "Ritorno",
   "stale_plan_prompt": "La geometria è cambiata. Il piano precedente non è stato applicato. Sostituirlo al salvataggio del file FCStd? Con No si conserva il vecchio piano e il nuovo non viene salvato.",
   "stale_plan_save": "Salvare il file FCStd per memorizzare il nuovo piano.",
+  "general_preferences": "Generale",
+  "hide_manufacturing_popup": "Nascondi l’avviso all’apertura dell’ambiente di lavoro",
   "manufacturing_notice": "SMBS BendSeq è un ausilio per la valutazione tecnica preliminare e non è un sistema certificato di pianificazione della produzione.\n\nPrima della produzione, un ingegnere qualificato o un operatore esperto di pressa piegatrice deve verificare in modo indipendente geometria, sequenza di piegatura, utensili, giochi e impostazioni della macchina.\n\nI risultati possono essere imprecisi. L’assenza di collisioni rilevate non garantisce sicurezza o fattibilità. Il software è fornito così com’è, senza garanzia.",
   "pdf_rejected": "Utensili scartati",
   "pdf_amber": "Ritaglio ambra traslucido",

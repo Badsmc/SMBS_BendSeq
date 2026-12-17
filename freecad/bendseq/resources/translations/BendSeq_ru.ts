@@ -1832,9 +1832,19 @@ Drag the rows after adding a pre-bend. The pre-bend must come before the finish 
       <translation>Минимум Z заднего упора (мм)</translation>
     </message>
     <message>
+      <source>General</source>
+      <comment>general_preferences</comment>
+      <translation>Основное</translation>
+    </message>
+    <message>
       <source>Height</source>
       <comment>height</comment>
       <translation>Высота</translation>
+    </message>
+    <message>
+      <source>Hide the warning when opening the workbench</source>
+      <comment>hide_manufacturing_popup</comment>
+      <translation>Не показывать предупреждение при открытии верстака</translation>
     </message>
     <message>
       <source>Historical {} from FCStd: only alternative lifting can be checked. OCC will recheck the original collision volume before calculation; the sequence remains UNVERIFIED.</source>

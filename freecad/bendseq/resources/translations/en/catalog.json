@@ -1131,6 +1131,8 @@
   "pdf_retract": "Retract",
   "stale_plan_prompt": "Geometry changed. The previous plan was not applied. Replace it with the new plan when saving the FCStd? No keeps the old plan and prevents saving the new one.",
   "stale_plan_save": "Save the FCStd to store the new plan.",
+  "general_preferences": "General",
+  "hide_manufacturing_popup": "Hide the warning when opening the workbench",
   "manufacturing_notice": "SMBS BendSeq is an auxiliary tool for preliminary engineering assessment, not a certified production-planning system.\n\nBefore manufacturing, a qualified engineer and/or experienced press-brake operator must independently verify the geometry, bend sequence, tooling, clearances and machine settings.\n\nResults may be inaccurate. No detected collision does not guarantee safety or manufacturability. The software is provided AS IS, without warranty.",
   "pdf_rejected": "Rejected tooling",
   "pdf_amber": "Translucent amber cutout",

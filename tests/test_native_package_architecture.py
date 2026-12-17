@@ -45,6 +45,7 @@ from unittest.mock import patch
 import freecad.bendseq
 seen = []
 commands = {}
+preferences = []
 gui = types.ModuleType("FreeCADGui")
 gui.Workbench = object
 gui.listWorkbenches = lambda: {"SMBSWorkbench": True} if seen else {}
@@ -52,7 +53,7 @@ gui.addWorkbench = lambda bench: seen.append(type(bench).__name__)
 gui.addIconPath = lambda path: None
 gui.addLanguagePath = lambda path: None
 gui.updateLocale = lambda: None
-gui.addPreferencePage = lambda *args: None
+gui.addPreferencePage = lambda page, group: preferences.append((page.__name__, group))
 gui.listCommands = lambda: list(commands)
 gui.addCommand = lambda key, cmd: commands.setdefault(key, cmd)
 sys.modules["FreeCADGui"] = gui
@@ -61,6 +62,8 @@ with patch.object(freecad.bendseq, "enabled", return_value=True):
     modern = importlib.import_module("freecad.bendseq.init_gui")
     importlib.reload(modern)
 assert seen == ["SMBSWorkbench"], seen
+assert preferences == [(name, "BendSeq") for name in
+    ("GeneralPreferences", "SimulationPreferences", "CollisionPreferences", "PdfPreferences")], preferences
 wb = modern.workbench
 wb.register_commands()
 wb.register_commands()

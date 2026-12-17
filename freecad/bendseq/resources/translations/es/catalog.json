@@ -1131,6 +1131,8 @@
   "pdf_retract": "Retirada",
   "stale_plan_prompt": "La geometría cambió. No se aplicó el plan anterior. ¿Reemplazarlo al guardar el FCStd? No conserva el anterior e impide guardar el nuevo.",
   "stale_plan_save": "Guarde el FCStd para conservar el nuevo plan.",
+  "general_preferences": "General",
+  "hide_manufacturing_popup": "Ocultar la advertencia al abrir el banco de trabajo",
   "manufacturing_notice": "SMBS BendSeq sirve para la evaluación técnica preliminar y no es un sistema certificado de planificación de la producción.\n\nAntes de fabricar, un ingeniero cualificado o un operador de plegadora experimentado debe verificar de forma independiente la geometría, la secuencia de plegado, las herramientas, las holguras y los ajustes de la máquina.\n\nLos resultados pueden ser inexactos. No detectar colisiones no garantiza la seguridad ni la viabilidad de fabricación. El software se proporciona tal cual, sin garantía.",
   "pdf_rejected": "Herramientas descartadas",
   "pdf_amber": "Recorte ámbar translúcido",

@@ -35,6 +35,17 @@ class OperatorLanguages(unittest.TestCase):
                 self.assertEqual(hit["tool"], "punch")
                 self.assertEqual(loc.phase_label("CUSTOM_ID"), "CUSTOM_ID")
 
+    def test_general_preference_translations(self):
+        english = loc._catalog("en")
+        for code in loc._SUPPORTED:
+            with self.subTest(code=code):
+                catalog = loc._catalog(code)
+                for key in ("general_preferences", "hide_manufacturing_popup", "manufacturing_notice"):
+                    self.assertTrue(catalog[key].strip())
+                    self.assertEqual(loc.tr(key, language=code), catalog[key])
+                if code != "en":
+                    self.assertNotEqual(catalog["hide_manufacturing_popup"], english["hide_manufacturing_popup"])
+
     def test_status_labels_follow_language(self):
         from freecad.bendseq.ui import pressbrake_theme as theme
 

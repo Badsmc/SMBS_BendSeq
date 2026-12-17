@@ -12,6 +12,49 @@ _FIELDS = (
 )
 
 
+_MANUFACTURING_POPUP_KEY = "HideManufacturingPopup"
+
+
+def _general_group():
+    import FreeCAD
+    from .native_preferences import ROOT
+    return FreeCAD.ParamGet(ROOT + "/General")
+
+
+def manufacturing_popup_hidden():
+    try:
+        return _general_group().GetBool(_MANUFACTURING_POPUP_KEY, False)
+    except (ImportError, AttributeError, RuntimeError):
+        return False
+
+
+class GeneralPreferences:
+    def __init__(self):
+        from ..commands.workspace_runtime import _qt
+        from .localization import tr
+        core, _, qt = _qt()
+        self.form = qt.QWidget()
+        self.form.setWindowTitle(tr("general_preferences"))
+        layout = qt.QVBoxLayout(self.form)
+        self.hide_popup = qt.QCheckBox(tr("hide_manufacturing_popup"), self.form)
+        self.hide_popup.setObjectName("BendSeqHideManufacturingPopup")
+        self.hide_popup.setToolTip(tr("hide_manufacturing_popup"))
+        layout.addWidget(self.hide_popup)
+        notice = qt.QLabel(tr("manufacturing_notice"), self.form)
+        notice.setTextFormat(core.Qt.PlainText)
+        notice.setWordWrap(True)
+        notice.setTextInteractionFlags(core.Qt.TextSelectableByMouse)
+        layout.addWidget(notice)
+        layout.addStretch()
+        self.loadSettings()
+
+    def loadSettings(self):
+        self.hide_popup.setChecked(manufacturing_popup_hidden())
+
+    def saveSettings(self):
+        _general_group().SetBool(_MANUFACTURING_POPUP_KEY, self.hide_popup.isChecked())
+
+
 def _group():
     import FreeCAD
     from .native_preferences import ROOT

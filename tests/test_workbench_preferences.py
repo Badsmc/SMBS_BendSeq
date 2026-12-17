@@ -18,6 +18,23 @@ class PreferencePages(unittest.TestCase):
             raise unittest.SkipTest("Qt unavailable")
         cls.app = cls.qt.QApplication.instance() or cls.qt.QApplication([])
 
+    def test_general_default_apply_and_cancel(self):
+        data = {}
+        group = NS(GetBool=data.get, SetBool=data.__setitem__)
+        with patch.object(pages, "_general_group", return_value=group):
+            page = pages.GeneralPreferences()
+            self.assertFalse(page.hide_popup.isChecked())
+            page.hide_popup.setChecked(True)
+            self.assertFalse(pages.manufacturing_popup_hidden())
+            page.loadSettings()
+            self.assertFalse(page.hide_popup.isChecked())
+            page.hide_popup.setChecked(True)
+            page.saveSettings()
+            self.assertTrue(pages.GeneralPreferences().hide_popup.isChecked())
+            page.hide_popup.setChecked(False)
+            page.saveSettings()
+            self.assertFalse(pages.manufacturing_popup_hidden())
+
     def test_simulation_defaults_and_apply(self):
         data = {}
         group = NS(GetString=data.get, GetFloat=data.get, SetString=data.__setitem__,

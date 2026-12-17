@@ -1131,6 +1131,8 @@
   "pdf_retract": "Retorno",
   "stale_plan_prompt": "A geometria mudou. O plano anterior não foi aplicado. Substituí-lo ao salvar o FCStd? Não mantém o plano anterior e impede salvar o novo.",
   "stale_plan_save": "Salve o FCStd para armazenar o novo plano.",
+  "general_preferences": "Geral",
+  "hide_manufacturing_popup": "Ocultar o aviso ao abrir a bancada de trabalho",
   "manufacturing_notice": "O SMBS BendSeq auxilia na avaliação técnica preliminar e não é um sistema certificado de planejamento da produção.\n\nAntes de fabricar, um engenheiro qualificado ou operador experiente de dobradeira deve verificar de forma independente a geometria, a sequência de dobras, as ferramentas, as folgas e os ajustes da máquina.\n\nOs resultados podem conter erros. A ausência de colisões detectadas não garante a segurança nem a viabilidade de fabricação. O software é fornecido como está, sem garantia.",
   "pdf_rejected": "Ferramentas rejeitadas",
   "pdf_amber": "Recorte âmbar translúcido",

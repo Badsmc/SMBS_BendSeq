@@ -173,6 +173,8 @@ See [data migration, acceptance and rollback](docs/NATIVE_PACKAGE_MIGRATION.md).
 
 ## Disclaimer & Limitation of Liability
 
+The startup notice is shown once per FreeCAD session by default. To hide only the popup, use **Edit → Preferences → BendSeq → General**. The notice remains readable on that page.
+
 SMBS BendSeq is an **auxiliary engineering and simulation tool for preliminary assessment only**. It is not a certified engineering system, a machine controller, or a substitute for professional engineering judgement.
 
 The software, its documentation, calculations, geometric unfoldings, bend sequences, workpiece orientations, tooling suggestions, backgauge values, collision checks and exported drawings or data are provided **"AS IS"**, without warranties of any kind, express or implied, including accuracy, merchantability or fitness for a particular purpose. Results may be inaccurate, incomplete or unsuitable for a particular material, tooling set, press brake or manufacturing process.

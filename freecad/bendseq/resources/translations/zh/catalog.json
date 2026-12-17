@@ -1131,6 +1131,8 @@
   "pdf_retract": "回程",
   "stale_plan_prompt": "几何形状已更改，未应用原方案。保存 FCStd 时是否替换为新方案？选择“否”将保留原方案，不保存新方案。",
   "stale_plan_save": "保存 FCStd 以存储新方案。",
+  "general_preferences": "常规",
+  "hide_manufacturing_popup": "打开工作台时不显示警告",
   "manufacturing_notice": "SMBS BendSeq 仅用于辅助初步工程评估，并非经认证的生产规划系统。\n\n生产前，必须由合格的工程师或有经验的折弯机操作员独立核实几何形状、折弯顺序、模具、间隙和机床设置。\n\n结果可能有误。未检测到碰撞并不保证安全或可制造性。本软件按原样提供，不附带任何担保。",
   "pdf_rejected": "已排除的模具",
   "pdf_amber": "半透明琥珀色切口",

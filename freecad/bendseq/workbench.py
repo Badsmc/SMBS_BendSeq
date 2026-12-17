@@ -169,9 +169,12 @@ _DISCLAIMER_ACKNOWLEDGED = False
 
 
 def _show_manufacturing_disclaimer() -> None:
-    """Show the mandatory preliminary-use notice once per FreeCAD session."""
+    """Show the preliminary-use popup once per session by default."""
     global _DISCLAIMER_ACKNOWLEDGED
     if _DISCLAIMER_ACKNOWLEDGED:
+        return
+    from .ui.workbench_preferences import manufacturing_popup_hidden
+    if manufacturing_popup_hidden():
         return
     try:
         from PySide import QtWidgets
@@ -418,6 +421,6 @@ if FreeCADGui is not None and hasattr(FreeCADGui, "addWorkbench"):
         FreeCADGui.updateLocale()
         FreeCADGui.addWorkbench(SMBSWorkbench())
         from freecad.bendseq.ui.mesh_preferences import CollisionPreferences
-        from freecad.bendseq.ui.workbench_preferences import SimulationPreferences, PdfPreferences
-        for page in (SimulationPreferences, CollisionPreferences, PdfPreferences):
+        from freecad.bendseq.ui.workbench_preferences import GeneralPreferences, SimulationPreferences, PdfPreferences
+        for page in (GeneralPreferences, SimulationPreferences, CollisionPreferences, PdfPreferences):
             FreeCADGui.addPreferencePage(page, "BendSeq")

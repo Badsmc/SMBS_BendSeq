@@ -1131,6 +1131,8 @@
   "pdf_retract": "Remontée",
   "stale_plan_prompt": "La géométrie a changé. L’ancien plan n’a pas été appliqué. Le remplacer à l’enregistrement du FCStd ? Non conserve l’ancien plan et empêche l’enregistrement du nouveau.",
   "stale_plan_save": "Enregistrez le FCStd pour conserver le nouveau plan.",
+  "general_preferences": "Général",
+  "hide_manufacturing_popup": "Masquer l’avertissement à l’ouverture de l’atelier",
   "manufacturing_notice": "SMBS BendSeq aide à l’évaluation technique préliminaire et ne constitue pas un système certifié de planification de la production.\n\nAvant la fabrication, un ingénieur qualifié ou un opérateur expérimenté de presse plieuse doit vérifier indépendamment la géométrie, l’ordre des plis, l’outillage, les dégagements et les réglages de la machine.\n\nLes résultats peuvent être inexacts. L’absence de collision détectée ne garantit ni la sécurité ni la faisabilité. Logiciel fourni en l’état, sans garantie.",
   "pdf_rejected": "Outillage rejeté",
   "pdf_amber": "Découpe ambre translucide",
