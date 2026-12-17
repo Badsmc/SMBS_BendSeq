@@ -126,3 +126,29 @@ class FoldedDimensionTest(TestCase):
             self.assertIsNone(gauged_flange_extent(state, "B01", faces, placement, incorrect, model))
         state.set_angle("B01", 90.)
         self.assertEqual(formed_flange_extent(state, "B01", extent), 22.)
+
+    def test_three_ten_mm_outside_sizes_from_865_730_865_blank_spans(self):
+        # R1, T1.5, K .31, 90 degrees: outside setback minus half BA
+        # adds 1.34939169 mm per outside corner.
+        edge_span = 8.650608309377262
+        pitch = 7.301216618754524
+        t = 1.5
+        state, _, panels = _sheet(angle=90., pitch=pitch, return_angle=90.,
+                                  edge=pitch + edge_span)
+        h = state.bends["B01"].bend_zone.half_width_mm
+        panels["center"] = _rectangle(-edge_span, -h)
+        state.set_angle("B02", 90.)
+        self.assertEqual(folded_edge_length(state, "B02", (("end", (pitch+edge_span, 0.)),)), 10.)
+
+        # Once the right return is folded, the stop sees its outside face:
+        # the 7.30 flat pitch does not become an S setting of 7.30.
+        placement = compute_machine_pose(state, "B01", phase="APPROACH",
+                                         support_plane_zm=1.+t, reverse_axis=True)
+        faces = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=placement)
+        stop = PdfGauge(BackgaugePosition2D(edge_span, 2.), (-5., 5.), nominal=False)
+        model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
+        extent = gauged_flange_extent(state, "B01", faces, placement, stop, model)
+        self.assertAlmostEqual(extent, edge_span)
+        state.set_angle("B01", 90.)
+        self.assertEqual(formed_flange_extent(state, "B01", extent), 10.)
+        self.assertEqual(folded_edge_length(state, "B01", (("center", (-edge_span, 0.)),)), 10.)
