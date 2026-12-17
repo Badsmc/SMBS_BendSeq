@@ -27,7 +27,7 @@ def _format_segments(lengths):
     return " + ".join(f"{length:g}×{count}" for length, count in counts.items())
 
 
-def bend_rows(workspace):
+def bend_rows(workspace, *, include_gauge=True):
     session = workspace.session
     controller = session.controller
     staged = controller.has_stages
@@ -53,7 +53,7 @@ def bend_rows(workspace):
         bend = session.fold_state.bends[bend_id]
         # The gauge preview for the unique bend order does not account for
         # partial angles or a different orientation on each staged operation.
-        gauge = None if staged else workspace._backgauge_preview_position(index)
+        gauge = workspace._backgauge_preview_position(index) if include_gauge and not staged else None
         stop = gauge[0] if gauge else None
         flange = session.local_bend_dimensions_mm.get(bend_id)
         plan = {}

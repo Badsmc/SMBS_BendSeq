@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- PDF exports always include the bend-line-to-backgauge distance S, even when the 3D gauge is hidden or unavailable. The nominal estimate uses the loading geometry before each operation, including previously formed folds and partial bends; verify the contact and machine setup before production.
+
 - When a centred tool layout is unsupported, Auto Tooling tries real stock at alternate clamp-supported positions. Short bends can move with the punch, die and backgauge instead of forcing the punch into a clamp gap. Clamp positions, clamp support rules and manually assigned pairs are unchanged.
 - Simulation, sampled collision checks and PDF diagrams use the same selected bend position. Saved positions are rechecked against current stock and configured clamps before being restored. These previews do not certify machine travel, mounting or clearance over the entire cycle.
 

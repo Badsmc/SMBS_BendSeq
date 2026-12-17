@@ -1,0 +1,75 @@
+"""The S dimension survives hidden CAD and follows the actual loading pose."""
+from math import cos, radians, sin
+from types import SimpleNamespace as NS
+from unittest import TestCase
+from unittest.mock import Mock
+
+from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugeModel2D, BackgaugePosition2D
+from freecad.bendseq.core.kinematics2d.preview_mesh_3d import PreviewFace3D
+from freecad.bendseq.ui.pdf_backgauge import gauge_for_pdf
+from freecad.bendseq.ui.pdf_bend_table import gauge_only_tables
+from freecad.bendseq.ui.pdf_export_options import PdfOptions
+
+
+def flange(angle, x=0, base=30, length=20):
+    end = base + length * cos(radians(angle))
+    z = length * sin(radians(angle))
+    return (PreviewFace3D(((base,x-12,0),(end,x-12,z),(end,x+12,z),(base,x+12,0)), "panel_top", "P1"),)
+
+
+class PdfBackgaugeTest(TestCase):
+    def setUp(self):
+        self.op = NS(bend_id="B10", operation_id="B10.2")
+        self.ws = NS(backgauge_model=None,
+                     session=NS(part_label="Part", controller=NS(has_stages=True)))
+
+    def test_preceding_non_right_bend_changes_projected_dimension(self):
+        for angle, value in [(0, "50.00*"), (60, "40.00*"), (90, "30.00*")]:
+            with self.subTest(angle=angle):
+                gauge = gauge_for_pdf(self.ws, 0, self.op, flange(angle, x=-100), -100)
+                self.assertEqual(gauge.table_value(), value)
+                self.assertEqual(gauge.stations, (-100,))
+                self.assertIn("S = " + value[:-1], gauge.card_value())
+                self.assertFalse(gauge.draw_cad)
+                self.assertAlmostEqual(gauge.stop.z_mm, 10.0 if angle == 90 else 20 * sin(radians(angle)), places=5)
+
+    def test_cad_toggle_does_not_hide_configuration_or_geometry(self):
+        model = BackgaugeModel2D(10, 4, {}, automatic=True, edge_clearance_mm=1,
+                                 cad_geometry_enabled=False)
+        self.ws.backgauge_model = model
+        nominal = gauge_for_pdf(self.ws, 0, self.op, flange(60), 0)
+        self.assertEqual(nominal.table_value(), "41.00*")
+        self.ws.backgauge_model = BackgaugeModel2D(10, 4, {"B10": BackgaugePosition2D(38, 4)},
+                                                  cad_geometry_enabled=False)
+        manual = gauge_for_pdf(self.ws, 0, self.op, flange(60), 0)
+        self.assertEqual(manual.table_value(), "33.00*")
+
+    def test_cad_limit_failure_has_nominal_value_but_no_false_contact(self):
+        self.ws.backgauge_model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
+        self.ws.session.controller.has_stages = False
+        self.ws._backgauge_preview_position = Mock(return_value=(None, "Z limit"))
+        gauge = gauge_for_pdf(self.ws, 0, self.op, flange(60), 0)
+        self.assertEqual(gauge.table_value(), "40.00*")
+        self.assertIn("Z limit", gauge.card_value())
+        self.assertFalse(gauge.draw_cad)
+
+    def test_tapered_edge_is_measured_at_finger_not_farthest_corner(self):
+        sheet = (PreviewFace3D(((0,-10,0),(30,-10,0),(50,10,0),(0,10,0)), "panel_top", "P1"),)
+        gauge = gauge_for_pdf(self.ws, 0, self.op, sheet, 0)
+        self.assertEqual(gauge.table_value(), "40.00*")
+        self.assertEqual(gauge.stations, (0,))
+
+    def test_never_substitute_flat_dimension_or_front_edge(self):
+        gauge = gauge_for_pdf(self.ws, 0, self.op, flange(0, base=-50), 0)
+        self.assertEqual(gauge.table_value(), "—")
+        self.assertIn("rear edge", gauge.card_value())
+        self.assertIsNone(gauge.stop)
+
+    def test_legacy_checkbox_cannot_hide_stop_distance_and_flat_only_has_table(self):
+        from dataclasses import asdict
+        prefs = asdict(PdfOptions())
+        prefs["content"]["gauge_text"] = False
+        self.assertTrue(PdfOptions.from_saved(prefs).includes("gauge_text"))
+        table, = gauge_only_tables([self.op], ["40.00*"])
+        self.assertIn("B10.2", table)
+        self.assertIn("40.00*", table)

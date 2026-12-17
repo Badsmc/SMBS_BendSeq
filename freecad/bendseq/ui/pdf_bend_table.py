@@ -161,9 +161,8 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
             (tr("bend_direction"), [escape(direction(op.target_angle_deg)) for op in ops]),
             (tr("bend_angle"), [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
-        if options.includes("gauge_text"):
-            rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [escape(gauges[n-1]) for n in numbers]))
-            rows.append((tr("pdf_outside") + ", " + tr("unit_mm"), [outside_flange(session, op.bend_id) for op in ops]))
+        rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [escape(gauges[n-1]) for n in numbers]))
+        rows.append((tr("pdf_outside") + ", " + tr("unit_mm"), [outside_flange(session, op.bend_id) for op in ops]))
         if options.includes("tool_details") and any(lengths):
             rows.append((tr("pdf_manual_length") + ", " + tr("unit_mm"), [
                 f"{value:g}" if value else "—" for value in lengths[start:start+capacity]]))
@@ -191,6 +190,29 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
                 html += f'<td bgcolor="#ffffff" width="{(capacity-len(ops))*cell_pct:.3f}%"></td>'
             html += "</tr>"
         html += "</table>"
-        if start+capacity >= len(operations) and options.includes("gauge_text"):
+        if start+capacity >= len(operations):
             html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
+        if any(gauges[n-1].endswith("*") for n in numbers):
+            html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'
+        if any(gauges[n-1] == "—" for n in numbers):
+            html += f'<p class="muted">— {escape(tr("no_rear_edge_was_found_for_automatic_backgauge_placement"))}</p>'
+        yield html
+
+
+def gauge_only_tables(operations, gauges):
+    """Keep S available even when both operation cards and reference are hidden."""
+    for start in range(0, len(operations), 16):
+        rows = zip(operations[start:start+16], gauges[start:start+16], strict=True)
+        title = tr("pdf_stop_distance")
+        html = (f'<h1>{escape(title)}</h1><table width="100%" cellspacing="2" cellpadding="5">'
+                f'<tr bgcolor="#dceafb"><th>{escape(tr("operation"))}</th>'
+                f'<th>S, {escape(tr("unit_mm"))}</th></tr>')
+        for op, value in rows:
+            html += f'<tr bgcolor="#f0f4f9"><td>{escape(op.operation_id)}</td><td>{escape(value)}</td></tr>'
+        html += "</table>"
+        values = gauges[start:start+16]
+        if any(value.endswith("*") for value in values):
+            html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'
+        if "—" in values:
+            html += f'<p class="muted">— {escape(tr("no_rear_edge_was_found_for_automatic_backgauge_placement"))}</p>'
         yield html

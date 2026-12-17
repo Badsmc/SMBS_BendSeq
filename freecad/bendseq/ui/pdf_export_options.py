@@ -53,6 +53,7 @@ class PdfOptions:
         if "cards" not in content and "reference" not in content:
             content["flat_pattern"] = overview and content["flat_pattern"]
             content.update(cards=True, reference=overview and old_table)
+        content["gauge_text"] = True  # Legacy preference no longer hides the stop distance.
         options = cls(**dict(data, content=content))
         if (old_table or overview) and not options.has_content():
             # A saved table-only preset should still produce a useful document.
@@ -70,7 +71,7 @@ class PdfOptions:
         return round(255 * (100 - self.transparency[layer]) / 100)
 
     def includes(self, key):
-        return self.content[key]
+        return True if key == "gauge_text" else self.content[key]
 
 
 def face_layer(face):

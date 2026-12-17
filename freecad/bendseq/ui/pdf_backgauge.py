@@ -1,0 +1,103 @@
+"""Per-operation stop-face dimensions from the sheet just before bending."""
+from dataclasses import dataclass
+from math import isfinite
+
+from ..core.kinematics2d.backgauge_2d import BackgaugePosition2D
+from ..core.kinematics2d.gauge_preview import (
+    centered_gauge_stations, gauge_rear_envelope_from_faces, visual_gauge_target,
+)
+from .localization import tr, tr_message
+
+
+@dataclass(frozen=True)
+class PdfGauge:
+    stop: BackgaugePosition2D | None = None
+    stations: tuple = ()
+    note: str = ""
+    nominal: bool = True
+    draw_cad: bool = False
+
+    def table_value(self):
+        if self.stop is None:
+            return "—"
+        return f"{self.stop.s_mm:.2f}" + ("*" if self.nominal else "")
+
+    def card_value(self):
+        if self.stop is None:
+            return self.note or tr("no_rear_edge_was_found_for_automatic_backgauge_placement")
+        value = f"S = {self.stop.s_mm:.2f} {tr('unit_mm')} · Z = {self.stop.z_mm:+.2f} {tr('unit_mm')}"
+        if self.stations:
+            value += " · X = " + ", ".join(f"{x:+.2f}" for x in self.stations) + " " + tr("unit_mm")
+        return " · ".join(filter(None, (value, tr("pdf_nominal") if self.nominal else "", self.note)))
+
+
+def _fallback_stations(faces, center, count, spacing):
+    # A skewed or curved rear edge may have a single rear-most vertex,
+    # not an edge parallel to the brake. Sample the intended finger line;
+    # if it misses the sheet, seek a section that actually intersects it.
+    xs = sorted({x for face in faces for _, x, _ in face.vertices if isfinite(x)})
+    if len(xs) < 2:
+        return ()
+    pitch = (spacing or (xs[-1] - xs[0]) / 2) if count == 2 else 0.
+    probes = (center, *sorted(((a+b)/2 for a,b in zip(xs, xs[1:]) if b-a > 1e-6),
+                             key=lambda x: abs(x-center)))
+    for x in probes:
+        stations = (x-pitch/2, x+pitch/2) if count == 2 else (x,)
+        if any(gauge_rear_envelope_from_faces(faces, station) is not None for station in stations):
+            return stations
+    return ()
+
+
+def _clean_note(note):
+    return " · ".join(tr_message(part.strip()) for part in (note or "").split(" · ") if part.strip())
+
+
+def gauge_for_pdf(workspace, index, operation, faces, station_xm):
+    """Keep legitimate manual settings; otherwise calculate from the loaded pose.
+
+    The CAD toggle controls rendering, not the presence of the dimension. A
+    geometric stop does not establish available finger travel or clearance.
+    """
+    model = workspace.backgauge_model
+    posed = workspace.session.controller.has_stages
+    cad = bool(model is not None and model.cad_geometry_enabled)
+    cad_note = ""
+    if cad and not posed:
+        try:
+            preview = workspace._backgauge_preview_position(index)
+            if preview:
+                stop, cad_note = preview
+                if stop is not None and isfinite(stop.s_mm) and stop.s_mm > 0:
+                    return PdfGauge(stop, tuple(workspace._gauge_stations_for_index(index)),
+                                    _clean_note(cad_note), nominal=bool(cad_note), draw_cad=True)
+        except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
+            cad_note = tr("gauge_limit_geometry_unavailable", error=str(exc))
+
+    if model is not None and not model.automatic and (
+            not model.part_label or model.part_label == workspace.session.part_label):
+        try:
+            stop, _ = visual_gauge_target(model, operation.bend_id, ())
+            if isfinite(stop.s_mm) and stop.s_mm > 0:
+                stations = (model.cad_station_xm_mm,)
+                if model.cad_second_station_xm_mm is not None:
+                    stations += (model.cad_second_station_xm_mm,)
+                return PdfGauge(stop, tuple(x + station_xm for x in stations), _clean_note(cad_note),
+                                draw_cad=cad and not cad_note)
+        except (ValueError, KeyError):
+            pass  # No manual target for this bend: calculate a nominal reading.
+
+    count = 2 if model is not None and model.cad_second_station_xm_mm is not None else 1
+    spacing = model.fixed_spacing_mm if model is not None else 0.
+    stations = centered_gauge_stations(faces, count, spacing)
+    envelopes = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
+    if not any(edge is not None for edge in envelopes):
+        stations = _fallback_stations(faces, station_xm, count, spacing)
+        envelopes = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
+    if model is not None and model.automatic:
+        stop, note = visual_gauge_target(model, operation.bend_id, envelopes, translate=tr)
+    else:
+        edge = max((edge for edge in envelopes if edge is not None), default=None)
+        stop = BackgaugePosition2D(*edge) if edge is not None else None
+        note = "" if stop else tr("no_rear_edge_was_found_for_automatic_backgauge_placement")
+    return PdfGauge(stop, stations, _clean_note(" · ".join(filter(None, (cad_note, note)))),
+                    draw_cad=cad and posed and stop is not None and not cad_note)

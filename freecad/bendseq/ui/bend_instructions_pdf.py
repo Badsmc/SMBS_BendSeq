@@ -19,9 +19,7 @@ from freecad.bendseq.ui.coin3d_machine import CLAMP_HEIGHT_MM, load_frame_meshes
 from freecad.bendseq.ui.localization import phase_label, tr, tr_message
 from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValidatorError, load_clamp_config
 from freecad.bendseq.core.kinematics2d.coupled_kinematics_2d import CoupledAirBendingKinematics
-from freecad.bendseq.core.kinematics2d.gauge_preview import (
-    centered_gauge_stations, gauge_rear_envelope_from_faces, visual_gauge_target,
-)
+from .pdf_backgauge import PdfGauge, gauge_for_pdf
 from freecad.bendseq.core.kinematics2d.machine_pose_contract import bend_support_plane_zm, compute_machine_pose
 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import native_tool_meshes
 from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
@@ -759,17 +757,34 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     gauges = []
     mark("setup")
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
-        if not options.includes("cards"):
-            if not (options.includes("reference") and options.includes("gauge_text")
-                    and session.controller.has_stages and model is not None and model.cad_geometry_enabled):
-                gauges.append(row[4])
-                continue
         bid = operation.bend_id
         tooling = replace(assigned.get(operation.operation_id) or manual, visible=True)
         paired = _has_pair(tooling)
         length = dist(*state.bends[bid].axis_xyz)
         reverse, rear_frame = _operation_orientation(workspace, orientations, index, operation)
         initial_angle = state.angles[bid]
+        outer_radius = state.bends[bid].bend_zone.outer_radius_mm
+        station = getattr(tooling, "station_xm_mm", 0.)
+        try:
+            before = _operation_faces(session, state, bid, "APPROACH", reverse, rear_frame, outer_radius, station)
+            stop_info = gauge_for_pdf(workspace, index, operation, before, station)
+        except _CAD_ERRORS as exc:
+            if options.includes("cards"):
+                raise
+            stop_info = PdfGauge(note=tr("gauge_limit_geometry_unavailable", error=str(exc)))
+        gauges.append(stop_info.table_value())
+        if is_debug_log_enabled():
+            debug_event("PDF_BACKGAUGE_DISTANCE", operation=operation.operation_id,
+                        s_mm=stop_info.stop.s_mm if stop_info.stop is not None else None,
+                        z_mm=stop_info.stop.z_mm if stop_info.stop is not None else None,
+                        stations_xm=stop_info.stations, previous_angle_deg=initial_angle,
+                        target_angle_deg=operation.target_angle_deg, nominal=stop_info.nominal,
+                        note=stop_info.note)
+        # Keep the real preceding angles, including pre-bends, even when
+        # only a table (no 3D diagrams or tooling) is being exported.
+        if not options.includes("cards"):
+            state.set_angle(bid, operation.target_angle_deg)
+            continue
         if paired:
             bed_faces, bed_z, punch_outline, punch_top = machine_for(tooling)
             upper_z, bottom_z, stroke = _tooling_positions(
@@ -777,35 +792,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 workspace.cycle_config.initial_clearance_mm,
             )
         else:
-            # Sheet-only poses have a common reference plane and no simulated ram motion.
             stroke = 0.0
-        outer_radius = state.bends[bid].bend_zone.outer_radius_mm
-        station = getattr(tooling, "station_xm_mm", 0.)
-        before = _operation_faces(session, state, bid, "APPROACH", reverse, rear_frame, outer_radius, station)
         state.set_angle(bid, operation.target_angle_deg)
         after = _operation_faces(session, state, bid, "BOTTOM", reverse, rear_frame,
                                  bend_support_plane_zm(outer_radius, stroke), station)
-
-        stations, stop, note = (), None, ""
-        model = workspace.backgauge_model
-        if model is not None and model.cad_geometry_enabled:
-            if not session.controller.has_stages:
-                target = workspace._backgauge_preview_position(index)
-                if target:
-                    stop, note = target
-                    stations = workspace._gauge_stations_for_index(index)
-            elif model.automatic:
-                stations = centered_gauge_stations(before, len(workspace._backgauge_stations()), model.fixed_spacing_mm)
-                envelopes = tuple(gauge_rear_envelope_from_faces(before, x) for x in stations)
-                stop, note = visual_gauge_target(model, bid, envelopes, translate=tr)
-            elif not model.part_label or model.part_label == session.part_label:
-                stations = tuple(x + station for x in workspace._backgauge_stations())
-                stop, note = visual_gauge_target(model, bid, (), translate=tr)
-
-        gauges.append(f"{stop.s_mm:.2f}" if stop is not None else row[4])
-        if not options.includes("cards"):
-            continue
-        note = " · ".join(tr_message(part) for part in note.split(" · ") if part.strip())
+        stations, stop = stop_info.stations, stop_info.stop
         axis = ((0, station-length/2, 0), (0, station+length/2, 0))
         length = tooling.length_override_mm or length
         if not paired:
@@ -817,7 +808,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             section_preview = suggested_sections(workspace, length) if not assigned and not marks and not tooling.match_active_bend_length else None
             gauge_faces = tuple(face for x in stations
                                 for face in _mesh_faces(gauge, "gauge", (stop.s_mm, x, stop.z_mm))
-                                ) if gauge and stop is not None else ()
+                                ) if gauge and stop_info.draw_cad and stop is not None else ()
             scenes = []
             for sheet, ram_z in ((before, upper_z), (after, bottom_z)):
                 beam_z = ram_z + punch_top + clamp_height if punch_outline else bed_z + rest_z
@@ -878,10 +869,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                              sheet_faces=sheet, active_bend=bid, options=card_options,
                                              section=section)))
 
-        gauge_text = "—" if stop is None else (
-            f"S = {stop.s_mm:.2f} {tr('unit_mm')} · Z = {stop.z_mm:+.2f} {tr('unit_mm')}"
-            + (" · X = " + ", ".join(f"{x:+.2f}" for x in stations) + " " + tr("unit_mm") if stations else "")
-        )
         details = []
         if options.includes("tool_details"):
             if tooling.length_override_mm is not None:
@@ -890,8 +877,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 if options.shows(kind):
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],
                                                         segment_text=options.includes("segment_text"))))
-        if options.includes("gauge_text"):
-            details.append((tr("backgauge"), f"{gauge_text} {note}".strip()))
+        details.append((tr("pdf_stop_distance"), stop_info.card_value()))
         start = index - index % positions_per_page
         slots = operation_page_slots(min(positions_per_page, len(operations)-start),
                                      available_width, available_height, large_first=large_first)
@@ -937,6 +923,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
                                     diagrams, options, qt_core, gui, _COLORS, _bend_direction))
 
+    if not reference and not pages:
+        from .pdf_bend_table import gauge_only_tables
+        gauge_pages = list(gauge_only_tables(operations, gauges))
+    else:
+        gauge_pages = []
     document.setHtml("<html><body></body></html>")
     for name, image in diagrams:
         document.addResource(gui.QTextDocument.ImageResource, qt_core.QUrl(name), image)
@@ -969,6 +960,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 sheets.append([(table, full, text_width)])
         elif flat:
             sheets.append([(flat, full, 670)])
+        sheets.extend([(html, full, 670)] for html in gauge_pages)
         sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
         sheets.extend([(html, full, 670)] for html in collision_pages)
         painter = gui.QPainter(writer)

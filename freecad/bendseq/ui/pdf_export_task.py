@@ -94,7 +94,7 @@ def build_pdf_preferences():
     content_box = qt.QWidget()
     content_layout = qt.QVBoxLayout(content_box)
     for key in CONTENT:
-        if key in SECTIONS:
+        if key in SECTIONS or key == "gauge_text":
             continue
         check = qt.QCheckBox(tr("pdf_content_"+key))
         content[key] = check
@@ -106,7 +106,7 @@ def build_pdf_preferences():
     def values():
         return PdfOptions(visible={k:w.isChecked() for k,w in checks.items()},
             transparency={k:w.value() for k,w in alpha.items()},
-            content={k:w.isChecked() for k,w in content.items()},
+            content={**{k:w.isChecked() for k,w in content.items()}, "gauge_text": True},
             positions_per_page=count.value(),large_first=large.isChecked(),
             punch_segments=punch_segments.isChecked(),die_segments=die_segments.isChecked(),
             fit_machine=fit.isChecked(),landscape=landscape.isChecked(),group_collisions=grouped.isChecked(),
@@ -139,7 +139,6 @@ def build_pdf_preferences():
         content["tool_details"].setEnabled(details)
         content["segment_text"].setEnabled(content["reference"].isChecked() or
                                            (cards and content["tool_details"].isChecked()))
-        content["gauge_text"].setEnabled(details)
         content["part_inset"].setEnabled(checks["part"].isChecked() or right_view.currentData()=="section")
 
     reset.clicked.connect(lambda: (load(PdfOptions()),update_controls()))
@@ -227,7 +226,8 @@ def show_pdf_export_task(workspace, embed):
                     document=getattr(workspace, "_smbs_document_name", None),
                     options=asdict(options))
         try:
-            export_bend_instructions_pdf(workspace,str(destination),core,gui,bend_rows(workspace),options=options)
+            export_bend_instructions_pdf(workspace,str(destination),core,gui,
+                                         bend_rows(workspace, include_gauge=False), options=options)
             size = destination.stat().st_size
             if not size:
                 raise OSError(tr("pdf_empty"))

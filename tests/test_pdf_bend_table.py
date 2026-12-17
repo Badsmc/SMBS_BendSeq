@@ -36,7 +36,7 @@ class BendTableTest(unittest.TestCase):
         options.content["gauge_text"] = False
         html = next(bend_tables(*args))
         self.assertNotIn("Punch", html)
-        self.assertNotIn("23.65", html)
+        self.assertIn("23.65", html)
 
     def test_flat_line_colors_follow_first_use(self):
         from freecad.bendseq.ui.pdf_bend_table import bend_colors
@@ -53,7 +53,7 @@ class BendTableTest(unittest.TestCase):
                            for i in range(1, count+1)]
                     opts = PdfOptions(landscape=landscape)
                     opts.content.update(gauge_text=False, tool_details=False)
-                    blocks = list(bend_tables(self.session, "Demo", ops, [], None, {}, [], opts,
+                    blocks = list(bend_tables(self.session, "Demo", ops, ["23.65"] * count, None, {}, [], opts,
                                               None, None, {}, lambda _: "Up"))
                     self.assertEqual(len(blocks), (count+limit-1)//limit)
                     for i in range(1, count+1):
