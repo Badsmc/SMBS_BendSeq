@@ -86,10 +86,20 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     if is_debug_log_enabled():
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                     dies=[d.tool_id for d in dies])
+    steps = tuple(steps)
     for index, step in enumerate(steps):
         op = step.operation_id
         sheet_samples = SheetSamples()
         length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
+        if base.match_active_bend_length:
+            from ..core.kinematics2d.native_tool_loader import prioritize_native_lengths
+            upcoming = []
+            for future in steps[index:index + 12]:
+                assigned = (pinned or {}).get(future.operation_id, base)
+                if assigned.match_active_bend_length:
+                    upcoming.append(getattr(assigned, "length_override_mm", None) or
+                                    dist(*session.fold_state.bends[future.bend_id].axis_xyz))
+            prioritize_native_lengths(upcoming)
         # Keep the die if possible, then prefer the last successful punch.
         dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))
         punches.sort(key=lambda p: p.tool_id != getattr(preferred.punch, "tool_id", None))

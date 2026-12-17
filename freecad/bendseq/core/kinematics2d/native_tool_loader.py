@@ -373,6 +373,26 @@ def _tool_key(library, kind, path, offsets, spans, length, mode, reverse=None):
             tuple(float(x) for x in (offsets or ())), spans, length, str(mode), reverse)
 
 
+def prioritize_native_lengths(lengths):
+    """Keep soon-needed virtual tools near the MRU end without changing lookup keys."""
+    if not _NATIVE_TOOLS:
+        return
+    priority = {}
+    for index, length in enumerate(lengths):
+        priority.setdefault(round(length, 6), index)
+
+    def next_use(key):
+        tool = _NATIVE_TOOLS[key]
+        if tool.is_virtual_length:
+            length = tool.sections[0].length_mm if tool.sections else tool.length_mm
+            return priority.get(round(length, 6), math.inf)
+        return math.inf
+
+    # Stable sorting retains LRU order within each group.
+    for key in sorted(_NATIVE_TOOLS, key=next_use, reverse=True):
+        _NATIVE_TOOLS.move_to_end(key)
+
+
 def _cached_tool(key):
     tool = _NATIVE_TOOLS.get(key)
     _CACHE_COUNTS["misses" if tool is None else "hits"] += 1

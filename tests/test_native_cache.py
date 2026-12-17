@@ -88,3 +88,18 @@ class NativeCache(TestCase):
         loader.clear_native_tool_cache()
         self.assertFalse(loader._NATIVE_TOOLS)
         self.assertIs(active.mesh_generation, self.tool.mesh_generation)
+
+    def test_upcoming_lengths_keep_mounts_distinct_and_lru_ties(self):
+        from dataclasses import replace
+        for i in range(12):
+            loader._remember_tool(i, replace(self.tool, kind="PUNCH", is_virtual_length=True,
+                                             length_mm=195 if i < 2 else 100+i,
+                                             punch_reversed=i == 1))
+        before = loader.native_cache_stats()
+        loader.prioritize_native_lengths([195, 102, 195])
+        self.assertEqual(loader.native_cache_stats(), before)
+        loader._remember_tool(12, self.tool)
+        self.assertIsNone(loader._cached_tool(3))
+        self.assertIsNotNone(loader._cached_tool(2))
+        self.assertFalse(loader._cached_tool(0).punch_reversed)
+        self.assertTrue(loader._cached_tool(1).punch_reversed)
