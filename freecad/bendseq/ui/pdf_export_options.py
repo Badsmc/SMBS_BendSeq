@@ -7,9 +7,10 @@ DEFAULT_TRANSPARENCY = dict(part=0, punch=0, die=0, frame=65, clamps=0, gauge=0,
 DEFAULT_VISIBLE = dict.fromkeys(LAYERS, True)
 DEFAULT_VISIBLE["collision"] = False
 SECTIONS = ("flat_pattern", "reference", "cards")
-CONTENT = SECTIONS + ("tool_details", "segment_text",
+CONTENT = SECTIONS + ("tool_details", "segment_text", "calculated_flange",
            "before", "after", "part_inset", "bend_axis", "gauge_text")
 DEFAULT_CONTENT = dict.fromkeys(CONTENT, True)
+DEFAULT_CONTENT["calculated_flange"] = False
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class PdfOptions:
             content["flat_pattern"] = overview and content["flat_pattern"]
             content.update(cards=True, reference=overview and old_table)
         content["gauge_text"] = True  # Legacy preference no longer hides the stop distance.
+        content.setdefault("calculated_flange", DEFAULT_CONTENT["calculated_flange"])
         options = cls(**dict(data, content=content))
         if (old_table or overview) and not options.has_content():
             # A saved table-only preset should still produce a useful document.

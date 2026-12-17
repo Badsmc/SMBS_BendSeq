@@ -43,25 +43,37 @@ def _outside_correction(bend):
     return zone.outer_radius_mm * tan(radians(angle) / 2) - zone.bend_allowance_mm / 2
 
 
-def outside_flange(session, bid):
+def _outside_flange(session, bid):
     """Shortest local flat pitch converted to virtual outside sharp corners."""
     try:
         bends = session.fold_state.bends
-        others = [bend for key, bend in bends.items() if key != bid]
+        others = [(key, bend) for key, bend in bends.items() if key != bid]
+
         def axis(bend):
             return tuple((x, y) for x, y, _ in bend.axis_xyz)
+
         pitch, boundaries = local_flange_boundaries(
-            axis(bends[bid]), session.panel_build.outline_vertices_xy, map(axis, others))
+            axis(bends[bid]), session.panel_build.outline_vertices_xy,
+            (axis(bend) for _, bend in others))
         length = pitch + _outside_correction(bends[bid])
-        results = {round(length + (0 if i is None else _outside_correction(others[i])), 2)
+        results = {round(length + (0 if i is None else _outside_correction(others[i][1])), 2)
                    for i in boundaries}
         if len(results) == 1:
             value = results.pop()
             if isfinite(value) and value > 0:
-                return f"{value:.2f}"
+                refs = tuple(dict.fromkeys(None if i is None else others[i][0] for i in boundaries))
+                return value, refs
     except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError):
         pass
-    return "—"
+    return None
+
+
+def _flange_cell(result):
+    if result is None:
+        return "—"
+    value, refs = result
+    limits = " / ".join(escape(tr("pdf_flange_edge") if ref is None else str(ref)) for ref in refs)
+    return f"{value:.2f}<br>↔ {limits}"
 
 
 def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
@@ -153,6 +165,9 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
     lengths = [getattr(assigned.get(op.operation_id, manual), "length_override_mm", None)
                for op in operations]
     segments, fills = _segment_rows(session, operations, manual, assigned, options)
+    include_flange = options.includes("calculated_flange")
+    flanges = ({bid: _outside_flange(session, bid) for bid in dict.fromkeys(op.bend_id for op in operations)}
+               if include_flange else {})
     for start in range(0, len(operations), capacity):
         ops = operations[start:start+capacity]
         numbers = range(start+1, start+1+len(ops))
@@ -162,7 +177,9 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
             (tr("bend_angle"), [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
         rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [escape(gauges[n-1]) for n in numbers]))
-        rows.append((tr("pdf_outside") + ", " + tr("unit_mm"), [outside_flange(session, op.bend_id) for op in ops]))
+        if include_flange:
+            rows.append((tr("pdf_outside") + ", " + tr("unit_mm"),
+                         [_flange_cell(flanges[op.bend_id]) for op in ops]))
         if options.includes("tool_details") and any(lengths):
             rows.append((tr("pdf_manual_length") + ", " + tr("unit_mm"), [
                 f"{value:g}" if value else "—" for value in lengths[start:start+capacity]]))
@@ -190,7 +207,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
                 html += f'<td bgcolor="#ffffff" width="{(capacity-len(ops))*cell_pct:.3f}%"></td>'
             html += "</tr>"
         html += "</table>"
-        if start+capacity >= len(operations):
+        if include_flange:
             html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
         if any(gauges[n-1].endswith("*") for n in numbers):
             html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'

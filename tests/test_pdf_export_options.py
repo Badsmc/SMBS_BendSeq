@@ -72,6 +72,21 @@ class PdfSectionsTest(unittest.TestCase):
         self.assertEqual(migrated.positions_per_page, 3)
         self.assertTrue(migrated.landscape)
 
+    def test_calculated_flange_is_opt_in_for_old_and_new_pdf_settings(self):
+        from dataclasses import asdict
+        opts = PdfOptions(landscape=True, positions_per_page=3)
+        self.assertFalse(opts.includes("calculated_flange"))
+        old = asdict(opts)
+        del old["content"]["calculated_flange"]
+        old["content"]["gauge_text"] = False
+        migrated = PdfOptions.from_saved(old)
+        self.assertFalse(migrated.includes("calculated_flange"))
+        self.assertTrue(migrated.includes("gauge_text"))
+        self.assertTrue(migrated.landscape)
+        self.assertEqual(migrated.positions_per_page, 3)
+        migrated.content["calculated_flange"] = True
+        self.assertTrue(PdfOptions.from_saved(asdict(migrated)).includes("calculated_flange"))
+
     def test_removed_table_preset(self):
         from dataclasses import asdict
         from freecad.bendseq.ui.pdf_export_options import SECTIONS

@@ -3367,6 +3367,11 @@ Punch end zone: {:.1f} mm</source>
       <translation>Линия гиба</translation>
     </message>
     <message>
+      <source>Calculated outside flange</source>
+      <comment>pdf_content_calculated_flange</comment>
+      <translation>Расчётный размер наружной полки</translation>
+    </message>
+    <message>
       <source>Flat pattern</source>
       <comment>pdf_content_flat_pattern</comment>
       <translation>Развёртка</translation>
@@ -3442,9 +3447,14 @@ Punch end zone: {:.1f} mm</source>
       <translation>Вписать весь станок вместо рабочей зоны</translation>
     </message>
     <message>
-      <source>Outside flange uses the shortest local flat span and final outside corner intersections. Check the drawing. A dash means unavailable.</source>
+      <source>free edge</source>
+      <comment>pdf_flange_edge</comment>
+      <translation>свободная кромка</translation>
+    </message>
+    <message>
+      <source>From the bend to the indicated edge or the adjacent bend, measured to the theoretical outside corner intersections. This is not a drawing dimension. A dash means unavailable.</source>
       <comment>pdf_flange_note</comment>
-      <translation>Наружная полка рассчитана по кратчайшему местному участку развёртки и пересечениям наружных граней после гибки. Сверьте с чертежом. Прочерк означает отсутствие данных.</translation>
+      <translation>От гиба до указанной кромки или соседнего гиба, по теоретическим наружным углам. Это не размер с чертежа. Прочерк означает, что расчёт недоступен.</translation>
     </message>
     <message>
       <source>Destination folder does not exist.</source>
@@ -3562,9 +3572,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Путь сохранения PDF</translation>
     </message>
     <message>
-      <source>Nominal outside flange</source>
+      <source>Outside flange (calculated)</source>
       <comment>pdf_outside</comment>
-      <translation>Наружная полка, номинал</translation>
+      <translation>Наружная полка (расчёт)</translation>
     </message>
     <message>
       <source>Overlap volume</source>
