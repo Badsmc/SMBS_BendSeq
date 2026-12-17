@@ -115,8 +115,12 @@ def gauged_flange_extent(state, bend_id, faces, placement, gauge, model):
     this single operation. Its projected extent can therefore be measured
     in the adjoining panel's own frame without treating it as a free edge.
     """
-    if (model is None or not model.automatic or gauge.stop is None
-            or not gauge.stations or gauge.nominal or gauge.note):
+    if model is None or not model.automatic or gauge.stop is None or not gauge.stations:
+        return None
+    # S may carry a CAD travel warning, but L is a dimension of the sheet.
+    # Only use a warned target from CAD, and only if the independent section
+    # below still locates the same material extent at the same finger station.
+    if (gauge.nominal or gauge.note) and not gauge.from_cad_setup:
         return None
     bend = state.bends[bend_id]
     zone = bend.bend_zone

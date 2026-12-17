@@ -124,6 +124,17 @@ class FoldedDimensionTest(TestCase):
             PdfGauge(BackgaugePosition2D(s+2., 2.), (-5., 5.), nominal=False),
         ):
             self.assertIsNone(gauged_flange_extent(state, "B01", faces, placement, incorrect, model))
+        workspace = NS(backgauge_model=model, session=NS(part_label="T", controller=NS(has_stages=False)),
+                       _backgauge_preview_position=lambda i: (BackgaugePosition2D(s, -20.), "Z limit"),
+                       _gauge_stations_for_index=lambda i: (-5., 5.))
+        warned = gauge_for_pdf(workspace, 0, NS(bend_id="B01"), faces, 0.)
+        self.assertTrue(warned.nominal)
+        self.assertIn("Z limit", warned.card_value())
+        self.assertEqual(warned.table_value(), "20.65*")
+        self.assertAlmostEqual(gauged_flange_extent(state, "B01", faces, placement, warned, model), s)
+        workspace._backgauge_preview_position = lambda i: (BackgaugePosition2D(s+2., -20.), "Z limit")
+        mismatch = gauge_for_pdf(workspace, 0, NS(bend_id="B01"), faces, 0.)
+        self.assertIsNone(gauged_flange_extent(state, "B01", faces, placement, mismatch, model))
         state.set_angle("B01", 90.)
         self.assertEqual(formed_flange_extent(state, "B01", extent), 22.)
 

@@ -16,6 +16,7 @@ class PdfGauge:
     note: str = ""
     nominal: bool = True
     draw_cad: bool = False
+    from_cad_setup: bool = False
 
     def table_value(self):
         if self.stop is None:
@@ -69,7 +70,8 @@ def gauge_for_pdf(workspace, index, operation, faces, station_xm):
                 stop, cad_note = preview
                 if stop is not None and isfinite(stop.s_mm) and stop.s_mm > 0:
                     return PdfGauge(stop, tuple(workspace._gauge_stations_for_index(index)),
-                                    _clean_note(cad_note), nominal=bool(cad_note), draw_cad=True)
+                                    _clean_note(cad_note), nominal=bool(cad_note), draw_cad=True,
+                                    from_cad_setup=True)
         except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
             cad_note = tr("gauge_limit_geometry_unavailable", error=str(exc))
 
