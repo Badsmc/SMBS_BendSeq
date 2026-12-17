@@ -344,18 +344,20 @@ class SMBSWorkbench(Workbench):
         if getattr(self, "_smbs_open_observer", None) is None:
             return
         import FreeCAD as App
-        from freecad.bendseq.commands.pressbrake_2d import (
-            get_workspace_widget, saved_session_unfold_selection,
-        )
         try:
             document = App.getDocument(name)
+            active = getattr(App, "ActiveDocument", None)
+            if (document is None or active is None
+                    or getattr(active, "Name", None) != name
+                    or document.getObject("SMBS_Data") is None):
+                return
         except (NameError, RuntimeError, ReferenceError):
             # A document may be closed before the queued resume runs.
             return
-        active = getattr(App, "ActiveDocument", None)
-        if (document is None or active is None
-                or getattr(active, "Name", None) != name):
-            return
+        # The marker is only a cheap gate. The reader still validates the payload.
+        from freecad.bendseq.commands.pressbrake_2d import (
+            get_workspace_widget, saved_session_unfold_selection,
+        )
         workspace = get_workspace_widget()
         if (workspace is not None and workspace.session is not None
                 and getattr(workspace, "_smbs_document_name", None) == name):

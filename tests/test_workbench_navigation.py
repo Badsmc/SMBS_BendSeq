@@ -47,3 +47,37 @@ class NavigationTest(unittest.TestCase):
                 wb._sync_fast_actions()
         bar.removeAction.assert_called_once_with(named)
         menu.removeAction.assert_called_once_with(unnamed)
+
+    def test_auto_resume_plain_document_does_not_import_simulation(self):
+        import sys
+        from types import SimpleNamespace
+        document = SimpleNamespace(Name="Plain", getObject=Mock(return_value=None))
+        app = SimpleNamespace(ActiveDocument=document, getDocument=lambda name: document)
+        workbench = SimpleNamespace(_smbs_open_observer=object())
+        with patch.dict(sys.modules, {"FreeCAD": app,
+                                      "freecad.bendseq.commands.pressbrake_2d": None}):
+            wb.SMBSWorkbench._resume_saved_document(workbench, "Plain")
+        document.getObject.assert_called_once_with("SMBS_Data")
+
+    def test_auto_resume_validates_marked_documents(self):
+        import sys
+        from types import SimpleNamespace
+        document = SimpleNamespace(Name="Saved", getObject=Mock(return_value=object()))
+        app = SimpleNamespace(ActiveDocument=document, getDocument=lambda name: document,
+                              Console=Mock())
+        verify = Mock()
+        unfold = object()
+        verify.side_effect = [(unfold,), ValueError("invalid saved plan")]
+        command = Mock()
+        simulator = SimpleNamespace(get_workspace_widget=lambda: None,
+                                    saved_session_unfold_selection=verify,
+                                    PressBrake2DCommand=lambda: command)
+        workbench = SimpleNamespace(_smbs_open_observer=object())
+        with patch.dict(sys.modules, {"FreeCAD": app,
+                                      "freecad.bendseq.commands.pressbrake_2d": simulator}), \
+                patch.object(wb, "tr", side_effect=lambda key, **kwargs: key):
+            wb.SMBSWorkbench._resume_saved_document(workbench, "Saved")
+            wb.SMBSWorkbench._resume_saved_document(workbench, "Saved")
+        self.assertEqual(verify.call_count, 2)
+        command.Activated.assert_called_once_with(document=document, selection=(unfold,))
+        app.Console.PrintWarning.assert_called_once()
