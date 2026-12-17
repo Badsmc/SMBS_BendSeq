@@ -135,6 +135,28 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             overlap.setSingleStep(0.0001)
             overlap.setValue(default_overlap)
             field("minimum_penetration_volume_mm", overlap)
+            from ..ui.mesh_preferences import SHORT_KEYS, shortfall_limits, shortfall_warning, _group
+            caption = ("Максимальное укорочение с каждой стороны" if interface_language().startswith("ru")
+                       else "Maximum shortening per side")
+            note = QtWidgets.QLabel(tr("auto_tooling") + " · " + tr("virtual") + "\n" + caption)
+            note.setWordWrap(True)
+            form.addRow(note)
+            limits = []
+            warning = QtWidgets.QLabel(shortfall_warning())
+            warning.setWordWrap(True)
+            def changed(value, key):
+                _group().SetFloat(key, value)
+                warning.setVisible(any(spin.value() > 0 for spin in limits))
+            for kind, key, initial in zip(("punch", "die"), SHORT_KEYS, shortfall_limits()):
+                limit = QtWidgets.QDoubleSpinBox()
+                limit.setRange(0., 100000.)
+                limit.setSuffix(" mm")
+                limit.setValue(initial)
+                limit.valueChanged.connect(lambda value, k=key: changed(value, k))
+                limits.append(limit)
+                field(kind, limit)
+            form.addRow(warning)
+            warning.setVisible(any(spin.value() > 0 for spin in limits))
             mode = QtWidgets.QComboBox()
             mode.addItem(tr("mesh_grouped_mode"),True)
             mode.addItem(tr("mesh_exact_mode"),False)

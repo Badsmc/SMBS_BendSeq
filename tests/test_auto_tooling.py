@@ -163,6 +163,43 @@ class AutoToolingTest(unittest.TestCase):
 
         self.assertEqual(self.select(always_blocked), ({}, ["B02"], {}))
 
+    def test_shortening_limits_are_per_side_and_independent(self):
+        punch, _, die = self.tools
+        punch.source_file = die.source_file = "test.FCStd"
+        setup = ToolingSetup2D(punch=punch, die=die, match_active_bend_length=True,
+                               virtual_segments=((), ()))
+        stock = [dict(length_mm=n, quantity=1) for n in (165, 170, 175)]
+        with patch("freecad.bendseq.core.kinematics2d.segment_assembly_planner.read_inventory",
+                   return_value=stock), patch("freecad.bendseq.core.kinematics2d.virtual_segments.layout",
+                   side_effect=lambda tool, size, **kw: ((size, "", 0),)):
+            def variants(limits):
+                return list(auto._shorter_setups(setup, 175, limits, NS(centres_mm=(0,))))
+            self.assertEqual(variants((0, 0)), [])
+            self.assertEqual([auto._shortfalls(x, 175) for x in variants((5, 0))],
+                             [(2.5, 0), (5, 0)])
+            self.assertEqual([auto._shortfalls(x, 175) for x in variants((0, 2.5))], [(0, 2.5)])
+            self.assertEqual(len(variants((5, 2.5))), 5)
+
+    def test_short_candidate_requires_its_own_clear_screen(self):
+        from dataclasses import replace
+        punch, _, die = self.tools
+        trials = []
+        def check(*args, operation_tools, **kw):
+            setup = operation_tools["B02"]
+            trials.append(setup.length_override_mm)
+            return dict(samples=15, pending=[], unresolved=[], findings=[],
+                        conditional_findings=[] if setup.length_override_mm == 45 else [{}])
+        def shorter(setup, *args):
+            for size in (48, 45, 40):
+                yield replace(setup, length_override_mm=size, die_length_override_mm=50)
+        with patch.object(auto, "_shorter_setups", shorter), patch.object(auto, "screen_mesh_sequence", check):
+            chosen, blocked, errors = auto.select_tools(
+                self.session, self.cycle, self.steps[:1], [punch, die], 30, .001,
+                lambda *args: None, limits=(5, 0))
+        self.assertEqual(trials, [None, 48, 45])
+        self.assertEqual(auto._shortfalls(chosen["B02"], 50), (2.5, 0))
+        self.assertFalse(errors or blocked)
+
     def test_retry_then_reuse_in_manual_order(self):
         calls = []
 

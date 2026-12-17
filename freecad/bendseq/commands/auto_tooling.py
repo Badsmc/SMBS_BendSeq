@@ -63,11 +63,51 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
     return setup
 
 
+def _shorter_setups(setup, length, limits, clamps):
+    """Centred stock only. Every returned combination still needs a full screen."""
+    from ..core.kinematics2d.segment_assembly_planner import read_inventory, _segment_combinations
+    from ..core.kinematics2d.virtual_segments import layout
+    from ..user_data_migration import relocated_path
+
+    options = []
+    for index, (tool, limit) in enumerate(zip((setup.punch, setup.die), limits)):
+        sizes = [(length, setup.virtual_segments[index])]
+        options.append(sizes)
+        if limit <= 0 or not getattr(tool, "source_file", None):
+            continue
+        if index == 0 and not getattr(clamps, "centres_mm", ()):
+            continue
+        stock = read_inventory(relocated_path(tool.source_file))
+        combos, limited = _segment_combinations(stock, length, 0, shortfall_mm=2*limit)
+        if limited:
+            debug_event("AUTO_TOOLING_SHORT_SEARCH_LIMIT", tool=tool.tool_id)
+            continue
+        for size in sorted({size for size, _ in combos}, reverse=True):
+            if not 0 < size < length - 1e-6 or (length-size)/2 > limit:
+                continue
+            parts = layout(tool, size, punch=index == 0, clamps=clamps if index == 0 else None)
+            if parts and abs(sum(part[0] for part in parts)-size) <= 1e-6:
+                sizes.append((size, parts))
+    for punch, upper in options[0]:
+        for die, lower in options[1]:
+            if punch == die == length:
+                continue
+            yield replace(setup, active_bend_length_mm=punch,
+                          length_override_mm=punch if punch != length else None,
+                          die_length_override_mm=die, virtual_segments=(upper, lower))
+
+
+def _shortfalls(setup, length):
+    punch = setup.length_override_mm or length
+    die = setup.die_length_override_mm or punch
+    return tuple(max(0., (length-size)/2) for size in (punch, die))
+
+
 def select_tools(*args, **kwargs):
     return run_inline(_selection_steps(*args, **kwargs))
 
 
-def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None, background=False):
+def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None, background=False, limits=(0., 0.)):
     run_start = perf_counter()
     totals = {}
     _resources("start")
@@ -138,13 +178,27 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             # pair, keeping its length, sections and die exactly the same.
             queue = deque([(fixed.punch, fixed, False)]) if fixed else deque(
                 (tool, None, hasattr(tool, "punch_reversed")) for tool in punches)
-            while queue:
+            shorter = deque()
+            while queue or shorter:
+                if not queue:
+                    if op in chosen:
+                        break
+                    tool, variants, retry = shorter[0]
+                    try:
+                        queue.append((tool, next(variants), retry))
+                    except StopIteration:
+                        shorter.popleft()
+                        continue
+                    except (OSError, ValueError, TypeError) as exc:
+                        error = str(exc)
+                        shorter.popleft()
+                        continue
                 punch, prepared, can_reverse = queue.popleft()
                 profile = ScreenProfile() if is_debug_log_enabled() else None
                 setup_seconds = 0.
                 started = perf_counter()
                 source = punch
-                if can_reverse and punch.tool_id == getattr(preferred.punch, "tool_id", None):
+                if prepared is None and can_reverse and punch.tool_id == getattr(preferred.punch, "tool_id", None):
                     punch = oriented_punch(source, bool(getattr(preferred.punch, "punch_reversed", False)))
                 progress(index, op, punch, die)
                 if background:
@@ -195,6 +249,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     debug_event("AUTO_TOOLING_SCREEN", operation=op, punch=punch.tool_id,
                                 die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
                                 rejected_early=rejected_early,
+                                shortfall_per_side_mm=_shortfalls(setup, length),
                                 reused_sheet_poses=sheet_samples.hits - previous_hits,
                                 reused_clear_die_samples=sheet_samples.skips["die"] - previous_skips["die"],
                                 reused_clear_punch_samples=sheet_samples.skips["punch"] - previous_skips["punch"],
@@ -223,6 +278,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if (not report["findings"] and rejected is not None
                             and conditional_example is None):
                         conditional_example = (setup, hits)
+                    if (not fixed and prepared is None and setup.match_active_bend_length
+                            and any(limits) and op not in chosen):
+                        shorter.append((punch, _shorter_setups(setup, length, limits, clamps), can_reverse))
                     if can_reverse:
                         flipped = oriented_punch(punch, not punch.punch_reversed)
                         queue.appendleft((flipped, replace(setup, punch=flipped), False))
@@ -317,7 +375,7 @@ def run(panel, QtCore, QtWidgets):
 
 
 def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
-    from ..ui.mesh_preferences import mesh_defaults
+    from ..ui.mesh_preferences import mesh_defaults, shortfall_limits, shortfall_warning
     box = QtWidgets.QMessageBox
 
     def progress(index, op, punch, die):
@@ -346,7 +404,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         panel.session, cycle, steps, tools, *mesh_defaults(), progress,
         panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
         rejected=previews, alternatives=alternatives, stock_failures=stock_failures,
-        pinned=dict(panel._operation_overrides), background=True)
+        pinned=dict(panel._operation_overrides), background=True, limits=shortfall_limits())
     yield None  # Deliver any cancellation queued during the last CAD call.
     job.before_commit()
     if key != panel._tool_plan_key():
@@ -377,6 +435,14 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
             warning = panel._flange_die_warning(step.bend_id, fixed)
             if warning:
                 lines.append(warning)
+    short_lines = []
+    for step in steps:
+        setup = panel._operation_overrides.get(step.operation_id) or chosen.get(step.operation_id)
+        if setup and setup.punch and setup.match_active_bend_length:
+            size = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
+            upper, lower = _shortfalls(setup, size)
+            if upper or lower:
+                short_lines.append(f"{step.operation_id} · {tr('punch')} −{upper:g} mm / {tr('die')} −{lower:g} mm")
     if blocked:
         lines.append(tr("auto_tooling_failed") + " " + ", ".join(blocked))
     if incomplete:
@@ -391,6 +457,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         lines.append(tr("auto_tooling_ok"))
     else:
         lines.append("Mesh · " + tr("the_check_is_incomplete"))
+    if short_lines:
+        lines[:0] = [shortfall_warning(), *short_lines]
     missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]
     if missing:
         lines.append(tr("segments") + " · " + ", ".join(missing))
@@ -413,7 +481,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     view = None
     dialog = box(panel)
     dialog.setWindowTitle(title)
-    dialog.setIcon(box.Information if success else box.Warning)
+    dialog.setIcon(box.Information if success and not short_lines else box.Warning)
     dialog.setStandardButtons(box.Ok)
     if previews:
         lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))

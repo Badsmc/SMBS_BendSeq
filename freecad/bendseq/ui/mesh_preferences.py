@@ -51,3 +51,19 @@ def save_mesh_defaults(budget, overlap):
     group = _group()
     group.SetInt("BudgetSeconds", budget)
     group.SetFloat("MinimumOverlapMM3", overlap)
+
+
+
+SHORT_KEYS = ("PunchShortfallPerSideMM", "DieShortfallPerSideMM")
+
+
+def shortfall_limits():
+    values = [_group().GetFloat(key, 0.) for key in SHORT_KEYS]
+    return tuple(x if math.isfinite(x) and x >= 0 else 0. for x in values)
+
+
+def shortfall_warning():
+    from .localization import interface_language
+    if interface_language().startswith("ru"):
+        return "Внимание! При укорочении оснастки деталь может согнуться с дефектом. Проверьте опору и края гиба."
+    return "Warning! Shorter tooling may cause bending defects. Check support and both ends of the bend."

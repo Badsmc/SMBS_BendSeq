@@ -854,6 +854,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 section_note = f"Recorded collision section unavailable: {exc}. See collision evidence."
         card_options = options
         card_warnings = warnings
+        if paired and tooling.match_active_bend_length:
+            axis_length = dist(*state.bends[operation.bend_id].axis_xyz)
+            die_size = getattr(tooling, "die_length_override_mm", None) or length
+            if min(length, die_size) < axis_length - 1e-6:
+                card_warnings = [*warnings, "Shorter tooling may cause bending defects. Check both ends."]
         if not paired:
             card_warnings = ["Incomplete tooling. Sheet geometry only. Machine motion and clearance are not verified."]
             content = options.content.copy()
