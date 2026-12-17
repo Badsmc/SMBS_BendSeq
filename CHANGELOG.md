@@ -1,11 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 — 2026-12-17
 
-- PDF exports always include the bend-line-to-backgauge distance S, even when the 3D gauge is hidden or unavailable. The nominal estimate uses the loading geometry before each operation, including previously formed folds and partial bends; verify the contact and machine setup before production.
+Development preview on `develop` and `dev-0.2.2`. The public `main` branch stays on 0.2.1.
 
-- When a centred tool layout is unsupported, Auto Tooling tries real stock at alternate clamp-supported positions. Short bends can move with the punch, die and backgauge instead of forcing the punch into a clamp gap. Clamp positions, clamp support rules and manually assigned pairs are unchanged.
-- Simulation, sampled collision checks and PDF diagrams use the same selected bend position. Saved positions are rechecked against current stock and configured clamps before being restored. These previews do not certify machine travel, mounting or clearance over the entire cycle.
+### Added
+
+- **PDF dimensions S and L.** S is the bend-line-to-backgauge setting for the incoming shape, including earlier folds and partial bends. It is included even without a visible 3D gauge. L is the calculated outside dimension on the gauged side after that operation, including an already formed return where the geometry supports it. A star on S marks an unverified setup; a dash on L means the dimension could not be established.
+- **More tooling options.** Auto Tooling can try a reversed punch and real stock at alternate clamp-supported positions. When needed, the tooling, workpiece and backgauge move together. Independent punch and die lengths and per-operation assignments are preserved in FCStd. Optional virtual-tool shortening is off by default and any accepted shortfall remains conditional.
+- **General preferences and About BendSeq.** The General page can hide the startup notice popup without removing the text. About shows the version and project link. New and updated interface and PDF labels cover all 13 supported languages.
+
+### Changed
+
+- **Simpler Tasks.** Mesh has one button, **Check for collisions**. Time limit and minimum penetration volume remain shared with Auto Tooling; display grouping, transparency and virtual-tool shortening are also in **Edit → Preferences → BendSeq → Collision check**. Simulation and PDF have separate preference pages.
+- **Consistent previews and saved plans.** Simulation, the Mesh collision viewer and PDF use the operation’s tooling, orientation and station. Ordinary FCStd documents do not load the simulator just by opening or activating the workbench. Saved BendSeq plans are checked before loading; an invalid plan is not overwritten.
+
+### Improved
+
+- **More responsive checks.** Mesh and Auto Tooling run as cancellable jobs, reuse matching geometry and skip redundant work. A confirmed collision can stop an automatic tooling trial early without shortening a manual Mesh check.
+- **Less repeated work.** Manual bend selection reuses unchanged scene elements; PDF export reuses surfaces, machine geometry and recorded collision poses. The installation ZIP excludes development files and optional demos; examples remain available via links.
+
+### Removed
+
+- The standalone **Save latest collision** button and duplicate settings in Mesh Tasks. Saved bend plans, collision viewing and PDF export remain.
 
 ## 0.2.1 — 2026-12-16
 
