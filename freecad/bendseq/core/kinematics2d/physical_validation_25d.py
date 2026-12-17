@@ -300,7 +300,8 @@ def check_current_25d_pose(
                 virtual_length_mm=eff_virt_len, **native_section_options(tooling, "punch"),
             )
             die = load_native_die(
-                die_path, virtual_length_mm=eff_virt_len, **native_section_options(tooling, "die"),
+                die_path, virtual_length_mm=(getattr(tooling, "die_length_override_mm", None) or eff_virt_len)
+                if eff_virt_len is not None else None, **native_section_options(tooling, "die"),
             )
             tool_len_info = _build_tool_length_info(
                 session.active_bend_id, length, span, desired_midpoint_xm, punch, die,
@@ -592,7 +593,8 @@ def check_active_25d_bend_trajectory(
                 **native_section_options(tooling, "punch"),
             )
             die = load_native_die(
-                die_file, virtual_length_mm=eff_virt_len, **native_section_options(tooling, "die"),
+                die_file, virtual_length_mm=(getattr(tooling, "die_length_override_mm", None) or eff_virt_len)
+                if eff_virt_len is not None else None, **native_section_options(tooling, "die"),
             )
             tool_len_info = _build_tool_length_info(
                 active_id, length, span, desired_midpoint_xm, punch, die,

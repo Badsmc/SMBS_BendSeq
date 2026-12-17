@@ -9,14 +9,16 @@ from .localization import tr, tr_message
 from .tool_section_preview import draw_tool_section
 
 
-def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=None):
+def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=None, *, die_length=None):
     """Build a private virtual setup. Never mutate the library or the global assembly."""
     length = bend_length if manual_length is None else manual_length
+    if die_length is not None and (not isfinite(die_length) or die_length <= 0):
+        raise ValueError(tr("invalid_configuration"))
     if not isfinite(length) or length <= 0:
         raise ValueError(tr("invalid_configuration"))
     if punch is None or die is None:
         raise ValueError(tr("select_a_punch_and_die_first"))
-    parts = (layout(punch, length, punch=True, clamps=clamps), layout(die, length, punch=False))
+    parts = (layout(punch, length, punch=True, clamps=clamps), layout(die, die_length or length, punch=False))
     if clamps is not None and not parts[0]:
         from ..core.kinematics2d.virtual_segments import inventory
         if inventory(punch)[0] in ("LOADED", "INVALID"):
@@ -25,7 +27,7 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
                    aligned_bend_id=None, tool_assembly=None, punch_section_offsets_xm=(),
                    die_section_offsets_xm=(), match_active_bend_length=True,
                    active_bend_length_mm=length, length_override_mm=manual_length,
-                   virtual_segments=parts)
+                   virtual_segments=parts, die_length_override_mm=die_length)
 
 
 def show_editor(panel, step, core, gui, qt, embed):
@@ -111,12 +113,20 @@ def show_editor(panel, step, core, gui, qt, embed):
     follow.toggled.connect(spin.setDisabled)
     follow.toggled.connect(lambda checked: spin.setValue(length) if checked else None)
     box.addWidget(follow)
+    die_spin = qt.QDoubleSpinBox()
+    die_spin.setObjectName("SMBS_OperationDieLength")
+    die_spin.setDecimals(2)
+    die_spin.setRange(0, max(100000., length))
+    die_spin.setSuffix(" mm")
+    die_spin.setSpecialValueText("= " + tr("punch"))
+    die_spin.setValue(current.die_length_override_mm or 0)
+
     line = qt.QLineEdit()
     line.setObjectName("SMBS_BendLineLength")
     line.setReadOnly(True)
     line.setText(spin.locale().toString(length, "f", spin.decimals()) + spin.suffix())
     lengths = qt.QGridLayout()
-    for column, (key, field) in enumerate((("tooling_ab652d22", spin), ("pdf_content_bend_axis", line))):
+    for column, (key, field) in enumerate((("punch", spin), ("die", die_spin), ("pdf_content_bend_axis", line))):
         label = qt.QLabel(tr(key))
         label.setWordWrap(True)
         label.setBuddy(field)
@@ -153,7 +163,8 @@ def show_editor(panel, step, core, gui, qt, embed):
                 punch, die = (tools[view.currentRow()] for view, tools in pickers)
                 punch = oriented_punch(punch, reverse.isChecked())
                 setup = operation_setup(panel.tooling_setup, punch, die, length,
-                                        None if follow.isChecked() else spin.value(), panel._virtual_clamps())
+                                        None if follow.isChecked() else spin.value(), panel._virtual_clamps(),
+                                        die_length=die_spin.value() or None)
             panel._set_operation_tooling(op, setup)
         except (ValueError, RuntimeError, TypeError, OSError) as exc:
             feedback.setText(tr_message(exc))

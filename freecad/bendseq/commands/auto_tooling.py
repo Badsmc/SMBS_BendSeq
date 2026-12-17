@@ -294,7 +294,10 @@ def segment_summary(setup):
         return " + ".join(f"{size:g}" + (f" ({tr(side)} {width:g})" if side else "")
                           for size, side, width in parts)
     punch, die = setup.virtual_segments
-    return (f"{tr('virtual')} {setup.active_bend_length_mm:g} mm · "
+    lengths = f"{setup.active_bend_length_mm:g} mm"
+    if getattr(setup, "die_length_override_mm", None):
+        lengths = f"{tr('punch')} {lengths} / {tr('die')} {setup.die_length_override_mm:g} mm"
+    return (f"{tr('virtual')} {lengths} · "
             f"{tr('punch_segments')}: {describe(punch)} / {tr('die_segments')}: {describe(die)}")
 
 

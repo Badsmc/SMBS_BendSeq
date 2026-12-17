@@ -59,6 +59,26 @@ class ProjectPlan(TestCase):
         self.assertFalse(self.panel._auto_plan[1]["B02.2"].punch.punch_reversed)
         self.assertFalse(profile.punch_reversed)
 
+    def test_independent_die_length(self):
+        from freecad.bendseq.ui.operation_tooling import operation_setup
+        from freecad.bendseq.core.kinematics2d import mesh_sequence_screen as mesh
+        from unittest.mock import patch
+        setup = operation_setup(self.panel.tooling_setup, self.profiles["P"], self.profiles["D"],
+                                195, 165, die_length=835)
+        self.panel._operation_tools = lambda: {"B02.1": setup}
+        warnings = []
+        restore(self.panel, capture(self.panel), warnings)
+        self.assertFalse(warnings)
+        saved = self.panel._operation_overrides["B02.1"]
+        self.assertEqual(saved.effective_die_length_mm(195), 835)
+        self.assertEqual(saved.effective_punch_length_mm(195), 165)
+        with patch("freecad.bendseq.core.kinematics2d.physical_validation_25d._source_path", return_value="x"), \
+                patch("freecad.bendseq.core.kinematics2d.native_tool_loader.load_native_die") as die, \
+                patch("freecad.bendseq.core.kinematics2d.native_tool_loader.load_native_punch") as punch:
+            list(mesh._native_tools(saved, 165))
+            self.assertEqual(die.call_args.kwargs["virtual_length_mm"], 835)
+            self.assertEqual(punch.call_args.kwargs["virtual_length_mm"], 165)
+
     def test_assignment_modes_and_lengths(self):
         rows = json.loads(json.dumps(capture(self.panel)))
         warnings = []

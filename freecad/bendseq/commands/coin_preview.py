@@ -228,20 +228,21 @@ def coin_preview_mixin(_warn):
                         and tooling.match_active_bend_length and tooling.visible):
                     from ..core.kinematics2d.virtual_segments import layout, preview_spans
                     length = tool_length
+                    die_length = getattr(tooling, "die_length_override_mm", None) or length
                     parts = tooling.virtual_segments
                     if not parts:
-                        cache_key = (id(tooling.punch), id(tooling.die), length,
+                        cache_key = (id(tooling.punch), id(tooling.die), length, die_length,
                                      getattr(viewer._machine, "clamp_config_key", None))
                         if getattr(self, "_virtual_stock_key", None) != cache_key:
                             try:
                                 self._virtual_stock = (layout(tooling.punch, length, punch=True, clamps=self._virtual_clamps()),
-                                                       layout(tooling.die, length, punch=False))
+                                                       layout(tooling.die, die_length, punch=False))
                             except (OSError, ValueError, TypeError) as exc:
                                 _warn(str(exc))
                                 self._virtual_stock = ((), ())
                             self._virtual_stock_key = cache_key
                         parts = self._virtual_stock
-                    virtual_spans = {kind: preview_spans(rows, length)
+                    virtual_spans = {kind: preview_spans(rows, die_length if kind == "die" else length)
                                        for kind, rows in zip(("punch", "die"), parts)
                                        if len(rows) > 1} or None
                     if any(parts):

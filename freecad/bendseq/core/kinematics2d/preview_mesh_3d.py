@@ -105,6 +105,8 @@ def build_tool_preview_faces(tooling, *, arc_segments=20,
         if not spans:
             length = (length_override if kind == "punch" and length_override is not None
                       else bend_length if tooling.match_active_bend_length else profile.length_mm)
+            if kind == "die" and tooling.match_active_bend_length:
+                length = getattr(tooling, "die_length_override_mm", None) or length
             if (isinstance(length, bool) or not isinstance(length, (int, float))
                     or not isfinite(length) or length <= 0):
                 raise PreviewMeshError(kind + " has no verified preview length")
@@ -279,3 +281,4 @@ def build_sheet_preview_faces(
     if not faces:
         raise PreviewMeshError("No drawable panels or bend-zone surfaces")
     return tuple(faces)
+

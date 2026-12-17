@@ -135,7 +135,7 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
                         continue
                     self._operation_overrides[op] = operation_setup(
                         setup, setup.punch, setup.die, setup.active_bend_length_mm, setup.length_override_mm,
-                        self._virtual_clamps())
+                        self._virtual_clamps(), die_length=setup.die_length_override_mm)
                 except (OSError, ValueError, TypeError):
                     self._operation_overrides[op] = UnavailablePair(
                         saved_row=assignment_row(setup, True), match_active_bend_length=True)

@@ -181,7 +181,7 @@ def _mesh_faces(mesh, kind, offset):
 def _cached_meshes(cache, tooling, length):
     virtual = length if tooling.match_active_bend_length else None
     key = (id(tooling.punch), id(tooling.die), tooling.punch_section_spans_xm,
-           tooling.die_section_spans_xm, virtual,
+           tooling.die_section_spans_xm, virtual, getattr(tooling, "die_length_override_mm", None),
            tuple(tooling.punch_section_offsets_xm or ()),
            tuple(tooling.die_section_offsets_xm or ()),
            bool(getattr(tooling.punch, "punch_reversed", False)))
@@ -198,7 +198,8 @@ def _cached_meshes(cache, tooling, length):
 def _tools_for_diagram(tooling, length, ram_z, native_meshes):
     from ..core.kinematics2d.virtual_segments import preview_spans
     parts = getattr(tooling, "virtual_segments", ())
-    spans = {kind: preview_spans(rows, length) for kind, rows in zip(("punch", "die"), parts) if rows}
+    die_length = getattr(tooling, "die_length_override_mm", None) or length
+    spans = {kind: preview_spans(rows, die_length if kind == "die" else length) for kind, rows in zip(("punch", "die"), parts) if rows}
     if native_meshes:
         marks = punch_marks(tooling, length)
         return tuple(PreviewFace3D(
@@ -227,6 +228,8 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     if tool is None:
         return "—"
     title = tool.name if tool.name == tool.tool_id else f"{tool.name} ({tool.tool_id})"
+    if getattr(setup, "die_length_override_mm", None) is not None and kind == "die":
+        title += f" · {setup.die_length_override_mm:g} mm"
     if kind == "punch" and getattr(tool, "punch_reversed", False):
         title += " · 180°"
     if not segment_text or (segments in ("", "—") and not getattr(setup, "virtual_segments", ())):
@@ -879,7 +882,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         details = []
         if options.includes("tool_details"):
             if tooling.length_override_mm is not None:
-                details.append(("Tool length", f"{tooling.length_override_mm:g} mm · virtual"))
+                details.append((tr("punch") if getattr(tooling, "die_length_override_mm", None) else "Tool length", f"{tooling.length_override_mm:g} mm · virtual"))
             for kind, column in (("punch", -2), ("die", -1)):
                 if options.shows(kind):
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],

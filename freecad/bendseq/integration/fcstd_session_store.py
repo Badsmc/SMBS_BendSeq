@@ -561,6 +561,10 @@ def decode_snapshot(raw):
                 or type(row.get("punch_reversed", False)) is not bool
                 or not {"punch", "die", "length_mm"}.issubset(row)):
             raise EmbeddedSessionError("Invalid operation tooling")
+        die_length = row.get("die_length_mm")
+        if die_length is not None and (not row["virtual"] or type(die_length) not in (float, int)
+                                       or not math.isfinite(die_length) or die_length <= 0):
+            raise EmbeddedSessionError("Invalid operation die length")
         length = row["length_mm"]
         if length is not None and (type(length) not in (float, int)
                                    or not math.isfinite(length) or length <= 0):

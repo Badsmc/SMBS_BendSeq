@@ -184,7 +184,10 @@ def _native_tools(tooling, virtual_length, check_budget=lambda: None):
         path = _source_path(getattr(tooling, kind))
         if path is None:
             raise ValueError("No verified FCStd for " + kind)
-        tool = load(path, virtual_length_mm=virtual_length, **native_section_options(tooling, kind))
+        length = virtual_length
+        if kind == "die" and virtual_length is not None:
+            length = getattr(tooling, "die_length_override_mm", None) or virtual_length
+        tool = load(path, virtual_length_mm=length, **native_section_options(tooling, kind))
         check_budget()
         yield kind, tool
 

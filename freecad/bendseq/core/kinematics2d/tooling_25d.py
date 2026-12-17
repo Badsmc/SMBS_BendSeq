@@ -2386,6 +2386,7 @@ class ToolingSetup2D:
     virtual_segments: tuple = ()
     # Explicit virtual working span, independent of the sheet axis and its alignment.
     length_override_mm: Optional[float] = None
+    die_length_override_mm: Optional[float] = None
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:
@@ -2458,6 +2459,8 @@ class ToolingSetup2D:
         """Return effective die length (mm) in current mode (virtual bend length or library fixed)."""
         if self.tool_assembly is not None:
             return sum(hi - lo for lo, hi in self.tool_assembly.die_spans_xm)
+        if self.match_active_bend_length and self.die_length_override_mm is not None:
+            return self.die_length_override_mm
         if self.match_active_bend_length:
             if self.length_override_mm is not None:
                 return self.length_override_mm
@@ -3058,3 +3061,4 @@ class ToolLibrary25D:
             raise ToolingError(f"Tool profile '{tid}' ({tk.value}) not found at {p_path}")
         p_path.unlink()
         self._cache.pop((tk.value, tid), None)
+

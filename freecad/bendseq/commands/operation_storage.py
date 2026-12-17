@@ -21,7 +21,7 @@ def assignment_row(setup, pinned):
                 punch_reversed=bool(getattr(setup.punch, "punch_reversed", False)),
                 punch=tool_reference(setup.punch), die=tool_reference(setup.die),
                 virtual=bool(setup.match_active_bend_length),
-                length_mm=setup.length_override_mm)
+                length_mm=setup.length_override_mm, die_length_mm=setup.die_length_override_mm)
 
 
 def capture(panel):
@@ -73,7 +73,7 @@ def restore(panel, rows, warnings):
             length = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
             if row["virtual"]:
                 setup = operation_setup(base, punch, die, length, row["length_mm"],
-                                        panel._virtual_clamps())
+                                        panel._virtual_clamps(), die_length=row.get("die_length_mm"))
             else:
                 setup = candidate_setup(replace(base, match_active_bend_length=False),
                                         punch, die, length, panel._current_clamp_config())
