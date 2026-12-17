@@ -2,7 +2,7 @@
 
 ## Current status
 
-The namespace migration is included in the public `main` preview (0.2.1). The package requires FreeCAD 1.1.3+ and Python 3.11+. Root entrypoints remain as compatibility wrappers pending clean installation and namespace-only startup checks.
+The namespace migration was shipped in 0.2.1 and is retained in the public 0.2.2 preview. The package requires FreeCAD 1.1.3+ and Python 3.11+. Root entrypoints remain as compatibility wrappers pending Addon Manager and namespace-only startup checks.
 
 The migration baseline was commit `67a9482`; `scripts/check_core_migration.py` preserves the historical AST comparison. Current check commands are documented in [Development and releases](DEVELOPMENT.md).
 
@@ -17,7 +17,7 @@ User-provided Windows FreeCAD 1.1.3 journals from 2026-11-26 recorded successful
 - Lowercase `init.py` and `init_gui.py` perform native startup. Both temporary root entrypoints import the same canonical modules; workbench/command registration remains idempotent.
 - Preserve `SMBSWorkbench`, all 16 command IDs, Qt/ParamGet settings, language selection and light/dark assets.
 - Icons, panels, templates and translations reside in `resources/`. Existing bundled machine/backgauge/clamp assets moved unchanged into `resources/default_toollibrary`; no local user tools were added.
-- `package.xml` requires FreeCAD 1.1.3 and Python 3.11, reports version 0.2.1 and retains existing dependency/license declarations.
+- `package.xml` requires FreeCAD 1.1.3 and Python 3.11, reports version 0.2.2 and retains existing dependency/license declarations.
 
 ## Startup evidence and remaining decision
 Reviewed official Addon Academy source and FreeCAD tag 1.1.0:
@@ -25,7 +25,7 @@ Reviewed official Addon Academy source and FreeCAD tag 1.1.0:
 - `src/Gui/FreeCADGuiInit.py`: pkgutil scanning imports `freecad.<name>.init_gui`.
 - Scanner checks metadata/stopfiles using an assumed installation name. BendSeq additionally checks its actual installation root, `ADDON_DISABLED`, `ALL_ADDONS_DISABLED`, DisabledAddons and metadata.
 - Keep root entrypoints for this preview because actual 1.1.3 namespace-only GUI loading and Addon Manager installation have not yet been confirmed. They contain no implementation or path injection. Remove only after those checks succeed.
-- Available host reports FreeCAD 1.0.0 (freecadcmd); this is below the target and does not prove 1.1.3 acceptance. Initial GUI binary probe without a display aborted; no product GUI acceptance is claimed.
+- The 0.2.2 ZIP startup, diagnostics and synthetic FCStd checks were repeated in FreeCAD 1.1.3 Linux offscreen. See the [reviewer follow-up evidence](ADDON_INDEX_SUBMISSION.md#reviewer-follow-up-checks-for-022). Interactive GPU playback and complete cross-platform acceptance were not covered.
 
 ## Data and compatibility audit
 - `SMBS_Data` is an App::FeaturePython container with PropertyFileIncluded JSON and scalar hashes/schema. No Proxy assignment or serialized BendSeq Python class was found in current session writer or parametric tool writer. No speculative legacy package adapters were added.
@@ -55,7 +55,7 @@ Use copies of documents and tooling for acceptance. Do not overwrite original pr
 
 | Check in FreeCAD 1.1.3+ | Expected | Status |
 |---|---|---|
-| Manual ZIP installation and restart | One workbench, no import errors | Pending |
+| Manual ZIP installation and restart | One workbench, no import errors | FreeCAD 1.1.3 Linux offscreen smoke passed; desktop acceptance remains pending |
 | Addon Manager custom repository installation/update | Metadata, icon, dependencies accepted | Pending |
 | Namespace-only startup (temporarily remove root entrypoints in test copy) | Same workbench; disabled addons stay disabled | Pending |
 | Tasks minimize/reopen, DXF editor close/reopen | Workspace stays intact | Pending |
@@ -81,4 +81,4 @@ Use copies of documents and tooling for acceptance. Do not overwrite original pr
 7. Retain root entrypoints until namespace-only loading and Addon Manager compatibility are verified. Keep package, runtime version, README and changelog consistent for future releases; see the [release workflow](DEVELOPMENT.md).
 
 ## Known limits / continuation
-Version 0.2.1 is a public preview for preliminary assessment. Actual UI, host geometry and old-session acceptance remain pending. No real customer session fixtures were available; AST equivalence and headless tests do not establish complete FCStd compatibility or physical validity. Existing documents and user configuration are never rewritten by the migration itself. On filesystems without hard-link support the migration fails safely and leaves completion false; test the actual user data filesystem. No new runtime dependencies or pip installs were introduced.
+Version 0.2.2 is a public preview for preliminary assessment. Actual UI, host geometry and old-session acceptance remain pending. No real customer session fixtures were available; AST equivalence and headless tests do not establish complete FCStd compatibility or physical validity. Existing documents and user configuration are never rewritten by the migration itself. On filesystems without hard-link support the migration fails safely and leaves completion false; test the actual user data filesystem. No new runtime dependencies or pip installs were introduced.

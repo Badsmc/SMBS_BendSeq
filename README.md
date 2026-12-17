@@ -2,7 +2,7 @@
 
 **SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order and select tooling for each operation, and preview the part and tooling in 3D. Use **Collision check** to check the selected sequence for sampled tool collisions.
 
-**Version 0.2.2 — development preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
+**Version 0.2.2 — public preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
 
 > **Intended use — preliminary assessment only.** This addon helps users explore bend sequences and assess a part before production. Calculated sequences, workpiece orientations, backgauge values and collision results may be incorrect or incomplete. A sequence shown as clear is not a guarantee that the part can be manufactured or that the machine setup is safe. Verify the proposed sequence, tooling, clearances and machine settings independently with a qualified operator before using them on a press brake.
 
@@ -93,7 +93,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 
 ### Manual installation
 
-1. Download the [0.2.2 development ZIP](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/dev-0.2.2.zip), or the [0.2.1 public preview from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip).
+1. Download the [0.2.2 ZIP from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
 2. Find your user `Mod` directory by running this in FreeCAD's Python console:
 
    ```python
@@ -144,7 +144,7 @@ See the [tooling library notes](freecad/bendseq/resources/default_toollibrary/RE
 
 See the [documentation index](docs/README.md) for tooling, PDF export, staged bends, project persistence and development guides.
 
-`main` still contains the public 0.2.1 preview. `develop` and `dev-0.2.2` contain the 0.2.2 development preview. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
+`main` contains the public 0.2.2 preview; `develop` is used for integration, and `dev-0.2.2` preserves the development snapshot. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
 
 Original code is licensed under [LGPL-2.1-or-later](LICENSE-Code); original non-code resources under [CC-BY-SA-4.0](LICENSE-Assets). Bundled CAD authorship is confirmed by maintainer Badsmc. See [licensing](LICENSE.md) and [CAD provenance](docs/ASSET_PROVENANCE.md).
 

@@ -1,6 +1,6 @@
 # SMBS BendSeq · PressBrakeSim 0.2.2
 
-[English](README.md) · [Скачать 0.2.2 для тестирования](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/dev-0.2.2.zip) · [Публичная 0.2.1 из main](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip)
+[English](README.md) · [Скачать 0.2.2 из main](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip) · [Ветка develop](https://github.com/Badsmc/SMBS_BendSeq/tree/develop)
 
 Интерфейс и инструкции PDF используют язык FreeCAD. Поддерживаются русский, английский, немецкий, французский, испанский, итальянский, португальский, польский, чешский, нидерландский, китайский, японский и корейский языки. Для остальных языков используется английский.
 

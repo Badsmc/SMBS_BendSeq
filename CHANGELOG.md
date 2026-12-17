@@ -2,7 +2,7 @@
 
 ## 0.2.2 — 2026-12-17
 
-Development preview on `develop` and `dev-0.2.2`. The public `main` branch stays on 0.2.1.
+Public preview on `main`, integrated from `develop`. This remains a preliminary-assessment tool, not a production or safety certification.
 
 ### Added
 

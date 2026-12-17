@@ -4,7 +4,7 @@
 
 | Branch | Purpose | Version |
 | --- | --- | --- |
-| `main` | Public preview and reviewed releases | 0.2.1 |
+| `main` | Public preview and reviewed releases | 0.2.2 |
 | `develop` | Current integration and development | 0.2.2 |
 | `dev-0.2.2` | 0.2.2 development preview | 0.2.2 |
 
