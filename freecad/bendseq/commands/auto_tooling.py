@@ -546,7 +546,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     if success:
         lines.append(tr("auto_tooling_ok"))
     else:
-        lines.append("Mesh · " + tr("the_check_is_incomplete"))
+        lines.append(tr("collision_check") + " · " + tr("the_check_is_incomplete"))
     if short_lines:
         lines[:0] = [shortfall_warning(), *short_lines]
     missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]

@@ -113,7 +113,7 @@ def coin_preview_mixin(_warn):
                     bounds = [zone for zone in zones if zone["corners_xyz"]]
                     highlighted = component_colors(zones,all_components=not self._mesh_grouped)
                     confirmed = sum(not h.get("conditional") for h in mesh_group)
-                    message = (f"Mesh {self._mesh_collision_index+1}/{len(self._mesh_view_groups())} · "
+                    message = (f"{tr('collision_check')} {self._mesh_collision_index+1}/{len(self._mesh_view_groups())} · "
                                + tr("mesh_group_summary",operation=mesh_hit["operation"],confirmed=confirmed,
                                     conditional=len(mesh_group)-confirmed))
                     if self._mesh_grouped:

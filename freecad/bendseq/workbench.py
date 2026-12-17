@@ -76,7 +76,7 @@ _COMMAND_RESOURCES = {
     "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
     "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
     CMD_AUTO_TOOLING: ("btn_tool_layout.svg", "auto_tooling", "auto_tooling"),
-    "SMBS_MeshCheck": ("btn_mesh.svg", "Mesh 3D", "Mesh 3D"),
+    "SMBS_MeshCheck": ("btn_mesh.svg", "collision_check", "run_mesh"),
     "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
     "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
     "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
@@ -427,6 +427,5 @@ if FreeCADGui is not None and hasattr(FreeCADGui, "addWorkbench"):
         FreeCADGui.addLanguagePath(str(_ICON_ROOT.parent / "translations"))
         FreeCADGui.updateLocale()
         FreeCADGui.addWorkbench(SMBSWorkbench())
-        FreeCADGui.addPreferencePage(
-            str(_ICON_ROOT.parent / "panels" / "MeshPreferences.ui"), "BendSeq"
-        )
+        from freecad.bendseq.ui.mesh_preferences import CollisionPreferences
+        FreeCADGui.addPreferencePage(CollisionPreferences, "BendSeq")

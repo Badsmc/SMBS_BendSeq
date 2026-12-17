@@ -397,7 +397,7 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
         html += _notice(conditional + " · translucent amber cutout")
     if hits:
         count = sum(not hit.get("conditional") for hit in hits)
-        source = "Mesh · Rejected tooling" if rejected_tool else "Mesh"
+        source = tr("collision_check") + (" · Rejected tooling" if rejected_tool else "")
         if any(_sample_phase(h) == "Start of approach" for h in hits):
             source += " · Overlap at start of approach"
         html += _notice(f"{source} · Confirmed: {count} · Conditional: {len(hits)-count}"
@@ -566,7 +566,7 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
             f'<p>{escape(_sample_phase(hit))} · {escape(str(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
             f'<p>Overlap volume: {float(hit["occ_overlap_volume_mm3"]):.6g} mm³ · Ram Z: {float(hit["ram_z_mm"]):.3f} mm</p>'
             f'<p><img width="600" height="270" src="{name}"></p>'
-            f'<p>{escape(overlap_label)} Sheet pose is the recorded Mesh sample; '
+            f'<p>{escape(overlap_label)} Sheet pose is the recorded collision check sample; '
             'tooling uses the available native mesh or profile preview. '
             'Backgauge omitted: its exact sample pose is not recorded. '
             'Sampled findings do not certify continuous collision clearance.</p>']
@@ -844,7 +844,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                     native_by_length=native_by_length)
                 sample_section = ((*sample_machine, *sample_sheet, *box), section_x(hit, box),
                                   _sample_caption(hit), _sample_evidence_label(box))
-                section_note = (f"Right collision section: recorded Mesh sample, "
+                section_note = (f"Right collision section: recorded collision check sample, "
                                 f"{_sample_phase(hit)}, {float(hit.get('angle_deg', 0)):.1f}°; "
                                 f"{len(operation_hits)} finding(s) for this operation. "
                                 "See collision evidence pages for details. "
@@ -858,7 +858,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             axis_length = dist(*state.bends[operation.bend_id].axis_xyz)
             die_size = getattr(tooling, "die_length_override_mm", None) or length
             if min(length, die_size) < axis_length - 1e-6:
-                card_warnings = [*warnings, "Shorter tooling may cause bending defects. Check both ends."]
+                card_warnings = [*warnings, tr("shortfall_warning")]
         if not paired:
             card_warnings = ["Incomplete tooling. Sheet geometry only. Machine motion and clearance are not verified."]
             content = options.content.copy()
@@ -929,7 +929,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 collision_pages.append(f'<h1>Sampled collision · {escape(str(hit.get("operation","")))}</h1>'
                                        f'<p>Evidence image unavailable: {escape(str(exc))}</p>')
         if not collision_pages:
-            collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run Mesh to obtain current sampled evidence.</p>')
+            collision_pages.append('<h1>Collision evidence</h1><p>No matching recorded findings for the current setup. This is not a clearance verdict. Run the collision check to obtain current sampled evidence.</p>')
 
     reference = []
     mark("collision_pages")

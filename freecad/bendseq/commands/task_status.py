@@ -56,8 +56,9 @@ def task_status_mixin(QtCore, QtWidgets):
             filename = (f"btn_{prefix}_result_status.svg" if state == "idle"
                         else f"status_{prefix}_{state}.svg")
             set_action_icon(button, filename, compact=True)
-            button.setToolTip(f"{key} — {summary}")
-            button.setAccessibleName(f"{key} — {summary}")
+            label = tr("collision_check") if key == "Mesh" else key
+            button.setToolTip(f"{label} — {summary}")
+            button.setAccessibleName(f"{label} — {summary}")
             self._task_results[key] = (summary, details, findings)
             if key == "Mesh" and state in ("idle", "running"):
                 self._mesh_task_result_identity = None
@@ -75,7 +76,7 @@ def task_status_mixin(QtCore, QtWidgets):
                 self._mesh_task_result_identity = None
             summary, details, findings = self._task_results[key]
             box = QtWidgets.QMessageBox(self)
-            box.setWindowTitle(key)
+            box.setWindowTitle(tr("collision_check") if key == "Mesh" else key)
             box.setTextFormat(QtCore.Qt.PlainText)
             box.setText(summary)
             if details:

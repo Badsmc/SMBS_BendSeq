@@ -362,7 +362,7 @@ class AutoToolingCommand(_WorkspaceActionCommand):
 
 
 class MeshCheckCommand(_WorkspaceActionCommand):
-    label = "Mesh 3D"
+    label = "collision_check"
     method = "_open_mesh_menu"
     icon = "btn_mesh.svg"
 

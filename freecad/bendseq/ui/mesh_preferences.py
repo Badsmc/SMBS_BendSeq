@@ -63,7 +63,29 @@ def shortfall_limits():
 
 
 def shortfall_warning():
-    from .localization import interface_language
-    if interface_language().startswith("ru"):
-        return "Внимание! При укорочении оснастки деталь может согнуться с дефектом. Проверьте опору и края гиба."
-    return "Warning! Shorter tooling may cause bending defects. Check support and both ends of the bend."
+    from .localization import tr
+    return tr("shortfall_warning")
+
+
+class CollisionPreferences:
+    """Localize the native preference page when FreeCAD opens it."""
+
+    def __init__(self):
+        import FreeCADGui as Gui
+        from pathlib import Path
+        from .localization import tr
+
+        path = Path(__file__).resolve().parents[1] / "resources" / "panels" / "MeshPreferences.ui"
+        self.form = Gui.PySideUic.loadUi(str(path))
+        self.form.setWindowTitle(tr("collision_check"))
+        self.form.meshGroup.setTitle(tr("collision_defaults"))
+        self.form.budgetLabel.setText(tr("time_limit_s"))
+        self.form.overlapLabel.setText(tr("minimum_penetration_volume_mm"))
+
+    def loadSettings(self):
+        budget, overlap = mesh_defaults()
+        self.form.budget.setValue(budget)
+        self.form.overlap.setValue(overlap)
+
+    def saveSettings(self):
+        save_mesh_defaults(self.form.budget.value(), self.form.overlap.value())

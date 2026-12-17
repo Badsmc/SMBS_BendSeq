@@ -113,7 +113,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             preferences = NativePreferences(QtCore)
             default_budget, default_overlap = mesh_defaults()
             dialog = QtWidgets.QDialog(self)
-            dialog.setWindowTitle("Mesh 3D")
+            dialog.setWindowTitle(tr("collision_check"))
             from freecad.bendseq.ui.pressbrake_theme import style_action, SECTION_GAP
             form = QtWidgets.QFormLayout(dialog)
             form.setSpacing(SECTION_GAP)
@@ -136,8 +136,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             overlap.setValue(default_overlap)
             field("minimum_penetration_volume_mm", overlap)
             from ..ui.mesh_preferences import SHORT_KEYS, shortfall_limits, shortfall_warning, _group
-            caption = ("Максимальное укорочение с каждой стороны" if interface_language().startswith("ru")
-                       else "Maximum shortening per side")
+            caption = tr("shortfall_per_side")
             note = QtWidgets.QLabel(tr("auto_tooling") + " · " + tr("virtual") + "\n" + caption)
             note.setWordWrap(True)
             form.addRow(note)
@@ -211,7 +210,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             run.clicked.connect(start_check)
             export.clicked.connect(self._save_latest_mesh_collision)
             refresh_export()
-            embed_task_dialog(self, dialog, "Mesh 3D", "mesh")
+            embed_task_dialog(self, dialog, tr("collision_check"), "mesh")
 
         def _save_latest_mesh_collision(self):
             if (self.session is None or self._latest_mesh_collision is None
@@ -255,7 +254,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             if self._task_progress_busy:
                 return
             from .screen_job import start_screen_job
-            start_screen_job(self, QtCore, QtWidgets, "Mesh", len(self.session.controller.operation_steps),
+            start_screen_job(self, QtCore, QtWidgets, tr("collision_check"), len(self.session.controller.operation_steps),
                              self._mesh_check_steps, on_finished=on_finished)
 
         def _mesh_check_steps(self, job):
@@ -267,7 +266,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 operations = operations[:len(prefix)]
 
             def progress(index, count, operation):
-                self.status.setText(f"Mesh: {index + 1}/{count} · {operation}")
+                self.status.setText(f"{tr('collision_check')}: {index + 1}/{count} · {operation}")
                 job.progress(index, self.status.text(), count)
 
             from freecad.bendseq.ui.mesh_preferences import mesh_defaults
@@ -338,7 +337,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
             self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
             self._mesh_task_result_identity = self._mesh_collision_identity
-            message = f"Mesh · {summary} {details}"
+            message = f"{tr('collision_check')} · {summary} {details}"
             self.status.setText(message)
             self.manual_check_summary.setText(message)
 

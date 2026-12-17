@@ -2,10 +2,10 @@
 <ui version="4.0">
  <class>BendSeqMeshPreferences</class>
  <widget class="QWidget" name="BendSeqMeshPreferences">
-  <property name="windowTitle"><string>Mesh 3D</string></property>
+  <property name="windowTitle"><string>Collision check</string></property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item><widget class="QGroupBox" name="meshGroup">
-    <property name="title"><string>Mesh verification defaults</string></property>
+    <property name="title"><string>Default settings</string></property>
     <layout class="QFormLayout" name="formLayout">
      <item row="0" column="0"><widget class="QLabel" name="budgetLabel"><property name="text"><string>Time limit (s)</string></property><property name="buddy"><cstring>budget</cstring></property></widget></item>
      <item row="0" column="1"><widget class="Gui::PrefSpinBox" name="budget">
