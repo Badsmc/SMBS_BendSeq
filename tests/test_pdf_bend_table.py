@@ -50,6 +50,20 @@ class BendTableTest(unittest.TestCase):
         self.assertNotIn("90.24", html)
         self.assertNotIn(tr("pdf_flange_note"), html)
 
+    def test_edge_span_fallback_has_separate_units_and_does_not_replace_stop(self):
+        from freecad.bendseq.ui.localization import tr
+        ops = [NS(operation_id=f"A.{i}", bend_id="A", target_angle_deg=60) for i in (1, 2)]
+        stops = ["89.56*", "20.19*"]
+        args = (self.session, "Channel", ops, stops, None, {}, [], PdfOptions(),
+                None, None, {}, lambda _: "Up")
+        html = next(bend_tables(*args, folded_lengths=[None, 20.87], folded_spans=[33.17, None]))
+        compact = next(gauge_only_tables(ops, stops, [None, 20.87], [33.17, None]))
+        for output in (html, compact):
+            for expected in ("89.56*", "20.87", "33.17", "W, ", tr("pdf_edge_span_note")):
+                self.assertIn(expected, output)
+        no_fallback = next(bend_tables(*args, folded_lengths=[90.24, 20.87], folded_spans=[None, None]))
+        self.assertNotIn(tr("pdf_edge_span"), no_fallback)
+
     def test_flat_line_colors_follow_first_use(self):
         from freecad.bendseq.ui.pdf_bend_table import bend_colors
         ops = [NS(bend_id=str(i)) for i in range(60)]

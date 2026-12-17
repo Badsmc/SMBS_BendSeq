@@ -105,3 +105,55 @@ def folded_edge_length(state, bend_id, edges):
 
 def folded_length_text(value):
     return "—" if value is None else f"{value:.2f}"
+
+
+def _section_ends(zone, outline):
+    """Free ends of the continuous blank section through the bend midpoint."""
+    a, b = zone.axis_xy
+    center = tuple((u + v) / 2 for u, v in zip(a, b))
+    along, across = zone.axis_dir_xy, zone.left_xy
+    coords = []
+    for xy in outline:
+        offset = tuple(v - c for v, c in zip(xy, center))
+        coords.append((_dot(offset, along), _dot(offset, across)))
+    cuts = sorted(s + (t - s) * x / (x - y)
+                  for (x, s), (y, t) in zip(coords, coords[1:] + coords[:1])
+                  if (x > 0) != (y > 0))
+    if len(cuts) % 2:
+        return ()
+    for lo, hi in zip(cuts[::2], cuts[1::2]):
+        if lo < -1e-6 and hi > 1e-6:
+            return tuple(tuple(c + u*d for c, u in zip(center, across)) for d in (lo, hi))
+    return ()
+
+
+def folded_edge_span(state, bend_id, outline, panels):
+    """Outside-to-outside span between terminal faces at the bend midpoint.
+
+    Measure along the line joining the centers of the two folded end faces,
+    extending to the outermost point of each thickness. Use the already
+    folded pose, not the flat width or a machine-axis bounding box.
+    """
+    bend = state.bends[bend_id]
+    zone = bend.bend_zone
+    if zone is None or abs(state.angles[bend_id]) < 1e-7:
+        return None
+    ends = _section_ends(zone, outline)
+    if not ends:
+        return None
+    tips = []
+    for xy in ends:
+        owners = [panel for panel in state.transforms
+                  if _on_blank_edge(xy, tuple(panels.get(panel, ())))]
+        if len(owners) != 1:
+            return None  # The end has no unique rigid-panel reference.
+        tf = state.transforms[owners[0]]
+        tips.append(tuple(tf.point((*xy, z)) for z in (0., -zone.thickness_mm)))
+    first, second = tips
+    center_delta = tuple(((c + d) - (a + b))/2 for a, b, c, d in zip(*first, *second))
+    length = hypot(*center_delta)
+    if not isfinite(length) or length <= 1e-7:
+        return None
+    direction = tuple(v/length for v in center_delta)
+    span = max(_dot(tuple(v-u for u, v in zip(a, b)), direction) for a in first for b in second)
+    return span if isfinite(span) and span > 0 else None

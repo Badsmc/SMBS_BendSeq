@@ -3312,9 +3312,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Границы пересечения</translation>
     </message>
     <message>
-      <source>Choose file…</source>
+      <source>Choose</source>
       <comment>pdf_choose_file</comment>
-      <translation>Выбрать файл…</translation>
+      <translation>Выбрать</translation>
     </message>
     <message>
       <source>Backgauge omitted because its position was not recorded. Samples do not certify continuous clearance.</source>
@@ -3420,6 +3420,16 @@ Punch end zone: {:.1f} mm</source>
       <source>Drawing</source>
       <comment>pdf_drawing</comment>
       <translation>Чертёж</translation>
+    </message>
+    <message>
+      <source>Edge-to-edge after bend</source>
+      <comment>pdf_edge_span</comment>
+      <translation>Между краями после гиба</translation>
+    </message>
+    <message>
+      <source>W: outside-to-outside between the two sheet edges in the section at the bend midpoint. This is not a backgauge setting.</source>
+      <comment>pdf_edge_span_note</comment>
+      <translation>W: наружный размер между двумя торцами в сечении посередине линии гиба. Это не настройка упора.</translation>
     </message>
     <message>
       <source>The PDF is empty.</source>
