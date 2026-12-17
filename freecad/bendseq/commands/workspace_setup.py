@@ -118,7 +118,6 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._smbs_allow_auto_embed = False
     self._embedded_diagnostics_history = None
     self._conditional_bends_status: dict[str, str] = {}
-    self._highlighted_end_zone_info: dict | None = None
     self._staged_dnd_pending = False
     self._staged_dnd_in_progress = False
     if is_debug_log_enabled():

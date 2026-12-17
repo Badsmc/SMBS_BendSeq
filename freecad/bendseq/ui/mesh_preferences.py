@@ -1,8 +1,4 @@
-"""FreeCAD-owned persistent defaults for Mesh verification.
-
-The actual per-run inputs remain editable in Tasks. Existing QSettings
-values are imported only when the corresponding native parameter is absent.
-"""
+"""FreeCAD-owned settings shared by collision checks and automatic tooling."""
 from __future__ import annotations
 
 import math
@@ -23,17 +19,6 @@ def _valid_budget(value):
 
 def _valid_overlap(value):
     return math.isfinite(value) and 0.000001 <= value <= 1000.0
-
-
-def migrate_mesh_preferences():
-    from freecad.bendseq.ui.native_preferences import NativePreferences
-    prefs = NativePreferences()
-    budget = prefs.value("mesh/budget_seconds", DEFAULT_BUDGET, type=int)
-    overlap = prefs.value("mesh/min_overlap_mm3", DEFAULT_OVERLAP, type=float)
-    if not _valid_budget(budget):
-        prefs.setValue("mesh/budget_seconds", DEFAULT_BUDGET)
-    if not _valid_overlap(overlap):
-        prefs.setValue("mesh/min_overlap_mm3", DEFAULT_OVERLAP)
 
 
 def mesh_defaults():

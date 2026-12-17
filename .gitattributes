@@ -5,3 +5,8 @@
 /tests export-ignore
 /scripts export-ignore
 /.github export-ignore
+/tools export-ignore
+
+# Runtime uses the compiled QM and JSON catalogs, not the Qt Linguist source.
+/freecad/bendseq/resources/translations/BendSeq_ru.ts export-ignore
+/freecad/bendseq/resources/default_toollibrary/*/.gitkeep export-ignore

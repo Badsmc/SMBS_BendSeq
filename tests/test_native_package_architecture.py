@@ -43,7 +43,6 @@ assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 import importlib, sys, types
 from unittest.mock import patch
 import freecad.bendseq
-import freecad.bendseq.ui.mesh_preferences as mesh
 seen = []
 commands = {}
 gui = types.ModuleType("FreeCADGui")
@@ -57,7 +56,7 @@ gui.addPreferencePage = lambda *args: None
 gui.listCommands = lambda: list(commands)
 gui.addCommand = lambda key, cmd: commands.setdefault(key, cmd)
 sys.modules["FreeCADGui"] = gui
-with patch.object(freecad.bendseq, "enabled", return_value=True), patch.object(mesh, "migrate_mesh_preferences"):
+with patch.object(freecad.bendseq, "enabled", return_value=True):
     exec(open("InitGui.py").read(), {})
     modern = importlib.import_module("freecad.bendseq.init_gui")
     importlib.reload(modern)
@@ -77,3 +76,34 @@ assert "SMBS_MeshCheck" in commands and "SMBS_BendInstructionsPdf" in commands
 assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 '''
         subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=ROOT, check=True)
+
+    def test_release_archive_contains_only_runtime_tooling_and_no_dev_files(self):
+        import io
+        import shutil
+        from zipfile import ZipFile
+
+        if shutil.which("git") is None or not (ROOT / ".git").exists():
+            self.skipTest("requires a Git checkout")
+        archive = subprocess.check_output(
+            ["git", "archive", "--worktree-attributes", "--format=zip", "HEAD"],
+            cwd=ROOT,
+        )
+        with ZipFile(io.BytesIO(archive)) as bundle:
+            members = {member for member in bundle.namelist() if not member.endswith("/")}
+        self.assertFalse(any(member.startswith(
+            ("tests/", "scripts/", "tools/", ".github/", "demo/", "docs/media/")
+        ) or member.endswith((".ts", ".gitkeep")) for member in members))
+        self.assertTrue({
+            "package.xml", "Init.py", "InitGui.py", "LICENSE-Code", "LICENSE-Assets",
+            "freecad/bendseq/init_gui.py",
+            "freecad/bendseq/resources/translations/BendSeq_ru.qm",
+            "freecad/bendseq/resources/panels/MeshPreferences.ui",
+        }.issubset(members))
+        root = "freecad/bendseq/resources/default_toollibrary/"
+        expected = {root + relative for relative in (
+            "Backgauge/Backgauge.FCStd", "Clamp/Clamp.FCStd",
+            "machine_frame/machine_frame.FCStd",
+        )}
+        # Check that Git exports only the maintained CAD assets, never test parts
+        # or a local punch/die library.
+        self.assertEqual({name for name in members if name.lower().endswith(".fcstd")}, expected)

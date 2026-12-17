@@ -13,7 +13,8 @@ The previously pending authorship review for these files is resolved by this con
 - `freecad/bendseq/resources/default_toollibrary/Backgauge/Backgauge.FCStd`
 - `freecad/bendseq/resources/default_toollibrary/Clamp/Clamp.FCStd`
 - `freecad/bendseq/resources/default_toollibrary/machine_frame/machine_frame.FCStd`
-- `freecad/bendseq/resources/default_toollibrary/presses/cncbender.FCStd`
+
+The historical `presses/cncbender.FCStd` was byte-for-byte identical to the bundled machine frame. It is no longer shipped a second time; existing user libraries can still use the legacy path.
 
 The following original demo parts are optional documentation downloads; they are not shipped with the installed addon. Their names below refer to the [archived demo library](https://github.com/Badsmc/SMBS_BendSeq/tree/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/parts).
 

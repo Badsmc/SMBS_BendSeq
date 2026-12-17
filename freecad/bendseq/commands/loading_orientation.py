@@ -118,7 +118,6 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
                 self._manual_orientation_overrides[bend_id] = bool(reverse_axis)
 
             self._machine_pose_fault = None
-            self._highlighted_end_zone_info = None
             self._manual_3d_verdicts.clear()
             self._manual_retract_verdicts.clear()
             self._conditional_bends_status.clear()

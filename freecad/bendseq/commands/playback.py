@@ -48,7 +48,6 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 self._manual_3d_verdicts.clear()
                 self._manual_retract_verdicts.clear()
                 self._clear_manual_check_feedback()
-                self._highlighted_end_zone_info = None
                 self._conditional_bends_status.clear()
             else:
                 steps = matched_occ_report["manual_3d_validation"]["steps"]

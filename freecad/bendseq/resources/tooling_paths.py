@@ -1,78 +1,8 @@
-"""
-tooling_paths.py - Canonical tooling file paths and missing tooling registry (β1).
-
-References toollibrary/ directory. Does NOT create or synthesize missing .FCStd files.
-"""
+"""Resolve tooling CAD files, including legacy names in user libraries."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional
-
-# Repository and Tooling Library root resolution
-from freecad.bendseq.paths import REPOSITORY as REPO_ROOT, tool_library
-TOOL_LIBRARY_ROOT: Path = tool_library()
-
-# Canonical paths for existing tooling assets
-PUNCH_PATH: Path = TOOL_LIBRARY_ROOT / "punch" / "user_punch.FCStd"
-DIE_PATH: Path = TOOL_LIBRARY_ROOT / "die" / "user_die.FCStd"
-PRESS_PATH: Path = TOOL_LIBRARY_ROOT / "presses" / "cncbender.FCStd"
-
-# Missing tooling paths (per β1 — expected path conventions, missing until client provides)
-BACKGAUGE_PATH: Path = TOOL_LIBRARY_ROOT / "backgauge" / "backgauge.FCStd"
-CLAMPS_PATH: Path = TOOL_LIBRARY_ROOT / "clamps" / "clamps.FCStd"
-MACHINE_FRAME_PATH: Path = TOOL_LIBRARY_ROOT / "machine_frame" / "machine_frame.FCStd"
-
-# Canonical mapping of all tooling entities
-ALL_TOOLING_PATHS: Dict[str, Path] = {
-    "punch": PUNCH_PATH,
-    "die": DIE_PATH,
-    "press": PRESS_PATH,
-    "backgauge": BACKGAUGE_PATH,
-    "clamps": CLAMPS_PATH,
-    "machine_frame": MACHINE_FRAME_PATH,
-}
-
-# Registry of missing tools per β1.
-# NOTE: computed from canonical Path.exists() at import time. OS-dependent for
-# paths with case/naming variants (e.g. Backgauge/ vs backgauge/, Clamp/ vs
-# clamps/). For accurate presence checks use resolve_backgauge_fcstd(),
-# resolve_clamp_fcstd(), and resolve_machine_frame_fcstd().
-MISSING_TOOLS: List[str] = [
-    name for name, path in ALL_TOOLING_PATHS.items() if not path.exists()
-]
-
-
-def is_tool_available(name: str) -> bool:
-    """Check canonical assets and known case variants on case-sensitive platforms."""
-    if name in ("punch", "die"):
-        return _find_fcstd_case_insensitive(TOOL_LIBRARY_ROOT / name) is not None
-    if name == "backgauge":
-        return resolve_backgauge_fcstd(TOOL_LIBRARY_ROOT) is not None
-    if name == "clamps":
-        return resolve_clamp_fcstd(TOOL_LIBRARY_ROOT) is not None
-    if name == "machine_frame":
-        return resolve_machine_frame_fcstd(TOOL_LIBRARY_ROOT) is not None
-    path = ALL_TOOLING_PATHS.get(name)
-    return path is not None and path.is_file()
-
-
-def get_tool_path_or_missing(name: str) -> Path:
-    """Return tooling Path regardless of existence for status inspection."""
-    if name not in ALL_TOOLING_PATHS:
-        raise KeyError(f"Unknown tooling entity '{name}'")
-    if name in ("punch", "die"):
-        return _find_fcstd_case_insensitive(TOOL_LIBRARY_ROOT / name) or ALL_TOOLING_PATHS[name]
-    return ALL_TOOLING_PATHS[name]
-
-
-# ---------------------------------------------------------------------------
-# Case-insensitive file resolution (S.71 C2b)
-#
-# Canonical paths assume lowercase + singular naming. Real user files may use
-# mixed case ("Backgauge/Backgauge.FCStd", "Clamp/Clamp.FCStd") or alternate
-# filenames ("clamps.FCStd" vs "Clamp.FCStd"). These resolvers find the actual
-# .FCStd file with case/naming fallback, OS-independent (APFS, ext4, NTFS).
-# ---------------------------------------------------------------------------
+from typing import Optional
 
 def _find_fcstd_case_insensitive(directory: Path) -> Optional[Path]:
     """Return first *.FCStd (case-insensitive ext) in directory, or None."""
@@ -167,10 +97,3 @@ def resolve_machine_frame_fcstd(library_root: Path) -> Optional[Path]:
             if found:
                 return found
     return None
-
-
-# Refresh the legacy read-only missing list after all variant-aware resolvers
-# have been defined; avoid false "missing" labels on Linux case-sensitive FS.
-MISSING_TOOLS = [
-    name for name in ALL_TOOLING_PATHS if not is_tool_available(name)
-]

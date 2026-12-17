@@ -30,4 +30,6 @@ See [Addon Index preparation](ADDON_INDEX_SUBMISSION.md), [changelog](../CHANGEL
 
 ## Installation archives
 
-`.gitattributes` excludes `tests/`, `scripts/` and `.github/` from Git export archives. These development files remain in the repository for validation and maintenance. Runtime files, user documentation, licenses, demo parts and README media remain included. A Git clone includes development files.
+Git export archives exclude `tests/`, `scripts/`, `tools/`, `.github/`, the Qt Linguist source (`.ts`) and empty tooling placeholders. They remain in Git where needed for development. The ZIP still contains the compiled Qt catalog, JSON catalogs, runtime CAD models, documentation and licenses. Demo media and sample parts are separate downloads linked in the README, not bundled files.
+
+Check the actual archive with `git archive --format=zip -o bendseq.zip HEAD`. A Git clone includes development files; this ZIP check does not attest to an upstream Addon Manager cache.

@@ -13,46 +13,6 @@ from freecad.bendseq.core.kinematics2d.press_cycle import CycleExecutionMode, Pr
 
 def occ_review_mixin(QtWidgets, _error):
     class OCCReview:
-        def _prompt_end_zone_conditional_dialog(self, bend_id: str, ez_analysis) -> bool:
-            """Confirm an END_ZONE_ONLY punch collision in the selected UI language.
-                Return True when the operator accepts the warning, False on cancellation.
-                """
-            side_str = str(getattr(ez_analysis, "affected_side", "UNKNOWN"))
-            vol_mm3 = float(getattr(ez_analysis, "total_overlap_volume_mm3", 0.0))
-            ez_mm = float(getattr(ez_analysis, "end_zone_length_mm", self.tooling_setup.end_zone_length_mm))
-
-            self._highlighted_end_zone_info = {
-                "bend_id": str(bend_id),
-                "affected_side": side_str,
-                "overlap_volume_mm3": vol_mm3,
-                "end_zone_length_mm": ez_mm,
-            }
-            self.draw()
-            QtWidgets.QApplication.processEvents()
-
-            custom_handler = getattr(self, "_end_zone_dialog_handler", None)
-            if callable(custom_handler):
-                return bool(custom_handler(bend_id, ez_analysis))
-
-            msg_box = QtWidgets.QMessageBox(self)
-            msg_box.setIcon(QtWidgets.QMessageBox.Warning)
-            msg_box.setWindowTitle(tr("punch_end_zone_overlap_conditional"))
-            msg_box.setText(
-                tr("the_part_overlaps_the_punch_end_zone_a_punch")
-            )
-            msg_box.setInformativeText(
-                tr("operation_bend_punch_side_intersection_volume_mm_punch_end").format(
-                    bend_id, side_str, vol_mm3, ez_mm
-                )
-            )
-            btn_continue = msg_box.addButton(
-                tr("continue_with_warning"), QtWidgets.QMessageBox.AcceptRole
-            )
-            set_action_icon(btn_continue, "btn_continue_with_warning.svg")
-            set_action_icon(msg_box.addButton(tr("cancel_555ad1c0"), QtWidgets.QMessageBox.RejectRole), "btn_dialog_cancel.svg")
-            msg_box.exec()
-            return msg_box.clickedButton() == btn_continue
-
         def _clear_manual_check_feedback(self):
             """Invalidate LIVE validation display; never present stale PASS."""
             if not hasattr(self, "manual_check_summary"):

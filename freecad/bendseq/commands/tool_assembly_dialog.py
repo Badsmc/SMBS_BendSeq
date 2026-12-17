@@ -84,7 +84,6 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
             self._partial_preview_limit = (
                 prefix_count if 0 < prefix_count < len(self.session.bend_order) else None
             )
-            self._highlighted_end_zone_info = None
             self.physical_check_result.setText(tr("tooling_changed_check_the_current_setup"))
             self._manual_preview_notice.setText(tr("manual_preview_collisions_unchecked"))
             self._sync_tooling_to_active_bend()

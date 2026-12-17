@@ -95,3 +95,18 @@ class SharedToolingTests(unittest.TestCase):
             open_panel.assert_called_once()
             workspace.open_tooling_settings_dialog.assert_called_once()
             workspace.open_settings_dialog.assert_called_once()
+
+    def test_legacy_user_machine_frame_filename_still_resolves(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from freecad.bendseq.resources.tooling_paths import resolve_machine_frame_fcstd
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            legacy = root / "presses" / "cncbender.FCStd"
+            legacy.parent.mkdir()
+            legacy.touch()
+            self.assertEqual(resolve_machine_frame_fcstd(root), legacy)
+            current = root / "machine_frame" / "machine_frame.FCStd"
+            current.parent.mkdir()
+            current.touch()
+            self.assertEqual(resolve_machine_frame_fcstd(root), current)
