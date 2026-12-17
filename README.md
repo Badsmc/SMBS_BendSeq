@@ -116,13 +116,11 @@ Optional sample models are hosted outside the addon installation in the [demo pa
 
 ## Collision checks
 
-Under **Edit → Preferences → BendSeq**, use **Simulation** to select Bend only or Full cycle and set the motion parameters. Restoring a saved plan restores its cycle settings. **Collision check** and automatic tool selection share the time limit and minimum penetration volume. Editing either field in the check task updates the next automatic search immediately.
+Under **Edit → Preferences → BendSeq**, use **Simulation** to select Bend only or Full cycle and set the motion parameters. Restoring a saved plan restores its cycle settings. **Collision check** and automatic tool selection share the time limit and minimum penetration volume. Editing either field in the check task updates the next automatic search immediately. Part and tool transparency for the 3D collision preview are saved separately on the **Collision check** preferences page.
 
 Open **Collision check** in FreeCAD's **Tasks** panel. Set the time limit in seconds and the minimum penetration volume in mm³, then click **Check for collisions**. If the time limit is reached, review which operations were checked and which are still pending.
 
 The PDF preferences page has a **Separate workpiece view** selector: **3D** keeps the existing inset; **2D — Cross-section** slices the placed preview geometry at the middle of the active bend. Enable collision evidence separately to include recorded findings. If the unchanged setup has recorded collision findings, the after-bending inset instead shows a section through a representative actual collision sample, with its phase, angle and machine X coordinate. Confirmed findings are red; conditional findings are orange. Exact retained intersection meshes and recorded overlap bounds are explicitly distinguished. Other findings remain in the collision evidence appendix; disable grouping to obtain one page per sample. A nominal section is not evidence of clearance. The left 3D view remains the nominal pose.
-
-**Save latest collision…** exports the most recent confirmed collision for the current setup to a separate `.FCStd`. The intersecting volume is shown in red and the colliding bodies are translucent.
 
 Collision check tests sampled positions of the part against the selected punch and die. Its result applies to the reported samples and tool geometry. Continuous motion, the backgauge, clamps and the machine frame are outside the scope of this check.
 

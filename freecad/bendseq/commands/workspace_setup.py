@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event, is_debug_log_enabled
 from ..ui.workbench_preferences import simulation_defaults
+from ..ui.mesh_preferences import mesh_transparency
 from ..core.kinematics2d.tooling_25d import ToolLibrary25D, ToolingSetup2D
 from ..feature_flags import is_debug_enabled
 from ..icon_theme import set_action_icon
@@ -70,8 +71,7 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._mesh_collision_index = None
     self._mesh_collision_identity = None
     self._mesh_grouped = NativePreferences(QtCore).value("mesh/grouped_view",True,type=bool)
-    self._mesh_sheet_transparency = 35
-    self._mesh_tool_transparency = 55
+    self._mesh_sheet_transparency, self._mesh_tool_transparency = mesh_transparency()
     self._collision_inspection = None
     self._alternate_retract_inspection = None
     self._last_assisted_lift_inspection = None

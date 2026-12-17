@@ -720,7 +720,6 @@
   "save_bend_instructions_as_pdf": "Сохранить карту гибки в PDF…",
   "save_bending_plan": "Сохранить технологическую схему",
   "save_configuration": "Сохранить конфиг",
-  "save_latest_collision": "Сохранить последнюю коллизию…",
   "save_part_with_smbs_json": "Сохранить деталь с JSON SMBS",
   "save_the_known_sequence_and_orientations_as_a_template": "Сохранить известный оператору правильный порядок и развороты как геометрический шаблон для будущих развёрток. Требует ручного подтверждения; НЕ создаёт сертификат проверки столкновений.",
   "save_to_fcstd": "Сохранить в FCStd",

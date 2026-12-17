@@ -4419,11 +4419,6 @@ All other operations, their order and angles will stay the same.</source>
       <translation>Сохранить конфиг</translation>
     </message>
     <message>
-      <source>Save latest collision…</source>
-      <comment>save_latest_collision</comment>
-      <translation>Сохранить последнюю коллизию…</translation>
-    </message>
-    <message>
       <source>Save part with SMBS JSON</source>
       <comment>save_part_with_smbs_json</comment>
       <translation>Сохранить деталь с JSON SMBS</translation>

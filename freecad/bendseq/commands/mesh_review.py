@@ -161,20 +161,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             mode.addItem(tr("mesh_exact_mode"),False)
             mode.setCurrentIndex(0 if self._mesh_grouped else 1)
             field("mesh_view_mode", mode)
-            sheet_alpha = QtWidgets.QSpinBox()
-            tool_alpha = QtWidgets.QSpinBox()
-            for spin,value,label in ((sheet_alpha,self._mesh_sheet_transparency,"mesh_sheet_alpha"),
-                                     (tool_alpha,self._mesh_tool_transparency,"mesh_tool_alpha")):
-                spin.setRange(0,100)
-                spin.setSuffix(" %")
-                spin.setValue(value)
-                field(label, spin)
-
             def view_changed(*_):
                 previous = self._mesh_grouped
                 self._mesh_grouped = bool(mode.currentData())
-                self._mesh_sheet_transparency = sheet_alpha.value()
-                self._mesh_tool_transparency = tool_alpha.value()
                 preferences.setValue("mesh/grouped_view",self._mesh_grouped)
                 if previous != self._mesh_grouped:
                     self._mesh_collision_index = None
@@ -185,21 +174,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 if self._collision_display_active:
                     self._update_3d_preview(force=True)
             mode.currentIndexChanged.connect(view_changed)
-            sheet_alpha.valueChanged.connect(view_changed)
-            tool_alpha.valueChanged.connect(view_changed)
             run = style_action(QtWidgets.QPushButton(tr("run_mesh")), primary=True)
-            export = style_action(QtWidgets.QPushButton(tr("save_latest_collision")))
             set_action_icon(run, "btn_run_mesh.svg")
-            set_action_icon(export, "btn_collision_export.svg")
             form.addRow(run)
-            form.addRow(export)
-
-            def refresh_export():
-                export.setEnabled(
-                    self.session is not None
-                    and self._latest_mesh_collision is not None
-                    and self._mesh_collision_identity == self._mesh_preview_identity()
-                )
 
             # Auto tooling can be started without running this check first.
             def save_limits(*_):
@@ -217,52 +194,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             budget.valueChanged.connect(save_limits)
             overlap.valueChanged.connect(save_limits)
 
-            def start_check():
-                self._run_mesh_sequence_check(
-                    on_finished=lambda: refresh_export() if self._qt_is_valid(export) else None
-                )
-
-            run.clicked.connect(start_check)
-            export.clicked.connect(self._save_latest_mesh_collision)
-            refresh_export()
+            run.clicked.connect(self._run_mesh_sequence_check)
             embed_task_dialog(self, dialog, tr("collision_check"), "mesh")
 
-        def _save_latest_mesh_collision(self):
-            if (self.session is None or self._latest_mesh_collision is None
-                    or self._mesh_collision_identity != self._mesh_preview_identity()):
-                return
-            path, _ = QtWidgets.QFileDialog.getSaveFileName(
-                self, tr("save_latest_collision"),
-                "MeshCollision.FCStd", "FreeCAD (*.FCStd)",
-            )
-            if not path:
-                return
-            if not path.lower().endswith(".fcstd"):
-                path += ".FCStd"
-            import FreeCAD as App
-
-            hit, component, tool, common = self._latest_mesh_collision
-            doc = App.newDocument("MeshCollision")
-            try:
-                for name, label, shape, color, transparency in (
-                    ("Sheet", hit["component"], component, (0.7, 0.7, 0.7), 75),
-                    ("Tool", tr({"punch": "punch_44f13e39", "die": "die_f5194d67"}[hit["tool"]]),
-                     tool, (0.5, 0.6, 0.8), 75),
-                    ("Overlap", f'{hit["operation"]} · {phase_label(hit["phase"])}',
-                     common, (1.0, 0.0, 0.0), 0),
-                ):
-                    obj = doc.addObject("Part::Feature", name)
-                    obj.Label = label
-                    obj.Shape = shape
-                    obj.ViewObject.ShapeColor = color
-                    obj.ViewObject.Transparency = transparency
-                doc.recompute()
-                doc.saveAs(path)
-            except Exception as exc:
-                App.closeDocument(doc.Name)
-                QtWidgets.QMessageBox.warning(self, tr("error"), tr_message(exc))
-
-        def _run_mesh_sequence_check(self, *, on_finished=None):
+        def _run_mesh_sequence_check(self):
             if self.session is None or self.timer.isActive():
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                 return
@@ -270,7 +205,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 return
             from .screen_job import start_screen_job
             start_screen_job(self, QtCore, QtWidgets, tr("collision_check"), len(self.session.controller.operation_steps),
-                             self._mesh_check_steps, on_finished=on_finished)
+                             self._mesh_check_steps)
 
         def _mesh_check_steps(self, job):
             from ..core.kinematics2d.mesh_sequence_screen import mesh_steps
