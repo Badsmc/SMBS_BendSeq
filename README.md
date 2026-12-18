@@ -1,12 +1,19 @@
-# SMBS BendSeq · PressBrakeSim 0.2.2
+# SMBS BendSeq · PressBrakeSim 0.2.3
 
 **SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order and select tooling for each operation, and preview the part and tooling in 3D. Use **Collision check** to check the selected sequence for sampled tool collisions.
 
-**Version 0.2.2 — public preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
+**Version 0.2.3 — development preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
 
 > **Intended use — preliminary assessment only.** This addon helps users explore bend sequences and assess a part before production. Calculated sequences, workpiece orientations, backgauge values and collision results may be incorrect or incomplete. A sequence shown as clear is not a guarantee that the part can be manufactured or that the machine setup is safe. Verify the proposed sequence, tooling, clearances and machine settings independently with a qualified operator before using them on a press brake.
 
 [Workflow demonstrations](#workflow-demonstrations) · [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start) · [Collision checks](#collision-checks) · [Tooling](#tooling)
+
+## Changes in 0.2.3
+
+- **F** measures the local flat flange to the edge or the next bend axis. Adjacent bends are measured over their shared span. The die support check uses the same flat dimension.
+- **S** is the backgauge setting for the incoming shape. A star means contact is unconfirmed. The gauge can be on the opposite side from the dimensioned flange.
+- **L** measures the outside dimension after the operation using the actual bend angles and theoretical corners. A dash means the reference is uncertain, varies across the flange or needs a bend that has not yet been formed. Check the drawing.
+- DXF import builds native contours with the FreeCAD compound constructor, including holes. PDF export works with incomplete tooling and marks unverified settings.
 
 ## What changed in 0.2.2
 
@@ -93,7 +100,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 
 ### Manual installation
 
-1. Download the [0.2.2 ZIP from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
+1. Download the [0.2.3 ZIP from `Dev-0.2.3`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/Dev-0.2.3.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
 2. Find your user `Mod` directory by running this in FreeCAD's Python console:
 
    ```python
@@ -158,7 +165,7 @@ To test through Addon Manager before official indexing, add `https://github.com/
 
 ## Native package and user data
 
-The 0.2.2 package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
+The 0.2.3 package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
 
 Writable tooling, segment inventories, configs, templates and saved sequences are stored under `FreeCAD.getUserAppDataDir()/BendSeq/`. Existing installation data is copied and SHA-256 verified on first library access; original files and existing destination files are preserved. Conflicts are retained for review.
 

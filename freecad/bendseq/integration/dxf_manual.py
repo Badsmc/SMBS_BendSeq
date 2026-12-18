@@ -343,7 +343,7 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
     import FreeCAD as App
     import Part
 
-    from freecad.bendseq.commands.pressbrake_2d import LoadedPartSession
+    from freecad.bendseq.commands.part_session import LoadedPartSession
     from freecad.bendseq.integration.panel_builder import BendZoneOverlapError, partition_flat_pattern
     from freecad.bendseq.core.kinematics2d.panel_graph import graph_from_panel_build
     from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
@@ -436,7 +436,7 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
             )
     session = LoadedPartSession(Path(path).stem, SimpleNamespace(
         thickness_mm=thickness, dxf_manual=True, panel_meshes=meshes,
-        flat_contours=Part.makeCompound([wire, *(hole.OuterWire for hole in holes)]),
+        flat_contours=Part.Compound([wire, *(hole.OuterWire for hole in holes)]),
     ), panels, graph, vertices, fixed, state)
     session.set_bend_order(tuple(bend.bend_id for bend in bends))
     return session
@@ -455,7 +455,7 @@ def add_flat_pattern(document, session):
     group.addObject(outline)
     bends = document.addObject("Part::Feature", "DXFBendLines")
     bends.Label = tr("bend_lines")
-    bends.Shape = Part.makeCompound([
+    bends.Shape = Part.Compound([
         Part.makeLine(App.Vector(*start), App.Vector(*end))
         for bend in session.ordered_bends
         for start, end in (bend.axis_xyz,)

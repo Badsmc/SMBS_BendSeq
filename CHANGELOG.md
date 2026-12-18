@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 — 2026-12-18
+
+Development preview on `Dev-0.2.3`.
+
+- **F** measures the local flat flange to the edge or the next bend axis. Adjacent bends are measured over their shared span. The die support check uses the same flat dimension.
+- **S** is the backgauge setting for the incoming shape. A star means contact is unconfirmed. The gauge can be on the opposite side from the dimensioned flange.
+- **L** measures the outside dimension after the operation using the actual bend angles and theoretical corners. A dash means the reference is uncertain, varies across the flange or needs a bend that has not yet been formed. Check the drawing.
+- DXF import builds native contours with the FreeCAD compound constructor, including holes. PDF export works with incomplete tooling and marks unverified settings.
+
 ## 0.2.2 — 2026-12-17
 
 Public preview on `main`, integrated from `develop`. This remains a preliminary-assessment tool, not a production or safety certification.
