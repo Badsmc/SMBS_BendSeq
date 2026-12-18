@@ -228,3 +228,42 @@ class FoldedDimensionTest(TestCase):
         self.assertEqual(gauge.table_value(), "8.54*")
         state.set_angle("B02", 90.)
         self.assertEqual(folded_edge_length(state, "B02", edges), 10.)
+
+    def test_return_flat_pitch_is_distinct_from_stop_and_outside(self):
+        from freecad.bendseq.core.kinematics2d.gauge_preview import local_bend_dimension_mm
+        state, outline, panels = _sheet(angle=90., inner=1.5, pitch=13.086614782152,
+                                  return_angle=90., edge=23.629922173228)
+        state.set_angle("B02", 90.)
+        placement = compute_machine_pose(state, "B01", phase="APPROACH",
+                                         support_plane_zm=3., reverse_axis=True)
+        faces = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=placement)
+        stop = PdfGauge(BackgaugePosition2D(14.543307391076, 2.), (-5., 5.), nominal=False)
+        model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
+        witnesses = []
+        extent = gauged_flange_extent(state, "B01", faces, placement, stop, model, witnesses=witnesses)
+        self.assertAlmostEqual(extent, stop.stop.s_mm)
+        pitch = local_bend_dimension_mm(state.bends["B01"].bend_zone.axis_xy, outline,
+                                        (state.bends["B02"].bend_zone.axis_xy,))
+        self.assertEqual(round(pitch, 2), 13.09)
+        from freecad.bendseq.ui.pdf_bend_table import gauge_only_tables
+        html, = gauge_only_tables([NS(operation_id="B01")], [stop.table_value()], [16.], [pitch])
+        for value in ("13.09", "14.54", "16.00"):
+            self.assertIn(value, html)
+        state.set_angle("B01", 90.)
+        self.assertEqual(formed_flange_extent(state, "B01", extent), 16.)
+
+    def test_relief_tangent_is_not_a_flange(self):
+        for span, outside in ((10.543307391076, 12.), (8.543307391076, 10.), (168.543307391076, 170.)):
+            edge = 40. + span
+            state, _, panels = _sheet(angle=90., inner=1.5, pitch=40., edge=edge, return_angle=90.)
+            left = panels["end"][0][0]
+            panels["end"] = ((left, 0.), (edge, 0.), (edge, 12.5), (left, 12.5))
+            outline = ((-117.8,-12.5), (left,-12.5), *panels["end"][:-1], (-117.8,12.5))
+            pose = compute_machine_pose(state, "B02", phase="APPROACH", support_plane_zm=3., reverse_axis=True)
+            faces = build_sheet_preview_faces(state, panels, "B02", None, machine_placement=pose)
+            ws = NS(backgauge_model=None, session=NS(fold_state=state, controller=NS(has_stages=False)))
+            gauge = gauge_for_pdf(ws, 0, NS(bend_id="B02"), faces, 0.)
+            self.assertAlmostEqual(gauge.stop.s_mm, span)
+            edges = locate_gauged_edges(state, outline, faces, pose, gauge, None)
+            state.set_angle("B02", 90.)
+            self.assertEqual(folded_edge_length(state, "B02", edges), outside)

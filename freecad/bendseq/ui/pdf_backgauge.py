@@ -32,7 +32,7 @@ class PdfGauge:
         return " · ".join(filter(None, (value, tr("pdf_calculated") + " · " + tr("pdf_contact_unconfirmed") if self.nominal else "", self.note)))
 
 
-def _fallback_stations(faces, center, count, spacing, window=None):
+def _fallback_stations(faces, center, count, spacing, window=None, min_depth=0.):
     # A skewed or curved rear edge may have a single rear-most vertex,
     # not an edge parallel to the brake. Sample the intended finger line;
     # if it misses the sheet, seek a section that actually intersects it.
@@ -46,7 +46,8 @@ def _fallback_stations(faces, center, count, spacing, window=None):
         stations = (x-pitch/2, x+pitch/2) if count == 2 else (x,)
         if window and any(not window[0] <= x <= window[1] for x in stations):
             continue
-        if all(gauge_rear_envelope_from_faces(faces, station) is not None for station in stations):
+        if all((edge := gauge_rear_envelope_from_faces(faces, station)) is not None
+               and edge[0] > min_depth + 1e-5 for station in stations):
             return stations
     return ()
 
@@ -100,6 +101,9 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
     geometric stop does not establish available finger travel or clearance.
     """
     model = workspace.backgauge_model
+    state = getattr(workspace.session, "fold_state", None)
+    bend = getattr(state, "bends", {}).get(operation.bend_id)
+    min_depth = getattr(getattr(bend, "bend_zone", None), "half_width_mm", 0.)
     posed = workspace.session.controller.has_stages
     cad = bool(model is not None and model.cad_geometry_enabled)
     cad_note = ""
@@ -108,7 +112,8 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
             preview = workspace._backgauge_preview_position(index)
             if preview:
                 stop, cad_note = preview
-                if stop is not None and isfinite(stop.s_mm) and stop.s_mm > 0:
+                if stop is not None and isfinite(stop.s_mm) and stop.s_mm > 0 and (
+                        not model.automatic or stop.s_mm - model.edge_clearance_mm > min_depth + 1e-5):
                     stations = tuple(workspace._gauge_stations_for_index(index))
                     nominal = bool(cad_note) or not _contact_at_stations(
                         workspace, index, stop, stations, faces)
@@ -132,10 +137,10 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
 
     count = 2 if model is not None and model.cad_second_station_xm_mm is not None else 1
     spacing = model.fixed_spacing_mm if model is not None else 0.
-    stations = centered_gauge_stations(faces, count, spacing, window=window)
+    stations = centered_gauge_stations(faces, count, spacing, window=window, min_depth=min_depth)
     envelopes = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
     if not any(edge is not None for edge in envelopes):
-        stations = _fallback_stations(faces, station_xm, count, spacing, window)
+        stations = _fallback_stations(faces, station_xm, count, spacing, window, min_depth)
         envelopes = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
     if model is not None and model.automatic:
         stop, note = visual_gauge_target(model, operation.bend_id, envelopes, translate=tr)

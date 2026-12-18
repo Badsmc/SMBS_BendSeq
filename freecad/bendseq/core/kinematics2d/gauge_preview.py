@@ -113,7 +113,7 @@ def finger_limits(width, bounds=()):
     return -width/2 - min(left, 0.), width/2 - max(right, 0.)
 
 
-def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None):
+def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_depth=0.):
     """Shortest accessible parallel edge over the active bend, in machine X.
 
     Sweep the outermost material at each X, then verify every finger against
@@ -145,6 +145,10 @@ def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None):
         if not active:
             continue
         depth = -active[0][0]
+        # At a relief the mesh can end exactly on the active tangent.
+        # This is a panel boundary, not a flange beyond the bend.
+        if depth <= min_depth + 1e-5:
+            continue
         if spans and abs(spans[-1][0]-depth) < 1e-5 and left-spans[-1][2] < 1e-5:
             spans[-1] = (depth, spans[-1][1], right)
         else:
@@ -219,7 +223,8 @@ def sequenced_gauge_envelopes(session, *, finger_count,
             window = (-half, half)
             if x_limits:
                 window = max(-half, x_limits[0]), min(half, x_limits[1])
-            stations = centered_gauge_stations(faces, finger_count, spacing_mm, window=window)
+            stations = centered_gauge_stations(faces, finger_count, spacing_mm, window=window,
+                                               min_depth=zone.half_width_mm)
             targets[bend_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))

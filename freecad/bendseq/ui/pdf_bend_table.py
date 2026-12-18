@@ -121,7 +121,7 @@ def _segment_rows(session, operations, manual, assigned, options, *, combine=Tru
 
 
 def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams, options,
-                core, gui, colors, direction, *, folded_lengths=()):
+                core, gui, colors, direction, *, folded_lengths=(), flat_lengths=()):
     thickness = getattr(session.unfold_data, "thickness_mm", None)
     if not thickness:
         zone = getattr(session.fold_state.bends[operations[0].bend_id], "bend_zone", None)
@@ -147,6 +147,9 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
             (tr("bend_direction"), [escape(direction(op.target_angle_deg)) for op in ops]),
             (tr("bend_angle"), [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
+        if include_flange and flat_lengths:
+            rows.append(("F · " + tr("flat_flange_mm"),
+                         [folded_length_text(flat_lengths[n-1]) for n in numbers]))
         rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [_stop_cell(gauges[n-1]) for n in numbers]))
         if include_flange:
             rows.append((tr("pdf_outside") + "<br>L, " + tr("unit_mm"),
@@ -193,7 +196,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         yield html
 
 
-def gauge_only_tables(operations, gauges, folded_lengths=()):
+def gauge_only_tables(operations, gauges, folded_lengths=(), flat_lengths=()):
     """Keep operator dimensions available even without cards or reference."""
     for start in range(0, len(operations), 16):
         limit = start + 16
@@ -203,11 +206,15 @@ def gauge_only_tables(operations, gauges, folded_lengths=()):
         html = (f'<h1>{escape(title)}</h1><table width="100%" cellspacing="2" cellpadding="5">'
                 f'<tr bgcolor="#dceafb"><th>{escape(tr("operation"))}</th>'
                 f'<th>{escape(title)}<br>S, {escape(tr("unit_mm"))}</th>')
+        if flat_lengths:
+            html += f'<th>F · {escape(tr("flat_flange_mm"))}</th>'
         if lengths:
             html += f'<th>{escape(tr("pdf_outside"))}<br>L, {escape(tr("unit_mm"))}</th>'
         html += "</tr>"
         for i, (op, value) in enumerate(rows):
             html += f'<tr bgcolor="#f0f4f9"><td>{escape(op.operation_id)}</td><td>{_stop_cell(value)}</td>'
+            if flat_lengths:
+                html += f'<td>{folded_length_text(flat_lengths[start+i])}</td>'
             if lengths:
                 html += f'<td>{folded_length_text(lengths[i])}</td>'
             html += "</tr>"

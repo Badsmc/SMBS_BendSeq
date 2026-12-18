@@ -772,6 +772,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if options.shows("collision"):
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
+    flat_lengths = []
     gauges = []
     folded_lengths = []
     include_flange = options.includes("folded_edge_length")
@@ -807,8 +808,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                              before, placement, stop_info, model)
             if not gauged_edges:
                 flange_extent = gauged_flange_extent(state, bid, before, placement, stop_info, model, witnesses=witnesses)
+        # Same local pitch as the die check, independent of prior folds and stop travel.
+        flat = getattr(session, "local_bend_dimensions_mm", {}).get(bid)
+        flat_lengths.append(flat)
         if is_debug_log_enabled():
-            debug_event("PDF_BACKGAUGE_DISTANCE", operation=operation.operation_id,
+            debug_event("PDF_BACKGAUGE_DISTANCE", flat_mm=flat, operation=operation.operation_id,
                         s_mm=stop_info.stop.s_mm if stop_info.stop is not None else None,
                         z_mm=stop_info.stop.z_mm if stop_info.stop is not None else None,
                         stations_xm=stop_info.stations, previous_angle_deg=initial_angle,
@@ -935,6 +939,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 if options.shows(kind):
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],
                                                         segment_text=options.includes("segment_text"))))
+        if include_flange:
+            details.append(("F · " + tr("flat_flange_mm"), folded_length_text(flat)))
         details.append(("S · " + tr("pdf_stop_distance"), stop_info.card_value()))
         if include_flange:
             value = folded_length_text(folded_length)
@@ -984,11 +990,12 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         drawing = Path(suggested_pdf_path(workspace)).stem
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
                                     diagrams, options, qt_core, gui, _COLORS, _bend_direction,
-                                     folded_lengths=folded_lengths))
+                                     folded_lengths=folded_lengths, flat_lengths=flat_lengths))
 
     if not reference and not pages:
         from .pdf_bend_table import gauge_only_tables
-        gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else ()))
+        gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else (),
+                                              flat_lengths if include_flange else ()))
     else:
         gauge_pages = []
     document.setHtml("<html><body></body></html>")

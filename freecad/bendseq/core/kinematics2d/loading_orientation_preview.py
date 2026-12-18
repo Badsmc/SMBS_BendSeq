@@ -105,7 +105,7 @@ def plan_preview_loading_orientations(
                     )
                     half = dist(*isolated.bends[bend_id].axis_xyz)/2
                     stations = (centered_gauge_stations(faces, centered_finger_count, spacing_mm,
-                                                       window=(-half, half))
+                                                       window=(-half, half), min_depth=zone.half_width_mm)
                                 if centered_finger_count else stations_xm_mm)
                     contacts = tuple(
                         edge[0] for station in stations
