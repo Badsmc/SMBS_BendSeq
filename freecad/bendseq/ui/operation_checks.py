@@ -1,0 +1,79 @@
+"""Per-operation evidence shared by the selection report and the operation tree."""
+from .localization import phase_label, tr
+
+
+def failure_text(code, length, detail):
+    if code == "NO_SUPPORTED_PUNCH_LAYOUT":
+        code = detail.get("cause", code)
+    if code in ("NO_SUPPORTED_PUNCH_LAYOUT", "NO_CLAMP_COMPATIBLE_ASSEMBLY"):
+        return tr("no_punch_supported_by_the_specified_clamps")
+    if code == "INVALID":
+        return tr("segments") + " · " + tr("invalid_configuration")
+    if code in ("PUNCH_COVERAGE", "DIE_COVERAGE"):
+        a, b = detail["span_mm"]
+        return (f"{tr(code.split('_')[0].lower())} · {a:g} … {b:g} {tr('unit_mm')} · "
+                + tr("stock_for_length_missing", length=length))
+    if code in ("NO_INVENTORY_COMBINATION", "NATIVE_STOCK_COVERAGE", "PUNCH_STOCK"):
+        prefix = tr("punch") + " · " if code == "PUNCH_STOCK" else ""
+        return prefix + tr("stock_for_length_missing", length=length)
+    return ""
+
+
+def verdict(hits=(), *, complete=False, notes=()):
+    hard = [h for h in hits if not h.get("conditional")]
+    state = "collision" if hard else "conditional" if hits else "warning" if notes else "clear" if complete else "idle"
+    lines = []
+    for hit in hits:
+        kind = hit.get("tool")
+        label = tr("conditional" if hit.get("conditional") else "collision_951bdd0b")
+        tool = tr(kind) if kind in ("punch", "die") else kind
+        lines.append(" · ".join(str(x) for x in (label, tool, hit.get("component"), phase_label(hit.get("phase", ""))) if x))
+    if not hits and complete:
+        lines.append(tr("no_collisions_found_at_the_checked_positions"))
+    lines.extend(notes)
+    return state, "\n".join(dict.fromkeys(lines)) or tr("not_checked")
+
+
+def mesh_verdicts(report, tools):
+    groups = {}
+    for key in ("findings", "conditional_findings"):
+        for hit in report[key]:
+            groups.setdefault(hit["operation"], []).append(dict(hit, conditional=key == "conditional_findings"))
+    notes = {}
+    for row in report["unresolved"]:
+        notes.setdefault(row["operation"], []).append(row.get("reason") or tr("could_not_verify"))
+    for op in report["pending"]:
+        notes.setdefault(op, [tr("the_check_is_incomplete")])
+    for op in report.get("unassigned", ()):
+        unsupported = getattr(tools.get(op), "station_unsupported", False)
+        notes[op] = [tr("no_punch_supported_by_the_specified_clamps" if unsupported else "select_a_punch_and_die_first")]
+    done = set(report["completed"])
+    return {op: verdict(groups.get(op, ()), complete=op in done and op not in notes, notes=notes.get(op, ()))
+            for op in done | groups.keys() | notes.keys()}
+
+
+def badge(gui, core, state):
+    """Shape and colour both encode the result. Draw once per tree and status."""
+    color, paths = {
+        "collision": ("#c52b36", ((6, 6, 14, 14), (6, 14, 14, 6))),
+        "conditional": ("#b96700", ((10, 5, 10, 11), (10, 15, 10, 15))),
+        "warning": ("#7653aa", ((5, 10, 15, 10),)),
+        "clear": ("#14804a", ((5, 10, 9, 14), (9, 14, 15, 6))),
+        "idle": ("#78828c", ()),
+    }[state]
+    pix = gui.QPixmap(40, 40)
+    pix.fill(core.Qt.transparent)
+    painter = gui.QPainter(pix)
+    try:
+        painter.setRenderHint(gui.QPainter.Antialiasing)
+        painter.scale(2, 2)
+        painter.setPen(gui.QPen(gui.QColor(color), 1.8))
+        if paths:
+            painter.setBrush(gui.QColor(color))
+        painter.drawEllipse(2, 2, 16, 16)
+        painter.setPen(gui.QPen(gui.QColor("white"), 2.4, core.Qt.SolidLine, core.Qt.RoundCap))
+        for line in paths:
+            painter.drawLine(*line)
+    finally:
+        painter.end()
+    return gui.QIcon(pix)

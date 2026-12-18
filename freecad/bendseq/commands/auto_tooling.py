@@ -35,9 +35,14 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
         setup.virtual_segments = (upper, layout(die, length, punch=False))
         if clamps is not None and not setup.virtual_segments[0]:
             from ..core.kinematics2d.virtual_segments import inventory
-            if not valid or inventory(punch)[0] in ("LOADED", "INVALID"):
+            stock_state = inventory(punch)[0]
+            if not valid or stock_state in ("LOADED", "INVALID"):
                 if failure is not None:
                     failure["reason"] = "NO_SUPPORTED_PUNCH_LAYOUT"
+                    if stock_state == "INVALID":
+                        failure["cause"] = "INVALID"
+                    elif stock_state == "LOADED" and not layout(punch, length, punch=True):
+                        failure["cause"] = "PUNCH_STOCK"
                 return None
     else:
         if clamps is not None and clamps.centres_mm and not setup.tool_assembly:
@@ -278,7 +283,7 @@ def _minimize_changes(steps, choices):
     return plan
 
 
-def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, pinned=None, background=False, limits=(0., 0.)):
+def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, background=False, limits=(0., 0.)):
     run_start = perf_counter()
     totals = {}
     _resources("start")
@@ -323,6 +328,13 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         conditional_example = None
         example = None
         def record(punch, die, result, detail=""):
+            if reasons is not None and isinstance(detail, dict):
+                from ..ui.operation_checks import failure_text
+                message = failure_text(result, length, detail)
+                if message:
+                    reasons.setdefault(op, {})[message] = None
+            if reasons is not None and result == "NATIVE_STOCK_COVERAGE":
+                reasons.setdefault(op, {})[tr("stock_for_length_missing", length=length)] = None
             elapsed = perf_counter() - started
             extra = {}
             if profile is not None:
@@ -347,6 +359,12 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             if die.tool_id not in short or step.bend_id in short[die.tool_id]:
                 debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
                 if not fixed:
+                    if reasons is not None and die.tool_id in short:
+                        data = assess_flanges(session, die)
+                        msg = tr("flange_below_die_opening", bend=step.bend_id,
+                                 flange=short[die.tool_id][step.bend_id], opening=data["opening_mm"],
+                                 minimum=data["nominal_min_flange_mm"])
+                        reasons.setdefault(op, {})[msg] = None
                     continue
             die_options = []
             # Try the previous mounting first. Retry only a blocked automatic
@@ -477,8 +495,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         example = (setup, hits)
                 if ((report["pending"] and not rejected_early) or report["unresolved"]
                         or not report["samples"]):
+                    unresolved = next((h["reason"] for h in report["unresolved"]
+                                       if isinstance(h, dict) and h.get("reason")), "")
                     error = (tr("auto_tooling_timeout") if report["reason"] == "TIME_BUDGET"
-                             else tr_message(report["reason"]) or tr("the_check_is_incomplete"))
+                             else tr_message(unresolved or report["reason"]) or tr("the_check_is_incomplete"))
                     record(punch, die, "INCOMPLETE", error)
                     continue
                 if report["findings"] or report["conditional_findings"]:
@@ -628,7 +648,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
 
     cycle = panel._ensure_press_cycle_controller()
     key = panel._tool_plan_key()
-    previews, alternatives, stock_failures = {}, {}, {}
+    previews, alternatives, reasons = {}, {}, {}
     from ..core.kinematics2d.virtual_segments import inventory
     tools = tuple(panel.tool_library.list_tools())
     stock_lines = []
@@ -647,7 +667,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     chosen, blocked, incomplete = yield from _selection_steps(
         panel.session, cycle, steps, tools, *mesh_defaults(), progress,
         panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
-        rejected=previews, alternatives=alternatives, stock_failures=stock_failures,
+        rejected=previews, alternatives=alternatives, reasons=reasons,
         pinned=dict(panel._operation_overrides), background=True, limits=shortfall_limits())
     yield None  # Deliver any cancellation queued during the last CAD call.
     job.before_commit()
@@ -670,15 +690,36 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         {op: setup for op, (setup, _) in previews.items()},
     )
     panel._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
+    from ..ui.operation_checks import verdict
+    lines = []
+    checks = {}
+    for step in steps:
+        op = step.operation_id
+        selected = chosen.get(op)
+        hits = previews[op][1] if op in previews else ()
+        notes = [] if selected else list(reasons.get(op, ()))
+        if op in incomplete:
+            notes.insert(0, incomplete[op])
+        if not selected and not notes and not hits:
+            notes.append(tr("select_a_punch_and_die_first"))
+        if selected and op in panel._operation_overrides:
+            warning = panel._flange_die_warning(step.bend_id, selected)
+            if warning:
+                notes.append(warning)
+        # A gauge warning describes only the displayed setup, never all rejected candidates.
+        shown = selected or (previews[op][0] if op in previews else None)
+        if shown and not getattr(getattr(panel.session, "controller", None), "has_stages", False):
+            order = getattr(panel.session, "bend_order", ())
+            if step.bend_id in order:
+                stop = panel._backgauge_preview_position(order.index(step.bend_id), shown)
+                if stop and stop[1]:
+                    notes.append(tr("backgauge") + " · " + stop[1])
+        checks[op] = verdict(hits, complete=bool(selected), notes=notes)
+        if notes or hits:
+            lines.append(op + " · " + checks[op][1].replace("\n", " · "))
+    panel._operation_checks = checks
     panel._update_operations_visual_state()
     panel._update_3d_preview(force=True)
-    lines = []
-    for step in steps:
-        fixed = panel._operation_overrides.get(step.operation_id)
-        if fixed is not None and fixed.die is not None:
-            warning = panel._flange_die_warning(step.bend_id, fixed)
-            if warning:
-                lines.append(warning)
     short_lines = []
     for step in steps:
         setup = panel._operation_overrides.get(step.operation_id) or chosen.get(step.operation_id)
@@ -687,25 +728,12 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
             upper, lower = _shortfalls(setup, size)
             if upper or lower:
                 short_lines.append(f"{step.operation_id} · {tr('punch')} −{upper:g} mm / {tr('die')} −{lower:g} mm")
-    if blocked:
-        lines.append(tr("auto_tooling_failed") + " " + ", ".join(blocked))
-    if incomplete:
-        lines.append(tr("the_check_is_incomplete") + " " +
-                     ", ".join(f"{op} ({reason})" for op, reason in incomplete.items()))
-    conditional_ops = [op for op, (_, hits) in previews.items()
-                       if op not in chosen and hits and all(h.get("conditional") for h in hits)]
-    if conditional_ops:
-        lines.append(tr("conditional") + " · " + ", ".join(conditional_ops))
     success = not lines
     if success:
         lines.append(tr("auto_tooling_ok"))
-    else:
-        lines.append(tr("collision_check") + " · " + tr("the_check_is_incomplete"))
+
     if short_lines:
         lines[:0] = [shortfall_warning(), *short_lines]
-    missing = [f"{op} ({stock_failures[op]:.2f} mm)" for op in blocked if op in stock_failures]
-    if missing:
-        lines.append(tr("segments") + " · " + ", ".join(missing))
     if any(s.virtual_segments for s in chosen.values()):
         lines.append(tr("suggested_segment_layout_visual_only"))
     panel.status.setText(lines[0])
@@ -740,7 +768,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         lines.extend(["", tr("segments"), *stock_lines])
     dialog.setTextFormat(QtCore.Qt.PlainText)
     dialog.setText(lines[0])
-    if len(lines) > 15 or any(len(line) > 110 for line in lines[summary_count:]):
+    summary_count = min(summary_count, 8)
+    if len(lines) > 8 or any(len(line) > 110 for line in lines[summary_count:]):
         dialog.setDetailedText("\n".join(lines[summary_count:]))
         lines = lines[:summary_count]
         if previews:

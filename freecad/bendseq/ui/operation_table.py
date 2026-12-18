@@ -4,7 +4,7 @@ from ..core.kinematics2d.staged_orientation import reverse_axis_for_operation
 from .localization import tr
 
 
-def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column):
+def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column, gui=None):
     class OperationTable:
         def _prebend_button_clicked(self, _checked=False):
             self._edit_prebend_dialog(self.sender().property("bendId"))
@@ -12,7 +12,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
         def _operation_tool_button_clicked(self, _checked=False):
             self._edit_operation_tooling(self.sender().property("operationId"))
 
-        def _format_operation_row(self, idx: int, b, operation_tools, flange_checks) -> tuple[str, ...]:
+        def _format_operation_row(self, idx: int, b, operation_tools, flange_checks):
             cur = self.session.fold_state.angles[b.bend_id]
             done = self.session.controller.is_bend_completed(b.bend_id)
             is_active = (idx - 1) == self.session.active_bend_index
@@ -48,6 +48,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 )
                 else self._backgauge_preview_position(idx - 1)
             )
+            if gauge and gauge[1]:
+                status_str += " · " + gauge[1]
             face_s = gauge[0].s_mm if gauge is not None and gauge[0] is not None else None
             if self.session.controller.has_stages:
                 done = (idx <= self.session.controller.completed_step_count)
@@ -72,7 +74,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 status_str,
                 retract_label,
                 "",
-            )
+            ), (gauge[1] if gauge else "") or flange_warning
 
         def _populate_operations_fast(self):
             """Reuse normal editable table without native gauge previews.
@@ -123,6 +125,15 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             try:
                 count = self.operations.topLevelItemCount()
                 operation_tools = self._operation_tools()
+                from .operation_checks import badge
+                checks = getattr(self, "_operation_checks", {})
+                if checks and (self._mesh_collision_identity is None
+                               or self._check_order != tuple(self.session.bend_order)
+                               or self._check_gauge is not self.backgauge_model
+                               or (not self._manual_selection_enabled
+                                   and self._mesh_collision_identity != self._mesh_preview_identity())):
+                    self._operation_checks = checks = {}
+                icons = self.__dict__.setdefault("_operation_icons", {})
                 flange_checks = {}
                 for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
                     item = self.operations.topLevelItem(idx - 1)
@@ -130,7 +141,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     item.setData(0, QtCore.Qt.UserRole, bend_id)
                     op = self.session.controller.operation_at(idx - 1)
                     item.setData(0, int(QtCore.Qt.UserRole) + 1, op.operation_id)
-                    cols = self._format_operation_row(idx, bend, operation_tools, flange_checks)
+                    cols, warning = self._format_operation_row(idx, bend, operation_tools, flange_checks)
                     # Calculating machine gauge envelopes can be slow.
                     # The FreeCAD Tasks root may be destroyed meanwhile,
                     # including on macOS Qt6 OverlayManager callbacks.
@@ -169,8 +180,16 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     item.setToolTip(
                         orientation_column, tooltip,
                     )
+                    state, note = checks.get(op.operation_id, ("idle", tr("not_checked")))
+                    if state == "clear" and warning:
+                        state, note = "warning", note + "\n" + warning
+                    if gui is not None:
+                        if state not in icons:
+                            icons[state] = badge(gui, QtCore, state)
+                        item.setIcon(1, icons[state])
+                    item.setToolTip(7, note)
                     item.setToolTip(
-                        1, " | ".join(
+                        1, note + "\n" + " | ".join(
                             f"{self.operations.headerItem().text(col)}: {label}"
                             for col, label in enumerate(cols) if label
                         ),

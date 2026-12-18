@@ -1161,5 +1161,6 @@
   "pdf_bad_header": "Neplatné záhlaví PDF.",
   "unit_mm": "mm",
   "pdf_calculated": "Výpočet",
-  "pdf_contact_unconfirmed": "Kontakt s dorazem není potvrzen. Zkontrolujte polohu a zdvih prstů."
+  "pdf_contact_unconfirmed": "Kontakt s dorazem není potvrzen. Zkontrolujte polohu a zdvih prstů.",
+  "stock_for_length_missing": "Chybí kombinace segmentů pro {length:g} mm"
 }

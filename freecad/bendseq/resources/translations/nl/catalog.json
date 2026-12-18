@@ -1161,5 +1161,6 @@
   "pdf_bad_header": "Ongeldige PDF-header.",
   "unit_mm": "mm",
   "pdf_calculated": "Berekend",
-  "pdf_contact_unconfirmed": "Contact met de aanslag is onbevestigd. Controleer de positie en slag van de vingers."
+  "pdf_contact_unconfirmed": "Contact met de aanslag is onbevestigd. Controleer de positie en slag van de vingers.",
+  "stock_for_length_missing": "Geen passende segmentcombinatie voor {length:g} mm"
 }

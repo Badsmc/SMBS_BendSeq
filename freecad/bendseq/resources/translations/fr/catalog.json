@@ -1161,5 +1161,6 @@
   "pdf_bad_header": "En-tête PDF invalide.",
   "unit_mm": "mm",
   "pdf_calculated": "Calculée",
-  "pdf_contact_unconfirmed": "Contact avec la butée non confirmé. Vérifiez la position et la course des doigts."
+  "pdf_contact_unconfirmed": "Contact avec la butée non confirmé. Vérifiez la position et la course des doigts.",
+  "stock_for_length_missing": "Aucune combinaison de segments pour {length:g} mm"
 }

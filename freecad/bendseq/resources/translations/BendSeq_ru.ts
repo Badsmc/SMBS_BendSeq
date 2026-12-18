@@ -5163,6 +5163,11 @@ Simulation and Verification are ready.</source>
       <translation>Штрафы шагов: </translation>
     </message>
     <message>
+      <source>No segment combination covers {length:g} mm</source>
+      <comment>stock_for_length_missing</comment>
+      <translation>Нет подходящего набора сегментов на {length:g} мм</translation>
+    </message>
+    <message>
       <source>Stock or clamps changed. Calculate the layout again.</source>
       <comment>stock_or_clamps_changed_calculate_the_layout_again</comment>
       <translation>Склад или зажимы изменились. Подберите набор заново.</translation>

@@ -1161,5 +1161,6 @@
   "pdf_bad_header": "잘못된 PDF 헤더입니다.",
   "unit_mm": "mm",
   "pdf_calculated": "계산값",
-  "pdf_contact_unconfirmed": "백게이지 접촉 미확인. 핑거 위치와 이동 범위를 확인하세요."
+  "pdf_contact_unconfirmed": "백게이지 접촉 미확인. 핑거 위치와 이동 범위를 확인하세요.",
+  "stock_for_length_missing": "{length:g} mm에 맞는 분할 금형 조합이 없습니다"
 }

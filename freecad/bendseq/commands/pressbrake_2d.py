@@ -224,7 +224,7 @@ class _PreviewPanel:
         ManualSequence = manual_sequence_mixin(QtWidgets, show_workspace_controls)
         FlatPattern = flat_pattern_mixin(QtCore, QtGui, QtWidgets)
         OperationTable = operation_table_mixin(
-            QtCore, QtWidgets, set_action_icon, _LOADING_ORIENTATION_COLUMN
+            QtCore, QtWidgets, set_action_icon, _LOADING_ORIENTATION_COLUMN, QtGui
         )
 
         from .tool_selection import tool_selection_mixin

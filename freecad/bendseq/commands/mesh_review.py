@@ -106,6 +106,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             if self._mesh_collision_index is not None or hits:
                 self._collision_display_active = False
             self._mesh_collision_index = None
+            self._operation_checks = {}
+            self._check_order = tuple(self.session.bend_order)
+            self._check_gauge = getattr(self, "backgauge_model", None)
             self._mesh_collision_hits = tuple(hits)
             self._collision_preview_tools = preview_tools or {}
             self._mesh_collision_identity = self._mesh_preview_identity()
@@ -188,13 +191,17 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 nonlocal latest_collision
                 latest_collision = (hit, component, tool, common)
 
+            tools = self._station_tools()
+            previous = getattr(self, "_operation_checks", {})
+            if getattr(self, "_mesh_collision_identity", None) != self._mesh_preview_identity():
+                previous = {}
             report = yield from mesh_steps(
                 self.session, cycle,
                 tuple(step.operation_id for step in operations),
                 budget_seconds=default_budget,
                 min_overlap_mm3=default_overlap,
                 progress=progress, on_collision=capture_collision,
-                operation_tools=self._station_tools(), virtual_clamps=self._virtual_clamps(),
+                operation_tools=tools, virtual_clamps=self._virtual_clamps(),
             )
             yield None  # Deliver any cancellation queued during the last CAD call.
             job.before_commit()
@@ -204,6 +211,12 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 tuple(report["findings"])
                 + tuple({**hit, "conditional": True} for hit in report["conditional_findings"])
             )
+            from ..ui.operation_checks import mesh_verdicts
+            self._operation_checks = mesh_verdicts(report, tools)
+            for op in report.get("unassigned", ()):
+                if op in previous and previous[op][0] != "clear":
+                    self._operation_checks[op] = previous[op]
+            self._update_operations_visual_state()
             if self._mesh_collision_hits:
                 self._collision_display_active = False
                 self._show_next_mesh_collision()
@@ -244,7 +257,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 details += "\n" + tr("remaining", order=", ".join(report["pending"]))
                 reason = report["reason"]
                 if reason == "UNASSIGNED_TOOLING":
-                    reason = tr("auto_tooling_failed") + " " + ", ".join(report["unassigned"])
+                    reason = "\n".join(op + " · " + self._operation_checks[op][1]
+                                       for op in report["unassigned"])
                 details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
             self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
             self._mesh_task_result_identity = self._mesh_collision_identity

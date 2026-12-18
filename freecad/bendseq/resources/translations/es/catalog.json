@@ -1161,5 +1161,6 @@
   "pdf_bad_header": "Cabecera de PDF no válida.",
   "unit_mm": "mm",
   "pdf_calculated": "Calculada",
-  "pdf_contact_unconfirmed": "Contacto con el tope sin confirmar. Compruebe la posición y el recorrido de los dedos."
+  "pdf_contact_unconfirmed": "Contacto con el tope sin confirmar. Compruebe la posición y el recorrido de los dedos.",
+  "stock_for_length_missing": "No hay combinación de segmentos para {length:g} mm"
 }

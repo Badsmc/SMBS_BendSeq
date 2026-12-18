@@ -136,6 +136,7 @@ class AutoToolingTest(unittest.TestCase):
         self.assertTrue(panel._auto_plan[1]["B02"].punch.punch_reversed)
         self.assertIs(panel._auto_plan[1]["B02"], panel._auto_plan[2]["B02"])
         panel._set_collision_views.assert_called_once_with((), {})
+        self.assertEqual(panel._operation_checks["B02"][0], "clear")
 
     def test_early_rejection_retries_reversed_and_never_approves_partial_cycle(self):
         punch, _, die = self.tools
@@ -480,11 +481,13 @@ class AutoToolingTest(unittest.TestCase):
     def test_short_native_tools_explain_failure_before_mesh(self):
         self.cycle.tooling.match_active_bend_length = False
         spans = NS(punch_span_xm=(-25, 25), die_span_xm=(-20, 20))
-        failures = {}
+        failures, reasons = {}, {}
         with patch.object(auto, "verified_fixed_tool_spans", return_value=spans), \
                 patch.object(auto, "debug_event") as log, patch.object(auto, "screen_mesh_sequence") as mesh:
             result = auto.select_tools(self.session, self.cycle, self.steps, self.tools,
-                                       30, 0.001, lambda *args: None, stock_failures=failures)
+                                       30, 0.001, lambda *args: None, stock_failures=failures, reasons=reasons)
+        self.assertIn(auto.tr("die"), next(iter(reasons["B02"])))
+        self.assertIn("50", next(iter(reasons["B02"])))
         self.assertEqual(result[1], ["B02", "B01"])
         self.assertEqual(failures, {"B02": 50, "B01": 50})
         self.assertEqual(log.call_args.kwargs["result"], "DIE_COVERAGE")

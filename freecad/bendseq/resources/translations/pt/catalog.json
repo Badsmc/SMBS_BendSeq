@@ -1161,5 +1161,6 @@
   "pdf_bad_header": "Cabeçalho de PDF inválido.",
   "unit_mm": "mm",
   "pdf_calculated": "Calculada",
-  "pdf_contact_unconfirmed": "Contato com o batente não confirmado. Verifique a posição e o curso dos dedos."
+  "pdf_contact_unconfirmed": "Contato com o batente não confirmado. Verifique a posição e o curso dos dedos.",
+  "stock_for_length_missing": "Sem combinação de segmentos para {length:g} mm"
 }
