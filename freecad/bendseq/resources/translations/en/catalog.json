@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Incomplete tooling",
   "pdf_missing_clamps": "Clamp configuration unavailable.",
   "pdf_select_section": "Select at least one PDF section.",
-  "pdf_flange_note": "L: calculated outside dimension after the bend, along the flange to the gauged edge or return. A dash means it could not be established. Check against the drawing.",
+  "pdf_flange_note": "F measures the flat flange. S is the stop setting. L runs from the theoretical outside corner to the edge or next formed corner. Check missing dimensions (—) against the drawing.",
   "pdf_sheet_only": "Sheet geometry only. Machine motion and clearance are unverified.",
   "pdf_no_findings": "No matching samples for this setup. Clearance is unverified. Run the collision check again.",
   "pdf_section_note": "Right section: recorded sample without backgauge. Left: nominal pose. See collision evidence.",

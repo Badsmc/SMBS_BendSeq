@@ -2,6 +2,7 @@
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..core.kinematics2d.staged_orientation import reverse_axis_for_operation
 from .localization import tr
+from ..core.kinematics2d.flange_geometry import outside_dimension
 
 
 def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column, gui=None):
@@ -154,6 +155,11 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         return
                     for col, label in enumerate(cols):
                         item.setText(col, label)
+                    flange = getattr(self.session, "local_flanges", {}).get(bend_id)
+                    length, _ = outside_dimension(self.session.fold_state, bend_id, flange)
+                    value = "—" if length is None else f"{length:.2f}"
+                    item.setToolTip(5, f"F · {tr('flat_flange_mm')}  {cols[5]}\n"
+                                       f"L · {tr('pdf_outside')}  {value} {tr('unit_mm')}")
                     item.setCheckState(
                         orientation_column,
                         QtCore.Qt.Checked
@@ -306,6 +312,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 check = assess_flanges(self.session, setup.die)
                 checks[key] = check, dict(check["short_bends"])
             check, short = checks[key]
+            if bend_id in check["unknown_bends"]:
+                return tr("flange_dimensions_unknown", bends=bend_id)
             if bend_id in short:
                 return tr("flange_below_die_opening", bend=bend_id, flange=short[bend_id],
                           opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])

@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Ferramentas incompletas",
   "pdf_missing_clamps": "Configuração das garras indisponível.",
   "pdf_select_section": "Selecione pelo menos uma seção do PDF.",
-  "pdf_flange_note": "L: cota exterior calculada após a dobra, ao longo da aba até à borda ou ao retorno em contacto com o batente. Um traço indica um valor indeterminado. Conferir com o desenho.",
+  "pdf_flange_note": "F indica a medida planificada e S o ajuste do batente. L vai do canto externo teórico até a borda ou o próximo canto formado. Verifique as cotas ausentes (—) no desenho.",
   "pdf_sheet_only": "Apenas chapa. Movimento e folgas da máquina não verificados.",
   "pdf_no_findings": "Sem amostras correspondentes. Folgas não verificadas. Repita a verificação de colisões.",
   "pdf_section_note": "À direita, seção registrada sem batente traseiro. À esquerda, posição nominal. Consulte os detalhes das colisões.",

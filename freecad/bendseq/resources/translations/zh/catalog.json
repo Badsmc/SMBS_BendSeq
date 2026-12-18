@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "模具不完整",
   "pdf_missing_clamps": "无夹具配置。",
   "pdf_select_section": "请至少选择一项 PDF 内容。",
-  "pdf_flange_note": "L：折弯后沿翻边量到挡料接触边或已折回边的计算外尺寸。短横线表示无法确定。请与图纸核对。",
+  "pdf_flange_note": "F 为展开尺寸，S 为后挡料设定值。L 从理论外角量至板边或下一个已成形的外角。请对照图纸核实缺失的尺寸（—）。",
   "pdf_sheet_only": "仅显示板料。未验证机床运动和间隙。",
   "pdf_no_findings": "当前设置无匹配记录。间隙未经验证。请重新检查碰撞。",
   "pdf_section_note": "右侧为不含后挡料的采样截面，左侧为标称位置。请参阅碰撞详情。",

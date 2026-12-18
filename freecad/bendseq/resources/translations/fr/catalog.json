@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Outillage incomplet",
   "pdf_missing_clamps": "Configuration des pinces indisponible.",
   "pdf_select_section": "Sélectionnez au moins une section PDF.",
-  "pdf_flange_note": "L : cote extérieure calculée après ce pli, le long de l’aile jusqu’au bord ou au retour en butée. Un tiret indique une valeur non déterminée. Vérifier le plan.",
+  "pdf_flange_note": "F indique la cote à plat et S le réglage de la butée. L va du coin extérieur théorique au bord ou au prochain coin formé. Vérifiez les cotes manquantes (—) sur le plan.",
   "pdf_sheet_only": "Tôle seule. Mouvement de la machine et jeux non vérifiés.",
   "pdf_no_findings": "Aucun échantillon correspondant. Jeu non vérifié. Relancez la détection des collisions.",
   "pdf_section_note": "À droite, coupe enregistrée sans butée arrière. À gauche, position nominale. Voir les détails des collisions.",

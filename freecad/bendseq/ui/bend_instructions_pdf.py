@@ -21,11 +21,8 @@ from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValida
 from freecad.bendseq.core.kinematics2d.coupled_kinematics_2d import CoupledAirBendingKinematics
 from .pdf_backgauge import PdfGauge, gauge_for_pdf
 from .pdf_dimensions import dimension_image, flange_section, stop_section
-from .pdf_folded_dimension import return_reference
-from .pdf_folded_dimension import (
-    folded_edge_length, folded_length_text, formed_flange_extent, outside_return,
-    gauged_flange_extent, locate_gauged_edges,
-)
+from .pdf_folded_dimension import folded_length_text
+from ..core.kinematics2d.flange_geometry import outside_dimension
 from freecad.bendseq.core.kinematics2d.machine_pose_contract import bend_support_plane_zm, compute_machine_pose
 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import native_tool_meshes
 from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
@@ -786,9 +783,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         initial_angle = state.angles[bid]
         outer_radius = state.bends[bid].bend_zone.outer_radius_mm
         station = getattr(tooling, "station_xm_mm", 0.)
-        witnesses, references = [], []
-        gauged_edges = ()
-        flange_extent = None
         try:
             placement = compute_machine_pose(state, bid, phase="APPROACH",
                                              support_plane_zm=outer_radius, reverse_axis=reverse,
@@ -803,11 +797,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 raise
             stop_info = PdfGauge(note=tr("gauge_limit_geometry_unavailable", error=str(exc)))
         gauges.append(stop_info.table_value())
-        if include_flange and stop_info.stop is not None:
-            gauged_edges = locate_gauged_edges(state, session.panel_build.outline_vertices_xy,
-                                             before, placement, stop_info, model)
-            if not gauged_edges:
-                flange_extent = gauged_flange_extent(state, bid, before, placement, stop_info, model, witnesses=witnesses)
+        flange = getattr(session, "local_flanges", {}).get(bid)
         # Same local pitch as the die check, independent of prior folds and stop travel.
         flat = getattr(session, "local_bend_dimensions_mm", {}).get(bid)
         flat_lengths.append(flat)
@@ -830,28 +820,24 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         else:
             stroke = 0.0
         state.set_angle(bid, operation.target_angle_deg)
-        folded_length = folded_edge_length(state, bid, gauged_edges, references=references) if include_flange else None
-        if folded_length is None and flange_extent is not None:
-            flange_extent, witnesses = outside_return(state, bid, flat, flange_extent, witnesses)
-            folded_length = formed_flange_extent(state, bid, flange_extent)
-            if folded_length is not None and witnesses:
-                references.append(return_reference(state, bid, witnesses))
+        folded_length, reference = outside_dimension(state, bid, flange) if include_flange else (None, None)
         folded_lengths.append(folded_length)
         if include_flange and is_debug_log_enabled():
             debug_event("PDF_FOLDED_EDGE_LENGTH", operation=operation.operation_id, length_mm=folded_length,
-                        formed_return=flange_extent is not None,
-                        gauged_panels=sorted({str(panel) for panel, _ in gauged_edges}))
+                        panel=flange.panel if flange else None,
+                        neighbour=flange.neighbour if flange else None,
+                        variable=flange.variable if flange else None)
         if not cards:
             continue
         placements = []
         after = _operation_faces(session, state, bid, "BOTTOM", reverse, rear_frame,
                                  bend_support_plane_zm(outer_radius, stroke), station, placements=placements)
         dimension_name = None
-        if include_flange and stop_info.stop is not None and options.shows("part"):
-            setup_view = stop_section(before, stop_info)
+        if include_flange and options.shows("part"):
+            setup_view = stop_section(before, stop_info) if stop_info.stop is not None else None
             folded_view = None
-            if references and placements and folded_length is not None:
-                folded_view = flange_section(after, placements[0], references[0], folded_length)
+            if reference and placements and folded_length is not None:
+                folded_view = flange_section(after, placements[0], reference, folded_length)
             if setup_view or folded_view:
                 dimension_name = f"smbs-dim-{index}.png"
                 diagrams.append((dimension_name, dimension_image(

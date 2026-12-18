@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Herramientas incompletas",
   "pdf_missing_clamps": "Configuración de sujeción no disponible.",
   "pdf_select_section": "Seleccione al menos una sección del PDF.",
-  "pdf_flange_note": "L: cota exterior calculada tras el pliegue, a lo largo del ala hasta el borde o retorno que apoya en el tope. Un guion indica un valor indeterminado. Comprobar el plano.",
+  "pdf_flange_note": "F indica la medida en plano y S el ajuste del tope. L va desde la esquina exterior teórica hasta el borde o la siguiente esquina formada. Compruebe las cotas ausentes (—) en el plano.",
   "pdf_sheet_only": "Solo chapa. Movimiento de máquina y holguras sin verificar.",
   "pdf_no_findings": "Sin muestras para esta configuración. Holguras sin verificar. Repita la comprobación de colisiones.",
   "pdf_section_note": "Derecha, sección registrada sin tope trasero. Izquierda, posición nominal. Consulte los detalles de colisiones.",

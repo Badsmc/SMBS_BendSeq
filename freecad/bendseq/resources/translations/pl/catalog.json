@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Niepełny zestaw narzędzi",
   "pdf_missing_clamps": "Brak konfiguracji zacisków.",
   "pdf_select_section": "Wybierz co najmniej jedną sekcję PDF.",
-  "pdf_flange_note": "L: obliczony wymiar zewnętrzny po gięciu, wzdłuż półki do krawędzi lub zagięcia przy zderzaku. Kreska oznacza brak wyniku. Sprawdź z rysunkiem.",
+  "pdf_flange_note": "F oznacza wymiar na rozwinięciu, a S ustawienie zderzaka. L mierzy się od teoretycznego naroża zewnętrznego do krawędzi lub kolejnego uformowanego naroża. Brakujące wymiary (—) sprawdź na rysunku.",
   "pdf_sheet_only": "Tylko blacha. Nie sprawdzono ruchu maszyny ani luzów.",
   "pdf_no_findings": "Brak pasujących próbek. Nie sprawdzono luzów. Powtórz kontrolę kolizji.",
   "pdf_section_note": "Po prawej zapisany przekrój bez tylnego zderzaka, po lewej pozycja nominalna. Zobacz szczegóły kolizji.",

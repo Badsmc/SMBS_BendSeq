@@ -3467,9 +3467,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Вписать весь станок вместо рабочей зоны</translation>
     </message>
     <message>
-      <source>L: calculated outside dimension after the bend, along the flange to the gauged edge or return. A dash means it could not be established. Check against the drawing.</source>
+      <source>F measures the flat flange. S is the stop setting. L runs from the theoretical outside corner to the edge or next formed corner. Check missing dimensions (—) against the drawing.</source>
       <comment>pdf_flange_note</comment>
-      <translation>L — от теоретического наружного угла вдоль полки до проекции кромки или отгиба со стороны упора. Прочерк означает, что размер не определён. Сверьте с чертежом.</translation>
+      <translation>F — полка по развёртке. S — установка упора. L — от теоретического наружного угла до торца или следующего сформированного угла. Размеры с прочерком (—) проверьте по чертежу.</translation>
     </message>
     <message>
       <source>Destination folder does not exist.</source>

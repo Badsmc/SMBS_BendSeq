@@ -9,9 +9,10 @@ from freecad.bendseq.core.kinematics2d.panel_graph import GraphEdge, PanelGraph
 from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
 from freecad.bendseq.core.kinematics2d.preview_mesh_3d import build_sheet_preview_faces
 from freecad.bendseq.ui.pdf_backgauge import PdfGauge, gauge_for_pdf
-from freecad.bendseq.ui.pdf_folded_dimension import (
-    folded_edge_length, formed_flange_extent, gauged_flange_extent, locate_gauged_edges,
-)
+if __package__:
+    from . import gauge_dimension_reference as contact
+else:
+    import gauge_dimension_reference as contact
 
 
 def _rectangle(a, b):
@@ -45,7 +46,7 @@ def _gauged_pose(state, outline, panels, bid, *, reverse, model=None):
     faces = build_sheet_preview_faces(state, panels, bid, None, machine_placement=placement)
     workspace = NS(backgauge_model=model, session=NS(part_label="T", controller=NS(has_stages=False)))
     gauge = gauge_for_pdf(workspace, 0, NS(bend_id=bid), faces, 0.)
-    return gauge, locate_gauged_edges(state, outline, faces, placement, gauge, model)
+    return gauge, contact.locate_gauged_edges(state, outline, faces, placement, gauge, model)
 
 
 class FoldedDimensionTest(TestCase):
@@ -57,7 +58,7 @@ class FoldedDimensionTest(TestCase):
                 self.assertAlmostEqual(gauge.stop.s_mm, (89.5625229793, 20.189721937)[i])
                 self.assertEqual({panel for panel, _ in edges}, {"end"})
                 state.set_angle(bid, state.bends[bid].angle_deg)
-                self.assertEqual(folded_edge_length(state, bid, edges), expected[i])
+                self.assertEqual(contact.folded_edge_length(state, bid, edges), expected[i])
 
     def test_prior_bend_is_transferred_and_affects_both_dimensions(self):
         state, outline, panels = _sheet()
@@ -66,7 +67,7 @@ class FoldedDimensionTest(TestCase):
         self.assertLess(gauge.stop.s_mm, 89.56)
         self.assertEqual({panel for panel, _ in edges}, {"end"})
         state.set_angle("B01", -60.)
-        self.assertLess(folded_edge_length(state, "B01", edges), 90.24)
+        self.assertLess(contact.folded_edge_length(state, "B01", edges), 90.24)
 
     def test_angle_thickness_radius_and_fixed_side(self):
         for t, inner, angle in ((.8, .4, 27.), (3, 1.5, -90.), (4, 3, 125.)):
@@ -77,16 +78,16 @@ class FoldedDimensionTest(TestCase):
                     state.set_angle("B01", angle)
                     phi = radians(abs(angle))
                     want = 89.5625229793 + (inner+t)*tan(phi/2) - (inner+.31*t)*phi/2
-                    self.assertEqual(folded_edge_length(state, "B01", edges), round(want, 2))
+                    self.assertEqual(contact.folded_edge_length(state, "B01", edges), round(want, 2))
 
     def test_partial_stage_uses_current_and_not_final_angle(self):
         state, _, _ = _sheet()
         edges = (("end", (89.5625229793, 0.)),)
         state.set_angle("B01", -30.)
-        self.assertEqual(folded_edge_length(state, "B01", edges), 89.85)
+        self.assertEqual(contact.folded_edge_length(state, "B01", edges), 89.85)
         state.set_angle("B01", -60.)
-        self.assertEqual(folded_edge_length(state, "B01", edges), 90.24)
-        self.assertIsNone(folded_edge_length(state, "B01", ()))
+        self.assertEqual(contact.folded_edge_length(state, "B01", edges), 90.24)
+        self.assertIsNone(contact.folded_edge_length(state, "B01", ()))
 
     def test_manual_stop_in_free_space_does_not_invent_length(self):
         state, outline, panels = _sheet()
@@ -101,7 +102,7 @@ class FoldedDimensionTest(TestCase):
         gauge, edges = _gauged_pose(state, outline, panels, "B01", reverse=False, model=model)
         self.assertAlmostEqual(gauge.stop.s_mm, 91.5625229793)
         state.set_angle("B01", -60.)
-        self.assertEqual(folded_edge_length(state, "B01", edges), 90.24)
+        self.assertEqual(contact.folded_edge_length(state, "B01", edges), 90.24)
 
     def test_return_first_then_active_bend_gives_22_not_whole_part_width(self):
         # Reproduces the B07 -> B03 section independently of the remote panels.
@@ -115,15 +116,15 @@ class FoldedDimensionTest(TestCase):
         model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
         s = 20.650608309377262
         gauge = PdfGauge(BackgaugePosition2D(s, 2.), (-5., 5.), nominal=False)
-        self.assertFalse(locate_gauged_edges(state, outline, faces, placement, gauge, model))
-        extent = gauged_flange_extent(state, "B01", faces, placement, gauge, model)
+        self.assertFalse(contact.locate_gauged_edges(state, outline, faces, placement, gauge, model))
+        extent = contact.gauged_flange_extent(state, "B01", faces, placement, gauge, model)
         self.assertAlmostEqual(extent, s)
         for incorrect in (
             PdfGauge(BackgaugePosition2D(s, 2.), (-5., 5.), nominal=True),
             PdfGauge(BackgaugePosition2D(s, 2.), (-5., 5.), "Z limit", nominal=False),
             PdfGauge(BackgaugePosition2D(s+2., 2.), (-5., 5.), nominal=False),
         ):
-            self.assertIsNone(gauged_flange_extent(state, "B01", faces, placement, incorrect, model))
+            self.assertIsNone(contact.gauged_flange_extent(state, "B01", faces, placement, incorrect, model))
         workspace = NS(backgauge_model=model, session=NS(part_label="T", controller=NS(has_stages=False)),
                        _backgauge_preview_position=lambda i: (BackgaugePosition2D(s, -20.), "Z limit"),
                        _gauge_stations_for_index=lambda i: (-5., 5.))
@@ -131,12 +132,12 @@ class FoldedDimensionTest(TestCase):
         self.assertTrue(warned.nominal)
         self.assertIn("Z limit", warned.card_value())
         self.assertEqual(warned.table_value(), "20.65*")
-        self.assertAlmostEqual(gauged_flange_extent(state, "B01", faces, placement, warned, model), s)
+        self.assertAlmostEqual(contact.gauged_flange_extent(state, "B01", faces, placement, warned, model), s)
         workspace._backgauge_preview_position = lambda i: (BackgaugePosition2D(s+2., -20.), "Z limit")
         mismatch = gauge_for_pdf(workspace, 0, NS(bend_id="B01"), faces, 0.)
-        self.assertIsNone(gauged_flange_extent(state, "B01", faces, placement, mismatch, model))
+        self.assertIsNone(contact.gauged_flange_extent(state, "B01", faces, placement, mismatch, model))
         state.set_angle("B01", 90.)
-        self.assertEqual(formed_flange_extent(state, "B01", extent), 22.)
+        self.assertEqual(contact.formed_flange_extent(state, "B01", extent), 22.)
 
     def test_three_ten_mm_outside_sizes_from_865_730_865_blank_spans(self):
         # R1, T1.5, K .31, 90 degrees: outside setback minus half BA
@@ -149,7 +150,7 @@ class FoldedDimensionTest(TestCase):
         h = state.bends["B01"].bend_zone.half_width_mm
         panels["center"] = _rectangle(-edge_span, -h)
         state.set_angle("B02", 90.)
-        self.assertEqual(folded_edge_length(state, "B02", (("end", (pitch+edge_span, 0.)),)), 10.)
+        self.assertEqual(contact.folded_edge_length(state, "B02", (("end", (pitch+edge_span, 0.)),)), 10.)
 
         # Once the right return is folded, the stop sees its outside face:
         # the 7.30 flat pitch does not become an S setting of 7.30.
@@ -158,15 +159,14 @@ class FoldedDimensionTest(TestCase):
         faces = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=placement)
         stop = PdfGauge(BackgaugePosition2D(edge_span, 2.), (-5., 5.), nominal=False)
         model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
-        extent = gauged_flange_extent(state, "B01", faces, placement, stop, model)
+        extent = contact.gauged_flange_extent(state, "B01", faces, placement, stop, model)
         self.assertAlmostEqual(extent, edge_span)
         state.set_angle("B01", 90.)
-        self.assertEqual(formed_flange_extent(state, "B01", extent), 10.)
-        self.assertEqual(folded_edge_length(state, "B01", (("center", (-edge_span, 0.)),)), 10.)
+        self.assertEqual(contact.formed_flange_extent(state, "B01", extent), 10.)
+        self.assertEqual(contact.folded_edge_length(state, "B01", (("center", (-edge_span, 0.)),)), 10.)
 
     def test_return_dimension_lines(self):
         from freecad.bendseq.ui.pdf_dimensions import stop_section, flange_section
-        from freecad.bendseq.ui.pdf_folded_dimension import return_reference
         for pitch, expected_s, expected_l in [(7.301216618754524, 8.65, 10.),
                                                (19.301216618754523, 20.65, 22.)]:
             with self.subTest(pitch=pitch):
@@ -179,11 +179,11 @@ class FoldedDimensionTest(TestCase):
                 stop = PdfGauge(BackgaugePosition2D(pitch+1.349391690622738, 2.), (-5., 5.), nominal=False)
                 model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
                 witnesses = []
-                extent = gauged_flange_extent(state, "B01", before, placement, stop, model,
+                extent = contact.gauged_flange_extent(state, "B01", before, placement, stop, model,
                                               witnesses=witnesses)
                 state.set_angle("B01", 90.)
-                length = formed_flange_extent(state, "B01", extent)
-                ref = return_reference(state, "B01", witnesses)
+                length = contact.formed_flange_extent(state, "B01", extent)
+                ref = contact.return_reference(state, "B01", witnesses)
                 bottom = compute_machine_pose(state, "B01", phase="BOTTOM",
                                               support_plane_zm=2.5, reverse_axis=True)
                 after = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=bottom)
@@ -197,7 +197,7 @@ class FoldedDimensionTest(TestCase):
         self.assertAlmostEqual(gauge.stop.s_mm, 26.07060830937726)
         state.set_angle("B02", 90.)
         refs = []
-        length = folded_edge_length(state, "B02", edges, references=refs)
+        length = contact.folded_edge_length(state, "B02", edges, references=refs)
         self.assertEqual(length, 27.42)
         bottom = compute_machine_pose(state, "B02", phase="BOTTOM", support_plane_zm=2.5, reverse_axis=True)
         after = build_sheet_preview_faces(state, panels, "B02", None, machine_placement=bottom)
@@ -227,7 +227,7 @@ class FoldedDimensionTest(TestCase):
         self.assertAlmostEqual(stops["B02"][1][0][0], edge-pitch)
         self.assertEqual(gauge.table_value(), "8.54*")
         state.set_angle("B02", 90.)
-        self.assertEqual(folded_edge_length(state, "B02", edges), 10.)
+        self.assertEqual(contact.folded_edge_length(state, "B02", edges), 10.)
 
     def test_return_flat_pitch_is_distinct_from_stop_and_outside(self):
         from freecad.bendseq.core.kinematics2d.gauge_preview import local_bend_dimension_mm
@@ -240,7 +240,7 @@ class FoldedDimensionTest(TestCase):
         stop = PdfGauge(BackgaugePosition2D(14.543307391076, 2.), (-5., 5.), nominal=False)
         model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
         witnesses = []
-        extent = gauged_flange_extent(state, "B01", faces, placement, stop, model, witnesses=witnesses)
+        extent = contact.gauged_flange_extent(state, "B01", faces, placement, stop, model, witnesses=witnesses)
         self.assertAlmostEqual(extent, stop.stop.s_mm)
         pitch = local_bend_dimension_mm(state.bends["B01"].bend_zone.axis_xy, outline,
                                         (state.bends["B02"].bend_zone.axis_xy,))
@@ -250,7 +250,7 @@ class FoldedDimensionTest(TestCase):
         for value in ("13.09", "14.54", "16.00"):
             self.assertIn(value, html)
         state.set_angle("B01", 90.)
-        self.assertEqual(formed_flange_extent(state, "B01", extent), 16.)
+        self.assertEqual(contact.formed_flange_extent(state, "B01", extent), 16.)
 
     def test_relief_tangent_is_not_a_flange(self):
         for span, outside in ((10.543307391076, 12.), (8.543307391076, 10.), (168.543307391076, 170.)):
@@ -264,22 +264,72 @@ class FoldedDimensionTest(TestCase):
             ws = NS(backgauge_model=None, session=NS(fold_state=state, controller=NS(has_stages=False)))
             gauge = gauge_for_pdf(ws, 0, NS(bend_id="B02"), faces, 0.)
             self.assertAlmostEqual(gauge.stop.s_mm, span)
-            edges = locate_gauged_edges(state, outline, faces, pose, gauge, None)
+            edges = contact.locate_gauged_edges(state, outline, faces, pose, gauge, None)
             state.set_angle("B02", 90.)
-            self.assertEqual(folded_edge_length(state, "B02", edges), outside)
+            self.assertEqual(contact.folded_edge_length(state, "B02", edges), outside)
 
-    def test_return_tangent_is_not_the_outside_corner(self):
-        from freecad.bendseq.ui.pdf_folded_dimension import outside_return, return_reference
+    def test_local_outside_without_stop(self):
+        from freecad.bendseq.core.kinematics2d.flange_geometry import local_flange, outside_dimension
+        from freecad.bendseq.ui.pdf_dimensions import flange_section
         for pitch, angle, expected in ((9.30121661875454, -90., 12.),
-                                       (22.30121661875452, 90., 25.)):
-            state, _, _ = _sheet(angle=90., pitch=pitch, return_angle=angle)
-            tangent = pitch - state.bends["B02"].bend_zone.half_width_mm
-            hits = [("middle", 1, (tangent, 5., 0.))]
-            state.set_angle("B01", 90.)
-            self.assertEqual(outside_return(state, "B01", pitch, tangent, hits), (tangent, hits))
-            state.set_angle("B02", angle)
-            extent, refs = outside_return(state, "B01", pitch, tangent, hits)
-            self.assertEqual(formed_flange_extent(state, "B01", extent), expected)
-            start, along, end = return_reference(state, "B01", refs)
-            self.assertAlmostEqual(sum((b-a)*v for a,b,v in zip(start,end,along)), expected)
-            self.assertEqual(outside_return(state, "B01", pitch, extent, refs), (extent, refs))
+                                       (22.30121661875452, 90., 25.),
+                                       (19.30121661875452, 90., 22.)):
+            for fixed in ("center", "end"):
+                state, _, panels = _sheet(angle=90., pitch=pitch, return_angle=angle, fixed=fixed)
+                flange = local_flange(state, panels, "B01")
+                self.assertAlmostEqual(flange.pitch, pitch)
+                state.set_angle("B01", 90.)
+                self.assertEqual(outside_dimension(state, "B01", flange), (None, None))
+                state.set_angle("B02", angle)
+                length, ref = outside_dimension(state, "B01", flange)
+                self.assertEqual(length, expected)
+                for reverse in (True, False):
+                    pose = compute_machine_pose(state, "B01", phase="BOTTOM", support_plane_zm=2.5,
+                                                reverse_axis=reverse)
+                    faces = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=pose)
+                    self.assertAlmostEqual(flange_section(faces, pose, ref, length)[1], expected)
+
+    def test_local_prebend_and_free_edge(self):
+        from freecad.bendseq.core.kinematics2d.flange_geometry import local_flange, outside_dimension
+        for t, inner, k, angle in ((1.5, 1., .31, 90.), (.8, 2., .45, -120.), (3., 4., .4, 65.)):
+            state, _, panels = _sheet(t=t, inner=inner, k=k, angle=-angle, pitch=40.,
+                                      return_angle=angle, edge=66.07060830937726)
+            flange = local_flange(state, panels, "B02")
+            self.assertIsNone(flange.neighbour)
+            for stage in (angle/2, angle):
+                state.set_angle("B02", stage)
+                phi = radians(abs(stage))
+                want = flange.pitch + (inner+t)*tan(phi/2) - (inner+k*t)*phi/2
+                length, _ = outside_dimension(state, "B02", flange)
+                self.assertEqual(length, round(want, 2))
+                if stage == 90.:
+                    self.assertEqual(length, 27.42)
+
+    def test_step_and_skew_need_review(self):
+        from freecad.bendseq.core.kinematics2d.flange_geometry import local_flange, outside_dimension
+        state, _, panels = _sheet(pitch=40., return_angle=90.)
+        state.set_angle("B02", 90.)
+        a = panels["end"][0][0]
+        for step in ((), ((50., 0.), (55., 0.))):
+            panels["end"] = ((a,-12.5), (50.,-12.5), *step, (55.,12.5), (a,12.5))
+            flange = local_flange(state, panels, "B02")
+            self.assertTrue(flange.variable)
+            self.assertEqual(outside_dimension(state, "B02", flange), (None, None))
+
+    def test_short_return_with_chamfers_uses_shared_section(self):
+        from freecad.bendseq.core.kinematics2d.flange_geometry import local_flange, outside_dimension
+        from freecad.bendseq.commands.part_session import LoadedPartSession
+        from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
+        pitch = 9.30121661875454
+        state, _, panels = _sheet(angle=90., pitch=pitch, return_angle=-90.)
+        a, b = panels["middle"][0][0], panels["middle"][1][0]
+        panels["middle"] = ((a,-12.5), (b,-6.), (b,6.), (a,12.5))
+        session = LoadedPartSession("test", None, None, state.graph, panels, state.fixed_panel, state)
+        flange = session.local_flanges["B01"]
+        self.assertAlmostEqual(flange.pitch, pitch)
+        self.assertEqual(flange.neighbour, "B02")
+        check = assess_flanges(session, None)
+        self.assertAlmostEqual(check["dimensions_mm"]["B01"], pitch)
+        state.set_angle("B02", -90.)
+        state.set_angle("B01", 90.)
+        self.assertEqual(outside_dimension(state, "B01", flange)[0], 12.)

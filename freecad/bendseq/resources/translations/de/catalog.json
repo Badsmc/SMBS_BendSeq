@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Werkzeuge unvollständig",
   "pdf_missing_clamps": "Klemmkonfiguration fehlt.",
   "pdf_select_section": "Mindestens einen PDF-Abschnitt auswählen.",
-  "pdf_flange_note": "L: berechnetes Außenmaß nach der Biegung entlang des Schenkels bis zur Anschlagkante oder Rückbiegung. Ein Strich bedeutet, dass das Maß nicht bestimmt werden konnte. Mit der Zeichnung abgleichen.",
+  "pdf_flange_note": "F ist das Abwicklungsmaß, S die Anschlageinstellung. L reicht von der theoretischen Außenecke bis zur Kante oder zur nächsten geformten Ecke. Fehlende Maße (—) anhand der Zeichnung prüfen.",
   "pdf_sheet_only": "Nur Blechgeometrie. Maschinenbewegung und Freigang ungeprüft.",
   "pdf_no_findings": "Keine passenden Daten. Freigang ungeprüft. Kollisionsprüfung wiederholen.",
   "pdf_section_note": "Rechts erfasster Schnitt ohne Hinteranschlag, links Sollposition. Siehe Kollisionsnachweise.",

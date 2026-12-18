@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Neúplné nástroje",
   "pdf_missing_clamps": "Nastavení upínačů není dostupné.",
   "pdf_select_section": "Vyberte alespoň jednu část PDF.",
-  "pdf_flange_note": "L: vypočtený vnější rozměr po ohybu, podél příruby k hraně nebo ohnutému lemu u dorazu. Pomlčka znamená, že rozměr nelze určit. Porovnejte s výkresem.",
+  "pdf_flange_note": "F je rozměr v rozvinu, S nastavení dorazu. L se měří od teoretického vnějšího rohu k hraně nebo k dalšímu vytvořenému rohu. Chybějící rozměry (—) ověřte na výkresu.",
   "pdf_sheet_only": "Pouze plech. Pohyb stroje a vůle nejsou ověřeny.",
   "pdf_no_findings": "Žádné odpovídající vzorky. Vůle neověřeny. Opakujte kontrolu kolizí.",
   "pdf_section_note": "Vpravo zaznamenaný řez bez zadního dorazu, vlevo jmenovitá poloha. Viz podrobnosti kolizí.",

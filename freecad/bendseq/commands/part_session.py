@@ -27,7 +27,6 @@ from freecad.bendseq.core.kinematics2d.panel_kinematics import (
 )
 from .workspace_runtime import (
     _log,
-    _warn,
     _error,
 )
 
@@ -130,10 +129,30 @@ class LoadedPartSession:
     fold_state: FoldState
     active_bend_index: int = 0
     local_bend_dimensions_mm: dict = field(default_factory=dict)
+    local_flanges: dict = field(default_factory=dict, init=False)
     controller: BendSequenceController = field(init=False)
 
     def __post_init__(self) -> None:
+        from ..core.kinematics2d.flange_geometry import local_flange
         self.controller = StagedBendSequenceController(self.fold_state)
+        contours = dict(self.panel_vertices_xy)
+        # Ordered vertices alone reduce a curved edge to a straight chord.
+        for panel, face in zip(getattr(self.panel_build, "panels", ()),
+                               getattr(self.panel_build, "panel_faces", ())):
+            wire = face.OuterWire
+            if any(type(edge.Curve).__name__ not in ("Line", "LineSegment")
+                   for edge in getattr(wire, "Edges", ())):
+                try:
+                    contours[panel.panel_id] = tuple((v.x, v.y) for v in wire.discretize(Deflection=.05))
+                except (RuntimeError, ValueError, AttributeError):
+                    contours.pop(panel.panel_id, None)
+        for bid in self.fold_state.bends:
+            flange = local_flange(self.fold_state, contours, bid)
+            self.local_flanges[bid] = flange
+            if flange is not None and not flange.variable:
+                self.local_bend_dimensions_mm[bid] = flange.pitch
+            else:
+                self.local_bend_dimensions_mm.pop(bid, None)
         if self.active_bend_index != 0:
             self.controller.select_operation(self.active_bend_index)
 
@@ -343,27 +362,6 @@ def build_part_session(doc, selection, fixed_panel: str | None = None) -> Loaded
 
     fold_state = FoldState(graph, fixed_panel)
     # Local bend-line distance is independent of the visual machine setup.
-    # Flat development does not incorporate thickness or previous fold angles.
-    from freecad.bendseq.core.kinematics2d.gauge_preview import (
-        local_bend_dimension_mm,
-    )
-    outline_xy = getattr(panel_build, "outline_vertices_xy", ())
-    local_bend_dimensions_mm = {}
-    axes_xy = {
-        bend.bend_id: tuple((p[0], p[1]) for p in bend.axis_xyz)
-        for bend in fold_state.bends.values()
-    }
-    for bend in fold_state.bends.values():
-        bid = bend.bend_id
-        try:
-            local_bend_dimensions_mm[bid] = local_bend_dimension_mm(
-                axes_xy[bid], outline_xy,
-                tuple(axis for other_id, axis in axes_xy.items() if other_id != bid),
-            )
-        except (ValueError, TypeError, KeyError) as exc:
-            _warn("Local bend dimension unavailable for {}: {}".format(
-                bid, exc,
-            ))
     sel_label = getattr(selection[0], "Label", getattr(selection[0], "Name", unfold_name))
     return LoadedPartSession(
         part_label=str(sel_label),
@@ -374,5 +372,4 @@ def build_part_session(doc, selection, fixed_panel: str | None = None) -> Loaded
         fixed_panel=fixed_panel,
         fold_state=fold_state,
         active_bend_index=0,
-        local_bend_dimensions_mm=local_bend_dimensions_mm,
     )

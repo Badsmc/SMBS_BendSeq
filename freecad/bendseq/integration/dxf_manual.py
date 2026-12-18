@@ -345,7 +345,6 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
 
     from freecad.bendseq.commands.pressbrake_2d import LoadedPartSession
     from freecad.bendseq.integration.panel_builder import BendZoneOverlapError, partition_flat_pattern
-    from freecad.bendseq.core.kinematics2d.gauge_preview import local_bend_dimension_mm
     from freecad.bendseq.core.kinematics2d.panel_graph import graph_from_panel_build
     from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
 
@@ -435,13 +434,10 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
                 tuple(tuple((points[i].x, points[i].y) for i in triangle)
                       for triangle in triangles), tuple(rings),
             )
-    dimensions = {bend.bend_id: local_bend_dimension_mm(
-        axis, panels.outline_vertices_xy, tuple(other for other in axes if other != axis),
-    ) for bend, axis in zip(bends, axes)}
     session = LoadedPartSession(Path(path).stem, SimpleNamespace(
         thickness_mm=thickness, dxf_manual=True, panel_meshes=meshes,
         flat_contours=Part.makeCompound([wire, *(hole.OuterWire for hole in holes)]),
-    ), panels, graph, vertices, fixed, state, local_bend_dimensions_mm=dimensions)
+    ), panels, graph, vertices, fixed, state)
     session.set_bend_order(tuple(bend.bend_id for bend in bends))
     return session
 

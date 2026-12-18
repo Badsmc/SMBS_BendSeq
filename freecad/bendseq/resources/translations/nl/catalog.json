@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Onvolledig gereedschap",
   "pdf_missing_clamps": "Klemconfiguratie ontbreekt.",
   "pdf_select_section": "Selecteer minstens één PDF-onderdeel.",
-  "pdf_flange_note": "L: berekende buitenmaat na buigen, langs de flens tot de rand of omgezette lip aan de aanslag. Een streepje betekent dat de maat niet is bepaald. Vergelijk met de tekening.",
+  "pdf_flange_note": "F is de vlakke maat en S de aanslaginstelling. L loopt van de theoretische buitenhoek tot de rand of de volgende gevormde hoek. Controleer ontbrekende maten (—) op de tekening.",
   "pdf_sheet_only": "Alleen plaatgeometrie. Machinebeweging en speling niet gecontroleerd.",
   "pdf_no_findings": "Geen passende meetpunten. Speling ongecontroleerd. Herhaal de botsingscontrole.",
   "pdf_section_note": "Rechts vastgelegde doorsnede zonder achteraanslag, links nominale positie. Zie botsingsgegevens.",

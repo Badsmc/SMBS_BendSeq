@@ -1145,7 +1145,7 @@
   "pdf_missing_tools": "Utensili incompleti",
   "pdf_missing_clamps": "Configurazione morsetti non disponibile.",
   "pdf_select_section": "Selezionare almeno una sezione PDF.",
-  "pdf_flange_note": "L: quota esterna calcolata dopo la piega, lungo il lembo fino al bordo o risvolto in battuta. Un trattino indica una quota indeterminata. Verificare il disegno.",
+  "pdf_flange_note": "F indica la quota in piano e S la regolazione del registro. L va dallo spigolo esterno teorico al bordo o allo spigolo successivo già formato. Verificare le quote mancanti (—) sul disegno.",
   "pdf_sheet_only": "Solo lamiera. Movimento macchina e giochi non verificati.",
   "pdf_no_findings": "Nessun campione corrispondente. Giochi non verificati. Ripetere la verifica delle collisioni.",
   "pdf_section_note": "A destra sezione registrata senza registro posteriore, a sinistra posizione nominale. Vedere i dettagli delle collisioni.",
