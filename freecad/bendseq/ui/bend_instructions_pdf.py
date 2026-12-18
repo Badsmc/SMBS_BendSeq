@@ -803,6 +803,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         flat_lengths.append(flat)
         if is_debug_log_enabled():
             debug_event("PDF_BACKGAUGE_DISTANCE", flat_mm=flat, operation=operation.operation_id,
+                        punch_reversed=bool(getattr(tooling.punch, "punch_reversed", False)),
+                        reverse_axis=reverse, station_xm=station,
                         s_mm=stop_info.stop.s_mm if stop_info.stop is not None else None,
                         z_mm=stop_info.stop.z_mm if stop_info.stop is not None else None,
                         stations_xm=stop_info.stations, previous_angle_deg=initial_angle,

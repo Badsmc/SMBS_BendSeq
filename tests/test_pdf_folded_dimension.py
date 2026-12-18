@@ -333,3 +333,47 @@ class FoldedDimensionTest(TestCase):
         state.set_angle("B02", -90.)
         state.set_angle("B01", 90.)
         self.assertEqual(outside_dimension(state, "B01", flange)[0], 12.)
+
+    def test_return_face_includes_thickness_and_radius_despite_relief(self):
+        from freecad.bendseq.core.kinematics2d.gauge_preview import centered_gauge_stations, gauge_rear_envelope_from_faces
+        for t, inner, k in ((1.5, 1., .31), (2., .8, .45)):
+            pitch = 9.30121661875454
+            state, _, panels = _sheet(angle=90., pitch=pitch, return_angle=-90., edge=pitch+8.65,
+                                      t=t, inner=inner, k=k)
+            left = panels["end"][0][0]
+            panels["end"] = ((left,-10.), (pitch+8.65,-10.), (pitch+8.65,10.), (left,10.))
+            # The narrow tangent beside a trimmed return is not the seating face.
+            state.set_angle("B02", -90.)
+            pose = compute_machine_pose(state, "B01", phase="APPROACH",
+                                        support_plane_zm=inner+t, reverse_axis=True)
+            faces = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=pose)
+            stations = centered_gauge_stations(faces, 2, window=(-12.5,12.5))
+            self.assertEqual(len(stations), 2)
+            for x in stations:
+                stop = gauge_rear_envelope_from_faces(faces, x)
+                self.assertAlmostEqual(stop[0], pitch-state.bends["B02"].bend_zone.half_width_mm+inner+t)
+
+    def test_slots_do_not_remove_the_outer_dimension(self):
+        from freecad.bendseq.core.kinematics2d.flange_geometry import local_flange, outside_dimension
+        pitch = 13.301216618754523
+        edge = pitch+13.650608309377262
+        state, _, panels = _sheet(angle=90., pitch=pitch, return_angle=90., edge=edge)
+        def contour(x):
+            return ((x,-12.5), (edge,-12.5), (edge,-6.), (edge-7.65,-6.),
+                    (edge-7.65,-4.), (edge,-4.), (edge,4.), (edge-7.65,4.),
+                    (edge-7.65,6.), (edge,6.), (edge,12.5), (x,12.5))
+        panels["end"] = contour(panels["end"][0][0])
+        flange = local_flange(state, panels, "B02", outline=contour(-117.8))
+        self.assertFalse(flange.variable)
+        self.assertEqual(round(flange.pitch, 2), 13.65)
+        state.set_angle("B02", 90.)
+        self.assertEqual(outside_dimension(state, "B02", flange)[0], 15.)
+
+    def test_numbered_unfold_is_not_replaced_by_another_body(self):
+        from freecad.bendseq.commands.part_session import resolve_selected_unfold
+        first = NS(Name="Body_Unfold", baseObject=(NS(Name="Body"), ("Face1",)))
+        second = NS(Name="Body001_Unfold001", baseObject=(NS(Name="Body001"), ("Face1",)))
+        sketch = NS(Name="Body001_Unfold001_Sketch_Bends002")
+        doc = NS(Objects=[first,second,sketch])
+        for obj in (second, sketch):
+            self.assertEqual(resolve_selected_unfold(doc, [obj]), second.Name)

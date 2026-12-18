@@ -19,7 +19,7 @@ def _dot(a, b):
     return sum(x*y for x, y in zip(a, b))
 
 
-def local_flange(state, panels, bid):
+def local_flange(state, panels, bid, *, outline=()):
     """Trace both adjacent panels from their tangent to the next boundary.
 
     Split the bend at projected polygon vertices. Each open interval has a
@@ -35,6 +35,9 @@ def local_flange(state, panels, bid):
     if width <= EPS:
         return None
     axis = ((u-x)/width, (v-y)/width)
+
+    def depth(a, b, s):
+        return a[1] + (s-a[0])*(b[1]-a[1])/(b[0]-a[0])
 
     def station(p):
         return (p[0]-x)*axis[0] + (p[1]-y)*axis[1]
@@ -65,24 +68,25 @@ def local_flange(state, panels, bid):
                 continue
             s = (left+right)/2
 
-            def depth(a, b):
-                return a[1]+(s-a[0])*(b[1]-a[1])/(b[0]-a[0])
-
             while index < len(entering) and entering[index][0][0] < s:
                 active.append(entering[index])
                 index += 1
             active = [(a,b) for a,b in active if b[0] > s]
-            hits = sorted((depth(a,b), a, b) for a,b in active)
+            hits = sorted((depth(a, b, s), a, b) for a,b in active)
             for start, (end, a, b) in zip(hits[::2], hits[1::2]):
                 if abs(start[0]-zone.half_width_mm) > EPS or end <= zone.half_width_mm+EPS:
                     continue
                 key = None
                 variable = abs(a[1]-b[1]) > EPS
                 for c, d, candidate in neighbours:
-                    if c[0] < s < d[0] and abs(depth(c,d)-end) <= EPS:
+                    if c[0] < s < d[0] and abs(depth(c, d, s)-end) <= EPS:
                         key = candidate
                         ref = state.bends[key].bend_zone
-                        end += ref.half_width_mm
+                        # Use the matched Unfold sketch axis, not a reconstruction
+                        # of its position from allowance and panel width.
+                        axis_a, axis_b = sorted((station(p), sign*zone.signed_offset(p))
+                                                for p in ref.axis_xy)
+                        end = depth(axis_a, axis_b, s)
                         variable |= abs(c[1]-d[1]) > EPS
                         break
                 samples.append((end, right-left, s, key, variable))
@@ -95,15 +99,47 @@ def local_flange(state, panels, bid):
             tangents = [p-state.bends[k].bend_zone.half_width_mm for p,_,_,k,_ in shared]
             samples = shared + [item for item in samples if item[3] is None and not item[4]
                                 and all(abs(item[0]-t) > EPS for t in tangents)]
+        elif samples:
+            # An open slot interrupts an otherwise continuous free edge.
+            # Only bridge recesses bounded on BOTH sides by the same outer
+            # datum. A genuine step or a tapered edge remains ambiguous.
+            first, last = samples[0], samples[-1]
+            if (not first[4] and not last[4] and abs(first[0]-last[0]) <= EPS
+                    and all(item[0] <= first[0]+EPS for item in samples)):
+                samples = [item for item in samples
+                           if not item[4] and abs(item[0]-first[0]) <= EPS]
         if samples:
             pitch, _, s, key, skew = min(samples, key=lambda item: (item[0], -item[1]))
             varying = skew or any(abs(p-pitch)>EPS or k != key or slope for p,_,_,k,slope in samples)
+            if key is None and outline and not varying:
+                # The panel selects the section only. Measure to the first
+                # exterior wire crossing on the original uncut blank.
+                crossings = []
+                for p, q in zip(outline, outline[1:]+outline[:1]):
+                    a, b = sorted((station(v), sign*zone.signed_offset(v)) for v in (p, q))
+                    if a[0] <= s < b[0]:
+                        hit = depth(a, b, s)
+                        if hit > zone.half_width_mm+EPS:
+                            crossings.append(hit)
+                if crossings:
+                    pitch = min(crossings)
+                else:
+                    varying = True
             choices.append(Flange(pitch, panel, tuple(sign*n for n in zone.left_xy),
                                   (x+s*axis[0], y+s*axis[1]), key, varying))
     if not choices:
         return None
-    best = min(choices, key=lambda f: f.pitch)
-    if any(abs(f.pitch-best.pitch)<EPS and f.neighbour != best.neighbour for f in choices):
+    def finished_span(f):
+        # Compare like dimensions. A pitch between two axes has an extra
+        # outside corner compared with a free edge of the same flat length.
+        if f.neighbour is None:
+            return f.pitch
+        other = state.bends[f.neighbour]
+        return f.pitch + _corner(other.bend_zone, other.angle_deg)
+
+    best = min(choices, key=lambda f: (round(finished_span(f), 5), f.neighbour is not None))
+    if best.neighbour and any(abs(finished_span(f)-finished_span(best)) < EPS
+                              and f.neighbour != best.neighbour for f in choices):
         return None
     return best
 

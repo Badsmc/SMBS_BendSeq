@@ -114,7 +114,7 @@ def finger_limits(width, bounds=()):
 
 
 def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_depth=0.):
-    """Shortest accessible parallel edge over the active bend, in machine X.
+    """Widest continuous contact over the active bend, shorter reach on ties.
 
     Sweep the outermost material at each X, then verify every finger against
     the complete section. An internal seam cannot be used through a rear wall.
@@ -170,7 +170,7 @@ def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_de
                 index += 1
         spans = pairs
     for depth, left, right in sorted(spans, key=lambda span: (
-            round(span[0], 5), span[1]-span[2], abs((span[1]+span[2])/2-center))):
+            round(span[1]-span[2], 5), round(span[0], 5), abs((span[1]+span[2])/2-center))):
         if count == 2 and spacing_mm > 0:
             if right-left < spacing_mm-1e-6:
                 continue

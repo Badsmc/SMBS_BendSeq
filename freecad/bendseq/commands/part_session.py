@@ -1,6 +1,7 @@
 """Selection validation, SheetMetal extraction and active part state."""
 from __future__ import annotations
 
+import re
 import traceback
 from dataclasses import (
     dataclass,
@@ -147,7 +148,8 @@ class LoadedPartSession:
                 except (RuntimeError, ValueError, AttributeError):
                     contours.pop(panel.panel_id, None)
         for bid in self.fold_state.bends:
-            flange = local_flange(self.fold_state, contours, bid)
+            flange = local_flange(self.fold_state, contours, bid,
+                                  outline=getattr(self.panel_build, "outline_vertices_xy", ()))
             self.local_flanges[bid] = flange
             if flange is not None and not flange.variable:
                 self.local_bend_dimensions_mm[bid] = flange.pitch
@@ -276,6 +278,12 @@ class LoadedPartSession:
         )
 
 
+def is_sheetmetal_unfold(obj):
+    """FreeCAD appends digits when the original internal name is taken."""
+    return (hasattr(obj, "baseObject")
+            and re.search(r"_Unfold[0-9]*$", getattr(obj, "Name", "")) is not None)
+
+
 def resolve_selected_unfold(doc, selection) -> str:
     """Resolve the SheetMetal unfold object name for the user's FreeCAD selection.
 
@@ -287,7 +295,7 @@ def resolve_selected_unfold(doc, selection) -> str:
 
     unfolds = [
         o for o in getattr(doc, "Objects", ())
-        if hasattr(o, "baseObject") and o.Name.endswith("_Unfold")
+        if is_sheetmetal_unfold(o)
     ]
     if not unfolds:
         raise SelectionWarning(
@@ -301,6 +309,12 @@ def resolve_selected_unfold(doc, selection) -> str:
     for u in unfolds:
         if u.Name == sel_name:
             return u.Name
+
+    owners = [u.Name for u in unfolds
+              if any(getattr(link, "Name", link) == sel_name
+                     for link in getattr(u, "UnfoldSketches", ()) or ())]
+    if len(owners) == 1:
+        return owners[0]
 
     # 2. Selection of the source object, parent Body, or associated unfold sketch
     matching = []
@@ -316,14 +330,14 @@ def resolve_selected_unfold(doc, selection) -> str:
             sel_name in (linked_name, sub_prefix)
             or linked_name in body_group
             or sub_prefix in body_group
-            or sel_name.endswith("_Unfold_Sketch")
-            or sel_name.endswith("_Unfold_Sketch_Bends")
+            or re.fullmatch(re.escape(u.Name) + r"_Sketch(?:_Bends|_Labels)?[0-9]*", sel_name)
         ):
             matching.append(u.Name)
 
     if len(matching) == 1:
         return matching[0]
-    if len(unfolds) == 1 and hasattr(selected, "Shape"):
+    if (len(unfolds) == 1 and hasattr(selected, "Shape")
+            and "_Unfold" not in sel_name):
         return unfolds[0].Name
     raise SelectionWarning(
         tr("could_not_unambiguously_match_to_a_sheetmetal_unfold").format(

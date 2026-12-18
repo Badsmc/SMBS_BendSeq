@@ -88,6 +88,20 @@ class PdfBackgaugeTest(TestCase):
                 table, = gauge_only_tables([self.op], [gauge.table_value()])
                 self.assertEqual(tr("pdf_calculated") in table.split("</table>")[0], nominal)
 
+    def test_recess_cannot_win_over_broad_support(self):
+        from freecad.bendseq.core.kinematics2d.gauge_preview import centered_gauge_stations
+        faces = flange(0, 0, 0, 10.65) + (
+            PreviewFace3D(((0,12,0),(8.15,12,0),(8.15,14.5,0),(0,14.5,0)), "panel_top", "P1"),)
+        self.assertEqual(centered_gauge_stations(faces, 2), (-6.,6.))
+        self.assertEqual(centered_gauge_stations(faces, 2, 14.), (-7.,7.))
+
+    def test_overlapping_fingers_do_not_confirm_contact(self):
+        from freecad.bendseq.ui.pdf_backgauge import _contact_at_stations
+        self.ws.backgauge_model = BackgaugeModel2D(10,4,{},automatic=True,cad_geometry_enabled=True)
+        self.ws._gauge_limit_geometry = lambda i: ((0,5,-4,4,-2,2), (-2.,2.), (), ())
+        self.assertFalse(_contact_at_stations(self.ws, 0, BackgaugePosition2D(50.,0.),
+                                             (-1.,1.), flange(0)))
+
     def test_remote_flange_cannot_move_finger_off_machine(self):
         faces = flange(0, x=-1202.67, base=0, length=10.5433) + flange(0, base=0, length=8.5433)
         gauge = gauge_for_pdf(self.ws, 0, self.op, faces, 0, bend_length=167., ram_width=1965.)

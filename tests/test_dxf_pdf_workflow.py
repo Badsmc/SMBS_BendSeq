@@ -61,14 +61,21 @@ class DxfPdfWorkflow(unittest.TestCase):
                                         _manual_sequence_prefix=(), _bound_smbs_document=lambda:doc,
                                         _effective_operation_orientation_map=lambda:reverse,
                                         _rear_frame_for_preview=lambda i:None, _backgauge_preview_position=lambda i:None)
-                export_bend_instructions_pdf(panel, str(pdf), core, gui, bend_rows(panel))
-                self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))
-                self.assertFalse(any(session.fold_state.angles.values()))
-                if shutil.which("pdftotext"):
-                    text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"]).decode()
-                    for value in ("11.35", "25.11", "10.00", "23.00"):
-                        self.assertIn(value, text)
-                    for _, hits in stops.values():
-                        self.assertIn(f"S = {hits[0][0]:.2f}", text)
+                from freecad.bendseq.core.kinematics2d.punch_orientation import oriented_punch
+                profile = SimpleNamespace(name="Probe", tool_id="Probe", punch_reversed=False)
+                for reversed_mount in (None, False, True):
+                    if reversed_mount is not None:
+                        panel.tooling_setup = ToolingSetup2D(punch=oriented_punch(profile, reversed_mount))
+                    export_bend_instructions_pdf(panel, str(pdf), core, gui, bend_rows(panel))
+                    self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))
+                    self.assertFalse(any(session.fold_state.angles.values()))
+                    if shutil.which("pdftotext"):
+                        text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"]).decode()
+                        for value in ("11.35", "25.11", "10.00", "23.00"):
+                            self.assertIn(value, text)
+                        for _, hits in stops.values():
+                            self.assertIn(f"S = {hits[0][0]:.2f}", text)
+                        if reversed_mount:
+                            self.assertIn("180°", text.split("\f")[0])
             finally:
                 App.closeDocument(doc.Name)

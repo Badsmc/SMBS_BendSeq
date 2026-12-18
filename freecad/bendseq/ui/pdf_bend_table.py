@@ -47,6 +47,8 @@ def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
     if tool is None:
         return "—"
     label = escape(str(tool.name or tool.tool_id))
+    if kind == "punch" and getattr(tool, "punch_reversed", False):
+        label += " · 180°"
     assembly = getattr(setup, "tool_assembly", None)
     if kind == "punch" and getattr(assembly, "punch_cutouts_mm", None) is not None:
         label += f"<br>X = {assembly.punch_center_xm:+.2f} {escape(tr('unit_mm'))}"

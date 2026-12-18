@@ -236,8 +236,8 @@ def saved_session_unfold_selection(document):
         return ()
     name = snapshot["geometry"]["data"].get("unfold_object")
     unfold = document.getObject(name) if isinstance(name, str) else None
-    if (unfold is None or not getattr(unfold, "Name", "").endswith("_Unfold")
-            or not hasattr(unfold, "baseObject")):
+    from .part_session import is_sheetmetal_unfold
+    if not is_sheetmetal_unfold(unfold):
         return ()
     return (unfold,)
 

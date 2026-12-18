@@ -62,7 +62,9 @@ def _contact_at_stations(workspace, index, stop, stations, faces):
     if not stations or not model.z_min_mm <= stop.z_mm <= model.z_max_mm:
         return False
     try:
-        low, high = workspace._gauge_limit_geometry(index)[1]
+        bounds, (low, high) = workspace._gauge_limit_geometry(index)[:2]
+        if len(stations) == 2 and bounds and abs(stations[1]-stations[0]) < bounds[3]-bounds[2]-1e-5:
+            return False  # Overlapping finger bodies cannot establish a two-point setup.
     except (AttributeError, OSError, ValueError, RuntimeError, TypeError, IndexError, KeyError):
         return False
     for station in stations:
