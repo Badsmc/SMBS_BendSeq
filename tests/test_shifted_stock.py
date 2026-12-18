@@ -68,11 +68,15 @@ class SupportedStockTest(TestCase):
         self.assertFalse(supported_punch_spans(stock(35), 25, loose))
 
     def test_autopick_screens_offsets_independently_and_keeps_real_die(self):
+        self.base.match_active_bend_length = False
+        self.clamps = replace(self.clamps, min_clamps_under_punch=1)
         tested = []
         def check(*args, operation_tools, **kw):
             setup = operation_tools["B01"]
             self.assertFalse(setup.match_active_bend_length)
-            self.assertEqual(native_section_options(setup, "die")["section_spans_xm"], ((-417.5, 417.5),))
+            x = setup.station_xm_mm
+            self.assertEqual(native_section_options(setup, "die")["section_spans_xm"], ((x-417.5, x+417.5),))
+            self.assertEqual(setup.punch_section_spans_xm, ((x-12.5, x+12.5),))
             self.assertIsNone(punch_cutouts(setup))
             tested.append(setup)
             x = setup.tool_assembly.punch_center_xm
@@ -81,14 +85,16 @@ class SupportedStockTest(TestCase):
             chosen, blocked, incomplete = auto.select_tools(
                 self.session, NS(tooling=self.base), [self.step], [self.p, self.d],
                 30., .001, lambda *_: None, clamps=self.clamps)
-        self.assertEqual([x.tool_assembly.punch_center_xm > 0 for x in tested], [False,False,True])
-        self.assertEqual(len({t.punch_section_spans_xm for t in tested}), 3)
+        self.assertEqual([x.tool_assembly.punch_center_xm > 0 for x in tested], [False,True])
+        self.assertEqual(len({t.punch_section_spans_xm for t in tested}), 2)
         self.assertIs(chosen["B01"], tested[-1])
         self.assertFalse(blocked or incomplete)
-        self.assertTrue(self.base.match_active_bend_length)
+        self.assertFalse(self.base.match_active_bend_length)
         self.assertIsNone(self.base.tool_assembly)
 
     def test_unverified_stock_never_reaches_mesh(self):
+        self.base.match_active_bend_length = False
+        self.clamps = replace(self.clamps, min_clamps_under_punch=1)
         with patch.object(auto, "_stock_covers_bend", return_value=False),                 patch.object(auto, "screen_mesh_sequence") as checker:
             chosen, blocked, errors = auto.select_tools(
                 self.session, NS(tooling=self.base), [self.step], [self.p, self.d],
@@ -153,7 +159,7 @@ class SupportedStockTest(TestCase):
         from freecad.bendseq.core.kinematics2d.virtual_segments import preview_spans, punch_station
         clamps = replace(self.clamps, min_clamps_under_punch=1)
         self.assertEqual(punch_station(50., clamps), -100.)
-        self.assertEqual(punch_station(80., clamps), 0.)
+        self.assertEqual(punch_station(80., clamps), -100.)
         self.assertEqual(punch_station(25., replace(clamps, positions_mm=(-300., -100., 90.))), 90.)
         manual = operation_setup(self.base, self.p, self.d, 25., None, clamps, die_length=835.)
         auto_pair = auto.candidate_setup(self.base, self.p, self.d, 25., clamps)
@@ -207,4 +213,42 @@ class SupportedStockTest(TestCase):
         self.assertEqual(pair.punch_section_offsets_xm, (-100.,))
         self.assertEqual(pair.die_section_offsets_xm, (-100.,))
         self.assertIs(fixed_station(pair, 25., clamps), pair)
-        self.assertIs(fixed_station(base, 150., clamps), base)
+        self.assertIs(fixed_station(base, 151., clamps), base)
+
+    def test_two_required_clamps_do_not_trigger_longer_punch(self):
+        reasons = {}
+        with patch.object(auto, "screen_mesh_sequence") as check:
+            chosen, blocked, errors = auto.select_tools(
+                self.session, NS(tooling=self.base), [self.step], [self.p, self.d],
+                30., .001, lambda *_: None, clamps=self.clamps, reasons=reasons)
+        check.assert_not_called()
+        self.assertFalse(chosen or errors)
+        self.assertEqual(blocked, ["B01"])
+        self.assertIn("25", next(iter(reasons["B01"])))
+        self.assertIn(auto.tr("minimum_clamps_under_a_segment"), next(iter(reasons["B01"])))
+
+    def test_virtual_autopick_tests_real_width_at_center_of_one_clamp(self):
+        self.session.fold_state.bends["B01"].axis_xyz = ((0,0,0), (72,0,0))
+        clamps = replace(self.clamps, min_clamps_under_punch=1)
+        with patch.object(auto, "screen_mesh_sequence", return_value=usable()) as check:
+            chosen, blocked, errors = auto.select_tools(
+                self.session, NS(tooling=self.base), [self.step], [self.p, self.d],
+                30., .001, lambda *_: None, clamps=clamps)
+        self.assertFalse(blocked or errors)
+        setup = chosen["B01"]
+        self.assertIs(setup, check.call_args.kwargs["operation_tools"]["B01"])
+        self.assertEqual(setup.station_xm_mm, -100.)
+        self.assertEqual(setup.length_override_mm, 75.)
+        self.assertEqual(setup.die_length_override_mm, 72.)
+        self.assertEqual(native_section_options(setup, "die")["section_offsets_xm"], (-100.,))
+
+    def test_short_handed_stock_keeps_relief_under_single_clamp(self):
+        path = Path(self.p.source_file).with_suffix(".tooling.json")
+        rows = [dict(length_mm=25, quantity=1, cutout_side="left", cutout_mm=5), *stock(100)]
+        path.write_text(json.dumps({"metadata": {"segments": rows}}))
+        clamps = replace(self.clamps, min_clamps_under_punch=1)
+        plan = list(auto._supported_stock_setups(self.base, self.p, self.d, 25., clamps, {}))
+        self.assertEqual([setup.station_xm_mm for setup in plan[:2]], [-100., 100.])
+        for setup in plan[:2]:
+            self.assertEqual(punch_cutouts(setup), (5, 0))
+            self.assertEqual(setup.effective_punch_length_mm(), 25.)

@@ -152,6 +152,9 @@ def punch_station(length, clamps):
     if not centers or 0. in centers:
         return 0.
     nearest = min(centers, key=lambda x: (abs(x), x))
+    # A short piece can touch both inner edges yet still straddle the gap.
+    if clamps.min_clamps_under_punch == 1 and length <= clamps.width_mm:
+        return nearest
     return nearest if abs(nearest) >= (length + clamps.width_mm)/2 - 1e-6 else 0.
 
 
