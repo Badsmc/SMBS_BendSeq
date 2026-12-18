@@ -795,7 +795,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             before = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bid, None, machine_placement=placement,
                 panel_meshes=getattr(session.unfold_data, "panel_meshes", None))
-            stop_info = gauge_for_pdf(workspace, index, operation, before, station)
+            stop_info = gauge_for_pdf(workspace, index, operation, before, station,
+                                      bend_length=length, ram_width=ram_width)
         except _CAD_ERRORS as exc:
             if options.includes("cards"):
                 raise

@@ -24,7 +24,23 @@ def backgauge_preview_mixin(_warn):
                 stations += (model.cad_second_station_xm_mm,)
             return stations
 
-        def _sequenced_gauge_envelopes(self, orientations):
+        def _gauge_target_section(self, orientations, index, tooling, bounds=None):
+            from ..core.kinematics2d.gauge_preview import finger_limits
+            bid = self.session.bend_order[index]
+            machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
+            width = getattr(machine, "ram_mount_width", 0.)
+            limits = None
+            if width:
+                if bounds is None:
+                    bounds = self._gauge_limit_geometry(index, tooling)[0]
+                offset = getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.)
+                left, right = finger_limits(width, bounds)
+                half = math.dist(*self.session.fold_state.bends[bid].axis_xyz)/2
+                if offset-half < left or offset+half > right:
+                    limits = left-offset, right-offset
+            return self._sequenced_gauge_envelopes(orientations, limits).get(bid, ((), ()))
+
+        def _sequenced_gauge_envelopes(self, orientations, x_limits=None):
             """Cached projected geometry from signed preceding bends."""
             model, session = self.backgauge_model, self.session
             if (model is None or session is None or
@@ -32,7 +48,7 @@ def backgauge_preview_mixin(_warn):
                 return {}
             finger_count = len(self._backgauge_stations())
             key = (id(session), tuple(session.bend_order), finger_count, model.fixed_spacing_mm,
-                   tuple(sorted(orientations.items())),
+                   tuple(sorted(orientations.items())), x_limits,
                    frozenset(self._fast_advisory_orientation_keys))
             cached = self._machine_gauge_envelope_cache
             if cached is not None and cached[0] == key:
@@ -42,7 +58,7 @@ def backgauge_preview_mixin(_warn):
             )
             values, errors = sequenced_gauge_envelopes(
                 session, finger_count=finger_count, spacing_mm=model.fixed_spacing_mm,
-                reverse_axis_by_bend=orientations,
+                reverse_axis_by_bend=orientations, x_limits=x_limits,
                 rear_frame_bend_ids=self._fast_advisory_orientation_keys,
             )
             self._machine_gauge_envelope_cache = (key, values)
@@ -81,11 +97,18 @@ def backgauge_preview_mixin(_warn):
         def _limit_gauge_height(self, index, position, preferred_z, *, stations=None, tooling=None):
             from freecad.bendseq.core.kinematics2d.gauge_motion_limits import bounded_gauge_height
             bounds, face_span, outline, spans = self._gauge_limit_geometry(index, tooling)
+            from ..core.kinematics2d.gauge_preview import finger_limits
+            machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
+            limits = finger_limits(getattr(machine, "ram_mount_width", 0.), bounds)
+            if stations is None:
+                stations = self._gauge_stations_for_index(index, tooling)
+            if not stations or (limits and any(not limits[0] <= x <= limits[1] for x in stations)):
+                return None, tr("workpiece_edge_is_outside_the_backgauge_x_stations")
             model = self.backgauge_model
             result = bounded_gauge_height(
                 position.z_mm, preferred_z, model.z_min_mm, model.z_max_mm,
                 s_mm=position.s_mm,
-                stations=self._gauge_stations_for_index(index, tooling) if stations is None else stations,
+                stations=stations,
                 gauge_bounds=bounds, face_z_span=face_span,
                 die_polygon=outline, die_spans=spans,
             )
@@ -116,7 +139,8 @@ def backgauge_preview_mixin(_warn):
                 bounds = self._gauge_limit_geometry(index, tooling)
             except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:
                 return None, tr("gauge_limit_geometry_unavailable", error=str(exc))
-            key += (bounds, getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.))
+            machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
+            key += (bounds, getattr(machine, "ram_mount_width", 0.), getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.))
             if key in self._backgauge_preview_cache:
                 return self._backgauge_preview_cache[key]
             bend_id = order[index]
@@ -125,7 +149,7 @@ def backgauge_preview_mixin(_warn):
                     visual_gauge_target,
                 )
                 envelopes = (
-                    self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[1]
+                    self._gauge_target_section(orientations, index, tooling, bounds[0])[1]
                     if model.automatic else ()
                 )
                 position, note = visual_gauge_target(model, bend_id, envelopes, translate=tr)
@@ -195,8 +219,7 @@ def backgauge_preview_mixin(_warn):
                 stations = self._backgauge_stations()
             else:
                 orientations = self._effective_loading_orientation_map()
-                bend_id = self.session.bend_order[index]
-                stations = self._sequenced_gauge_envelopes(orientations).get(bend_id, ((), ()))[0]
+                stations = self._gauge_target_section(orientations, index, tooling)[0]
             x = getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.)
             return tuple(value + x for value in stations)
 

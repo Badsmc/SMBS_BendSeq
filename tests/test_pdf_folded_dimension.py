@@ -202,3 +202,29 @@ class FoldedDimensionTest(TestCase):
         bottom = compute_machine_pose(state, "B02", phase="BOTTOM", support_plane_zm=2.5, reverse_axis=True)
         after = build_sheet_preview_faces(state, panels, "B02", None, machine_placement=bottom)
         self.assertEqual(round(flange_section(after, bottom, refs[0], length)[1], 2), 27.42)
+
+    def test_shortest_exposed_step_gives_8_54_and_10(self):
+        from freecad.bendseq.core.kinematics2d.loading_orientation_preview import plan_preview_loading_orientations
+        from freecad.bendseq.core.kinematics2d.gauge_preview import sequenced_gauge_envelopes
+        pitch = 40.
+        edge = pitch + 8.54330739107609
+        state, _, panels = _sheet(t=1.5, inner=1.5, angle=90, pitch=pitch,
+                                  return_angle=90, edge=edge)
+        def stepped(left):
+            return ((left,-12.5), (edge,-12.5), (edge,0.), (edge+2.,0.),
+                    (edge+2.,12.5), (left,12.5))
+        panels["end"] = stepped(panels["end"][0][0])
+        outline = stepped(-117.8)
+        plan, = plan_preview_loading_orientations(state, panels, ["B02"], centered_finger_count=1)
+        self.assertAlmostEqual(plan.rear_reach_mm, edge-pitch)
+        session = NS(graph=state.graph, fixed_panel=state.fixed_panel, fold_state=state,
+                     panel_vertices_xy=panels, bend_order=("B02",))
+        stops, errors = sequenced_gauge_envelopes(session, finger_count=1,
+                                                  reverse_axis_by_bend={"B02":plan.reverse_axis})
+        self.assertFalse(errors)
+        gauge, edges = _gauged_pose(state, outline, panels, "B02", reverse=plan.reverse_axis)
+        self.assertEqual(stops["B02"][0], gauge.stations)
+        self.assertAlmostEqual(stops["B02"][1][0][0], edge-pitch)
+        self.assertEqual(gauge.table_value(), "8.54*")
+        state.set_angle("B02", 90.)
+        self.assertEqual(folded_edge_length(state, "B02", edges), 10.)

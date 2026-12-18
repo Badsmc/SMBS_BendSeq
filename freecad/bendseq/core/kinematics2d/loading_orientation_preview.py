@@ -7,7 +7,7 @@ orientation must always supersede this preview-only fallback.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
+from math import dist, isfinite
 from typing import Mapping, Sequence
 
 
@@ -32,7 +32,7 @@ class LoadingOrientationPreview:
 def plan_preview_loading_orientations(
     state, panel_vertices_xy: Mapping[str, Sequence[tuple[float, float]]],
     order: Sequence[str], *, deadband_mm: float = 10.0,
-    stations_xm_mm=(), centered_finger_count=0, spacing_mm=0.0,
+    stations_xm_mm=(), centered_finger_count=0, spacing_mm=0.0, panel_meshes=None,
 ) -> tuple[LoadingOrientationPreview, ...]:
     """Plan 180° machine-Z rotations along the supplied bending sequence.
 
@@ -101,9 +101,11 @@ def plan_preview_loading_orientations(
                 if (stations_xm_mm or centered_finger_count) and zone is not None:
                     faces = build_sheet_preview_faces(
                         isolated, panel_vertices_xy, bend_id, None,
-                        machine_placement=placement,
+                        machine_placement=placement, panel_meshes=panel_meshes,
                     )
-                    stations = (centered_gauge_stations(faces, centered_finger_count, spacing_mm)
+                    half = dist(*isolated.bends[bend_id].axis_xyz)/2
+                    stations = (centered_gauge_stations(faces, centered_finger_count, spacing_mm,
+                                                       window=(-half, half))
                                 if centered_finger_count else stations_xm_mm)
                     contacts = tuple(
                         edge[0] for station in stations

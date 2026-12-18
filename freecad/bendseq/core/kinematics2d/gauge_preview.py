@@ -5,7 +5,7 @@ The separate flat-pattern dimension measures the nominal local flange.
 """
 from __future__ import annotations
 
-from math import hypot, isfinite
+from math import dist, hypot, isfinite
 
 from .backgauge_2d import BackgaugePosition2D
 
@@ -105,40 +105,83 @@ def gauge_rear_envelope_from_faces(faces, station_xm_mm):
     return rear_s, (min(z_at_edge) + max(z_at_edge)) / 2.0
 
 
-def centered_gauge_stations(faces, count, spacing_mm=0.0):
-    """Place finger centers at the midpoints of equal parts of the rear edge."""
-    faces = tuple(faces)
-    rear_s = max((s for face in faces for s, _, _ in face.vertices), default=0.0)
-    tolerance = 1e-5
-    if rear_s <= tolerance or count < 1:
+def finger_limits(width, bounds=()):
+    """Allowed contact X after accounting for the CAD body on both sides."""
+    if not width or width <= 0:
+        return None
+    left, right = bounds[2:4] if len(bounds) >= 4 else (0., 0.)
+    return -width/2 - min(left, 0.), width/2 - max(right, 0.)
+
+
+def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None):
+    """Shortest accessible parallel edge over the active bend, in machine X.
+
+    Sweep the outermost material at each X, then verify every finger against
+    the complete section. An internal seam cannot be used through a rear wall.
+    """
+    from heapq import heappush, heappop
+    if count < 1:
         return ()
-    spans = []
+    faces = tuple(faces)
+    lo, hi = window or (-float("inf"), float("inf"))
+    starts, cuts = {}, set()
     for face in faces:
         vertices = tuple(face.vertices)
         for a, b in zip(vertices, vertices[1:] + vertices[:1]):
-            if rear_s - min(a[0], b[0]) <= tolerance:
-                left, right = sorted((a[1], b[1]))
-                if right - left > tolerance:
-                    spans.append((left, right))
-    # Adjacent faces can describe one edge. Keep real gaps between them.
-    merged = []
-    for left, right in sorted(spans):
-        if merged and left <= merged[-1][1] + tolerance:
-            merged[-1] = (merged[-1][0], max(right, merged[-1][1]))
+            if a[0] <= 1e-7 or abs(a[0]-b[0]) > 1e-5:
+                continue
+            left, right = sorted((a[1], b[1]))
+            left, right = max(lo, left), min(hi, right)
+            if right-left > 1e-5:
+                starts.setdefault(left, []).append((-a[0], right))
+                cuts.update((left, right))
+    active, spans = [], []
+    xs = sorted(cuts)
+    for left, right in zip(xs, xs[1:]):
+        for run in starts.get(left, ()):
+            heappush(active, run)
+        while active and active[0][1] <= left:
+            heappop(active)
+        if not active:
+            continue
+        depth = -active[0][0]
+        if spans and abs(spans[-1][0]-depth) < 1e-5 and left-spans[-1][2] < 1e-5:
+            spans[-1] = (depth, spans[-1][1], right)
         else:
-            merged.append((left, right))
-    if not merged:
-        return ()
-    left, right = max(merged, key=lambda span: span[1] - span[0])
+            spans.append((depth, left, right))
+    center = (lo+hi)/2 if window else 0.
     if count == 2 and spacing_mm > 0:
-        center = (left + right) / 2
-        return center - spacing_mm / 2, center + spacing_mm / 2
-    return tuple(left + (index + 0.5) * (right - left) / count
-                 for index in range(count))
+        # The two fingers can touch separate tabs at the same depth. Intersect
+        # left-finger runs with the right-finger runs translated by the pitch.
+        pairs = []
+        j = 0
+        for depth, left, right in spans:
+            while j < len(spans) and spans[j][2] < left+spacing_mm-1e-6:
+                j += 1
+            index = j
+            while index < len(spans) and spans[index][1] <= right+spacing_mm+1e-6:
+                other, a, b = spans[index]
+                if abs(other-depth) <= 1e-5:
+                    pairs.append((depth, max(left, a-spacing_mm), min(right+spacing_mm, b)))
+                index += 1
+        spans = pairs
+    for depth, left, right in sorted(spans, key=lambda span: (
+            round(span[0], 5), span[1]-span[2], abs((span[1]+span[2])/2-center))):
+        if count == 2 and spacing_mm > 0:
+            if right-left < spacing_mm-1e-6:
+                continue
+            mid = (left+right)/2
+            stations = (mid-spacing_mm/2, mid+spacing_mm/2)
+        else:
+            stations = tuple(left+(i+.5)*(right-left)/count for i in range(count))
+        if all((edge := gauge_rear_envelope_from_faces(faces, x)) is not None
+               and abs(edge[0]-depth) <= 1e-5 for x in stations):
+            return stations
+    return ()
 
 
 def sequenced_gauge_envelopes(session, *, finger_count,
-                              reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0):
+                              reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0, x_limits=None):
     """Calculate automatic stations and their rear envelopes for each bend."""
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
@@ -170,8 +213,13 @@ def sequenced_gauge_envelopes(session, *, finger_count,
             faces = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bend_id, None,
                 machine_placement=placement,
+                panel_meshes=getattr(getattr(session, "unfold_data", None), "panel_meshes", None),
             )
-            stations = centered_gauge_stations(faces, finger_count, spacing_mm)
+            half = dist(*bend.axis_xyz)/2
+            window = (-half, half)
+            if x_limits:
+                window = max(-half, x_limits[0]), min(half, x_limits[1])
+            stations = centered_gauge_stations(faces, finger_count, spacing_mm, window=window)
             targets[bend_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))

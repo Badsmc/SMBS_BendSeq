@@ -87,3 +87,39 @@ class PdfBackgaugeTest(TestCase):
                 self.assertEqual(gauge.nominal, nominal)
                 table, = gauge_only_tables([self.op], [gauge.table_value()])
                 self.assertEqual(tr("pdf_calculated") in table.split("</table>")[0], nominal)
+
+    def test_remote_flange_cannot_move_finger_off_machine(self):
+        faces = flange(0, x=-1202.67, base=0, length=10.5433) + flange(0, base=0, length=8.5433)
+        gauge = gauge_for_pdf(self.ws, 0, self.op, faces, 0, bend_length=167., ram_width=1965.)
+        self.assertEqual(gauge.stations, (0.,))
+        self.assertEqual(gauge.table_value(), "8.54*")
+        self.assertIsNone(gauge_for_pdf(self.ws, 0, self.op, faces[:1], 0,
+                                         bend_length=167., ram_width=1965.).stop)
+
+    def test_nearer_edge_hidden_at_same_x_is_not_a_contact(self):
+        faces = flange(0, base=0, length=8.54) + flange(0, base=0, length=10.54)
+        gauge = gauge_for_pdf(self.ws, 0, self.op, faces, 0, bend_length=167.)
+        self.assertEqual(gauge.table_value(), "10.54*")
+
+    def test_stop_body_cannot_cross_ram_limit(self):
+        from freecad.bendseq.commands.backgauge_preview import backgauge_preview_mixin
+        panel = backgauge_preview_mixin(lambda _: None)()
+        panel._preview_3d = NS(_machine=NS(ram_mount_width=1965.))
+        panel._gauge_limit_geometry = lambda *a: ((0, 5, -12, 12, 0, 5), (0, 5), (), ())
+        panel.backgauge_model = BackgaugeModel2D(10,4,{},automatic=True,cad_geometry_enabled=True)
+        for x in (-1202.67, -975., 975.):
+            pos, note = panel._limit_gauge_height(0, BackgaugePosition2D(8.54, 1.), 1., stations=(x,))
+            self.assertIsNone(pos)
+            self.assertTrue(note)
+
+    def test_fixed_spacing_accepts_separate_tabs_but_not_overtravel(self):
+        from freecad.bendseq.core.kinematics2d.gauge_preview import centered_gauge_stations
+        faces = flange(0, -30, 0, 8.54) + flange(0, 30, 0, 8.54) + flange(0, 0, 0, 10.54)
+        self.assertEqual(centered_gauge_stations(faces, 2, 60., window=(-45,45)), (-30.,30.))
+        self.assertEqual(centered_gauge_stations(faces, 2, 60., window=(-25,25)), ())
+
+    def test_shifted_station_uses_only_the_reachable_part_of_the_edge(self):
+        gauge = gauge_for_pdf(self.ws, 0, self.op, flange(0, 980, 0, 8.54),
+                              980, bend_length=24., ram_width=1965.)
+        self.assertEqual(gauge.stations, (975.25,))
+        self.assertEqual(gauge.table_value(), "8.54*")

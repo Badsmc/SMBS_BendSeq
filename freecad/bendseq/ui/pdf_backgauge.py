@@ -4,7 +4,7 @@ from math import isfinite
 
 from ..core.kinematics2d.backgauge_2d import BackgaugePosition2D
 from ..core.kinematics2d.gauge_preview import (
-    centered_gauge_stations, gauge_rear_envelope_from_faces, visual_gauge_target,
+    finger_limits, centered_gauge_stations, gauge_rear_envelope_from_faces, visual_gauge_target,
 )
 from .localization import tr, tr_message
 
@@ -32,7 +32,7 @@ class PdfGauge:
         return " · ".join(filter(None, (value, tr("pdf_calculated") + " · " + tr("pdf_contact_unconfirmed") if self.nominal else "", self.note)))
 
 
-def _fallback_stations(faces, center, count, spacing):
+def _fallback_stations(faces, center, count, spacing, window=None):
     # A skewed or curved rear edge may have a single rear-most vertex,
     # not an edge parallel to the brake. Sample the intended finger line;
     # if it misses the sheet, seek a section that actually intersects it.
@@ -44,7 +44,9 @@ def _fallback_stations(faces, center, count, spacing):
                              key=lambda x: abs(x-center)))
     for x in probes:
         stations = (x-pitch/2, x+pitch/2) if count == 2 else (x,)
-        if any(gauge_rear_envelope_from_faces(faces, station) is not None for station in stations):
+        if window and any(not window[0] <= x <= window[1] for x in stations):
+            continue
+        if all(gauge_rear_envelope_from_faces(faces, station) is not None for station in stations):
             return stations
     return ()
 
@@ -71,7 +73,27 @@ def _contact_at_stations(workspace, index, stop, stations, faces):
     return True
 
 
-def gauge_for_pdf(workspace, index, operation, faces, station_xm):
+def gauge_for_pdf(workspace, index, operation, faces, station_xm, *, bend_length=None, ram_width=0.):
+    machine = getattr(getattr(workspace, "_preview_3d", None), "_machine", None)
+    width = ram_width or getattr(machine, "ram_mount_width", 0.)
+    bounds = ()
+    if width and getattr(workspace.backgauge_model, "cad_geometry_enabled", False):
+        try:
+            bounds = workspace._gauge_limit_geometry(index)[0]
+        except (AttributeError, OSError, TypeError, KeyError, ValueError, RuntimeError):
+            pass
+    limits = finger_limits(width, bounds)
+    window = limits
+    if bend_length:
+        a, b = station_xm-bend_length/2, station_xm+bend_length/2
+        window = (max(a, limits[0]), min(b, limits[1])) if limits else (a,b)
+    result = _gauge_for_pdf(workspace, index, operation, faces, station_xm, window)
+    if limits and any(not limits[0] <= x <= limits[1] for x in result.stations):
+        return PdfGauge(note=tr("workpiece_edge_is_outside_the_backgauge_x_stations"))
+    return result
+
+
+def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
     """Keep legitimate manual settings; otherwise calculate from the loaded pose.
 
     The CAD toggle controls rendering, not the presence of the dimension. A
@@ -110,10 +132,10 @@ def gauge_for_pdf(workspace, index, operation, faces, station_xm):
 
     count = 2 if model is not None and model.cad_second_station_xm_mm is not None else 1
     spacing = model.fixed_spacing_mm if model is not None else 0.
-    stations = centered_gauge_stations(faces, count, spacing)
+    stations = centered_gauge_stations(faces, count, spacing, window=window)
     envelopes = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
     if not any(edge is not None for edge in envelopes):
-        stations = _fallback_stations(faces, station_xm, count, spacing)
+        stations = _fallback_stations(faces, station_xm, count, spacing, window)
         envelopes = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
     if model is not None and model.automatic:
         stop, note = visual_gauge_target(model, operation.bend_id, envelopes, translate=tr)

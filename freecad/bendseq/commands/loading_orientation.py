@@ -233,10 +233,10 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             """Prefer the shorter reach towards the rear gauge."""
             model = self.backgauge_model
             finger_count = len(self._backgauge_stations()) if (
-                model is not None and model.automatic and model.cad_geometry_enabled
-            ) else 0
+                model is not None and model.automatic
+            ) else 1 if model is None else 0
             key = (id(self.session), id(self.session.fold_state), order, finger_count,
-                   model.fixed_spacing_mm if finger_count else 0.0)
+                   model.fixed_spacing_mm if finger_count and model is not None else 0.0)
             if key == self._ergonomic_loading_cache_key:
                 self._ergonomic_loading_status = self._ergonomic_loading_cache_status
                 return self._ergonomic_loading_cache
@@ -250,7 +250,8 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
                     order,
                     deadband_mm=0.0,
                     centered_finger_count=finger_count,
-                    spacing_mm=model.fixed_spacing_mm if finger_count else 0.0,
+                    panel_meshes=getattr(getattr(self.session, "unfold_data", None), "panel_meshes", None),
+                    spacing_mm=model.fixed_spacing_mm if finger_count and model is not None else 0.0,
                 )
                 choices = {
                     item.bend_id: item.reverse_axis
