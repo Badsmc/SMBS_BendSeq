@@ -78,7 +78,7 @@ def _verified_sections(tool: Any, name: str, options: dict):
     for actual, expected in zip(spans, requested_spans):
         if any(abs(a - b) > 1e-6 for a, b in zip(actual, expected)):
             raise ValueError(f"{name}: section placed at unexpected X span")
-    if requested_spans or len(requested_offsets) > 1:
+    if requested_spans or requested_offsets:
         for sec, requested in zip(sections, requested_offsets):
             if abs(float(sec.offset_xm) - float(requested)) > 1e-6:
                 raise ValueError(f"{name}: section placed at unexpected X")

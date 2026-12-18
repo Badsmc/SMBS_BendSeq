@@ -189,7 +189,7 @@ def _mesh_faces(mesh, kind, offset):
 
 def _cached_meshes(cache, tooling, length):
     virtual = length if tooling.match_active_bend_length else None
-    key = (id(tooling.punch), id(tooling.die), tooling.punch_section_spans_xm,
+    key = (id(tooling.punch), id(tooling.die), getattr(tooling, "station_xm_mm", 0.), tooling.punch_section_spans_xm,
            tooling.die_section_spans_xm, virtual, getattr(tooling, "die_length_override_mm", None),
            tuple(tooling.punch_section_offsets_xm or ()),
            tuple(tooling.die_section_offsets_xm or ()),
@@ -208,7 +208,7 @@ def _tools_for_diagram(tooling, length, ram_z, native_meshes):
     from ..core.kinematics2d.virtual_segments import preview_spans
     parts = getattr(tooling, "virtual_segments", ())
     die_length = getattr(tooling, "die_length_override_mm", None) or length
-    spans = {kind: preview_spans(rows, die_length if kind == "die" else length) for kind, rows in zip(("punch", "die"), parts) if rows}
+    spans = {kind: preview_spans(rows, die_length if kind == "die" else length, getattr(tooling, "station_xm_mm", 0.)) for kind, rows in zip(("punch", "die"), parts) if rows}
     if native_meshes:
         marks = punch_marks(tooling, length)
         return tuple(PreviewFace3D(
@@ -244,6 +244,8 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     assembly = getattr(setup, "tool_assembly", None)
     if kind == "punch" and getattr(assembly, "punch_cutouts_mm", None) is not None:
         title += f" · X = {assembly.punch_center_xm:+.2f} {tr('unit_mm')}"
+    elif getattr(setup, "station_xm_mm", 0.):
+        title += f" · X = {setup.station_xm_mm:+.2f} {tr('unit_mm')}"
     if not segment_text or (segments in ("", "—") and not getattr(setup, "virtual_segments", ())):
         return title
     spans = getattr(setup, f"{kind}_section_spans_xm")
@@ -681,7 +683,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     text_options.setWrapMode(gui.QTextOption.WrapAtWordBoundaryOrAnywhere)
     document.setDefaultTextOption(text_options)
     manual = replace(workspace.tooling_setup, visible=True)
-    assigned = dict(getattr(workspace, "_operation_tools", lambda: {})())
+    assigned = dict(getattr(workspace, "_station_tools", getattr(workspace, "_operation_tools", lambda: {}))())
     rejected = getattr(workspace, "_collision_preview_tools", {})
     warnings = []
     frame = beam = None
@@ -718,22 +720,26 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
 
     # Resolve global virtual stock once per operation, even for table-only exports.
     if manual.match_active_bend_length and (manual.punch or manual.die):
-        from ..core.kinematics2d.virtual_segments import layout as stock_layout
+        from ..core.kinematics2d.virtual_segments import layout as stock_layout, stationed_punch
         from ..core.geometry_backend.io.clamp_validator import ClampConfig
         try:
             supports = workspace._virtual_clamps()
         except (AttributeError, OSError, ValueError, ClampValidatorError):
             supports = ClampConfig.from_defaults()
+        if not supports.centres_mm and clamp_spans:
+            supports = replace(supports, positions_mm=tuple((a+b)/2 for a,b in clamp_spans))
         for op in operations:
             if op.operation_id in assigned:
                 continue
             span = manual.length_override_mm or dist(*state.bends[op.bend_id].axis_xyz)
+            x, valid = 0., True
             try:
-                parts = (stock_layout(manual.punch, span, punch=True, clamps=supports),
-                         stock_layout(manual.die, span, punch=False))
+                x, upper, valid = stationed_punch(manual.punch, span, supports)
+                parts = (upper, stock_layout(manual.die, manual.die_length_override_mm or span, punch=False))
             except (OSError, ValueError, TypeError):
                 parts = ((), ())
-            assigned[op.operation_id] = replace(manual, virtual_segments=parts, active_bend_length_mm=span)
+            assigned[op.operation_id] = replace(manual, virtual_segments=parts, active_bend_length_mm=span,
+                                                station_xm_mm=x, station_unsupported=not valid)
 
     # Scope the caches to one export. Never retain a previous machine or
     # substitute another height for an exact recorded position.
@@ -896,6 +902,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             die_size = getattr(tooling, "die_length_override_mm", None) or length
             if min(length, die_size) < axis_length - 1e-6:
                 card_warnings = [*warnings, tr("shortfall_warning")]
+        if getattr(tooling, "station_unsupported", False):
+            card_warnings = [*card_warnings, tr("no_punch_supported_by_the_specified_clamps")]
         if not paired:
             card_warnings = [tr("pdf_missing_tools") + ". " + tr("pdf_sheet_only")]
             content = options.content.copy()

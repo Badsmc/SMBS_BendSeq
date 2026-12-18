@@ -145,3 +145,66 @@ class SupportedStockTest(TestCase):
                 with patch.object(PressCycleController, "active_bend_id", "B01"),                         patch.object(cycle, "_loading_reverse_axis_for_step", return_value=False),                         patch.object(cycle, "_loading_rear_frame", return_value=None),                         patch("freecad.bendseq.core.kinematics2d.press_cycle.compute_machine_pose") as compute:
                     cycle.current_workpiece_placement_3d()
                     self.assertEqual(compute.call_args.kwargs["desired_midpoint_xm"], x)
+
+    def test_virtual_station_shared_by_manual_auto_pdf_and_gauge(self):
+        from freecad.bendseq.ui.operation_tooling import operation_setup
+        from freecad.bendseq.ui.bend_instructions_pdf import _tool_line
+        from freecad.bendseq.commands.backgauge_preview import backgauge_preview_mixin
+        from freecad.bendseq.core.kinematics2d.virtual_segments import preview_spans, punch_station
+        clamps = replace(self.clamps, min_clamps_under_punch=1)
+        self.assertEqual(punch_station(50., clamps), -100.)
+        self.assertEqual(punch_station(80., clamps), 0.)
+        self.assertEqual(punch_station(25., replace(clamps, positions_mm=(-300., -100., 90.))), 90.)
+        manual = operation_setup(self.base, self.p, self.d, 25., None, clamps, die_length=835.)
+        auto_pair = auto.candidate_setup(self.base, self.p, self.d, 25., clamps)
+        panel = backgauge_preview_mixin(lambda _: None)()
+        panel.backgauge_model = NS(automatic=False, cad_station_xm_mm=-6, cad_second_station_xm_mm=6)
+        for setup in (manual, auto_pair):
+            self.assertEqual(setup.station_xm_mm, -100.)
+            self.assertEqual(panel._gauge_stations_for_index(0, setup), (-106., -94.))
+            for kind in ("punch", "die"):
+                self.assertEqual(native_section_options(setup, kind)["section_offsets_xm"], (-100.,))
+                self.assertIn("X = -100.00", _tool_line(setup, kind, "", segment_text=False))
+        self.assertEqual(preview_spans(manual.virtual_segments[1], manual.die_length_override_mm,
+                                       manual.station_xm_mm), ((-517.5, 317.5),))
+        self.assertEqual(self.base.station_xm_mm, 0.)
+
+    def test_virtual_station_seams_and_support_minimum(self):
+        from freecad.bendseq.core.kinematics2d.virtual_segments import preview_spans
+        path = Path(self.p.source_file).with_suffix(".tooling.json")
+        path.write_text(json.dumps({"metadata": {"segments": stock(10, 15)}}))
+        self.assertIsNone(auto.candidate_setup(self.base, self.p, self.d, 25., self.clamps))
+        pair = auto.candidate_setup(self.base, self.p, self.d, 25.,
+                                    replace(self.clamps, min_clamps_under_punch=1))
+        spans = preview_spans(pair.virtual_segments[0], 25., pair.station_xm_mm)
+        self.assertEqual(len(spans), 2)
+        self.assertTrue(-175. < spans[0][1] == spans[1][0] < -25.)
+
+    def test_temporary_station_does_not_replace_overrides_or_shift_next_bend(self):
+        from freecad.bendseq.commands.mesh_review import mesh_review_mixin
+        panel = mesh_review_mixin(None, None, None, None, None, None)()
+        panel.session = self.session
+        panel.session.controller.operation_steps += (NS(operation_id="B02", bend_id="B02"),)
+        panel.session.fold_state.bends["B02"] = NS(axis_xyz=((0, 0, 0), (150, 0, 0)))
+        panel.tooling_setup = replace(self.base, punch=self.p, die=self.d)
+        panel._operation_overrides = {}
+        panel._virtual_clamps = lambda: self.clamps
+        defaults = panel._station_tools()
+        self.assertEqual(set(defaults), {"B01"})
+        self.assertTrue(defaults["B01"].station_unsupported)
+        self.assertEqual(defaults["B01"].station_xm_mm, -100.)
+        self.assertEqual(panel._operation_tools(), {})
+        self.clamps = replace(self.clamps, min_clamps_under_punch=1)
+        self.assertFalse(panel._station_tools()["B01"].station_unsupported)
+        panel._operation_overrides["B01"] = pinned = replace(self.base, visible=False)
+        self.assertIs(panel._station_tools()["B01"], pinned)
+
+    def test_native_single_station_preserves_explicit_assemblies(self):
+        from freecad.bendseq.core.kinematics2d.virtual_segments import fixed_station
+        base = replace(self.base, match_active_bend_length=False)
+        clamps = replace(self.clamps, min_clamps_under_punch=1)
+        pair = fixed_station(base, 25., clamps)
+        self.assertEqual(pair.punch_section_offsets_xm, (-100.,))
+        self.assertEqual(pair.die_section_offsets_xm, (-100.,))
+        self.assertIs(fixed_station(pair, 25., clamps), pair)
+        self.assertIs(fixed_station(base, 150., clamps), base)

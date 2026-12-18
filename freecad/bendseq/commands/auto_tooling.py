@@ -30,11 +30,12 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
         setup.tool_assembly = None
         setup.punch_section_offsets_xm = setup.die_section_offsets_xm = ()
     if setup.match_active_bend_length:
-        from ..core.kinematics2d.virtual_segments import layout
-        setup.virtual_segments = (layout(punch, length, punch=True, clamps=clamps), layout(die, length, punch=False))
+        from ..core.kinematics2d.virtual_segments import layout, stationed_punch
+        setup.station_xm_mm, upper, valid = stationed_punch(punch, length, clamps)
+        setup.virtual_segments = (upper, layout(die, length, punch=False))
         if clamps is not None and not setup.virtual_segments[0]:
             from ..core.kinematics2d.virtual_segments import inventory
-            if inventory(punch)[0] in ("LOADED", "INVALID"):
+            if not valid or inventory(punch)[0] in ("LOADED", "INVALID"):
                 if failure is not None:
                     failure["reason"] = "NO_SUPPORTED_PUNCH_LAYOUT"
                 return None
@@ -55,8 +56,19 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
                     return None
                 setup.set_tool_assembly(ToolAssembly.from_plan(plan))
         spans = verified_fixed_tool_spans(setup)
+        if not setup.tool_assembly and getattr(clamps, "centres_mm", ()):
+            from ..core.kinematics2d.virtual_segments import fixed_station
+            lo, hi = spans.punch_span_xm
+            shifted = fixed_station(setup, hi-lo, clamps)
+            if shifted.station_unsupported:
+                if failure is not None:
+                    failure["reason"] = "NO_CLAMP_COMPATIBLE_ASSEMBLY"
+                return None
+            if shifted is not setup:
+                setup = shifted
+                spans = verified_fixed_tool_spans(setup)
         for kind, (low, high) in (("PUNCH", spans.punch_span_xm), ("DIE", spans.die_span_xm)):
-            if low > -length / 2 + 1e-6 or high < length / 2 - 1e-6:
+            if low > setup.station_xm_mm-length/2+1e-6 or high < setup.station_xm_mm+length/2-1e-6:
                 if failure is not None:
                     failure.update(reason=kind + "_COVERAGE", span_mm=(low, high))
                 return None
@@ -154,16 +166,16 @@ def _stock_covers_bend(setup, length):
                for lo, hi in (native.punch_span_xm, native.die_span_xm))
 
 
-def _end_targets(findings, length):
+def _end_targets(findings, length, station=0.):
     """Rank centred spans by the inner edge of a one-sided overlap."""
     targets = {}
     for hit in findings:
         kind = hit.get("tool")
         box = hit.get("overlap_bbox_xyz_mm") or {}
         lo, hi = box.get("xmin"), box.get("xmax")
-        if kind not in ("punch", "die") or lo is None or hi is None or lo <= 0 <= hi:
+        if kind not in ("punch", "die") or lo is None or hi is None or lo <= station <= hi:
             continue
-        span = 2 * min(abs(lo), abs(hi))
+        span = 2 * min(abs(lo-station), abs(hi-station))
         if 0 < span < length:
             targets[kind] = min(span, targets.get(kind, length))
     return targets
@@ -199,7 +211,8 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
         for size in sorted({size for size, _ in combos}, reverse=True):
             if not 0 < size < length - 1e-6 or (length-size)/2 > limit:
                 continue
-            parts = layout(tool, size, punch=index == 0, clamps=clamps if index == 0 else None)
+            from ..core.kinematics2d.virtual_segments import stationed_punch
+            parts = stationed_punch(tool, size, clamps)[1] if index == 0 else layout(tool, size, punch=False)
             if parts and abs(sum(part[0] for part in parts)-size) <= 1e-6:
                 sizes.append((size, parts))
         log_sizes("AVAILABLE" if len(sizes) > 1 else "NO_SUPPORTED_STOCK_IN_RANGE")
@@ -212,7 +225,8 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
         for die, lower in options[1]:
             if punch == die == length:
                 continue
-            yield replace(setup, active_bend_length_mm=punch,
+            from ..core.kinematics2d.virtual_segments import punch_station
+            yield replace(setup, active_bend_length_mm=punch, station_xm_mm=punch_station(punch, clamps),
                           length_override_mm=punch if punch != length else None,
                           die_length_override_mm=die, virtual_segments=(upper, lower))
 
@@ -473,7 +487,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         conditional_example = (setup, hits)
                     if (not fixed and prepared is None and setup.match_active_bend_length
                             and any(limits) and op not in chosen):
-                        targets = _end_targets(report["findings"], length)
+                        targets = _end_targets(report["findings"], length, setup.station_xm_mm)
                         debug_event("AUTO_TOOLING_LENGTH_RETRY", operation=op, punch=punch.tool_id,
                                     die=die.tool_id, target_span_mm=targets)
                         shorter.append((punch, _shorter_setups(setup, length, limits, clamps, targets), can_reverse))
@@ -648,7 +662,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         plan.pop(op, None)
         playback.pop(op, None)
     panel._auto_plan = (key, plan, playback)
-    cycle.bind_operation_tools(panel._operation_tools(playback=True))
+    cycle.bind_operation_tools(getattr(panel, "_station_tools", panel._operation_tools)(playback=True))
     panel._backgauge_preview_cache.clear()
     panel._latest_mesh_collision = None
     panel._set_collision_views(

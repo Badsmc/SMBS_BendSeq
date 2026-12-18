@@ -40,7 +40,7 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                 self.backgauge_model.initial_feed_preview_mm
                 if self.backgauge_model is not None else 0.0
             )
-            self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
+            self.press_cycle.bind_operation_tools(getattr(self, "_station_tools", self._operation_tools)(playback=True))
             if create:
                 self.press_cycle.set_execution_mode(self.execution_mode)
             return self.press_cycle

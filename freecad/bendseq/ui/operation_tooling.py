@@ -4,7 +4,7 @@ from math import dist, isfinite
 
 from ..core.kinematics2d.punch_orientation import oriented_punch
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
-from ..core.kinematics2d.virtual_segments import layout
+from ..core.kinematics2d.virtual_segments import layout, stationed_punch
 from .localization import tr, tr_message
 from .tool_section_preview import draw_tool_section
 
@@ -18,16 +18,17 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
         raise ValueError(tr("invalid_configuration"))
     if punch is None or die is None:
         raise ValueError(tr("select_a_punch_and_die_first"))
-    parts = (layout(punch, length, punch=True, clamps=clamps), layout(die, die_length or length, punch=False))
+    station, upper, valid = stationed_punch(punch, length, clamps)
+    parts = (upper, layout(die, die_length or length, punch=False))
     if clamps is not None and not parts[0]:
         from ..core.kinematics2d.virtual_segments import inventory
-        if inventory(punch)[0] in ("LOADED", "INVALID"):
+        if not valid or inventory(punch)[0] in ("LOADED", "INVALID"):
             raise ValueError(tr("no_punch_supported_by_the_specified_clamps"))
     return replace(base, punch=punch, die=die, visible=True, aligned=False,
                    aligned_bend_id=None, tool_assembly=None, punch_section_offsets_xm=(),
                    die_section_offsets_xm=(), match_active_bend_length=True,
                    active_bend_length_mm=length, length_override_mm=manual_length,
-                   virtual_segments=parts, die_length_override_mm=die_length)
+                   station_xm_mm=station, virtual_segments=parts, die_length_override_mm=die_length)
 
 
 def show_editor(panel, step, core, gui, qt, embed):

@@ -61,7 +61,7 @@ def backgauge_preview_mixin(_warn):
             operation = active or next((op for op in steps if op.bend_id == bid), None)
             if operation is None:
                 return getattr(self, "tooling_setup", None)
-            return self._operation_tools(playback=True).get(operation.operation_id, self.tooling_setup)
+            return getattr(self, "_station_tools", self._operation_tools)(playback=True).get(operation.operation_id, self.tooling_setup)
 
         def _gauge_limit_geometry(self, index, tooling=None):
             from freecad.bendseq.ui.coin3d_machine import load_gauge_envelope

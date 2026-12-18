@@ -158,13 +158,18 @@ def profile_faces(tooling, length, marks, sections=None, ram_z=None):
     from dataclasses import replace
     from ..core.kinematics2d.preview_mesh_3d import build_tool_preview_faces
     sections = dict(sections or {})
+    station = getattr(tooling, "station_xm_mm", 0.)
+    if station and tooling.match_active_bend_length:
+        for kind in ("punch", "die"):
+            size = (tooling.die_length_override_mm if kind == "die" else tooling.length_override_mm) or length
+            sections.setdefault(kind, ((station-size/2, station+size/2),))
     marked = set()
     indices = []
     if marks:
         spans = sections.get("punch") or tooling.punch_section_spans_xm
         if not spans:
             size = length if tooling.match_active_bend_length else tooling.punch.length_mm
-            spans = ((-size / 2, size / 2),)
+            spans = ((station-size / 2, station+size / 2),)
         low, high = spans[0][0] + marks[0], spans[-1][1] - marks[1]
         divided = []
         for i, (a, b) in enumerate(spans):

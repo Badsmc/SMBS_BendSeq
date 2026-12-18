@@ -50,6 +50,10 @@ def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
     assembly = getattr(setup, "tool_assembly", None)
     if kind == "punch" and getattr(assembly, "punch_cutouts_mm", None) is not None:
         label += f"<br>X = {assembly.punch_center_xm:+.2f} {escape(tr('unit_mm'))}"
+    elif getattr(setup, "station_xm_mm", 0.):
+        label += f"<br>X = {setup.station_xm_mm:+.2f} {escape(tr('unit_mm'))}"
+    if kind == "punch" and getattr(setup, "station_unsupported", False):
+        label += "<br>⚠ " + escape(tr("no_punch_supported_by_the_specified_clamps"))
     try:
         outer, holes = getattr(setup, kind + "_polygons_machine")()
         if not outer:

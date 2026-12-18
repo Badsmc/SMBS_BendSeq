@@ -358,7 +358,17 @@ class _PreviewPanel:
                 from freecad.bendseq.core.geometry_backend.io.clamp_validator import (
                     load_clamp_config,
                 )
-                return load_clamp_config(self.tool_library.library_root)
+                from pathlib import Path
+                root = self.tool_library.library_root
+                try:
+                    stat = (Path(root) / "config.json").stat()
+                    key = (root, stat.st_mtime_ns, stat.st_size)
+                except FileNotFoundError:
+                    key = (root, None)
+                if getattr(self, "_clamp_file_key", None) != key:
+                    self._library_clamps = load_clamp_config(root)
+                    self._clamp_file_key = key
+                return self._library_clamps
 
             def closeEvent(self, event):
                 if self._closing:

@@ -2389,6 +2389,7 @@ class ToolingSetup2D:
     die_length_override_mm: Optional[float] = None
     # Machine X of the bend line for a clamp-supported per-operation layout.
     station_xm_mm: float = 0.0
+    station_unsupported: bool = False
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:

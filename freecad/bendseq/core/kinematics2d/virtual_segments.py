@@ -146,10 +146,52 @@ def _supported_order(choices, length, ends, plain, clamps):
     return best[2] if best else ()
 
 
-def preview_spans(parts, length):
+def punch_station(length, clamps):
+    """Leave a supported center unchanged. Edge-only contact is not support."""
+    centers = getattr(clamps, "centres_mm", ())
+    if not centers or 0. in centers:
+        return 0.
+    nearest = min(centers, key=lambda x: (abs(x), x))
+    return nearest if abs(nearest) >= (length + clamps.width_mm)/2 - 1e-6 else 0.
+
+
+def fixed_station(setup, length, clamps):
+    """For a single native tool, translate both solids without changing their length."""
+    from dataclasses import replace
+    from ..geometry_backend.io.clamp_validator import PunchSegment, validate_punch_chain
+    if (setup.tool_assembly or setup.punch_section_offsets_xm or setup.die_section_offsets_xm
+            or not isinstance(length, (int, float)) or length <= 0):
+        return setup
+    x = punch_station(length, clamps)
+    if not x:
+        return setup
+    segment = PunchSegment(x-length/2, x+length/2)
+    valid = validate_punch_chain((segment,), replace(clamps, repositionable=False)).valid
+    return replace(setup, station_xm_mm=x, punch_section_offsets_xm=(x,),
+                   die_section_offsets_xm=(x,), station_unsupported=not valid)
+
+
+def stationed_punch(profile, length, clamps):
+    """Plan in station coordinates, keeping the press and all clamp blocks fixed."""
+    from dataclasses import replace
+    from ..geometry_backend.io.clamp_validator import PunchSegment, validate_punch_chain
+    x = punch_station(length, clamps)
+    local = clamps
+    if x:
+        local = replace(clamps, positions_mm=tuple(c-x for c in clamps.centres_mm),
+                        clamp_count=0, repositionable=False, joints_must_be_on_clamps=True)
+    parts = layout(profile, length, punch=True, clamps=local)
+    valid = True
+    if x and not parts:
+        valid = (inventory(profile)[0] not in ("LOADED", "INVALID") and
+                 validate_punch_chain((PunchSegment(-length/2, length/2),), local).valid)
+    return x, parts, valid
+
+
+def preview_spans(parts, length, station=0.):
     """Scale only the visual partition. Keep stock lengths unchanged."""
     total = sum(row[0] for row in parts)
-    cursor = -length / 2
+    cursor = station - length / 2
     spans = []
     for nominal, _, _ in parts:
         end = cursor + length * nominal / total

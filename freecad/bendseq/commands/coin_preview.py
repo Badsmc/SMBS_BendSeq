@@ -91,6 +91,11 @@ def coin_preview_mixin(_warn):
                           else None)
             try:
                 viewer.attach_document(self._smbs_document_name)
+                # The implicit clamp count needs the CAD ram width before the first pose.
+                machine = getattr(viewer, "_machine", None)
+                if machine is not None and machine.frame_key is None:
+                    machine.update_frame(self.tool_library.library_root, self.tooling_setup,
+                                         self.tooling_setup.ram_z_mm, self.machine_preview_checkbox.isChecked())
                 highlighted = ()
                 bounds = []
                 inspected_length = None
@@ -191,7 +196,7 @@ def coin_preview_mixin(_warn):
                 viewer.set_sheet_faces(faces, placement=placement, highlighted=highlighted,
                                        transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
                 op = mesh_hit["operation"] if mesh_hit else self.session.controller.active_operation_id
-                selected = None if inspection or show_proposal else self._operation_tools().get(op)
+                selected = None if inspection or show_proposal else self._station_tools().get(op)
                 rejected_preview = False
                 if not mesh_hit and selected and selected.die is None:
                     selected = self._operation_tools(playback=True).get(op, selected)
@@ -208,6 +213,8 @@ def coin_preview_mixin(_warn):
                     message = tr("auto_tooling_failed") + " " + op
                 elif selected:
                     message += f" · {selected.punch.name} / {selected.die.name}"
+                if getattr(tooling, "station_unsupported", False):
+                    message += " · ⚠ " + tr("no_punch_supported_by_the_specified_clamps")
                 stations, contact, gauge_note = self._coin_backgauge_positions(
                     self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
                     tooling=tooling,
@@ -243,7 +250,7 @@ def coin_preview_mixin(_warn):
                                 self._virtual_stock = ((), ())
                             self._virtual_stock_key = cache_key
                         parts = self._virtual_stock
-                    virtual_spans = {kind: preview_spans(rows, die_length if kind == "die" else length)
+                    virtual_spans = {kind: preview_spans(rows, die_length if kind == "die" else length, getattr(tooling, "station_xm_mm", 0.))
                                        for kind, rows in zip(("punch", "die"), parts)
                                        if len(rows) > 1} or None
                     if any(parts):
