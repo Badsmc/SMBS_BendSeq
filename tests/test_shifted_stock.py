@@ -239,7 +239,7 @@ class SupportedStockTest(TestCase):
         self.assertIs(setup, check.call_args.kwargs["operation_tools"]["B01"])
         self.assertEqual(setup.station_xm_mm, -100.)
         self.assertEqual(setup.length_override_mm, 75.)
-        self.assertEqual(setup.die_length_override_mm, 72.)
+        self.assertEqual(setup.die_length_override_mm, 835.)
         self.assertEqual(native_section_options(setup, "die")["section_offsets_xm"], (-100.,))
 
     def test_short_handed_stock_keeps_relief_under_single_clamp(self):

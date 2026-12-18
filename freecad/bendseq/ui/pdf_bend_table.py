@@ -86,7 +86,7 @@ def _stock_parts(setup, kind, axis):
     return tuple((round(right-left, 6), "", 0) for left, right in sorted(spans))
 
 
-def _segment_rows(session, operations, manual, assigned, options):
+def _segment_rows(session, operations, manual, assigned, options, *, combine=True):
     """Keep shades stable across all strips and distinguish handed end pieces."""
     kinds = [k for k in ("punch", "die") if options.shows(k)]
     if not kinds or not options.includes("segment_text"):
@@ -115,7 +115,7 @@ def _segment_rows(session, operations, manual, assigned, options):
         fills.append(shades[signature])
     if not shades:
         return [], []
-    if len(kinds) == 2 and values["punch"] == values["die"]:
+    if combine and len(kinds) == 2 and values["punch"] == values["die"]:
         return [(tr("segments") + ", " + tr("unit_mm"), values["punch"])], fills
     return [(tr(kind) + "<br>" + tr("segments") + ", " + tr("unit_mm"), values[kind]) for kind in kinds], fills
 
@@ -135,7 +135,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
     inks = bend_colors(operations)
     lengths = [getattr(assigned.get(op.operation_id, manual), "length_override_mm", None)
                for op in operations]
-    segments, fills = _segment_rows(session, operations, manual, assigned, options)
+    segments, fills = _segment_rows(session, operations, manual, assigned, options, combine=False)
     include_flange = options.includes("folded_edge_length")
     if include_flange and not folded_lengths:
         folded_lengths = (None,) * len(operations)
@@ -160,7 +160,13 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
                     _profile(assigned.get(op.operation_id, manual), kind, n, diagrams, options,
                              core, gui, colors, width) for n, op in zip(numbers, ops)]))
         segment_start = len(rows)
-        rows.extend((title, cells[start:start+len(ops)]) for title, cells in segments)
+        kinds = [k for k in ("punch", "die") if options.shows(k)]
+        for kind, (title, cells) in zip(kinds, segments):
+            cells = cells[start:start+len(ops)]
+            if len(kinds) == len(segments) and getattr(options, kind + "_segments", True):
+                from .tool_segment_display import segment_strip
+                cells = [segment_strip(kind, cell) for cell in cells]
+            rows.append((title, cells))
         html = ""
         if not start:
             html = ('<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#e6effc"><tr>'

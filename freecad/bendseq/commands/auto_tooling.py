@@ -23,6 +23,35 @@ def _narrow_size(tool, length, clamps):
     return total if parts and length-1e-6 <= total <= clamps.width_mm else None
 
 
+def _die_layouts(dies, inventory_by_id, length, limit):
+    """Rank actual stock by coverage, then excess and number of joints."""
+    from ..core.kinematics2d.segment_assembly_planner import _segment_combinations
+    result = {}
+    for die in dies:
+        rows = inventory_by_id.get(die.tool_id)
+        if not rows:
+            continue
+        quantities = {}
+        for row in rows:
+            size = row["length_mm"]
+            quantities[size] = quantities.get(size, 0) + row["quantity"]
+        stock = [dict(length_mm=size, quantity=count) for size, count in quantities.items()]
+        combinations, _ = _segment_combinations(
+            stock, length, max(row["length_mm"] for row in rows), shortfall_mm=2*limit)
+        combinations = [pair for pair in combinations if 0 < pair[0] and sum(q for _, q in pair[1]) <= 512]
+        if not combinations:
+            continue
+        total, counts = min(combinations, key=lambda pair: (
+            pair[0] < length-1e-6, abs(pair[0]-length), sum(q for _, q in pair[1])))
+        result[die.tool_id] = tuple((size, "", 0) for size, qty in counts for _ in range(qty))
+
+    def rank(die):
+        parts = result.get(die.tool_id, ())
+        total = sum(size for size, _, _ in parts)
+        return not parts, total < length-1e-6, abs(total-length), len(parts)
+    return sorted(dies, key=rank), result
+
+
 def _resources(stage):
     if not is_debug_log_enabled():
         return
@@ -32,7 +61,7 @@ def _resources(stage):
                 **memory_sample())
 
 
-def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, planner=None):
+def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, planner=None, die_parts=None):
     same = all(getattr(base, kind) == tool for kind, tool in
                (("punch", punch), ("die", die)))
     setup = replace(base, punch=punch, die=die, active_bend_length_mm=length)
@@ -48,7 +77,10 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
             if total > length + 1e-6:
                 setup.active_bend_length_mm = setup.length_override_mm = total
                 setup.die_length_override_mm = length
-        setup.virtual_segments = (upper, layout(die, length, punch=False))
+        lower = layout(die, length, punch=False) if die_parts is None else die_parts
+        if lower:
+            setup.die_length_override_mm = sum(size for size, _, _ in lower)
+        setup.virtual_segments = (upper, lower)
         if clamps is not None and not setup.virtual_segments[0]:
             from ..core.kinematics2d.virtual_segments import inventory
             stock_state = inventory(punch)[0]
@@ -230,8 +262,9 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
     from ..user_data_migration import relocated_path
 
     options = []
+    original = (setup.length_override_mm or length, setup.die_length_override_mm or length)
     for index, (tool, limit) in enumerate(zip((setup.punch, setup.die), limits)):
-        sizes = [(length, setup.virtual_segments[index])]
+        sizes = [(original[index], setup.virtual_segments[index])]
         options.append(sizes)
         kind = "die" if index else "punch"
         def log_sizes(reason):
@@ -255,7 +288,7 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
                 continue
             from ..core.kinematics2d.virtual_segments import stationed_punch
             parts = stationed_punch(tool, size, clamps)[1] if index == 0 else layout(tool, size, punch=False)
-            if parts and abs(sum(part[0] for part in parts)-size) <= 1e-6:
+            if size != original[index] and parts and abs(sum(part[0] for part in parts)-size) <= 1e-6:
                 sizes.append((size, parts))
         log_sizes("AVAILABLE" if len(sizes) > 1 else "NO_SUPPORTED_STOCK_IN_RANGE")
     # Keep every fallback. A bounding box is only a hint, never a clearance test.
@@ -265,7 +298,7 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
             sizes.sort(key=lambda item: (item[0] >= target, -item[0]))
     for punch, upper in options[0]:
         for die, lower in options[1]:
-            if punch == die == length:
+            if (punch, die) == original:
                 continue
             from ..core.kinematics2d.virtual_segments import punch_station
             yield replace(setup, active_bend_length_mm=punch, station_xm_mm=punch_station(punch, clamps),
@@ -344,6 +377,14 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                     dies=[d.tool_id for d in dies])
     steps = tuple(steps)
+    from ..core.kinematics2d.virtual_segments import inventory
+    die_stock = {}
+    die_cache = {}
+    if base.match_active_bend_length:
+        for die in dies:
+            state, _, rows = inventory(die)
+            if rows or state == "INVALID":
+                die_stock[die.tool_id] = rows
     configured_clamps = clamps
     for index, step in enumerate(steps):
         clamps = configured_clamps
@@ -428,7 +469,19 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         if narrow:
             shortest = min(narrow.values())
             candidates = [p for p in punches if narrow.get(p.tool_id, float("inf")) <= shortest+1e-6]
-        for die in ((fixed.die,) if fixed else dies):
+        ordered_dies, lower_by_id = dies, {}
+        if die_stock and not fixed:
+            cache_key = (length, tuple(d.tool_id for d in dies))
+            if cache_key not in die_cache:
+                die_cache[cache_key] = _die_layouts(dies, die_stock, length, limits[1])
+            ordered_dies, lower_by_id = die_cache[cache_key]
+        for die in ((fixed.die,) if fixed else ordered_dies):
+            if die_stock and not fixed and die.tool_id not in lower_by_id:
+                if reasons is not None:
+                    msg = f"{die.tool_id} · " + tr("stock_for_length_missing", length=length)
+                    reasons.setdefault(op, {})[msg] = None
+                debug_event("AUTO_TOOLING_DIE_STOCK_MISSING", operation=op, die=die.tool_id, length_mm=length)
+                continue
             if die.tool_id not in short or step.bend_id in short[die.tool_id]:
                 debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
                 if not fixed:
@@ -481,7 +534,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     setup_start = perf_counter()
                     try:
                         setup = prepared or candidate_setup(base, source, die, length, clamps,
-                                                         failure=failure, planner=planner)
+                                                         failure=failure, planner=planner, die_parts=lower_by_id.get(die.tool_id))
                     finally:
                         setup_seconds = perf_counter() - setup_start
                     if setup is not None and source is not punch:
@@ -499,7 +552,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                             from ..core.kinematics2d.virtual_segments import layout
                             seed = replace(base, punch=punch, die=die, tool_assembly=None,
                                            punch_section_offsets_xm=(), die_section_offsets_xm=(),
-                                           virtual_segments=((), layout(die, length, punch=False)))
+                                           die_length_override_mm=sum(row[0] for row in lower_by_id.get(die.tool_id, ())) or length,
+                                           virtual_segments=((), lower_by_id.get(die.tool_id) or layout(die, length, punch=False)))
                             variants = _shorter_setups(seed, length, (limits[0], 0), clamps)
                             shorter.append((punch, variants, can_reverse))
                         record(punch, die, failure["reason"], failure)

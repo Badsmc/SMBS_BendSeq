@@ -212,7 +212,20 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         if assigned.active_bend_length_mm is not None:
                             label += f" · {assigned.active_bend_length_mm:g} mm"
                         angle = "180°" if punch_angle(assigned.punch) else ""
-                    tool_btn.setToolTip(label)
+                    hint = label
+                    if assigned and assigned.punch and assigned.die:
+                        from html import escape
+                        from .tool_segment_display import segment_strip
+                        hint = escape(label)
+                        parts = getattr(assigned, "virtual_segments", ())
+                        for i, kind in enumerate(("punch", "die")):
+                            sizes = ([row[0] for row in parts[i]] if parts else
+                                     [b-a for a,b in getattr(assigned, kind + "_section_spans_xm", ())])
+                            if sizes:
+                                text = " + ".join(f"{size:g}" for size in sizes)
+                                hint += f"<br>{escape(tr(kind))} · {segment_strip(kind, text)} {tr('unit_mm')}"
+                        hint = "<html>" + hint + "</html>"
+                    tool_btn.setToolTip(hint)
                     tool_btn.setAccessibleName(label)
                     tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
                     if fixed and (fixed.punch is None or fixed.die is None):
