@@ -50,10 +50,10 @@ class OptionalToolingTest(TestCase):
         panel.backgauge_model = None
         op = NS(operation_id="B01", bend_id="B01", kind="SINGLE", target_angle_deg=90)
         bend = NS(axis_xyz=((0,0,0),(0,50,0)), bend_zone=NS(outer_radius_mm=2))
-        state = NS(bends={"B01": bend}, angles={"B01": 0}, set_angle=lambda *args: None)
+        state = NS(transforms={}, bends={"B01": bend}, angles={"B01": 0}, set_angle=lambda *args: None)
         outline = ((-25,0), (25,0), (25,50), (-25,50))
         panel.session = NS(controller=NS(operation_steps=[op], has_stages=False),
-                           fold_state=state, graph=None, fixed_panel=None, bend_order=["B01"],
+                           fold_state=state, panel_vertices_xy={}, graph=None, fixed_panel=None, bend_order=["B01"],
                            part_label="Sheet", local_bend_dimensions_mm={"B01": 25},
                            unfold_data=NS(thickness_mm=1), panel_build=NS(outline_vertices_xy=outline))
         sheet = pdf.PreviewFace3D(tuple((x,y,0) for x,y in outline), "panel_top", "P01")
@@ -61,6 +61,8 @@ class OptionalToolingTest(TestCase):
         tool = NS(name="Selected", tool_id="T1")
         with TemporaryDirectory() as tmp, patch.object(task, "NativePreferences", return_value=prefs), \
                 patch.object(task, "set_action_icon"), patch.object(pdf, "FoldState", return_value=state), \
+                patch.object(pdf, "compute_machine_pose"), \
+                patch.object(pdf, "build_sheet_preview_faces", return_value=(sheet,)), \
                 patch.object(pdf, "_operation_faces", return_value=(sheet,)):
             for kind in ("none", "punch", "die"):
                 with self.subTest(kind=kind):

@@ -10,7 +10,7 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr, tr_message
-from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS, CONTENT, SECTIONS
+from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS
 
 
 def pdf_options(prefs):
@@ -32,77 +32,82 @@ def build_pdf_preferences():
     page = qt.QWidget()
     page.setWindowTitle("PDF")
     layout = qt.QVBoxLayout(page)
-    sections = qt.QGroupBox(tr("pdf_document_content"))
-    modes = qt.QVBoxLayout(sections)
-    labels = {
-        "flat_pattern": tr("pdf_content_flat_pattern"),
-        "reference": tr("pdf_content_schedule") + " · " + tr("backgauge") + " / " + tr("punch") + " / " + tr("die"),
-        "cards": tr("bend_instructions") + " · " + tr("pdf_content_before") + " / " + tr("pdf_content_after"),
-    }
-    content = {}
-    for key in SECTIONS:
-        content[key] = qt.QCheckBox(labels[key].replace(" · ", "\n"))
-        modes.addWidget(content[key])
-    collision = qt.QCheckBox(tr("pdf_layer_collision"))
-    modes.addWidget(collision)
+    from .preference_layout import check, group, note, row, scroll_page
     tabs = qt.QTabWidget()
+    tabs.setUsesScrollButtons(True)
+    tabs.setElideMode(core.Qt.ElideRight)
     layout.addWidget(tabs)
-    tabs.addTab(sections, "PDF")
-    page_box = qt.QWidget()
-    form = qt.QFormLayout(page_box)
-    form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
+
+    def tab(key):
+        title = tr(key)
+        body, column = scroll_page(qt, title)
+        index = tabs.addTab(body, "3D" if key == "pdf_scene_layers" else title)
+        tabs.setTabToolTip(index, title)
+        return column
+
+    document = tab("pdf_document_content")
+    _, sections = group(qt, document, "PDF")
+    content = {}
+    for key, label in (("flat_pattern", "pdf_content_flat_pattern"),
+                       ("reference", "pdf_content_schedule"), ("cards", "bend_instructions")):
+        content[key] = check(qt, label)
+        sections.addRow(content[key])
+    collision = check(qt, "pdf_layer_collision")
+    sections.addRow(collision)
+    grouped = check(qt, "pdf_group_collisions")
+    sections.addRow(grouped)
+    empty_notice = note(qt, "pdf_select_section")
+    sections.addRow(empty_notice)
+    _, details_form = group(qt, document, tr("information"))
+    for key in ("folded_edge_length", "tool_details", "segment_text"):
+        content[key] = check(qt, "pdf_content_" + key)
+        details_form.addRow(content[key])
+    document.addStretch()
+
+    paper = tab("page_layout")
+    _, form = group(qt, paper, "A4")
+    landscape = check(qt, "pdf_landscape")
+    form.addRow(landscape)
     count = qt.QSpinBox()
-    count.setRange(1,10)
-    large = qt.QCheckBox(tr("large_first_operation_remaining_operations_in_two_columns"))
-    landscape = qt.QCheckBox(tr("pdf_landscape"))
-    fit = qt.QCheckBox(tr("pdf_fit_machine"))
-    for widget in (large, fit):
-        words = widget.text().split()
-        if len(widget.text()) > 34 and len(words) > 1:
-            mid = len(words)//2
-            widget.setText(" ".join(words[:mid]) + "\n" + " ".join(words[mid:]))
-    form.addRow(tr("operations_per_page"),count)
-    for widget in (large,landscape,fit):
-        form.addRow(widget)
+    count.setRange(1, 10)
+    row(qt, form, "operations_per_page", count)
+    large = check(qt, "large_first_operation_remaining_operations_in_two_columns")
+    form.addRow(large)
+    _, pictures = group(qt, paper, tr("bend_instructions"))
+    for key in ("before", "after", "bend_axis", "part_inset"):
+        content[key] = check(qt, "pdf_content_" + key)
+        pictures.addRow(content[key])
     right_view = qt.QComboBox()
     right_view.addItem("3D", "3d")
     right_view.addItem("2D — " + tr("cross_section"), "section")
-    form.addRow(tr("pdf_content_part_inset"), right_view)
-    tabs.addTab(page_box, "A4")
-    layers_box = qt.QWidget()
-    layers = qt.QGridLayout(layers_box)
-    layers.addWidget(qt.QLabel(tr("pdf_visibility")),0,0)
-    layers.addWidget(qt.QLabel(tr("pdf_transparency")),0,1)
+    row(qt, pictures, "mode", right_view)
+    fit = check(qt, "pdf_fit_machine")
+    pictures.addRow(fit)
+    paper.addStretch()
+
+    scene = tab("pdf_scene_layers")
+    _, layers = group(qt, scene, tr("pdf_visibility") + " / " + tr("pdf_transparency"))
+    layers.addRow(note(qt, "pdf_transparency_hint"))
     checks, alpha = {}, {}
-    for i,key in enumerate(LAYERS,1):
-        check = collision if key == "collision" else qt.QCheckBox(tr("pdf_layer_"+key))
+    for key in LAYERS:
+        toggle = collision if key == "collision" else check(qt, "pdf_layer_" + key)
         spin = qt.QSpinBox()
-        spin.setRange(0,100)
+        spin.setRange(0, 100)
         spin.setSuffix(" %")
+        spin.setAccessibleName(tr("pdf_layer_" + key) + " · " + tr("pdf_transparency"))
         spin.setToolTip(tr("pdf_transparency_hint"))
-        check.toggled.connect(spin.setEnabled)
-        checks[key],alpha[key] = check,spin
-        layers.addWidget(qt.QLabel(check.text()) if key == "collision" else check,i,0)
-        layers.addWidget(spin,i,1)
-    punch_segments = qt.QCheckBox(tr("pdf_punch_segments"))
-    die_segments = qt.QCheckBox(tr("pdf_die_segments"))
-    layers.addWidget(punch_segments,len(LAYERS)+1,0,1,2)
-    layers.addWidget(die_segments,len(LAYERS)+2,0,1,2)
-    tabs.addTab(layers_box, "3D")
-    grouped = qt.QCheckBox(tr("pdf_group_collisions"))
-    layers.addWidget(grouped, len(LAYERS)+3, 0, 1, 2)
-    content_box = qt.QWidget()
-    content_layout = qt.QVBoxLayout(content_box)
-    for key in CONTENT:
-        if key in SECTIONS or key == "gauge_text":
-            continue
-        check = qt.QCheckBox(tr("pdf_content_"+key))
-        content[key] = check
-        content_layout.addWidget(check)
-    tabs.addTab(content_box, tr("information"))
-    reset = qt.QPushButton(tr("reset"))
+        checks[key], alpha[key] = toggle, spin
+        layers.addRow(note(qt, "pdf_layer_collision") if key == "collision" else toggle, spin)
+    _, highlights = group(qt, scene, tr("segments"))
+    punch_segments = check(qt, "pdf_punch_segments")
+    die_segments = check(qt, "pdf_die_segments")
+    highlights.addRow(punch_segments)
+    highlights.addRow(die_segments)
+    scene.addStretch()
+    reset = qt.QPushButton(tr("reset") + " · PDF")
     set_action_icon(reset, "btn_pdf_reset.svg")
-    layout.addWidget(reset)
+    layout.addWidget(reset, 0, core.Qt.AlignLeft)
+
     def values():
         return PdfOptions(visible={k:w.isChecked() for k,w in checks.items()},
             transparency={k:w.value() for k,w in alpha.items()},
@@ -129,21 +134,42 @@ def build_pdf_preferences():
             w.setChecked(options.content[k])
 
     def update_controls(*_):
-        grouped.setEnabled(collision.isChecked())
-        for k in ("punch","die"):
-            (punch_segments if k=="punch" else die_segments).setEnabled(checks[k].isChecked())
+        options = values()
         cards = content["cards"].isChecked()
-        for widget in (count, large, content["before"], content["after"]):
-            widget.setEnabled(cards)
-        details = cards or content["reference"].isChecked()
-        content["tool_details"].setEnabled(details)
-        content["segment_text"].setEnabled(content["reference"].isChecked() or
-                                           (cards and content["tool_details"].isChecked()))
-        content["part_inset"].setEnabled(checks["part"].isChecked() or right_view.currentData()=="section")
+        table = content["reference"].isChecked()
+        images = cards and (content["before"].isChecked() or content["after"].isChecked())
+        evidence = options.shows("collision")
+        empty_notice.setVisible(not options.has_content())
+        grouped.setEnabled(evidence)
+        count.setEnabled(cards)
+        large.setEnabled(cards and count.value() > 1)
+        for key in ("before", "after"):
+            content[key].setEnabled(cards)
+        content["tool_details"].setEnabled(table or cards)
+        content["segment_text"].setEnabled(table or (cards and content["tool_details"].isChecked()))
+        content["bend_axis"].setEnabled(images or evidence)
+        content["part_inset"].setEnabled(images or evidence)
+        right_view.setEnabled((images or evidence) and content["part_inset"].isChecked())
+        fit.setEnabled(images or evidence)
+        for key, toggle in checks.items():
+            applicable = images or evidence or (table and key in ("punch", "die"))
+            if key != "collision":
+                toggle.setEnabled(applicable)
+            alpha[key].setEnabled((applicable or key == "collision") and toggle.isChecked())
+        for key, toggle in (("punch", punch_segments), ("die", die_segments)):
+            toggle.setEnabled((images or evidence) and options.shows(key))
 
-    reset.clicked.connect(lambda: (load(PdfOptions()),update_controls()))
+    def reset_pdf():
+        load(PdfOptions())
+        update_controls()
+
+    reset.clicked.connect(reset_pdf)
+    count.valueChanged.connect(update_controls)
+    for spin in alpha.values():
+        spin.valueChanged.connect(update_controls)
     for w in (*checks.values(), *content.values()):
         w.toggled.connect(update_controls)
+
     def right_view_selected(*_):
         if right_view.currentData() == "section":
             content["part_inset"].setChecked(True)
@@ -158,6 +184,7 @@ def build_pdf_preferences():
     def save_settings():
         options = values()
         if not options.has_content():
+            tabs.setCurrentIndex(0)
             qt.QMessageBox.warning(page, "PDF", tr("pdf_select_section"))
             load_settings()
             return

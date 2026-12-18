@@ -33,18 +33,17 @@ class GeneralPreferences:
         from ..commands.workspace_runtime import _qt
         from .localization import tr
         core, _, qt = _qt()
-        self.form = qt.QWidget()
-        self.form.setWindowTitle(tr("general_preferences"))
-        layout = qt.QVBoxLayout(self.form)
-        self.hide_popup = qt.QCheckBox(tr("hide_manufacturing_popup"), self.form)
-        self.hide_popup.setObjectName("BendSeqHideManufacturingPopup")
-        self.hide_popup.setToolTip(tr("hide_manufacturing_popup"))
-        layout.addWidget(self.hide_popup)
-        notice = qt.QLabel(tr("manufacturing_notice"), self.form)
+        from .preference_layout import check, group, note, scroll_page
+        self.form, layout = scroll_page(qt, tr("general_preferences"))
+        _, form = group(qt, layout, tr("warning"))
+        notice = note(qt, "manufacturing_notice")
         notice.setTextFormat(core.Qt.PlainText)
         notice.setWordWrap(True)
         notice.setTextInteractionFlags(core.Qt.TextSelectableByMouse)
-        layout.addWidget(notice)
+        form.addRow(notice)
+        self.hide_popup = check(qt, "hide_manufacturing_popup")
+        self.hide_popup.setObjectName("BendSeqHideManufacturingPopup")
+        form.addRow(self.hide_popup)
         layout.addStretch()
         self.loadSettings()
 
@@ -83,33 +82,38 @@ class SimulationPreferences:
         from ..core.kinematics2d.press_cycle import CycleExecutionMode
         from .localization import tr
         _, _, qt = _qt()
-        self.form = qt.QWidget()
-        self.form.setWindowTitle(tr("simulation"))
-        layout = qt.QVBoxLayout(self.form)
+        from .preference_layout import group, row, scroll_page
+        self.form, layout = scroll_page(qt, tr("simulation"))
         self.mode = qt.QComboBox()
         self.mode.addItem(tr("bend_only"), CycleExecutionMode.BEND_ONLY.value)
         self.mode.addItem(tr("full_cycle"), CycleExecutionMode.FULL_CYCLE.value)
         self.inputs = {}
         for title, fields in (("simulation_mode", _FIELDS[:1]), ("cycle_settings", _FIELDS[1:])):
-            box = qt.QGroupBox(tr(title))
-            layout.addWidget(box)
-            form = qt.QFormLayout(box)
-            form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
+            box, form = group(qt, layout, tr(title))
             if title == "simulation_mode":
-                form.addRow(tr("mode"), self.mode)
+                row(qt, form, "mode", self.mode)
+            else:
+                self.cycle_group = box
+                box.setToolTip(tr("full_cycle"))
             for key, label, low, high, step in fields:
                 spin = qt.QDoubleSpinBox()
                 spin.setRange(low, high)
                 spin.setSingleStep(step)
-                form.addRow(tr(label), spin)
+                spin.setObjectName(key)
+                row(qt, form, label, spin)
                 self.inputs[key] = spin
         layout.addStretch()
+        self.mode.currentIndexChanged.connect(self._sync_mode)
         self.loadSettings()
+
+    def _sync_mode(self, *_):
+        self.cycle_group.setEnabled(self.mode.currentData() == "FULL_CYCLE")
 
     def loadSettings(self):
         self.original = simulation_defaults()
         mode, config = self.original
         self.mode.setCurrentIndex(self.mode.findData(mode.value))
+        self._sync_mode()
         for key, spin in self.inputs.items():
             spin.setValue(getattr(config, key))
 

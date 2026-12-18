@@ -54,6 +54,7 @@ class NavigationTest(unittest.TestCase):
     def test_enabled_fast_remains_in_pressbrakesim_menu_and_toolbar(self):
         import sys
         gui, qt = Mock(), Mock()
+        qt.QtCore.QLocale.return_value.name.return_value = "en_US"
         bar, menu, other_menu = Mock(), Mock(), Mock()
         menu.title.return_value = "&PressBrakeSim"
         other_menu.title.return_value = "&Other"
