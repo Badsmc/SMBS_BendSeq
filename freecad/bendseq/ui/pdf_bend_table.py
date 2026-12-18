@@ -53,7 +53,8 @@ def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
     elif getattr(setup, "station_xm_mm", 0.):
         label += f"<br>X = {setup.station_xm_mm:+.2f} {escape(tr('unit_mm'))}"
     if kind == "punch" and getattr(setup, "station_unsupported", False):
-        label += "<br>⚠ " + escape(tr("no_punch_supported_by_the_specified_clamps"))
+        label += "<br>⚠ " + escape((tr("single_clamp_preview", count=setup.preview_clamp_minimum)
+                if getattr(setup, "preview_clamp_minimum", 0) else tr("no_punch_supported_by_the_specified_clamps")))
     try:
         outer, holes = getattr(setup, kind + "_polygons_machine")()
         if not outer:

@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "Calculated",
   "pdf_contact_unconfirmed": "Backgauge contact is unconfirmed. Check finger positions and travel.",
-  "stock_for_length_missing": "No segment combination covers {length:g} mm"
+  "stock_for_length_missing": "No segment combination covers {length:g} mm",
+  "single_clamp_preview": "Simulation only. One clamp, minimum required {count}."
 }

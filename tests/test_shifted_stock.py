@@ -252,3 +252,34 @@ class SupportedStockTest(TestCase):
         for setup in plan[:2]:
             self.assertEqual(punch_cutouts(setup), (5, 0))
             self.assertEqual(setup.effective_punch_length_mm(), 25.)
+
+    def test_b04_b01_single_clamp_proposals_are_not_confirmed_setups(self):
+        from freecad.bendseq.ui.operation_tooling import operation_setup
+        from freecad.bendseq.ui.operation_checks import mesh_verdicts
+        path = Path(self.p.source_file).with_suffix(".tooling.json")
+        path.write_text(json.dumps({"metadata": {"segments": stock(100, 75, 50, 40, 35, 30, 20, 15, 10)}}))
+        clamps = replace(self.clamps, positions_mm=(), clamp_count=10)
+        pair = operation_setup(self.base, self.p, self.d, 25., clamps=clamps, die_length=835.)
+        self.assertEqual(pair.preview_clamp_minimum, 2)
+        self.assertEqual(pair.die_length_override_mm, 835.)
+        self.assertEqual(pair.station_xm_mm, -100.)
+        self.assertTrue(pair.station_unsupported)
+        steps = [NS(operation_id=b, bend_id=b) for b in ("B04", "B01")]
+        self.session.controller.operation_steps = steps
+        self.session.fold_state.bends["B04"] = self.session.fold_state.bends["B01"]
+        proposals = {}
+        with patch.object(auto, "screen_mesh_sequence", return_value=usable()) as check:
+            chosen, blocked, errors = auto.select_tools(
+                self.session, NS(tooling=self.base), steps, [self.p, self.d], 30., .001,
+                lambda *_: None, clamps=clamps, clamp_previews=proposals, pinned={"B01":pair})
+        self.assertEqual(check.call_count, 2)
+        self.assertFalse(chosen or errors)
+        self.assertEqual(set(blocked), {"B04", "B01"})
+        self.assertIs(proposals["B01"], pair)
+        self.assertEqual(clamps.min_clamps_under_punch, 2)
+        report = dict(usable(), completed=blocked)
+        verdicts = mesh_verdicts(report, proposals)
+        for op in blocked:
+            self.assertEqual(verdicts[op][0], "warning")
+            self.assertEqual(proposals[op].station_xm_mm, -100.)
+            self.assertEqual(sorted(r[0] for r in proposals[op].virtual_segments[0]), [10, 15])

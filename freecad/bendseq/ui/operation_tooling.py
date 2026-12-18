@@ -19,6 +19,18 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
     if punch is None or die is None:
         raise ValueError(tr("select_a_punch_and_die_first"))
     station, upper, valid = stationed_punch(punch, length, clamps)
+    minimum = 0
+    if (not upper and getattr(clamps, "min_clamps_under_punch", 1) > 1
+            and clamps.centres_mm and length <= clamps.width_mm):
+        # A geometry-only proposal must still pass stock, seam and overhang checks.
+        x, trial, ok = stationed_punch(punch, length, replace(clamps, min_clamps_under_punch=1))
+        total = sum(row[0] for row in trial)
+        if ok and trial and length-1e-6 <= total <= clamps.width_mm and x in clamps.centres_mm:
+            minimum = clamps.min_clamps_under_punch
+            station, upper = x, trial
+            if manual_length is None and total > length + 1e-6:
+                die_length = die_length or length
+                length = manual_length = total
     parts = (upper, layout(die, die_length or length, punch=False))
     if clamps is not None and not parts[0]:
         from ..core.kinematics2d.virtual_segments import inventory
@@ -28,6 +40,7 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
                    aligned_bend_id=None, tool_assembly=None, punch_section_offsets_xm=(),
                    die_section_offsets_xm=(), match_active_bend_length=True,
                    active_bend_length_mm=length, length_override_mm=manual_length,
+                   station_unsupported=bool(minimum), preview_clamp_minimum=minimum,
                    station_xm_mm=station, virtual_segments=parts, die_length_override_mm=die_length)
 
 
@@ -167,6 +180,8 @@ def show_editor(panel, step, core, gui, qt, embed):
                                         None if follow.isChecked() else spin.value(), panel._virtual_clamps(),
                                         die_length=die_spin.value() or None)
             panel._set_operation_tooling(op, setup)
+            if setup and setup.preview_clamp_minimum:
+                panel.status.setText(op + " · " + tr("single_clamp_preview", count=setup.preview_clamp_minimum))
         except (ValueError, RuntimeError, TypeError, OSError) as exc:
             feedback.setText(tr_message(exc))
             return

@@ -534,7 +534,8 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 progress(index, len(order), operation_id)
             yield None
             source = operation_tools.get(operation_id, fallback)
-            if operation_id in operation_tools and (source.die is None or getattr(source, "station_unsupported", False)):
+            if operation_id in operation_tools and (source.die is None or (
+                    getattr(source, "station_unsupported", False) and not getattr(source, "preview_clamp_minimum", 0))):
                 unassigned.append(operation_id)
                 step = sequence.operation_steps[start_index + index]
                 sequence.fold_state.set_angle(step.bend_id, step.target_angle_deg)

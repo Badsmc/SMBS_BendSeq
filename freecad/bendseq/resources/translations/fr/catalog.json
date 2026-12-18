@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "Calculée",
   "pdf_contact_unconfirmed": "Contact avec la butée non confirmé. Vérifiez la position et la course des doigts.",
-  "stock_for_length_missing": "Aucune combinaison de segments pour {length:g} mm"
+  "stock_for_length_missing": "Aucune combinaison de segments pour {length:g} mm",
+  "single_clamp_preview": "Simulation uniquement. Un serrage, minimum requis {count}."
 }

@@ -320,7 +320,7 @@ def _minimize_changes(steps, choices):
     return plan
 
 
-def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, background=False, limits=(0., 0.)):
+def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, clamp_previews=None, background=False, limits=(0., 0.)):
     run_start = perf_counter()
     totals = {}
     _resources("start")
@@ -344,7 +344,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                     dies=[d.tool_id for d in dies])
     steps = tuple(steps)
+    configured_clamps = clamps
     for index, step in enumerate(steps):
+        clamps = configured_clamps
+        preview_minimum = 0
         op = step.operation_id
         sheet_samples = SheetSamples()
         length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
@@ -414,10 +417,13 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                            f"{tr('no_punch_supported_by_the_specified_clamps')} "
                            f"{tr('minimum_clamps_under_a_segment')} {clamps.min_clamps_under_punch}")
                     reasons.setdefault(op, {})[msg] = None
-                blocked.append(op)
                 debug_event("AUTO_TOOLING_CLAMP_MINIMUM", operation=op, punch_mm=size,
                             minimum=clamps.min_clamps_under_punch)
-                continue
+                if clamp_previews is None or not base.match_active_bend_length:
+                    blocked.append(op)
+                    continue
+                preview_minimum = clamps.min_clamps_under_punch
+                clamps = replace(clamps, min_clamps_under_punch=1)
         candidates = punches
         if narrow:
             shortest = min(narrow.values())
@@ -500,6 +506,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         if stock_failures is not None:
                             stock_failures[op] = length
                         continue
+                    if preview_minimum:
+                        if not setup.match_active_bend_length or setup.station_xm_mm not in clamps.centres_mm:
+                            continue
+                        setup = replace(setup, station_unsupported=True, preview_clamp_minimum=preview_minimum)
                     if narrow:
                         spans = setup.punch_section_spans_xm
                         actual = (spans[-1][1]-spans[0][0] if spans else
@@ -592,7 +602,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                     die=die.tool_id, target_span_mm=targets)
                         shorter.append((punch, _shorter_setups(setup, length, limits, clamps, targets), can_reverse))
                     if (not fixed and prepared is None and clamps is not None
-                            and op not in chosen and setup.match_active_bend_length):
+                            and not preview_minimum and op not in chosen and setup.match_active_bend_length):
                         supported_stock.append((punch, _supported_stock_setups(
                             base, punch, die, length, clamps, layout_cache), can_reverse))
                     if can_reverse:
@@ -635,7 +645,15 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     candidate.die_length_override_mm, size)
         choices[op] = [candidate for candidate in choices[op] if rank(candidate) == rank(best)]
     chosen.update(_minimize_changes(steps, choices))
-    for op, selected in chosen.items():
+    for op, selected in tuple(chosen.items()):
+        if getattr(selected, "preview_clamp_minimum", 0):
+            if clamp_previews is not None:
+                clamp_previews[op] = selected
+            del chosen[op]
+            blocked.append(op)
+            debug_event("AUTO_TOOLING_CLAMP_PREVIEW", operation=op, punch=selected.punch.tool_id,
+                        station_xm_mm=selected.station_xm_mm, minimum=selected.preview_clamp_minimum)
+            continue
         debug_event("AUTO_TOOLING_SELECTED", operation=op, punch=selected.punch.tool_id,
                     die=selected.die.tool_id, punch_angle_deg=punch_angle(selected.punch),
                     punch_mm=(selected.effective_punch_length_mm() if selected.punch_section_spans_xm
@@ -728,7 +746,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
 
     cycle = panel._ensure_press_cycle_controller()
     key = panel._tool_plan_key()
-    previews, alternatives, reasons = {}, {}, {}
+    previews, alternatives, reasons, proposals = {}, {}, {}, {}
     from ..core.kinematics2d.virtual_segments import inventory
     tools = tuple(panel.tool_library.list_tools())
     stock_lines = []
@@ -748,15 +766,15 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         panel.session, cycle, steps, tools, *mesh_defaults(), progress,
         panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
         rejected=previews, alternatives=alternatives, reasons=reasons,
-        pinned=dict(panel._operation_overrides), background=True, limits=shortfall_limits())
+        pinned=dict(panel._operation_overrides), clamp_previews=proposals, background=True, limits=shortfall_limits())
     yield None  # Deliver any cancellation queued during the last CAD call.
     job.before_commit()
     if key != panel._tool_plan_key():
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))
     # A rejected orientation is useful in the trial log, but it does not
     # describe the mounted tool after a successful 180-degree retry.
-    previews = {op: example for op, example in previews.items() if op not in chosen}
-    plan = operation_plan(steps, {**chosen, **panel._operation_overrides}, cycle.manual_tooling)
+    previews = {op: example for op, example in previews.items() if op not in chosen and op not in proposals}
+    plan = operation_plan(steps, {**chosen, **proposals, **panel._operation_overrides}, cycle.manual_tooling)
     playback = playback_plan(plan, previews)
     for op in panel._operation_overrides:
         plan.pop(op, None)
@@ -775,9 +793,11 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     checks = {}
     for step in steps:
         op = step.operation_id
-        selected = chosen.get(op)
+        selected = chosen.get(op) or proposals.get(op)
         hits = previews[op][1] if op in previews else ()
         notes = [] if selected else list(reasons.get(op, ()))
+        if op in proposals:
+            notes.append(tr("single_clamp_preview", count=selected.preview_clamp_minimum))
         if op in incomplete:
             notes.insert(0, incomplete[op])
         if not selected and not notes and not hits:

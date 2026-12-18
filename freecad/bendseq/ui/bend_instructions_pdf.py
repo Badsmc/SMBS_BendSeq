@@ -903,7 +903,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if min(length, die_size) < axis_length - 1e-6:
                 card_warnings = [*warnings, tr("shortfall_warning")]
         if getattr(tooling, "station_unsupported", False):
-            card_warnings = [*card_warnings, tr("no_punch_supported_by_the_specified_clamps")]
+            card_warnings = [*card_warnings, (tr("single_clamp_preview", count=tooling.preview_clamp_minimum)
+                if getattr(tooling, "preview_clamp_minimum", 0) else tr("no_punch_supported_by_the_specified_clamps"))]
         if not paired:
             card_warnings = [tr("pdf_missing_tools") + ". " + tr("pdf_sheet_only")]
             content = options.content.copy()

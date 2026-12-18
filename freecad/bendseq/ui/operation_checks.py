@@ -48,6 +48,10 @@ def mesh_verdicts(report, tools):
         unsupported = getattr(tools.get(op), "station_unsupported", False)
         notes[op] = [tr("no_punch_supported_by_the_specified_clamps" if unsupported else "select_a_punch_and_die_first")]
     done = set(report["completed"])
+    for op in done:
+        minimum = getattr(tools.get(op), "preview_clamp_minimum", 0)
+        if minimum:
+            notes.setdefault(op, []).append(tr("single_clamp_preview", count=minimum))
     return {op: verdict(groups.get(op, ()), complete=op in done and op not in notes, notes=notes.get(op, ()))
             for op in done | groups.keys() | notes.keys()}
 

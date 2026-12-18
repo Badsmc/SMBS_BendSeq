@@ -225,9 +225,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             hits = len(report["findings"])
             conditional = len(report["conditional_findings"])
             unresolved = len(report["unresolved"])
+            proposals = [op for op in report["completed"] if getattr(tools.get(op), "preview_clamp_minimum", 0)]
             if hits:
                 state, summary = "error", tr("confirmed_collisions", count=hits)
-            elif report["pending"] or unresolved:
+            elif report["pending"] or unresolved or proposals:
                 state, summary = "warning", tr("the_check_is_incomplete")
             elif conditional:
                 state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
@@ -253,6 +254,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 checked=len(report["completed"]), total=len(operations),
                 seconds=report["elapsed_seconds"],
             )
+            for op in proposals:
+                details += "\n" + op + " · " + tr("single_clamp_preview", count=tools[op].preview_clamp_minimum)
             if report["pending"]:
                 details += "\n" + tr("remaining", order=", ".join(report["pending"]))
                 reason = report["reason"]

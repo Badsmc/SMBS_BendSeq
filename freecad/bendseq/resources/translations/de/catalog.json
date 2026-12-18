@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "Berechnet",
   "pdf_contact_unconfirmed": "Kontakt am Hinteranschlag unbestätigt. Fingerposition und Verfahrweg prüfen.",
-  "stock_for_length_missing": "Keine passende Segmentkombination für {length:g} mm"
+  "stock_for_length_missing": "Keine passende Segmentkombination für {length:g} mm",
+  "single_clamp_preview": "Nur Simulation. Eine Klemmung, mindestens {count} erforderlich."
 }

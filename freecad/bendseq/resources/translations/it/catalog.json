@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "Calcolata",
   "pdf_contact_unconfirmed": "Contatto con il registro non confermato. Verificare posizione e corsa dei riscontri.",
-  "stock_for_length_missing": "Nessuna combinazione di segmenti per {length:g} mm"
+  "stock_for_length_missing": "Nessuna combinazione di segmenti per {length:g} mm",
+  "single_clamp_preview": "Solo simulazione. Un morsetto, minimo richiesto {count}."
 }

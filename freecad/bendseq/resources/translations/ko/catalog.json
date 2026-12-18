@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "계산값",
   "pdf_contact_unconfirmed": "백게이지 접촉 미확인. 핑거 위치와 이동 범위를 확인하세요.",
-  "stock_for_length_missing": "{length:g} mm에 맞는 분할 금형 조합이 없습니다"
+  "stock_for_length_missing": "{length:g} mm에 맞는 분할 금형 조합이 없습니다",
+  "single_clamp_preview": "시뮬레이션 전용. 클램프 1개, 최소 {count}개 필요."
 }

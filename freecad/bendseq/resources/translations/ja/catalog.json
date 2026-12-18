@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "計算値",
   "pdf_contact_unconfirmed": "突き当て未確認。フィンガーの位置と移動範囲を確認してください。",
-  "stock_for_length_missing": "{length:g} mm に適合する分割工具の組み合わせがありません"
+  "stock_for_length_missing": "{length:g} mm に適合する分割工具の組み合わせがありません",
+  "single_clamp_preview": "シミュレーション専用。クランプは1個、最低{count}個必要です。"
 }

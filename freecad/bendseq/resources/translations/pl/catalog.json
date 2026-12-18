@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "Obliczone",
   "pdf_contact_unconfirmed": "Nie potwierdzono kontaktu ze zderzakiem. Sprawdź położenie i zakres ruchu palców.",
-  "stock_for_length_missing": "Brak zestawu segmentów dla {length:g} mm"
+  "stock_for_length_missing": "Brak zestawu segmentów dla {length:g} mm",
+  "single_clamp_preview": "Tylko symulacja. Jeden zacisk, wymagane minimum {count}."
 }

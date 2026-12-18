@@ -214,7 +214,8 @@ def coin_preview_mixin(_warn):
                 elif selected:
                     message += f" · {selected.punch.name} / {selected.die.name}"
                 if getattr(tooling, "station_unsupported", False):
-                    message += " · ⚠ " + tr("no_punch_supported_by_the_specified_clamps")
+                    message += " · ⚠ " + (tr("single_clamp_preview", count=tooling.preview_clamp_minimum)
+                if getattr(tooling, "preview_clamp_minimum", 0) else tr("no_punch_supported_by_the_specified_clamps"))
                 stations, contact, gauge_note = self._coin_backgauge_positions(
                     self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
                     tooling=tooling,

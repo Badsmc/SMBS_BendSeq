@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "Calculada",
   "pdf_contact_unconfirmed": "Contato com o batente não confirmado. Verifique a posição e o curso dos dedos.",
-  "stock_for_length_missing": "Sem combinação de segmentos para {length:g} mm"
+  "stock_for_length_missing": "Sem combinação de segmentos para {length:g} mm",
+  "single_clamp_preview": "Apenas simulação. Um grampo, mínimo necessário {count}."
 }

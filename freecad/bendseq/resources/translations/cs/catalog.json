@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "Výpočet",
   "pdf_contact_unconfirmed": "Kontakt s dorazem není potvrzen. Zkontrolujte polohu a zdvih prstů.",
-  "stock_for_length_missing": "Chybí kombinace segmentů pro {length:g} mm"
+  "stock_for_length_missing": "Chybí kombinace segmentů pro {length:g} mm",
+  "single_clamp_preview": "Pouze simulace. Jedna svěrka, požadováno {count}."
 }

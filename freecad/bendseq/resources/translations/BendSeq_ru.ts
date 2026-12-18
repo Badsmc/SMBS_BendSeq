@@ -4929,6 +4929,11 @@ Simulation and Verification are ready.</source>
       <translation>Симуляция без подтверждённого результата OCC</translation>
     </message>
     <message>
+      <source>Simulation only. One clamp, minimum required {count}.</source>
+      <comment>single_clamp_preview</comment>
+      <translation>Только для симуляции. Один зажим, по настройкам требуется минимум {count}.</translation>
+    </message>
+    <message>
       <source>SMBS — Backgauge (FCStd preview)</source>
       <comment>smbs_backgauge_fcstd_preview</comment>
       <translation>SMBS — Задний упор (FCStd, визуализация)</translation>

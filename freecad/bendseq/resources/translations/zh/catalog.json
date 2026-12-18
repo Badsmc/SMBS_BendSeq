@@ -1162,5 +1162,6 @@
   "unit_mm": "mm",
   "pdf_calculated": "计算值",
   "pdf_contact_unconfirmed": "未确认后挡料接触。请检查挡指位置和行程。",
-  "stock_for_length_missing": "没有适合 {length:g} mm 的分段组合"
+  "stock_for_length_missing": "没有适合 {length:g} mm 的分段组合",
+  "single_clamp_preview": "仅供模拟。当前使用 1 个夹具，至少需要 {count} 个。"
 }

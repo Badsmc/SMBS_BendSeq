@@ -2390,6 +2390,7 @@ class ToolingSetup2D:
     # Machine X of the bend line for a clamp-supported per-operation layout.
     station_xm_mm: float = 0.0
     station_unsupported: bool = False
+    preview_clamp_minimum: int = 0
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:
