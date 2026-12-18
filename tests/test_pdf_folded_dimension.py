@@ -267,3 +267,19 @@ class FoldedDimensionTest(TestCase):
             edges = locate_gauged_edges(state, outline, faces, pose, gauge, None)
             state.set_angle("B02", 90.)
             self.assertEqual(folded_edge_length(state, "B02", edges), outside)
+
+    def test_return_tangent_is_not_the_outside_corner(self):
+        from freecad.bendseq.ui.pdf_folded_dimension import outside_return, return_reference
+        for pitch, angle, expected in ((9.30121661875454, -90., 12.),
+                                       (22.30121661875452, 90., 25.)):
+            state, _, _ = _sheet(angle=90., pitch=pitch, return_angle=angle)
+            tangent = pitch - state.bends["B02"].bend_zone.half_width_mm
+            hits = [("middle", 1, (tangent, 5., 0.))]
+            state.set_angle("B01", 90.)
+            self.assertEqual(outside_return(state, "B01", pitch, tangent, hits), (tangent, hits))
+            state.set_angle("B02", angle)
+            extent, refs = outside_return(state, "B01", pitch, tangent, hits)
+            self.assertEqual(formed_flange_extent(state, "B01", extent), expected)
+            start, along, end = return_reference(state, "B01", refs)
+            self.assertAlmostEqual(sum((b-a)*v for a,b,v in zip(start,end,along)), expected)
+            self.assertEqual(outside_return(state, "B01", pitch, extent, refs), (extent, refs))

@@ -23,7 +23,7 @@ from .pdf_backgauge import PdfGauge, gauge_for_pdf
 from .pdf_dimensions import dimension_image, flange_section, stop_section
 from .pdf_folded_dimension import return_reference
 from .pdf_folded_dimension import (
-    folded_edge_length, folded_length_text, formed_flange_extent,
+    folded_edge_length, folded_length_text, formed_flange_extent, outside_return,
     gauged_flange_extent, locate_gauged_edges,
 )
 from freecad.bendseq.core.kinematics2d.machine_pose_contract import bend_support_plane_zm, compute_machine_pose
@@ -832,6 +832,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         state.set_angle(bid, operation.target_angle_deg)
         folded_length = folded_edge_length(state, bid, gauged_edges, references=references) if include_flange else None
         if folded_length is None and flange_extent is not None:
+            flange_extent, witnesses = outside_return(state, bid, flat, flange_extent, witnesses)
             folded_length = formed_flange_extent(state, bid, flange_extent)
             if folded_length is not None and witnesses:
                 references.append(return_reference(state, bid, witnesses))

@@ -190,3 +190,40 @@ def return_reference(state, bid, witnesses):
                            -zone.thickness_mm if angle > 0 else 0.))
     along = tuple(_dot(row, direction) for row in flange.rotation)
     return corner, along, flange.point(point)
+
+
+def outside_return(state, bid, pitch, extent, witnesses):
+    """Use the adjacent outside corner when the stop seats at a bend tangent.
+
+    A relief can expose the tangent beside a shorter return. Draw the outside
+    dimension through the shared section of both bends, leaving S unchanged.
+    """
+    if not witnesses or pitch is None or extent is None:
+        return extent, witnesses
+    panel, sign, _ = witnesses[0]
+    zone = state.bends[bid].bend_zone
+    nx, ny = (sign * v for v in zone.left_xy)
+    along = (-ny, nx)
+    lo, hi = sorted(_dot(p, along) for p in zone.axis_xy)
+    for key, other in state.bends.items():
+        ref = other.bend_zone
+        angle = state.angles[key]
+        if (key == bid or panel not in (other.fixed_panel, other.moving_panel)
+                or ref is None or not 0 < abs(angle) < 180):
+            continue
+        if any(abs(sign * zone.signed_offset(p) - pitch) > 1e-5 for p in ref.axis_xy):
+            continue
+        tangent = pitch + ref.arc_start_offset(angle)
+        if abs(tangent - extent) > 1e-5:
+            continue
+        a, b = sorted(_dot(p, along) for p in ref.axis_xy)
+        left, right = max(lo, a), min(hi, b)
+        if right - left <= 1e-5:
+            continue
+        outside = tangent + ref.outer_radius_mm * tan(radians(abs(angle))/2)
+        mid = (left + right)/2 - _dot(zone.origin_xy, along)
+        x, y = zone.origin_xy
+        point = (x + nx*outside - ny*mid, y + ny*outside + nx*mid,
+                 -ref.thickness_mm if angle > 0 else 0.)
+        return outside, [(panel, sign, point)]
+    return extent, witnesses
