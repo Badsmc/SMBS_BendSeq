@@ -1105,8 +1105,8 @@
   "pdf_page": "Page",
   "pdf_drawing": "Drawing",
   "pdf_bend_number": "Bend no.",
-  "pdf_stop_distance": "Bend line to stop",
-  "pdf_outside": "Outside flange on the gauged side",
+  "pdf_stop_distance": "Backgauge setting",
+  "pdf_outside": "Dimension after bending",
   "pdf_manual_length": "Manual tool length",
   "pdf_tool_length": "Tool length",
   "pdf_operations": "Operations",
@@ -1159,5 +1159,7 @@
   "phase_done": "Step complete",
   "pdf_empty": "The PDF is empty.",
   "pdf_bad_header": "Invalid PDF header.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Calculated",
+  "pdf_contact_unconfirmed": "Backgauge contact is unconfirmed. Check finger positions and travel."
 }

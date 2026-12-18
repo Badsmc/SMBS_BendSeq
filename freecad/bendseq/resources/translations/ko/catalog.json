@@ -1105,8 +1105,8 @@
   "pdf_page": "페이지",
   "pdf_drawing": "도면",
   "pdf_bend_number": "절곡 번호",
-  "pdf_stop_distance": "절곡선에서 스토퍼까지",
-  "pdf_outside": "게이지 쪽 플랜지 외측 치수",
+  "pdf_stop_distance": "백게이지 설정",
+  "pdf_outside": "절곡 후 치수",
   "pdf_manual_length": "수동 지정 금형 길이",
   "pdf_tool_length": "금형 길이",
   "pdf_operations": "작업 수",
@@ -1159,5 +1159,7 @@
   "phase_done": "단계 완료",
   "pdf_empty": "PDF 파일이 비어 있습니다.",
   "pdf_bad_header": "잘못된 PDF 헤더입니다.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "계산값",
+  "pdf_contact_unconfirmed": "백게이지 접촉 미확인. 핑거 위치와 이동 범위를 확인하세요."
 }

@@ -1105,8 +1105,8 @@
   "pdf_page": "Pág.",
   "pdf_drawing": "Desenho",
   "pdf_bend_number": "Nº da dobra",
-  "pdf_stop_distance": "Linha de dobra ao batente",
-  "pdf_outside": "Cota exterior da aba no lado do batente",
+  "pdf_stop_distance": "Ajuste do batente traseiro",
+  "pdf_outside": "Medida após a dobra",
   "pdf_manual_length": "Comprimento manual da ferramenta",
   "pdf_tool_length": "Comprimento da ferramenta",
   "pdf_operations": "Operações",
@@ -1159,5 +1159,7 @@
   "phase_done": "Etapa concluída",
   "pdf_empty": "O PDF está vazio.",
   "pdf_bad_header": "Cabeçalho de PDF inválido.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Calculada",
+  "pdf_contact_unconfirmed": "Contato com o batente não confirmado. Verifique a posição e o curso dos dedos."
 }

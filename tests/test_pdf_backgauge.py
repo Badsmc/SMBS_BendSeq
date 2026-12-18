@@ -73,3 +73,17 @@ class PdfBackgaugeTest(TestCase):
         table, = gauge_only_tables([self.op], ["40.00*"])
         self.assertIn("B10.2", table)
         self.assertIn("40.00*", table)
+
+    def test_both_fingers_must_contact_at_the_stop_height(self):
+        from freecad.bendseq.ui.localization import tr
+        self.ws.backgauge_model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
+        self.ws.session.controller.has_stages = False
+        self.ws._gauge_limit_geometry = lambda i: ((), (-2., 2.), (), ())
+        for x, z, nominal in [(5., 0., False), (5., 8., True), (40., 0., True)]:
+            with self.subTest(x=x, z=z):
+                self.ws._gauge_stations_for_index = lambda i: (-5., x)
+                self.ws._backgauge_preview_position = lambda i: (BackgaugePosition2D(50., z), "")
+                gauge = gauge_for_pdf(self.ws, 0, self.op, flange(0), 0)
+                self.assertEqual(gauge.nominal, nominal)
+                table, = gauge_only_tables([self.op], [gauge.table_value()])
+                self.assertEqual(tr("pdf_calculated") in table.split("</table>")[0], nominal)

@@ -163,3 +163,42 @@ class FoldedDimensionTest(TestCase):
         state.set_angle("B01", 90.)
         self.assertEqual(formed_flange_extent(state, "B01", extent), 10.)
         self.assertEqual(folded_edge_length(state, "B01", (("center", (-edge_span, 0.)),)), 10.)
+
+    def test_return_dimension_lines(self):
+        from freecad.bendseq.ui.pdf_dimensions import stop_section, flange_section
+        from freecad.bendseq.ui.pdf_folded_dimension import return_reference
+        for pitch, expected_s, expected_l in [(7.301216618754524, 8.65, 10.),
+                                               (19.301216618754523, 20.65, 22.)]:
+            with self.subTest(pitch=pitch):
+                state, _, panels = _sheet(angle=90., pitch=pitch, return_angle=90.,
+                                          edge=pitch+8.650608309377262)
+                state.set_angle("B02", 90.)
+                placement = compute_machine_pose(state, "B01", phase="APPROACH",
+                                                 support_plane_zm=2.5, reverse_axis=True)
+                before = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=placement)
+                stop = PdfGauge(BackgaugePosition2D(pitch+1.349391690622738, 2.), (-5., 5.), nominal=False)
+                model = BackgaugeModel2D(10, 4, {}, automatic=True, cad_geometry_enabled=True)
+                witnesses = []
+                extent = gauged_flange_extent(state, "B01", before, placement, stop, model,
+                                              witnesses=witnesses)
+                state.set_angle("B01", 90.)
+                length = formed_flange_extent(state, "B01", extent)
+                ref = return_reference(state, "B01", witnesses)
+                bottom = compute_machine_pose(state, "B01", phase="BOTTOM",
+                                              support_plane_zm=2.5, reverse_axis=True)
+                after = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=bottom)
+                self.assertEqual(round(stop_section(before, stop)[1], 2), expected_s)
+                self.assertEqual(round(flange_section(after, bottom, ref, length)[1], 2), expected_l)
+
+    def test_synthetic_27_42_edge(self):
+        from freecad.bendseq.ui.pdf_dimensions import flange_section
+        state, outline, panels = _sheet(angle=90., pitch=40., return_angle=90., edge=66.07060830937726)
+        gauge, edges = _gauged_pose(state, outline, panels, "B02", reverse=True)
+        self.assertAlmostEqual(gauge.stop.s_mm, 26.07060830937726)
+        state.set_angle("B02", 90.)
+        refs = []
+        length = folded_edge_length(state, "B02", edges, references=refs)
+        self.assertEqual(length, 27.42)
+        bottom = compute_machine_pose(state, "B02", phase="BOTTOM", support_plane_zm=2.5, reverse_axis=True)
+        after = build_sheet_preview_faces(state, panels, "B02", None, machine_placement=bottom)
+        self.assertEqual(round(flange_section(after, bottom, refs[0], length)[1], 2), 27.42)

@@ -1105,8 +1105,8 @@
   "pdf_page": "Page",
   "pdf_drawing": "Plan",
   "pdf_bend_number": "Nº de pli",
-  "pdf_stop_distance": "Ligne de pli à butée",
-  "pdf_outside": "Cote extérieure de l’aile côté butée",
+  "pdf_stop_distance": "Réglage de la butée arrière",
+  "pdf_outside": "Cote après pliage",
   "pdf_manual_length": "Longueur manuelle de l’outil",
   "pdf_tool_length": "Longueur de l’outil",
   "pdf_operations": "Opérations",
@@ -1159,5 +1159,7 @@
   "phase_done": "Étape terminée",
   "pdf_empty": "Le PDF est vide.",
   "pdf_bad_header": "En-tête PDF invalide.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Calculée",
+  "pdf_contact_unconfirmed": "Contact avec la butée non confirmé. Vérifiez la position et la course des doigts."
 }

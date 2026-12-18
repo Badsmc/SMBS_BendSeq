@@ -1105,8 +1105,8 @@
   "pdf_page": "ページ",
   "pdf_drawing": "図面",
   "pdf_bend_number": "曲げ番号",
-  "pdf_stop_distance": "曲げ線から突き当てまで",
-  "pdf_outside": "突き当て側フランジの外寸",
+  "pdf_stop_distance": "バックゲージ設定",
+  "pdf_outside": "曲げ後の寸法",
   "pdf_manual_length": "手動設定の金型長さ",
   "pdf_tool_length": "金型長さ",
   "pdf_operations": "工程数",
@@ -1159,5 +1159,7 @@
   "phase_done": "工程完了",
   "pdf_empty": "PDF が空です。",
   "pdf_bad_header": "PDF ヘッダーが無効です。",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "計算値",
+  "pdf_contact_unconfirmed": "突き当て未確認。フィンガーの位置と移動範囲を確認してください。"
 }

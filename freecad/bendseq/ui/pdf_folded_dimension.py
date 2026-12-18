@@ -69,7 +69,7 @@ def locate_gauged_edges(state, outline, faces, placement, gauge, model):
     return tuple(found)
 
 
-def folded_edge_length(state, bend_id, edges):
+def folded_edge_length(state, bend_id, edges, *, references=None):
     """Projected outside dimension to the same edge after the operation.
 
     Measure along the outer face adjacent to the active bend, from its
@@ -99,6 +99,8 @@ def folded_edge_length(state, bend_id, edges):
         if not isfinite(length) or length <= 0:
             return None
         results.add(round(length, 2))
+        if references is not None:
+            references.append((corner, along, edge))
     # Two controlling fingers may identify different values on a taper.
     return results.pop() if len(results) == 1 else None
 
@@ -107,7 +109,7 @@ def folded_length_text(value):
     return "—" if value is None else f"{value:.2f}"
 
 
-def gauged_flange_extent(state, bend_id, faces, placement, gauge, model):
+def gauged_flange_extent(state, bend_id, faces, placement, gauge, model, *, witnesses=None):
     """Trace the controlling section to the active flange's flat coordinates.
 
     A stop can seat on a previously formed return, not just a cut edge.
@@ -158,6 +160,8 @@ def gauged_flange_extent(state, bend_id, faces, placement, gauge, model):
             for s, z in hits:
                 point = _flat_point(state.transforms[adjacent], inverse.apply((x, -s, z)))
                 values.append(sign * zone.signed_offset(point[:2]))
+                if witnesses is not None:
+                    witnesses.append((adjacent, sign, point))
     if (len(sides) != 1 or not values or max(values) - min(values) > .05
             or min(values) <= zone.half_width_mm):
         return None
@@ -172,3 +176,17 @@ def formed_flange_extent(state, bend_id, extent):
         return None
     length = extent + zone.arc_start_offset(angle) + zone.outer_radius_mm * tan(radians(abs(angle))/2)
     return round(length, 2) if isfinite(length) and length > 0 else None
+
+def return_reference(state, bid, witnesses):
+    """Follow a return contact through the bend in the adjoining panel frame."""
+    zone = state.bends[bid].bend_zone
+    adjacent, sign, point = max(witnesses, key=lambda w: w[1] * zone.signed_offset(w[2][:2]))
+    flange = state.transforms[adjacent]
+    angle = state.angles[bid]
+    offset = -zone.arc_start_offset(angle) - zone.outer_radius_mm * tan(radians(abs(angle))/2)
+    direction = tuple(sign * component for component in zone.left_xy) + (0.,)
+    corner = flange.point((zone.origin_xy[0] + direction[0]*offset,
+                           zone.origin_xy[1] + direction[1]*offset,
+                           -zone.thickness_mm if angle > 0 else 0.))
+    along = tuple(_dot(row, direction) for row in flange.rotation)
+    return corner, along, flange.point(point)

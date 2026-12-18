@@ -8,6 +8,13 @@ from .pdf_folded_dimension import folded_length_text
 from freecad.bendseq.ui.tool_section_preview import draw_tool_section
 
 
+def _stop_cell(value):
+    text = escape(value)
+    if value.endswith("*"):
+        return f'<b style="color:#844100">{text}<br>{escape(tr("pdf_calculated"))}</b>'
+    return text
+
+
 def bend_colors(operations):
     """Stable colors by first use. Multiple stages on a line share its color."""
     palette = ("#1261bd", "#b44109", "#007557", "#8536b2", "#ac245d", "#006e86",
@@ -135,7 +142,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
             (tr("bend_direction"), [escape(direction(op.target_angle_deg)) for op in ops]),
             (tr("bend_angle"), [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
-        rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [escape(gauges[n-1]) for n in numbers]))
+        rows.append((tr("pdf_stop_distance") + "<br>S, " + tr("unit_mm"), [_stop_cell(gauges[n-1]) for n in numbers]))
         if include_flange:
             rows.append((tr("pdf_outside") + "<br>L, " + tr("unit_mm"),
                          [folded_length_text(folded_lengths[n-1]) for n in numbers]))
@@ -169,7 +176,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         if include_flange:
             html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
         if any(gauges[n-1].endswith("*") for n in numbers):
-            html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'
+            html += f'<p class="muted">* {escape(tr("pdf_contact_unconfirmed"))}</p>'
         if any(gauges[n-1] == "—" for n in numbers):
             html += f'<p class="muted">— {escape(tr("no_rear_edge_was_found_for_automatic_backgauge_placement"))}</p>'
         yield html
@@ -184,12 +191,12 @@ def gauge_only_tables(operations, gauges, folded_lengths=()):
         title = tr("pdf_stop_distance")
         html = (f'<h1>{escape(title)}</h1><table width="100%" cellspacing="2" cellpadding="5">'
                 f'<tr bgcolor="#dceafb"><th>{escape(tr("operation"))}</th>'
-                f'<th>S, {escape(tr("unit_mm"))}</th>')
+                f'<th>{escape(title)}<br>S, {escape(tr("unit_mm"))}</th>')
         if lengths:
             html += f'<th>{escape(tr("pdf_outside"))}<br>L, {escape(tr("unit_mm"))}</th>'
         html += "</tr>"
         for i, (op, value) in enumerate(rows):
-            html += f'<tr bgcolor="#f0f4f9"><td>{escape(op.operation_id)}</td><td>{escape(value)}</td>'
+            html += f'<tr bgcolor="#f0f4f9"><td>{escape(op.operation_id)}</td><td>{_stop_cell(value)}</td>'
             if lengths:
                 html += f'<td>{folded_length_text(lengths[i])}</td>'
             html += "</tr>"
@@ -198,7 +205,7 @@ def gauge_only_tables(operations, gauges, folded_lengths=()):
         if lengths:
             html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
         if any(value.endswith("*") for value in values):
-            html += f'<p class="muted">* {escape(tr("pdf_nominal"))}</p>'
+            html += f'<p class="muted">* {escape(tr("pdf_contact_unconfirmed"))}</p>'
         if "—" in values:
             html += f'<p class="muted">— {escape(tr("no_rear_edge_was_found_for_automatic_backgauge_placement"))}</p>'
         yield html

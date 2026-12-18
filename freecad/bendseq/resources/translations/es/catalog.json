@@ -1105,8 +1105,8 @@
   "pdf_page": "Pág.",
   "pdf_drawing": "Plano",
   "pdf_bend_number": "N.º de pliegue",
-  "pdf_stop_distance": "Línea de pliegue a tope",
-  "pdf_outside": "Cota exterior del ala del lado del tope",
+  "pdf_stop_distance": "Ajuste del tope trasero",
+  "pdf_outside": "Cota tras el plegado",
   "pdf_manual_length": "Longitud manual de herramienta",
   "pdf_tool_length": "Longitud de herramienta",
   "pdf_operations": "Operaciones",
@@ -1159,5 +1159,7 @@
   "phase_done": "Paso completado",
   "pdf_empty": "El PDF está vacío.",
   "pdf_bad_header": "Cabecera de PDF no válida.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Calculada",
+  "pdf_contact_unconfirmed": "Contacto con el tope sin confirmar. Compruebe la posición y el recorrido de los dedos."
 }

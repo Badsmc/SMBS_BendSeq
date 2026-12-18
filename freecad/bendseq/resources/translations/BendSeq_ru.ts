@@ -3322,6 +3322,11 @@ Punch end zone: {:.1f} mm</source>
       <translation>Границы пересечения</translation>
     </message>
     <message>
+      <source>Calculated</source>
+      <comment>pdf_calculated</comment>
+      <translation>Расчётное</translation>
+    </message>
+    <message>
       <source>Choose</source>
       <comment>pdf_choose_file</comment>
       <translation>Выбрать</translation>
@@ -3362,6 +3367,11 @@ Punch end zone: {:.1f} mm</source>
       <translation>Контакт</translation>
     </message>
     <message>
+      <source>Backgauge contact is unconfirmed. Check finger positions and travel.</source>
+      <comment>pdf_contact_unconfirmed</comment>
+      <translation>Контакт с упором не подтверждён. Проверьте положение пальцев и доступный ход.</translation>
+    </message>
+    <message>
       <source>After bending</source>
       <comment>pdf_content_after</comment>
       <translation>После гибки</translation>
@@ -3384,7 +3394,7 @@ Punch end zone: {:.1f} mm</source>
     <message>
       <source>Folded dimension to gauged edge</source>
       <comment>pdf_content_folded_edge_length</comment>
-      <translation>Размер до кромки упора после гиба</translation>
+      <translation>Размер после гибки (L)</translation>
     </message>
     <message>
       <source>Backgauge and flange information</source>
@@ -3459,7 +3469,7 @@ Punch end zone: {:.1f} mm</source>
     <message>
       <source>L: calculated outside dimension after the bend, along the flange to the gauged edge or return. A dash means it could not be established. Check against the drawing.</source>
       <comment>pdf_flange_note</comment>
-      <translation>L — расчётный наружный размер после гиба вдоль полки до кромки или уже согнутого отгиба, который касается упора. Прочерк — размер не определён. Сверяйте с чертежом.</translation>
+      <translation>L — от теоретического наружного угла вдоль полки до проекции кромки или отгиба со стороны упора. Прочерк означает, что размер не определён. Сверьте с чертежом.</translation>
     </message>
     <message>
       <source>Destination folder does not exist.</source>
@@ -3577,9 +3587,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Путь сохранения PDF</translation>
     </message>
     <message>
-      <source>Outside flange on the gauged side</source>
+      <source>Dimension after bending</source>
       <comment>pdf_outside</comment>
-      <translation>Наружный размер полки со стороны упора</translation>
+      <translation>Размер после гибки</translation>
     </message>
     <message>
       <source>Overlap volume</source>
@@ -3672,9 +3682,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Начало подвода</translation>
     </message>
     <message>
-      <source>Bend line to stop</source>
+      <source>Backgauge setting</source>
       <comment>pdf_stop_distance</comment>
-      <translation>От линии гиба до упора</translation>
+      <translation>Установка заднего упора</translation>
     </message>
     <message>
       <source>Tool length</source>

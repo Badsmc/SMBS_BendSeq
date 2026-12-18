@@ -29,7 +29,7 @@ class PdfGauge:
         value = f"S = {self.stop.s_mm:.2f} {tr('unit_mm')} · Z = {self.stop.z_mm:+.2f} {tr('unit_mm')}"
         if self.stations:
             value += " · X = " + ", ".join(f"{x:+.2f}" for x in self.stations) + " " + tr("unit_mm")
-        return " · ".join(filter(None, (value, tr("pdf_nominal") if self.nominal else "", self.note)))
+        return " · ".join(filter(None, (value, tr("pdf_calculated") + " · " + tr("pdf_contact_unconfirmed") if self.nominal else "", self.note)))
 
 
 def _fallback_stations(faces, center, count, spacing):
@@ -53,6 +53,24 @@ def _clean_note(note):
     return " · ".join(tr_message(part.strip()) for part in (note or "").split(" · ") if part.strip())
 
 
+def _contact_at_stations(workspace, index, stop, stations, faces):
+    """Only mark a CAD setting as seated when every finger meets the sheet."""
+    model = workspace.backgauge_model
+    if not stations or not model.z_min_mm <= stop.z_mm <= model.z_max_mm:
+        return False
+    try:
+        low, high = workspace._gauge_limit_geometry(index)[1]
+    except (AttributeError, OSError, ValueError, RuntimeError, TypeError, IndexError, KeyError):
+        return False
+    for station in stations:
+        edge = gauge_rear_envelope_from_faces(faces, station)
+        if edge is None or abs(edge[0] - stop.s_mm) > 1e-5:
+            return False
+        if not low <= edge[1] - stop.z_mm <= high:
+            return False
+    return True
+
+
 def gauge_for_pdf(workspace, index, operation, faces, station_xm):
     """Keep legitimate manual settings; otherwise calculate from the loaded pose.
 
@@ -69,8 +87,10 @@ def gauge_for_pdf(workspace, index, operation, faces, station_xm):
             if preview:
                 stop, cad_note = preview
                 if stop is not None and isfinite(stop.s_mm) and stop.s_mm > 0:
-                    return PdfGauge(stop, tuple(workspace._gauge_stations_for_index(index)),
-                                    _clean_note(cad_note), nominal=bool(cad_note), draw_cad=True,
+                    stations = tuple(workspace._gauge_stations_for_index(index))
+                    nominal = bool(cad_note) or not _contact_at_stations(
+                        workspace, index, stop, stations, faces)
+                    return PdfGauge(stop, stations, _clean_note(cad_note), nominal=nominal, draw_cad=True,
                                     from_cad_setup=True)
         except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
             cad_note = tr("gauge_limit_geometry_unavailable", error=str(exc))

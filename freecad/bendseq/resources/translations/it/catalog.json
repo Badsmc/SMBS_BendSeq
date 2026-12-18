@@ -1105,8 +1105,8 @@
   "pdf_page": "Pag.",
   "pdf_drawing": "Disegno",
   "pdf_bend_number": "N. piega",
-  "pdf_stop_distance": "Linea di piega a battuta",
-  "pdf_outside": "Quota esterna del lembo lato battuta",
+  "pdf_stop_distance": "Regolazione registro posteriore",
+  "pdf_outside": "Quota dopo la piega",
   "pdf_manual_length": "Lunghezza utensile manuale",
   "pdf_tool_length": "Lunghezza utensile",
   "pdf_operations": "Operazioni",
@@ -1159,5 +1159,7 @@
   "phase_done": "Fase completata",
   "pdf_empty": "Il PDF è vuoto.",
   "pdf_bad_header": "Intestazione PDF non valida.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Calcolata",
+  "pdf_contact_unconfirmed": "Contatto con il registro non confermato. Verificare posizione e corsa dei riscontri."
 }

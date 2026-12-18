@@ -1105,8 +1105,8 @@
   "pdf_page": "页",
   "pdf_drawing": "图纸",
   "pdf_bend_number": "折弯编号",
-  "pdf_stop_distance": "折弯线至挡料距离",
-  "pdf_outside": "挡料侧翻边外尺寸",
+  "pdf_stop_distance": "后挡料设定",
+  "pdf_outside": "折弯后尺寸",
   "pdf_manual_length": "手动设定模具长度",
   "pdf_tool_length": "模具长度",
   "pdf_operations": "工序",
@@ -1159,5 +1159,7 @@
   "phase_done": "步骤完成",
   "pdf_empty": "PDF 文件为空。",
   "pdf_bad_header": "PDF 文件头无效。",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "计算值",
+  "pdf_contact_unconfirmed": "未确认后挡料接触。请检查挡指位置和行程。"
 }

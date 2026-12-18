@@ -1105,8 +1105,8 @@
   "pdf_page": "Seite",
   "pdf_drawing": "Zeichnung",
   "pdf_bend_number": "Biegung Nr.",
-  "pdf_stop_distance": "Biegelinie bis Anschlag",
-  "pdf_outside": "Außenschenkelmaß auf der Anschlagseite",
+  "pdf_stop_distance": "Hinteranschlag einstellen",
+  "pdf_outside": "Maß nach dem Biegen",
   "pdf_manual_length": "Manuelle Werkzeuglänge",
   "pdf_tool_length": "Werkzeuglänge",
   "pdf_operations": "Vorgänge",
@@ -1159,5 +1159,7 @@
   "phase_done": "Schritt abgeschlossen",
   "pdf_empty": "Die PDF-Datei ist leer.",
   "pdf_bad_header": "Ungültiger PDF-Dateikopf.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Berechnet",
+  "pdf_contact_unconfirmed": "Kontakt am Hinteranschlag unbestätigt. Fingerposition und Verfahrweg prüfen."
 }

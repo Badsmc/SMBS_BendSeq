@@ -1105,8 +1105,8 @@
   "pdf_page": "Pagina",
   "pdf_drawing": "Tekening",
   "pdf_bend_number": "Buignr.",
-  "pdf_stop_distance": "Buiglijn tot aanslag",
-  "pdf_outside": "Buitenmaat van de flens aan de aanslagzijde",
+  "pdf_stop_distance": "Instelling achteraanslag",
+  "pdf_outside": "Maat na buigen",
   "pdf_manual_length": "Handmatige gereedschapslengte",
   "pdf_tool_length": "Gereedschapslengte",
   "pdf_operations": "Bewerkingen",
@@ -1159,5 +1159,7 @@
   "phase_done": "Stap voltooid",
   "pdf_empty": "Het PDF-bestand is leeg.",
   "pdf_bad_header": "Ongeldige PDF-header.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Berekend",
+  "pdf_contact_unconfirmed": "Contact met de aanslag is onbevestigd. Controleer de positie en slag van de vingers."
 }

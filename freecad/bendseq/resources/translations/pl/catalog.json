@@ -1105,8 +1105,8 @@
   "pdf_page": "Str.",
   "pdf_drawing": "Rysunek",
   "pdf_bend_number": "Nr gięcia",
-  "pdf_stop_distance": "Od linii gięcia do zderzaka",
-  "pdf_outside": "Wymiar zewnętrzny półki po stronie zderzaka",
+  "pdf_stop_distance": "Ustawienie tylnego zderzaka",
+  "pdf_outside": "Wymiar po gięciu",
   "pdf_manual_length": "Ręcznie ustawiona długość narzędzia",
   "pdf_tool_length": "Długość narzędzia",
   "pdf_operations": "Operacje",
@@ -1159,5 +1159,7 @@
   "phase_done": "Etap zakończony",
   "pdf_empty": "Plik PDF jest pusty.",
   "pdf_bad_header": "Nieprawidłowy nagłówek PDF.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Obliczone",
+  "pdf_contact_unconfirmed": "Nie potwierdzono kontaktu ze zderzakiem. Sprawdź położenie i zakres ruchu palców."
 }

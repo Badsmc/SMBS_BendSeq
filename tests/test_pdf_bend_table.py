@@ -41,7 +41,7 @@ class BendTableTest(unittest.TestCase):
         args = (self.session, "Sirmi toe", ops, stops, None, {}, [], options,
                 None, None, {}, lambda _: "Up")
         html = next(bend_tables(*args, folded_lengths=[89.80, 90.24]))
-        for needle in ("89.56*", "89.80", "90.24", tr("pdf_flange_note")):
+        for needle in ("89.56*", "89.80", "90.24", tr("pdf_calculated"), tr("pdf_flange_note")):
             self.assertIn(needle, html)
         self.assertIn("90.24", next(gauge_only_tables(ops, stops, [89.80, 90.24])))
         options.content["folded_edge_length"] = False

@@ -1105,8 +1105,8 @@
   "pdf_page": "Str.",
   "pdf_drawing": "Výkres",
   "pdf_bend_number": "Č. ohybu",
-  "pdf_stop_distance": "Od čáry ohybu k dorazu",
-  "pdf_outside": "Vnější rozměr příruby na straně dorazu",
+  "pdf_stop_distance": "Nastavení zadního dorazu",
+  "pdf_outside": "Rozměr po ohybu",
   "pdf_manual_length": "Ručně zadaná délka nástroje",
   "pdf_tool_length": "Délka nástroje",
   "pdf_operations": "Operace",
@@ -1159,5 +1159,7 @@
   "phase_done": "Krok dokončen",
   "pdf_empty": "Soubor PDF je prázdný.",
   "pdf_bad_header": "Neplatné záhlaví PDF.",
-  "unit_mm": "mm"
+  "unit_mm": "mm",
+  "pdf_calculated": "Výpočet",
+  "pdf_contact_unconfirmed": "Kontakt s dorazem není potvrzen. Zkontrolujte polohu a zdvih prstů."
 }
