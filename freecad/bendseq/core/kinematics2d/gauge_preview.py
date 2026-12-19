@@ -186,11 +186,11 @@ def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_de
 
 def sequenced_gauge_envelopes(session, *, finger_count,
                               reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0, x_limits=None,
-                              lower_by_bend=None, gauge_bounds=()):
+                              lower_by_bend=None, gauge_bounds=(), start_strokes=None):
     """Calculate automatic stations and their rear envelopes for each bend."""
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
-    from .machine_pose_contract import compute_machine_pose
+    from .machine_pose_contract import compute_machine_pose, bend_support_plane_zm, operation_start_stroke
 
     order = tuple(session.bend_order)
     if len(order) != len(set(order)):
@@ -200,20 +200,26 @@ def sequenced_gauge_envelopes(session, *, finger_count,
 
     state = FoldState(session.graph, session.fixed_panel)
     targets, errors = {}, {}
-    for bend_id in order:
+    steps = getattr(getattr(session, "controller", None), "operation_steps", ())
+    timeline = ((op.operation_id, op.bend_id, op.target_angle_deg) for op in steps) if steps else (
+        (bid, bid, state.bends[bid].angle_deg) for bid in order)
+    for op_id, bend_id, target in timeline:
         bend = state.bends[bend_id]
         zone = bend.bend_zone
         try:
             if zone is None:
                 raise ValueError("missing authoritative bend zone")
+            stroke = (start_strokes or {}).get(op_id)
+            if stroke is None:
+                stroke = operation_start_stroke(state, bend_id, state.angles[bend_id], None)
             placement = compute_machine_pose(
                 state, bend_id,
-                support_plane_zm=float(zone.outer_radius_mm),
+                support_plane_zm=bend_support_plane_zm(zone.outer_radius_mm, stroke),
                 phase="APPROACH",
                 rear_panel_vertices_xy=(
-                    session.panel_vertices_xy if bend_id in rear_frame_bend_ids else None
+                    session.panel_vertices_xy if op_id in rear_frame_bend_ids else None
                 ),
-                reverse_axis=bool(reverse_axis_by_bend.get(bend_id, False)),
+                reverse_axis=bool(reverse_axis_by_bend.get(op_id, reverse_axis_by_bend.get(bend_id, False))),
             )
             faces = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bend_id, None,
@@ -226,16 +232,16 @@ def sequenced_gauge_envelopes(session, *, finger_count,
                 window = max(-half, x_limits[0]), min(half, x_limits[1])
             stations = centered_gauge_stations(faces, finger_count, spacing_mm, window=window,
                                                min_depth=zone.half_width_mm)
-            targets[bend_id] = (stations, tuple(
+            targets[op_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))
             if lower_by_bend is not None and gauge_bounds:
                 from .gauge_seating import lower_planes
-                lower_by_bend[bend_id] = lower_planes(
-                    faces, stations, targets[bend_id][1], zone.half_width_mm, gauge_bounds)
+                lower_by_bend[op_id] = lower_planes(
+                    faces, stations, targets[op_id][1], zone.half_width_mm, gauge_bounds)
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
-            errors[bend_id] = str(exc)
-        state.set_angle(bend_id, float(bend.angle_deg))
+            errors[op_id] = str(exc)
+        state.set_angle(bend_id, float(target))
     return targets, errors
 
 

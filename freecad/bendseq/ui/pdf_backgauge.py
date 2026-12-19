@@ -107,10 +107,9 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
     state = getattr(workspace.session, "fold_state", None)
     bend = getattr(state, "bends", {}).get(operation.bend_id)
     min_depth = getattr(getattr(bend, "bend_zone", None), "half_width_mm", 0.)
-    posed = workspace.session.controller.has_stages
     cad = bool(model is not None and model.cad_geometry_enabled)
     cad_note = ""
-    if cad and not posed:
+    if cad:
         try:
             preview = workspace._backgauge_preview_position(index)
             if preview:
@@ -138,7 +137,8 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
     if model is not None and not model.automatic and (
             not model.part_label or model.part_label == workspace.session.part_label):
         try:
-            stop, _ = visual_gauge_target(model, operation.bend_id, ())
+            op_id = getattr(operation, "operation_id", operation.bend_id)
+            stop, _ = visual_gauge_target(model, op_id if op_id in model.positions else operation.bend_id, ())
             if isfinite(stop.s_mm) and stop.s_mm > 0:
                 stations = (model.cad_station_xm_mm,)
                 if model.cad_second_station_xm_mm is not None:
@@ -162,4 +162,4 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
         stop = BackgaugePosition2D(*edge) if edge is not None else None
         note = "" if stop else tr("no_rear_edge_was_found_for_automatic_backgauge_placement")
     return PdfGauge(stop, stations, _clean_note(" · ".join(filter(None, (cad_note, note)))),
-                    draw_cad=cad and posed and stop is not None and not cad_note)
+                    draw_cad=False)

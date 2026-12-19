@@ -156,14 +156,16 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
     layout.addWidget(table, 1)
     table.setEnabled(not auto.isChecked())
     auto.toggled.connect(lambda enabled: table.setEnabled(not enabled))
-    bends = tuple(workspace.session.canonical_order) if workspace.session else ()
+    session = workspace.session
+    steps = tuple(session.controller.operation_steps) if session else ()
+    bends = {step.operation_id: step.bend_id for step in steps}
     for bid in bends:
         row = table.rowCount()
         table.insertRow(row)
         bid_item = W.QTableWidgetItem(bid)
         bid_item.setFlags(bid_item.flags() & ~QtCore.Qt.ItemIsEditable)
         table.setItem(row, 0, bid_item)
-        point = model.positions.get(bid) if model else None
+        point = model.positions.get(bid, model.positions.get(bends[bid])) if model else None
         for col, value in (
             (1, str(point.s_mm) if point else ""),
             (2, str(point.z_mm) if point else ""),
@@ -214,6 +216,9 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
         second_x = float(second_station.value())
         if auto.isChecked() and abs(second_x - station.value()) < 1e-6:
             second_x = station.value() + (100.0 if station.value() <= 9900.0 else -100.0)
+        if workspace.session is not session or (session and tuple(session.controller.operation_steps) != steps):
+            W.QMessageBox.warning(dlg, tr("backgauge"), tr("part_sequence_or_tooling_has_changed"))
+            return
         targets = {}
         try:
             for row in range(table.rowCount() if not auto.isChecked() else 0):

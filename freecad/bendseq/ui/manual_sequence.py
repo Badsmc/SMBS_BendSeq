@@ -25,6 +25,10 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
             show_workspace_controls(self, tab=1)
 
         def _toggle_manual_order(self, enabled):
+            if enabled and self.session is not None and self.session.controller.has_stages:
+                self._close_sequence_edit_controls()
+                self.status.setText(tr("for_a_staged_bend_reorder_operations_by_dragging_table"))
+                return
             if enabled and self.session is None:
                 self._manual_selection_enabled = False
                 self.status.setText(tr("load_a_sheetmetal_unfold_first"))

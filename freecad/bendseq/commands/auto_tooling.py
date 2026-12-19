@@ -782,7 +782,7 @@ def run(panel, QtCore, QtWidgets):
     title = tr("auto_tooling")
     steps = panel.session.controller.operation_steps
     prefix = tuple(panel._manual_sequence_prefix)
-    if not steps or prefix != tuple(panel.session.bend_order):
+    if not steps or (not panel.session.controller.has_stages and prefix != tuple(panel.session.bend_order)):
         box.warning(panel, title, tr("auto_tooling_order"))
         return
     from .screen_job import start_screen_job
@@ -845,7 +845,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     from ..ui.operation_checks import verdict
     lines = []
     checks = {}
-    for step in steps:
+    for index, step in enumerate(steps):
         op = step.operation_id
         selected = chosen.get(op) or proposals.get(op)
         hits = previews[op][1] if op in previews else ()
@@ -862,12 +862,10 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
                 notes.append(warning)
         # A gauge warning describes only the displayed setup, never all rejected candidates.
         shown = selected or (previews[op][0] if op in previews else None)
-        if shown and not getattr(getattr(panel.session, "controller", None), "has_stages", False):
-            order = getattr(panel.session, "bend_order", ())
-            if step.bend_id in order:
-                stop = panel._backgauge_preview_position(order.index(step.bend_id), shown)
-                if stop and stop[1]:
-                    notes.append(tr("backgauge") + " · " + stop[1])
+        if shown and getattr(getattr(panel, "backgauge_model", None), "cad_geometry_enabled", False) is True:
+            stop = panel._backgauge_preview_position(index, shown)
+            if stop and stop[1]:
+                notes.append(tr("backgauge") + " · " + stop[1])
         checks[op] = verdict(hits, complete=bool(selected), notes=notes)
         if notes or hits:
             lines.append(op + " · " + checks[op][1].replace("\n", " · "))

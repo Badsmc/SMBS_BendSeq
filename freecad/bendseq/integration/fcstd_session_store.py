@@ -336,7 +336,7 @@ def build_snapshot(
     # External CAD models remain library references, not copied geometry.
     backgauge = _validate_backgauge_settings(
         None if backgauge_model is None else backgauge_model.to_dict(),
-        canonical,
+        set(canonical) | stage_ids,
     )
     clamps = _validate_clamp_settings(
         None if clamp_config is None else clamp_config.to_dict()
@@ -473,7 +473,6 @@ def decode_snapshot(raw):
         raise EmbeddedSessionError("Stored manual prefix is inconsistent")
     operation_steps = data.get("operation_steps", [])
     if (not isinstance(operation_steps, list)
-            or len(operation_steps) > 2 * len(canonical)
             or any(not isinstance(step, dict) for step in operation_steps)):
         raise EmbeddedSessionError("Invalid staged operation collection")
     if operation_steps:
@@ -599,7 +598,7 @@ def decode_snapshot(raw):
                     or len(ref["profile_sha256"]) != 64):
                 raise EmbeddedSessionError("Invalid operation tool reference")
     # Prior version-1 FCStd documents omit these optional sections.
-    _validate_backgauge_settings(tooling.get("backgauge"), canonical)
+    _validate_backgauge_settings(tooling.get("backgauge"), set(canonical) | stage_ids)
     _validate_clamp_settings(tooling.get("clamps"))
     for key in ("punch", "die"):
         ref = tooling.get(key)

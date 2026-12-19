@@ -9,22 +9,66 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import (
 from freecad.bendseq.core.kinematics2d.fold_sequence import SequenceError
 
 
+def _remap_passes(panel, before, bend_id, removed=None):
+    """Move manual settings with their pass, even when FINISH is renumbered."""
+    from copy import copy
+    from dataclasses import replace
+    old = [op.operation_id for op in before if op.bend_id == bend_id]
+    new = [op.operation_id for op in panel.session.controller.operation_steps if op.bend_id == bend_id]
+    if old == new:
+        return
+    # Appending a pass always moves FINISH to the last ID. New intermediate
+    # passes are independent. The first split inherits an explicit setup.
+    keep = [key for key in old if key != removed]
+    source = dict(zip(new[:-1], keep[:-1]))
+    source[new[-1]] = keep[-1]
+    if len(old) == 1:
+        source[new[0]] = old[0]
+
+    def move(mapping):
+        result = {k:v for k,v in mapping.items() if k not in old}
+        result.update({k:mapping[v] for k,v in source.items() if v in mapping})
+        return result
+
+    panel._operation_overrides = move(panel._operation_overrides)
+    if len(old) == 1 and new[0] in panel._operation_overrides:
+        panel._operation_overrides[new[0]] = copy(panel._operation_overrides[new[0]])
+    model = panel.backgauge_model
+    if model is not None and not model.automatic and (
+            not model.part_label or model.part_label == panel.session.part_label):
+        positions = dict(model.positions)
+        # Legacy physical targets are common to all stages until edited.
+        if bend_id in positions:
+            for key in old:
+                positions.setdefault(key, positions[bend_id])
+        if len(new) > len(old) and len(old) > 1 and old[-1] in positions:
+            positions = move(positions)
+            positions[new[-2]] = positions[new[-1]]
+        else:
+            positions = move(positions)
+        panel.backgauge_model = replace(model, positions=positions)
+    overrides = panel._manual_operation_orientation_overrides
+    physical = panel._manual_orientation_overrides
+    if len(old) == 1 and bend_id in physical:
+        overrides[bend_id] = physical.pop(bend_id)
+    overrides = move(overrides)
+    if len(new) == 1 and bend_id in overrides:
+        physical[bend_id] = overrides.pop(bend_id)
+    panel._manual_operation_orientation_overrides = overrides
+    panel._fast_advisory_orientation_keys = set(move(dict.fromkeys(panel._fast_advisory_orientation_keys)))
+
+
 def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_dialog):
     class StagedOperations:
-        def _remove_prebend(self, bend_id, *, parent=None):
-            """Undo the split for only this physical bend.
-
-                Keep the final angle and the positions of all other operations.
-                The controller selects the existing FINISH position as the
-                restored ordinary bend. Confirmation prevents an accidental
-                click in the operations table from changing the plan.
-                """
+        def _remove_prebend(self, bend_id, *, parent=None, operation_id=None):
             if self.session is None or self._task_progress_busy:
                 return False
             controller = self.session.controller
+            before = tuple(controller.operation_steps)
             prebend = next((
                 step for step in controller.operation_steps
                 if step.bend_id == bend_id and step.kind == "PREBEND"
+                and (operation_id is None or step.operation_id == operation_id)
             ), None)
             if prebend is None:
                 self.status.setText(tr("no_pre_bend_is_defined_for", bend=bend_id))
@@ -36,12 +80,14 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                 )
                 return False
             final = controller.target_for(bend_id)
+            multiple = sum(op.bend_id == bend_id for op in before) > 2
             decision = QtWidgets.QMessageBox.question(
                 parent or self,
                 tr("remove_prebend"),
-                tr("remove_intermediate_angle_finish_bend_will_become_a_regular",
+                (f"{tr('remove_prebend')} {prebend.operation_id} ({prebend.target_angle_deg:+.2f}°)?"
+                 if multiple else tr("remove_intermediate_angle_finish_bend_will_become_a_regular",
                    prebend=bend_id + ".1", intermediate=prebend.target_angle_deg,
-                   finish=bend_id + ".2", bend=bend_id, final=final),
+                   finish=bend_id + ".2", bend=bend_id, final=final)),
                 QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
                 QtWidgets.QMessageBox.No,
             )
@@ -49,7 +95,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                 return False
             previous = controller.operation_snapshot()
             try:
-                controller.remove_prebend(bend_id)
+                controller.remove_prebend(bend_id, operation_id=prebend.operation_id)
             except SequenceError as exc:
                 # A failed removal must leave the previous plan intact.
                 try:
@@ -58,6 +104,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                     pass
                 self.status.setText(tr("could_not_remove_pre_bend", error=exc))
                 return False
+            _remap_passes(self, before, bend_id, removed=prebend.operation_id)
             _desktop_debug_event(
                 "STAGED_PREBEND_REMOVED",
                 bend_id=bend_id,
@@ -67,12 +114,13 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                 steps=controller.operation_snapshot(),
             )
             self._on_staged_plan_changed(
-                tr("pre_bend_removed_regular_bend_restored_to",
+                tr("stage_order") + " → ".join(op.operation_id for op in controller.operation_steps)
+                if multiple else tr("pre_bend_removed_regular_bend_restored_to",
                    bend=bend_id, angle=final)
             )
             return True
 
-        def _edit_prebend_dialog(self, bend_id):
+        def _edit_prebend_dialog(self, bend_id, operation_id=None):
             """Choose a pre-bend angle and drag ONLY that step among locked steps."""
             if self.session is None or self._task_progress_busy:
                 return
@@ -84,10 +132,14 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
             controller = self.session.controller
             source_steps = tuple(controller.operation_steps)
             final = controller.target_for(bend_id)
-            current = next((
-                step for step in controller.operation_steps
-                if step.bend_id == bend_id and step.kind == "PREBEND"
-            ), None)
+            passes = [step for step in source_steps if step.bend_id == bend_id]
+            current = next((op for op in passes[:-1] if op.operation_id == operation_id), None)
+            slot = passes.index(current) if current else len(passes)-1
+            start = passes[slot-1].target_angle_deg if slot else 0.
+            end = passes[slot+1].target_angle_deg if current else final
+            if abs(end-start) < .02-1e-8:
+                self.status.setText(tr("invalid_pre_bend_angle"))
+                return
             dialog = QtWidgets.QDialog(self)
             dialog.setWindowTitle(tr("pre_bend_finish_bend", bend=bend_id))
             layout = QtWidgets.QVBoxLayout(dialog)
@@ -102,11 +154,8 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
             spin.setObjectName("SMBS_PreBendAngle")
             spin.setDecimals(2)
             spin.setSingleStep(1.0)
-            if final > 0:
-                spin.setRange(0.01, max(0.01, final - 0.01))
-            else:
-                spin.setRange(min(-0.01, final + 0.01), -0.01)
-            spin.setValue(current.target_angle_deg if current else final / 2.0)
+            spin.setRange(min(start,end)+.01, max(start,end)-.01)
+            spin.setValue(current.target_angle_deg if current else (start+end)/2)
             spin.setSuffix("°")
             row.addRow(tr("intermediate_angle"), spin)
             layout.addLayout(row)
@@ -119,11 +168,11 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
             preview.setDefaultDropAction(QtCore.Qt.MoveAction)
             preview.setDropIndicatorShown(True)
             preview.setMinimumHeight(200)
-            pre_id = bend_id + ".1"
-            finish_id = bend_id + ".2"
+            pre_id = current.operation_id if current else f"{bend_id}.{slot+1}"
+            finish_id = passes[-1].operation_id if current else f"{bend_id}.{slot+2}"
             stages = []
             for step in controller.operation_steps:
-                if step.bend_id == bend_id and step.kind == "SINGLE":
+                if not current and step == passes[-1]:
                     stages.append((pre_id, bend_id, spin.value(), "PREBEND"))
                     stages.append((finish_id, bend_id, final, "FINISH"))
                 else:
@@ -185,13 +234,16 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                     )
                     return
                 original = controller.operation_snapshot()
+                selected = controller.active_index
                 try:
-                    controller.add_prebend(bend_id, spin.value())
+                    controller.add_prebend(bend_id, spin.value(), operation_id=operation_id, append=current is None)
                     controller.reorder_operations(ids)
                 except SequenceError as exc:
                     controller.restore_operation_snapshot(original)
+                    controller.select_operation(selected)
                     hint.setText(tr_message(exc))
                     return
+                _remap_passes(self, source_steps, bend_id)
                 operation = tr("prebend_finish_at").format(
                     bend_id, spin.value(), final
                 )
@@ -206,7 +258,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
             set_action_icon(buttons.button(QtWidgets.QDialogButtonBox.Ok), "btn_dialog_ok.svg")
             set_action_icon(buttons.button(QtWidgets.QDialogButtonBox.Cancel), "btn_dialog_cancel.svg")
             buttons.rejected.connect(dialog.reject)
-            if current is not None:
+            if current is not None and len(passes) == 2:
                 # Keep this action obvious and separate from Save/Cancel.
                 # The old destructive-role button at the bottom of the
                 # button box was easy to overlook in the modal dialog.
@@ -314,11 +366,22 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                 return
             self._stop_timer()
             self._machine_pose_fault = None
-            self._manual_sequence_prefix = []
+            self._manual_sequence_prefix = ([] if self.session.controller.has_stages
+                                            else list(self.session.bend_order))
+            self._close_sequence_edit_controls()
+            if not fast_apply:
+                # The editor requires a flat sheet. Later passes start folded.
+                self.session.controller.select_operation(0)
+            self.session.active_bend_index = self.session.controller.active_index
+            self._machine_gauge_envelope_cache = None
+            self._ergonomic_loading_cache_key = None
+            self._latest_mesh_collision = None
+            self._auto_plan = None
+            self._set_collision_views(())
+            self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
             self._partial_preview_limit = None
             self._preview_only_planar_order = None
             if fast_apply:
-                self._close_sequence_edit_controls()
                 self._selected_planar_gauge_order = ()
                 self._selected_planar_gauge_positions = {}
                 self._selected_planar_gauge_model_id = None
@@ -415,6 +478,10 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
             except SequenceError as exc:
                 self.status.setText(tr_message(exc))
                 self._sync_playback_buttons()
+                return
+            if self.session.controller.has_stages:
+                self._on_staged_plan_changed(tr("stage_order") + " → ".join(
+                    op.operation_id for op in self.session.controller.operation_steps))
                 return
             # Move Up/Down and Restore replace the manually numbered prefix.
             self._manual_sequence_prefix = []

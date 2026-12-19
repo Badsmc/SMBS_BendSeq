@@ -475,6 +475,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             def toggle_sequence():
                 if self.session is None:
                     self.activate_manual_mode()
+                elif self.session.controller.has_stages:
+                    self.status.setText(tr("for_a_staged_bend_reorder_operations_by_dragging_table"))
                 elif not edit_controls.isHidden():
                     finish_sequence(cancel=False)
                 else:

@@ -32,7 +32,7 @@ class LoadingOrientationPreview:
 def plan_preview_loading_orientations(
     state, panel_vertices_xy: Mapping[str, Sequence[tuple[float, float]]],
     order: Sequence[str], *, deadband_mm: float = 10.0,
-    stations_xm_mm=(), centered_finger_count=0, spacing_mm=0.0, panel_meshes=None,
+    stations_xm_mm=(), centered_finger_count=0, spacing_mm=0.0, panel_meshes=None, operations=(),
 ) -> tuple[LoadingOrientationPreview, ...]:
     """Plan 180° machine-Z rotations along the supplied bending sequence.
 
@@ -48,7 +48,7 @@ def plan_preview_loading_orientations(
     from .gauge_preview import centered_gauge_stations, gauge_rear_envelope_from_faces
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
-    from .workpiece_placement_3d import WorkpiecePlacement3D
+    from .machine_pose_contract import compute_machine_pose
 
     if not isfinite(deadband_mm) or deadband_mm < 0:
         raise ValueError("nonnegative finite deadband required")
@@ -63,12 +63,14 @@ def plan_preview_loading_orientations(
         for panel_id in isolated.transforms
     )
     result: list[LoadingOrientationPreview] = []
-    for bend_id in order:
+    timeline = ((op.bend_id, op.target_angle_deg) for op in operations) if operations else (
+        (bid, isolated.bends[bid].angle_deg) for bid in order)
+    for bend_id, target in timeline:
         if not complete_vertices:
             result.append(LoadingOrientationPreview(
                 bend_id, False, None, None, "UNVERIFIED_POSE_UNAVAILABLE",
             ))
-            isolated.set_angle(bend_id, float(isolated.bends[bend_id].angle_deg))
+            isolated.set_angle(bend_id, float(target))
             continue
         zone = isolated.bends[bend_id].bend_zone
         z = float(zone.outer_radius_mm) if zone is not None else 0.0
@@ -79,9 +81,9 @@ def plan_preview_loading_orientations(
                 # helper auto-orients the fixed panel toward the rear when
                 # passed vertices; that extra rotation changes the meaning
                 # of reverse_axis and can put the LONG side at +s/right.
-                placement = WorkpiecePlacement3D.compute_placement(
+                placement = compute_machine_pose(
                     isolated, bend_id, support_plane_zm=z,
-                    align_bisector=True, align_bend_arc_center=True,
+                    phase="APPROACH",
                     reverse_axis=reverse,
                 )
             except (ValueError, TypeError, KeyError, AttributeError):
@@ -137,5 +139,5 @@ def plan_preview_loading_orientations(
                  if best[3] or rear <= best[1] + 1e-4 else
                  "UNVERIFIED_SHORT_REAR_POSE_UNAVAILABLE"),
             ))
-        isolated.set_angle(bend_id, float(isolated.bends[bend_id].angle_deg))
+        isolated.set_angle(bend_id, float(target))
     return tuple(result)

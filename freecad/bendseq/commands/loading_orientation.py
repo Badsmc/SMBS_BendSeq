@@ -186,11 +186,14 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             choices = self._effective_loading_orientation_map()
             if self.session is None or not self.session.controller.has_stages:
                 return choices
-            return expanded_operation_orientations(
-                choices,
-                self.session.controller.operation_steps,
-                self._manual_operation_orientation_overrides,
-            )
+            steps = self.session.controller.operation_steps
+            overrides = dict(self._manual_operation_orientation_overrides)
+            missing = [op.operation_id for op in steps if op.operation_id != op.bend_id
+                       and op.operation_id not in overrides and op.bend_id not in self._manual_orientation_overrides]
+            if missing:
+                suggestions = self._default_loading_orientation_map(tuple(self.session.bend_order))
+                overrides.update({key: suggestions[key] for key in missing if key in suggestions})
+            return expanded_operation_orientations(choices, steps, overrides)
 
         def _effective_loading_orientation_map(self):
             """Use the same per-bend placement for Coin3D and validation."""
@@ -203,14 +206,6 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             # already chosen machine pose is authoritative for previews;
             # recomputing its default needlessly opens native documents.
             known = dict(self._manual_orientation_overrides)
-            for step in self.session.controller.operation_steps:
-                if (step.operation_id in self._manual_operation_orientation_overrides
-                        and step.bend_id not in known):
-                    known[step.bend_id] = bool(
-                        self._manual_operation_orientation_overrides[
-                            step.operation_id
-                        ]
-                    )
             if all(bend_id in known for bend_id in order):
                 self._ergonomic_loading_status = (
                     "FAST_OR_MANUAL_ORIENTATION_UNVERIFIED"
@@ -226,7 +221,7 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
                 choices = self._default_loading_orientation_map(order)
             return {
                 bend_id: self._manual_orientation_overrides.get(bend_id, reverse_axis)
-                for bend_id, reverse_axis in choices.items()
+                for bend_id, reverse_axis in choices.items() if bend_id in order
             }
 
         def _default_loading_orientation_map(self, order):
@@ -235,7 +230,9 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             finger_count = len(self._backgauge_stations()) if (
                 model is not None and model.automatic
             ) else 1 if model is None else 0
-            key = (id(self.session), id(self.session.fold_state), order, finger_count,
+            controller = self.session.controller
+            steps = controller.operation_steps if controller.has_stages else ()
+            key = (id(self.session), id(self.session.fold_state), order, steps, finger_count,
                    model.fixed_spacing_mm if finger_count and model is not None else 0.0)
             if key == self._ergonomic_loading_cache_key:
                 self._ergonomic_loading_status = self._ergonomic_loading_cache_status
@@ -248,15 +245,16 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
                     self.session.fold_state,
                     self.session.panel_vertices_xy,
                     order,
-                    deadband_mm=0.0,
+                    deadband_mm=0.0, operations=steps,
                     centered_finger_count=finger_count,
                     panel_meshes=getattr(getattr(self.session, "unfold_data", None), "panel_meshes", None),
                     spacing_mm=model.fixed_spacing_mm if finger_count and model is not None else 0.0,
                 )
-                choices = {
-                    item.bend_id: item.reverse_axis
-                    for item in suggestions
-                }
+                choices = {}
+                for index, item in enumerate(suggestions):
+                    choices.setdefault(item.bend_id, item.reverse_axis)
+                    if steps:
+                        choices[steps[index].operation_id] = item.reverse_axis
                 unavailable = [
                     item.bend_id for item in suggestions
                     if item.status != "ERGONOMIC_ONLY_NOT_CAD_VALIDATED"

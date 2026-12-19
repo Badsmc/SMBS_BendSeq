@@ -44,19 +44,22 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             gauge = (
                 None if (
                     self._manual_selection_enabled
-                    or self.session.controller.has_stages
                     or getattr(self, "_fast_apply_skip_table_gauge", False)
                 )
                 else self._backgauge_preview_position(idx - 1)
             )
-            if gauge and gauge[1]:
-                status_str += " · " + gauge[1]
             face_s = gauge[0].s_mm if gauge is not None and gauge[0] is not None else None
             if self.session.controller.has_stages:
                 done = (idx <= self.session.controller.completed_step_count)
+                if done:
+                    cur = op.target_angle_deg
+                elif not is_active:
+                    cur = self.session.controller.operation_start_deg(idx - 1)
                 status_str = (
                     tr("stage_complete") if done else (tr("active_stage") if is_active else tr("waiting"))
                 ) + " [UNVERIFIED]"
+            if gauge and gauge[1]:
+                status_str += " · " + gauge[1]
             if flange_warning:
                 status_str += " · " + flange_warning
             step_name = {
@@ -136,6 +139,20 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     self._operation_checks = checks = {}
                 icons = self.__dict__.setdefault("_operation_icons", {})
                 flange_checks = {}
+                staged = self.session.controller.has_stages
+                if staged:
+                    # Each tooltip uses the same post-operation state as the PDF.
+                    from ..core.kinematics2d.panel_kinematics import FoldState
+                    key = (id(self.session), tuple(self.session.controller.operation_steps))
+                    if getattr(self, "_stage_lengths_key", None) != key:
+                        state = FoldState(self.session.graph, self.session.fixed_panel)
+                        lengths = {}
+                        for step in self.session.controller.operation_steps:
+                            state.set_angle(step.bend_id, step.target_angle_deg)
+                            flange = self.session.local_flanges.get(step.bend_id)
+                            lengths[step.operation_id] = outside_dimension(
+                                state, step.bend_id, flange, panels=self.session.panel_vertices_xy)[0]
+                        self._stage_lengths_key, self._stage_lengths = key, lengths
                 for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
                     item = self.operations.topLevelItem(idx - 1)
                     bend_id = bend.bend_id
@@ -156,8 +173,11 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     for col, label in enumerate(cols):
                         item.setText(col, label)
                     flange = getattr(self.session, "local_flanges", {}).get(bend_id)
-                    length, _ = outside_dimension(self.session.fold_state, bend_id, flange,
-                                                  panels=getattr(self.session, "panel_vertices_xy", None))
+                    if staged:
+                        length = self._stage_lengths[op.operation_id]
+                    else:
+                        length, _ = outside_dimension(self.session.fold_state, bend_id, flange,
+                                                      panels=getattr(self.session, "panel_vertices_xy", None))
                     value = "—" if length is None else f"{length:.2f}"
                     item.setToolTip(5, f"F · {tr('flat_flange_mm')}  {cols[5]}\n"
                                        f"L · {tr('pdf_outside')}  {value} {tr('unit_mm')}")
@@ -256,22 +276,18 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                                 tr("edit_prebend") + op.operation_id
                             )
                             edit_btn.clicked.connect(
-                                lambda _checked=False, bid=bend_id:
-                                self._edit_prebend_dialog(bid)
+                                lambda _checked=False, bid=bend_id, oid=op.operation_id:
+                                self._edit_prebend_dialog(bid, oid)
                             )
                             delete_btn = QtWidgets.QToolButton(controls)
                             delete_btn.setText("×")
                             set_action_icon(delete_btn, "btn_prebend_delete.svg", compact=True)
                             delete_btn.setObjectName("SMBS_DeletePrebendRow")
-                            delete_btn.setToolTip(
-                                tr("remove_prebend_and_restore_normal_bend").format(
-                                    op.operation_id, bend_id
-                                )
-                            )
+                            delete_btn.setToolTip(tr("remove_prebend") + " " + op.operation_id)
                             delete_btn.clicked.connect(
-                                lambda _checked=False, bid=bend_id:
+                                lambda _checked=False, bid=bend_id, oid=op.operation_id:
                                 QtCore.QTimer.singleShot(
-                                    0, lambda: self._remove_prebend(bid)
+                                    0, lambda: self._remove_prebend(bid, operation_id=oid)
                                 )
                             )
                             actions.addWidget(edit_btn)
@@ -279,17 +295,10 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                             self.operations.setItemWidget(item, 9, controls)
                         else:
                             add_btn = QtWidgets.QToolButton(self.operations)
-                            add_btn.setText("+" if op.kind == "SINGLE" else tr("edit"))
-                            set_action_icon(add_btn, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
+                            add_btn.setText("+")
+                            set_action_icon(add_btn, "btn_prebend_add.svg", compact=True)
                             add_btn.clicked.connect(self._prebend_button_clicked)
                             self.operations.setItemWidget(item, 9, add_btn)
-                    else:
-                        widget = self.operations.itemWidget(item, 9)
-                        if isinstance(widget, QtWidgets.QToolButton):
-                            widget.setText(
-                                "+" if op.kind == "SINGLE" else tr("edit")
-                            )
-                            set_action_icon(widget, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
                     action = self.operations.itemWidget(item, 9)
                     if isinstance(action, QtWidgets.QToolButton):
                         action.setProperty("bendId", bend_id)

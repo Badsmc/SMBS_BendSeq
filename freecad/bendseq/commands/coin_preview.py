@@ -216,8 +216,13 @@ def coin_preview_mixin(_warn):
                 if getattr(tooling, "station_unsupported", False):
                     message += " · ⚠ " + (tr("single_clamp_preview", count=tooling.preview_clamp_minimum)
                 if getattr(tooling, "preview_clamp_minimum", 0) else tr("no_punch_supported_by_the_specified_clamps"))
+                controller = self.session.controller
+                gauge_index = controller.active_index
+                if mesh_hit or inspection:
+                    gauge_index = next((i for i, step in enumerate(controller.operation_steps)
+                                        if (step.operation_id == op if mesh_hit else step.bend_id == bend_id)), -1)
                 stations, contact, gauge_note = self._coin_backgauge_positions(
-                    self.session.bend_order.index(bend_id), at_collision=bool(inspection or mesh_hit),
+                    gauge_index, at_collision=bool(inspection or mesh_hit),
                     tooling=tooling,
                 )
                 messages = viewer.update_machine(

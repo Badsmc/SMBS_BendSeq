@@ -77,5 +77,19 @@ class DxfPdfWorkflow(unittest.TestCase):
                             self.assertIn(f"S = {hits[0][0]:.2f}", text)
                         if reversed_mount:
                             self.assertIn("180°", text.split("\f")[0])
+                ctrl = session.controller
+                ctrl.add_prebend("B01", 30.)
+                ctrl.add_prebend("B01", 60., append=True)
+                ctrl.reorder_operations(("B01.1", "B02", "B01.2", "B01.3"))
+                reverse.update({"B01.1": True, "B01.2": False, "B01.3": True})
+                export_bend_instructions_pdf(panel, str(pdf), core, gui, bend_rows(panel))
+                self.assertFalse(any(session.fold_state.angles.values()))
+                if shutil.which("pdftotext"):
+                    pages = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"]).decode().split("\f")
+                    for i, ids in enumerate((("B01.1", "B02"), ("B01.2", "B01.3")), 1):
+                        for oid in ids:
+                            self.assertIn(oid, pages[i])
+                    for angle in ("+30.00°", "+60.00°", "+90.00°"):
+                        self.assertIn(angle, pages[2])
             finally:
                 App.closeDocument(doc.Name)

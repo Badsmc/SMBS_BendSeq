@@ -21,6 +21,27 @@ class AutoToolingTest(unittest.TestCase):
             return auto.select_tools(self.session, self.cycle, self.steps, self.tools,
                                      30, 0.001, lambda *args: None)
 
+    def test_staged_tooling_screens_each_index_and_preserves_finish(self):
+        steps = [NS(operation_id=key, bend_id=key.split(".")[0])
+                 for key in ("B02.1","B01","B02.2","B02.3")]
+        from freecad.bendseq.ui.operation_tooling import operation_setup
+        fixed = operation_setup(self.cycle.tooling, self.tools[1], self.tools[2], 50, 37.5)
+        calls = []
+        def check(session, cycle, order, operation_tools, start_index, **kwargs):
+            key, = order
+            calls.append((key, start_index))
+            if key == "B02.3":
+                self.assertIs(operation_tools[key],fixed)
+            return dict(pending=[], unresolved=[], samples=15, findings=[], conditional_findings=[])
+        with patch.object(auto,"screen_mesh_sequence",side_effect=check):
+            chosen, blocked, errors = auto.select_tools(
+                self.session,self.cycle,steps,self.tools,30,.001,lambda *args:None,
+                pinned={"B02.3":fixed})
+        self.assertFalse(blocked or errors)
+        self.assertEqual(set(calls),{(op.operation_id,i) for i,op in enumerate(steps)})
+        self.assertEqual(calls.count(("B02.3",3)),1)
+        self.assertIs(chosen["B02.3"],fixed)
+
     def test_manual_pair_survives_search_and_uses_its_own_length(self):
         from freecad.bendseq.ui.operation_tooling import operation_setup
         base = self.cycle.tooling

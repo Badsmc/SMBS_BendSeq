@@ -101,7 +101,20 @@ class ProjectPlan(TestCase):
         self.assertEqual(self.panel._operation_overrides["B02.1"].punch.tool_id, "P")
 
     @skipUnless(App, "FreeCAD required")
+    def test_native_multiple_passes(self):
+        from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugeModel2D, BackgaugePosition2D
+        self.session.controller.add_prebend("B02", 65, append=True)
+        self.session.controller.add_prebend("B01", 20)
+        self.session.controller.reorder_operations(("B02.1","B01.1","B02.2","B01.2","B02.3"))
+        gauge = BackgaugeModel2D(10,4,{"B02.1":BackgaugePosition2D(15,4),
+                                       "B02.3":BackgaugePosition2D(28,9)},cad_geometry_enabled=True)
+        self._round_trip(gauge)
+
+    @skipUnless(App, "FreeCAD required")
     def test_native_save_reopen(self):
+        self._round_trip(None)
+
+    def _round_trip(self,gauge):
         with TemporaryDirectory() as folder:
             path = str(Path(folder)/"plan.FCStd")
             doc = App.newDocument()
@@ -137,7 +150,7 @@ class ProjectPlan(TestCase):
                 panel._manual_orientation_overrides = {"B01": True}
                 panel._manual_operation_orientation_overrides = {"B02.1": True, "B02.2": False}
                 panel._fast_advisory_orientation_keys = set()
-                panel.backgauge_model = None
+                panel.backgauge_model = gauge
                 panel._current_clamp_config = lambda: None
                 panel._last_manual_sequence_report = panel._embedded_diagnostics_history = None
                 panel.retract_warning_checkbox = NS(isChecked=lambda: False)
@@ -180,7 +193,11 @@ class ProjectPlan(TestCase):
                               "_populate_operations _configure_for_active_bend _draw_flat_pattern draw "
                               "physical_check_result").split():
                     setattr(panel, field, Mock())
+                panel.backgauge_model = None
+                session.part_label = "Test"
                 panel._restore_embedded_smbs_json(doc)
+                if gauge is not None:
+                    self.assertEqual(panel.backgauge_model.positions,gauge.positions)
                 self.assertEqual(panel._manual_sequence_prefix, list(order))
                 self.assertEqual(panel._manual_orientation_overrides, {"B01": False})
                 self.assertEqual(panel._manual_operation_orientation_overrides,

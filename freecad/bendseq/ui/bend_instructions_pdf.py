@@ -355,7 +355,7 @@ def _flat_pattern_image(session, operations, core, gui):
                                  core.Qt.AlignCenter, str(number))
             painter.setPen(ink)
             painter.drawText(core.QRectF(1100, y-24, 292, 48), core.Qt.AlignVCenter | core.Qt.AlignLeft,
-                             f"{op.bend_id}   {op.target_angle_deg:+.2f}°   {_bend_direction(op.target_angle_deg)}")
+                             f"{op.operation_id}   {op.target_angle_deg:+.2f}°   {_bend_direction(op.target_angle_deg)}")
     finally:
         painter.end()
     return image
@@ -845,8 +845,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         outer_radius = state.bends[bid].bend_zone.outer_radius_mm
         station = getattr(tooling, "station_xm_mm", 0.)
         try:
+            from ..core.kinematics2d.machine_pose_contract import operation_start_stroke
+            start_stroke = operation_start_stroke(state, bid, initial_angle, tooling)
             placement = compute_machine_pose(state, bid, phase="APPROACH",
-                                             support_plane_zm=outer_radius, reverse_axis=reverse,
+                                             support_plane_zm=bend_support_plane_zm(outer_radius, start_stroke),
+                                             reverse_axis=reverse,
                                              rear_panel_vertices_xy=rear_frame, desired_midpoint_xm=station)
             before = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bid, None, machine_placement=placement,

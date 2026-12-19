@@ -97,11 +97,14 @@ def task_status_mixin(QtCore, QtWidgets):
                 self.task_progress.setValue(0)
                 self._task_progress_caption.setText("0%")
                 return
-            n = len(session.bend_order)
+            controller = getattr(session, "controller", None)
+            n = getattr(controller, "total_steps", len(session.bend_order))
             idx = min(n, max(0, int(session.active_bend_index)))
             try:
                 angle = float(session.current_angle_deg)
-                target = abs(float(session.target_angle_deg))
+                start = controller.operation_start_deg(idx) if getattr(controller, "has_stages", False) and idx < n else 0.
+                angle -= start
+                target = abs(float(session.target_angle_deg) - start)
                 fraction = (
                     min(1.0, abs(angle) / target) if target > 1e-8 else 0.0
                 )

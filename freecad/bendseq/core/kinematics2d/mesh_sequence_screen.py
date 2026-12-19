@@ -594,7 +594,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         profile.switch("sheet")
                     cycle.phase = phase
                     if phase is CyclePhase.APPROACH:
-                        cycle.ram_z_mm = cycle.upper_z_mm + fraction*(cycle.contact_z_mm-cycle.upper_z_mm)
+                        cycle.ram_z_mm = cycle.upper_z_mm + fraction*(getattr(cycle, "approach_contact_z_mm", cycle.contact_z_mm)-cycle.upper_z_mm)
                     elif phase is CyclePhase.RETRACT:
                         cycle.ram_z_mm = cycle.bottom_z_mm + fraction*(cycle.upper_z_mm-cycle.bottom_z_mm)
                     else:
