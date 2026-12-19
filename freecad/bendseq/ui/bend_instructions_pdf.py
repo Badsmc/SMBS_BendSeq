@@ -260,6 +260,9 @@ def operation_page_slots(count, width, height, *, large_first=False):
         raise ValueError("count must be an integer from 1 to 10")
     if count == 1:
         return ((0., 0., width, height),)
+    if count == 2 and height > width and not large_first:
+        half = (height - 12) / 2
+        return ((0., 0., width, half), (0., half + 12, width, half))
     slots = []
     top = 0.
     remaining = count
@@ -384,39 +387,68 @@ def _notice(message, *, confirmed=False):
 def _operation_html(index, total, operation, initial_angle, reverse, details, options,
                     *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False, dimension_name=None):
     target = operation.target_angle_deg
-    html = (f'<table width="100%" cellspacing="0" cellpadding="8"><tr>'
-            f'<td bgcolor="#105fb7" width="22%" align="center" style="color:white;font-size:21px">'
-            f'<b style="font-size:21px">{index+1:02d} / {total:02d}</b></td>'
-            f'<td bgcolor="#eaf3ff" style="font-size:21px"><b style="font-size:21px">{escape(operation.operation_id)}</b>'
-            f' · {escape(_stage_name(operation))}</td></tr></table>')
-    metrics = ((tr("bend_angle"), f"{initial_angle:+.2f}° → {target:+.2f}°", 46),
-               (tr("bend_direction"), _bend_direction(target), 26),
-               (tr("part_rotation"), "180°" if reverse else "0°", 28))
-    html += '<table width="100%" cellpadding="7" cellspacing="0"><tr>'
-    for title, value, width in metrics:
-        html += (f'<td width="{width}%"><span class="muted">{escape(title)}</span><br>'
-                 f'<b style="font-size:20px">{escape(value)}</b></td>')
-    html += '</tr></table>'
-    if details:
-        html += '<table width="100%" cellspacing="0" cellpadding="5">'
-        for i, (label, value) in enumerate(details):
-            color = "#f1f5f9" if i % 2 == 0 else "#fafbfd"
-            html += (f'<tr bgcolor="{color}"><td width="20%"><b>{escape(label)}</b></td>'
-                     f'<td>{escape(value)}</td></tr>')
-        html += '</table>'
-    if dimension_name:
-        html += f'<p align="center"><img width="640" height="144" src="{dimension_name}"></p>'
+    compact = options.positions_per_page == 2 and wide
+    if compact:
+        title = f"{escape(operation.operation_id)} · {escape(_stage_name(operation))}"
+        angle = f"{initial_angle:+.2f}° → {target:+.2f}°"
+        rotation = "180°" if reverse else "0°"
+        html = (f'<table width="100%" cellspacing="0" cellpadding="7" bgcolor="#F5F5F7"><tr>'
+                f'<td style="color:#0071E3;font-size:21px"><b>{index+1:02d} / {total:02d}</b></td>'
+                f'<td style="font-size:19px"><b>{title}</b></td>'
+                f'<td style="font-family:monospace;font-size:18px"><b>{angle}</b></td>'
+                f'<td><b>{escape(_bend_direction(target))}</b></td>'
+                f'<td>{escape(tr("part_rotation"))} <b>{rotation}</b></td></tr></table>')
+        tools, dimensions = [], []
+        for label, value in details:
+            if label.startswith(("F · ", "S · ", "L · ")):
+                dimensions.append(f'<td><span class="muted">{escape(label)}</span><br>'
+                                  f'<b style="font-family:monospace;font-size:16px;color:#0071E3">{escape(value)}</b></td>')
+            else:
+                tools.append(f'<td><b>{escape(label)}</b> · {escape(value)}</td>')
+        for cells, bg in ((tools, "#FFFFFF"), (dimensions, "#EFF6FF")):
+            if cells:
+                html += f'<table width="100%" cellspacing="0" cellpadding="5" bgcolor="{bg}"><tr>' + "".join(cells) + '</tr></table>'
+    else:
+        html = (f'<table width="100%" cellspacing="0" cellpadding="8"><tr>'
+                f'<td bgcolor="#105fb7" width="22%" align="center" style="color:white;font-size:21px">'
+                f'<b style="font-size:21px">{index+1:02d} / {total:02d}</b></td>'
+                f'<td bgcolor="#eaf3ff" style="font-size:21px"><b style="font-size:21px">{escape(operation.operation_id)}</b>'
+                f' · {escape(_stage_name(operation))}</td></tr></table>')
+        metrics = ((tr("bend_angle"), f"{initial_angle:+.2f}° → {target:+.2f}°", 46),
+                   (tr("bend_direction"), _bend_direction(target), 26),
+                   (tr("part_rotation"), "180°" if reverse else "0°", 28))
+        html += '<table width="100%" cellpadding="7" cellspacing="0"><tr>'
+        for title, value, width in metrics:
+            html += (f'<td width="{width}%"><span class="muted">{escape(title)}</span><br>'
+                     f'<b style="font-size:20px">{escape(value)}</b></td>')
+        html += '</tr></table>'
+        if details:
+            html += '<table width="100%" cellspacing="0" cellpadding="5">'
+            for i, (label, value) in enumerate(details):
+                color = "#f1f5f9" if i % 2 == 0 else "#fafbfd"
+                html += (f'<tr bgcolor="{color}"><td width="20%"><b>{escape(label)}</b></td>'
+                         f'<td>{escape(value)}</td></tr>')
+            html += '</table>'
+        if dimension_name:
+            html += f'<p align="center"><img width="640" height="144" src="{dimension_name}"></p>'
+    notices = ""
     if conditional:
-        html += _notice(conditional + " · " + tr("pdf_amber"))
+        notices += _notice(conditional + " · " + tr("pdf_amber"))
     if hits:
         count = sum(not hit.get("conditional") for hit in hits)
         source = tr("collision_check") + (" · " + tr("pdf_rejected") if rejected_tool else "")
         if any(h.get("phase") == "APPROACH" and h.get("fraction") == 0 for h in hits):
             source += " · " + tr("pdf_initial_overlap")
-        html += _notice(" · ".join((source, _counts(count, len(hits)), tr("pdf_evidence"))),
+        notices += _notice(" · ".join((source, _counts(count, len(hits)), tr("pdf_evidence"))),
                         confirmed=bool(count))
     if warnings:
-        html += _notice(" ".join(warnings))
+        notices += _notice(" ".join(warnings))
+    if compact and dimension_name:
+        html += (f'<table width="100%" cellspacing="2"><tr><td width="66%">'
+                 f'<img width="640" height="144" src="{dimension_name}"></td>'
+                 f'<td valign="middle">{notices}</td></tr></table>')
+    else:
+        html += notices
     views = [(key, tr(title)) for key, title in (("before", "setup_before_bending"),
                                                  ("after", "shape_after_bending")) if options.includes(key)]
     paired = wide and len(views) == 2
@@ -573,7 +605,8 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
         overlap_label += " · " + tr("pdf_rejected")
     status = tr("pdf_conditional") if hit.get("conditional") else tr("pdf_confirmed")
     if options.group_collisions and group:
-        return _finding_tables(group, hit, name, overlap_label)
+        return _finding_tables(group, hit, name, overlap_label,
+                               compact=options.positions_per_page == 2 and not options.landscape)
     return [f'<h1>{tr("pdf_evidence")} · {escape(str(hit["operation"]))}</h1>'
             + _notice(status, confirmed=not hit.get("conditional")) +
             f'<p>{escape(_sample_phase(hit))} · {escape(_tool_name(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
@@ -583,17 +616,25 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
             f'{escape(tr("pdf_clearance_note"))}</p>']
 
 
-def _finding_tables(group, hit, name, overlap_label):
+def _finding_tables(group, hit, name, overlap_label, *, compact=False):
     """Repeat the combined map and distinguish totals from each page's findings."""
     count = sum(not h.get("conditional") for h in group)
     summary = _notice(tr("pdf_all_samples") + " · " + _counts(count, len(group)), confirmed=bool(count))
     sheets = []
     for start in range(0, len(group), 10):
         end = min(start+10, len(group))
-        html = (f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
-                f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
-                f'<p align="center"><img width="640" height="288" src="{name}"></p>'
-                f'<p class="muted">{escape(overlap_label)}</p>'
+        if compact:
+            html = (f'<table width="100%" cellspacing="4"><tr><td width="48%">'
+                    f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
+                    f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
+                    f'<p class="muted">{escape(overlap_label)}</p></td>'
+                    f'<td><img width="440" height="198" src="{name}"></td></tr></table>')
+        else:
+            html = (f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
+                    f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
+                    f'<p align="center"><img width="640" height="288" src="{name}"></p>'
+                    f'<p class="muted">{escape(overlap_label)}</p>')
+        html += (
                 f'<h2>{tr("pdf_findings")} {start+1}–{end} / {len(group)}</h2>'
                 f'<table cellspacing="0" cellpadding="5" width="100%"><tr><th>№</th><th>{tr("pdf_phase")}</th>'
                 f'<th>{tr("tool")}</th><th>{tr("pdf_component")}</th><th>{tr("pdf_finding")}</th><th>{tr("unit_mm")}³</th></tr>')
@@ -606,6 +647,30 @@ def _finding_tables(group, hit, name, overlap_label):
                      f'<td>{float(sample["occ_overlap_volume_mm3"]):.6g}</td></tr>')
         sheets.append(html + f'</table><p class="muted">{escape(tr("pdf_clearance_note"))}</p>')
     return sheets
+
+
+def _collision_layout(cards, width, height, document):
+    """Measure translated cards in Qt, keeping long findings on a single sheet."""
+    sizes = []
+    for html in cards:
+        document.setTextWidth(900)
+        document.setHtml("<html><body>" + html + "</body></html>")
+        size = document.size()
+        sizes.append(max(size.height(), 1))
+    start = 0
+    while start < len(cards):
+        count = min(3, len(cards)-start)
+        while count > 1 and sum(sizes[start:start+count]) * .67 + count*12 > height:
+            count -= 1
+        group = sizes[start:start+count]
+        scale = (height - 12*count) / sum(group)
+        y, sheet = 0., []
+        for html, size in zip(cards[start:start+count], group):
+            h = size*scale + 10
+            sheet.append((html, (0, y, width, h), 900))
+            y += h + 2
+        yield sheet
+        start += count
 
 
 def _draw_sheet(painter, document, sheet, part, number, total, width, height, core, gui):
@@ -645,7 +710,7 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
         painter.restore()
 
 
-def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positions_per_page=1, large_first=False, options=None):
+def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positions_per_page=2, large_first=False, options=None):
     """Export one setup page per operation without modifying the active document."""
     from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
     started = perf_counter()
@@ -975,7 +1040,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             except _CAD_ERRORS as exc:
                 collision_pages.append(f'<h1>{tr("pdf_evidence")} · {escape(str(hit.get("operation","")))}</h1>'
                                        f'<p>{tr("pdf_unavailable")}: {escape(tr_message(exc))}</p>')
-        if not collision_pages:
+        if not collision_pages and pages and positions_per_page == 2:
+            html, slot, tw = pages[-1]
+            pages[-1] = (html + _notice(tr("pdf_no_findings")), slot, tw)
+        elif not collision_pages:
             collision_pages.append(f'<h1>{tr("pdf_evidence")}</h1><p>{tr("pdf_no_findings")}</p>')
 
     reference = []
@@ -1027,7 +1095,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             sheets.append([(flat, full, 670)])
         sheets.extend([(html, full, 670)] for html in gauge_pages)
         sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
-        sheets.extend([(html, full, 670)] for html in collision_pages)
+        if positions_per_page == 2 and not options.landscape and options.group_collisions:
+            sheets.extend(_collision_layout(collision_pages, available_width, available_height, document))
+        else:
+            sheets.extend([(html, full, 670)] for html in collision_pages)
         painter = gui.QPainter(writer)
         if not painter.isActive():
             raise OSError(tr("could_not_save_the_pdf"))

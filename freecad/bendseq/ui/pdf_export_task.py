@@ -1,5 +1,5 @@
 """FreeCAD PDF preferences and a compact destination task."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 import json
 from time import perf_counter
@@ -15,11 +15,16 @@ from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS
 
 def pdf_options(prefs):
     try:
-        current = prefs.value("pdf/options_v3","",type=str)
-        stored = current or prefs.value("pdf/options_v2","",type=str)
+        current = prefs.value("pdf/options_v4", "", type=str)
+        stored = (current or prefs.value("pdf/options_v3", "", type=str)
+                  or prefs.value("pdf/options_v2", "", type=str))
         saved = (PdfOptions.from_saved(json.loads(stored)) if stored else
-                 PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",1,type=int))),
+                 PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",2,type=int))),
                             large_first=prefs.value("pdf/large_first",False,type=bool)))
+        # Move the old single-card default to paired sheets. A deliberate
+        # choice of one in the new settings must survive subsequent launches.
+        if not current and saved.positions_per_page == 1:
+            saved = replace(saved, positions_per_page=2)
     except (ValueError, TypeError, KeyError):
         saved = PdfOptions()
     return saved
@@ -188,7 +193,7 @@ def build_pdf_preferences():
             qt.QMessageBox.warning(page, "PDF", tr("pdf_select_section"))
             load_settings()
             return
-        prefs.setValue("pdf/options_v3", json.dumps(asdict(options)))
+        prefs.setValue("pdf/options_v4", json.dumps(asdict(options)))
 
     return page, load_settings, save_settings
 
