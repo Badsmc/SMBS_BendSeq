@@ -42,11 +42,49 @@ def reference_width(columns, landscape):
     return max(960 if landscape else 670, 155 + 76*columns)
 
 
-def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
+def _warning_icon(diagrams, core, gui):
+    """Embed a high-contrast symbol independent of installed symbol fonts."""
+    if gui is None:
+        return "⚠"
+    name = "schedule-clamp-warning.png"
+    if not any(key == name for key, _ in diagrams):
+        image = gui.QImage(64, 60, gui.QImage.Format_ARGB32)
+        image.fill(0)
+        painter = gui.QPainter(image)
+        try:
+            painter.setRenderHint(gui.QPainter.Antialiasing)
+            painter.setBrush(gui.QColor("#ffcc24"))
+            painter.setPen(gui.QPen(gui.QColor("#865600"), 3))
+            painter.drawPolygon(gui.QPolygon([core.QPoint(32, 4), core.QPoint(61, 56),
+                                              core.QPoint(3, 56)]))
+            painter.setPen(core.Qt.NoPen)
+            painter.setBrush(gui.QColor("#352700"))
+            painter.drawRoundedRect(29, 21, 6, 19, 2, 2)
+            painter.drawEllipse(29, 44, 6, 6)
+        finally:
+            painter.end()
+        diagrams.append((name, image))
+    return f'<img src="{name}" width="17" height="16">'
+
+
+def _clamp_note(setup):
+    if not getattr(setup, "station_unsupported", False):
+        return ""
+    count = getattr(setup, "preview_clamp_minimum", 0)
+    return (tr("single_clamp_preview", count=count) if count
+            else tr("no_punch_supported_by_the_specified_clamps"))
+
+
+def _profile(setup, kind, number, diagrams, options, core, gui, colors, width, codes, legend):
     tool = getattr(setup, kind, None)
     if tool is None:
         return "—"
-    label = escape(str(tool.name or tool.tool_id))
+    name = str(tool.name or tool.tool_id)
+    identity = (str(getattr(tool, "tool_id", "")), name)
+    prefix = "P" if kind == "punch" else "D"
+    code = codes.setdefault(identity, f"{prefix}{len(codes)+1:02d}")
+    legend[code] = identity
+    label = f"<b>{code}</b>"
     if kind == "punch" and getattr(tool, "punch_reversed", False):
         label += " · 180°"
     assembly = getattr(setup, "tool_assembly", None)
@@ -54,9 +92,6 @@ def _profile(setup, kind, number, diagrams, options, core, gui, colors, width):
         label += f"<br>X = {assembly.punch_center_xm:+.2f} {escape(tr('unit_mm'))}"
     elif getattr(setup, "station_xm_mm", 0.):
         label += f"<br>X = {setup.station_xm_mm:+.2f} {escape(tr('unit_mm'))}"
-    if kind == "punch" and getattr(setup, "station_unsupported", False):
-        label += "<br>⚠ " + escape((tr("single_clamp_preview", count=setup.preview_clamp_minimum)
-                if getattr(setup, "preview_clamp_minimum", 0) else tr("no_punch_supported_by_the_specified_clamps")))
     try:
         outer, holes = getattr(setup, kind + "_polygons_machine")()
         if not outer:
@@ -141,11 +176,20 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
     include_flange = options.includes("folded_edge_length")
     if include_flange and not folded_lengths:
         folded_lengths = (None,) * len(operations)
+    codes = {"punch": {}, "die": {}}
     for start in range(0, len(operations), capacity):
         ops = operations[start:start+capacity]
         numbers = range(start+1, start+1+len(ops))
+        legend = {}
+        notes = [_clamp_note(assigned.get(op.operation_id, manual)) for op in ops]
+        warnings = list(dict.fromkeys(note for note in notes if note))
+        icon = _warning_icon(diagrams, core, gui) if warnings else ""
+        markers = {note: icon + (f"<sup>{i}</sup>" if len(warnings) > 1 else "")
+                   for i, note in enumerate(warnings, 1)}
         rows = [
-            (tr("pdf_bend_number"), [f'<b style="color:{inks[op.bend_id]}">{n:02d}</b><br>{escape(op.operation_id)}' for n, op in zip(numbers, ops)]),
+            (tr("pdf_bend_number"), [
+                f'<b style="color:{inks[op.bend_id]}">{n:02d}</b>{markers.get(note, "")}<br>{escape(op.operation_id)}'
+                for n, op, note in zip(numbers, ops, notes)]),
             (tr("bend_direction"), [escape(direction(op.target_angle_deg)) for op in ops]),
             (tr("bend_angle"), [f"<b>{abs(op.target_angle_deg):.2f}°</b>" for op in ops]),
         ]
@@ -163,7 +207,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
             if options.includes("tool_details") and options.shows(kind):
                 rows.append((tr(kind), [
                     _profile(assigned.get(op.operation_id, manual), kind, n, diagrams, options,
-                             core, gui, colors, width) for n, op in zip(numbers, ops)]))
+                             core, gui, colors, width, codes[kind], legend) for n, op in zip(numbers, ops)]))
         segment_start = len(rows)
         kinds = [k for k in ("punch", "die") if options.shows(k)]
         for kind, (title, cells) in zip(kinds, segments):
@@ -189,6 +233,16 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
                 html += f'<td bgcolor="#ffffff" width="{(capacity-len(ops))*cell_pct:.3f}%"></td>'
             html += "</tr>"
         html += "</table>"
+        for note, marker in markers.items():
+            html += f'<p style="color:#634100">{marker} <b>{escape(note)}</b></p>'
+        for kind, prefix in (("punch", "P"), ("die", "D")):
+            entries = []
+            for code, (tool_id, name) in sorted(legend.items()):
+                if code.startswith(prefix):
+                    full = f"{name} ({tool_id})" if tool_id and name != tool_id else name
+                    entries.append(f'<b style="color:#105fb7">{code}</b> {escape(full)}')
+            if entries:
+                html += f'<p><b>{escape(tr(kind))}</b> &nbsp; ' + " &nbsp; · &nbsp; ".join(entries) + "</p>"
         if include_flange:
             html += f'<p class="muted">{escape(tr("pdf_flange_note"))}</p>'
         if any(gauges[n-1].endswith("*") for n in numbers):
