@@ -156,7 +156,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     for col, label in enumerate(cols):
                         item.setText(col, label)
                     flange = getattr(self.session, "local_flanges", {}).get(bend_id)
-                    length, _ = outside_dimension(self.session.fold_state, bend_id, flange)
+                    length, _ = outside_dimension(self.session.fold_state, bend_id, flange,
+                                                  panels=getattr(self.session, "panel_vertices_xy", None))
                     value = "—" if length is None else f"{length:.2f}"
                     item.setToolTip(5, f"F · {tr('flat_flange_mm')}  {cols[5]}\n"
                                        f"L · {tr('pdf_outside')}  {value} {tr('unit_mm')}")

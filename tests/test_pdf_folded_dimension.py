@@ -377,3 +377,45 @@ class FoldedDimensionTest(TestCase):
         doc = NS(Objects=[first,second,sketch])
         for obj in (second, sketch):
             self.assertEqual(resolve_selected_unfold(doc, [obj]), second.Name)
+
+    def test_flat_neighbour_dimension_stops_at_real_edge_in_both_poses(self):
+        from freecad.bendseq.core.kinematics2d.flange_geometry import local_flange, outside_dimension
+        from freecad.bendseq.ui.pdf_dimensions import flange_section
+        state, _, panels = _sheet(angle=-45., return_angle=45., pitch=7.61507440344452,
+                                  edge=17.15484465220045)
+        flange = local_flange(state, panels, "B01")
+        state.set_angle("B01", -45.)
+        length, ref = outside_dimension(state, "B01", flange, panels=panels)
+        self.assertEqual(length, 17.62)
+        for reverse in (False, True):
+            pose = compute_machine_pose(state, "B01", phase="BOTTOM", support_plane_zm=2.5,
+                                        reverse_axis=reverse, desired_midpoint_xm=-100.)
+            faces = build_sheet_preview_faces(state, panels, "B01", None, machine_placement=pose)
+            self.assertEqual(round(flange_section(faces, pose, ref, length)[1], 2), length)
+        # A missing strip of material cannot be crossed.
+        self.assertEqual(outside_dimension(state, "B01", flange,
+                                           panels=dict(panels, end=_rectangle(11.,17.))), (None,None))
+        state.set_angle("B02", 45.)
+        self.assertEqual(outside_dimension(state, "B01", flange, panels=panels)[0], 8.54)
+
+    def test_narrow_corner_relief_does_not_replace_return(self):
+        from freecad.bendseq.core.kinematics2d.flange_geometry import local_flange, outside_dimension
+        state, _, panels = _sheet(angle=90., pitch=19.30121661875452, return_angle=90.)
+        h = state.bends["B01"].bend_zone.half_width_mm
+        panels["center"] = ((-1.35,-12.5),(-h,-12.5),(-h,12.5),(-100.,12.5),
+                            (-100.,-11.),(-1.35,-11.))
+        flange = local_flange(state, panels, "B01")
+        self.assertEqual(flange.neighbour, "B02")
+        state.set_angle("B02", 90.)
+        state.set_angle("B01", 90.)
+        self.assertEqual(outside_dimension(state, "B01", flange, panels=panels)[0], 22.)
+
+    def test_stop_witness_tracks_material_not_high_finger_centre(self):
+        from freecad.bendseq.ui.pdf_dimensions import stop_section
+        state, _, panels = _sheet(angle=90., pitch=40., edge=55., return_angle=90.)
+        pose = compute_machine_pose(state, "B02", phase="APPROACH", support_plane_zm=2.5,
+                                    reverse_axis=True)
+        faces = build_sheet_preview_faces(state, panels, "B02", None, machine_placement=pose)
+        for distance, expected in ((15., .75), (17., 7.)):
+            gauge = PdfGauge(BackgaugePosition2D(distance, 7.), (-5., 5.))
+            self.assertAlmostEqual(stop_section(faces, gauge)[3], expected)

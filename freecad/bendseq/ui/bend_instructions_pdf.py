@@ -822,7 +822,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         else:
             stroke = 0.0
         state.set_angle(bid, operation.target_angle_deg)
-        folded_length, reference = outside_dimension(state, bid, flange) if include_flange else (None, None)
+        folded_length, reference = (outside_dimension(state, bid, flange, panels=session.panel_vertices_xy)
+                                    if include_flange else (None, None))
         folded_lengths.append(folded_length)
         if include_flange and is_debug_log_enabled():
             debug_event("PDF_FOLDED_EDGE_LENGTH", operation=operation.operation_id, length_mm=folded_length,
@@ -840,6 +841,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             folded_view = None
             if reference and placements and folded_length is not None:
                 folded_view = flange_section(after, placements[0], reference, folded_length)
+            if is_debug_log_enabled():
+                debug_event("PDF_DIMENSION_SECTIONS", operation=operation.operation_id,
+                            stop_section=bool(setup_view), folded_section=bool(folded_view),
+                            reverse_axis=reverse, neighbour_angle=(
+                                state.angles[flange.neighbour] if flange and flange.neighbour else None))
             if setup_view or folded_view:
                 dimension_name = f"smbs-dim-{index}.png"
                 diagrams.append((dimension_name, dimension_image(

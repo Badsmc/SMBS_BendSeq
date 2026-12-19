@@ -109,7 +109,14 @@ def local_flange(state, panels, bid, *, outline=()):
                 samples = [item for item in samples
                            if not item[4] and abs(item[0]-first[0]) <= EPS]
         if samples:
-            pitch, _, s, key, skew = min(samples, key=lambda item: (item[0], -item[1]))
+            # Compare sides by their representative reach. Tiny end reliefs
+            # must not outrank a uniform return on the other side. Weight by
+            # actual width, not vertex count. Keep ambiguous steps flagged.
+            half = sum(item[1] for item in samples) / 2
+            for pitch, span, s, key, skew in sorted(samples, key=lambda item: (item[0], -item[1])):
+                half -= span
+                if half <= EPS:
+                    break
             varying = skew or any(abs(p-pitch)>EPS or k != key or slope for p,_,_,k,slope in samples)
             if key is None and outline and not varying:
                 # The panel selects the section only. Measure to the first
@@ -149,18 +156,64 @@ def _corner(zone, angle):
     return zone.arc_start_offset(angle) + zone.outer_radius_mm*tan(radians(abs(angle))/2)
 
 
-def outside_dimension(state, bid, flange):
+def _through_flat(state, flange, panels):
+    """Follow a single material section through still-flat bend zones.
+
+    Distances are in the active panel frame. At zero rotation the two
+    panels share that frame. Stop at a cut or the next formed tangent.
+    """
+    nx, ny = flange.direction
+    x, y = flange.origin
+
+    def section(point):
+        dx, dy = point[0]-x, point[1]-y
+        return dx*ny-dy*nx, dx*nx+dy*ny
+
+    panel, key, end = flange.panel, flange.neighbour, flange.pitch
+    seen = set()
+    while key is not None and abs(state.angles[key]) < EPS:
+        if key in seen or not panels:
+            return None, None
+        seen.add(key)
+        bend = state.bends[key]
+        panel = bend.fixed_panel if panel == bend.moving_panel else bend.moving_panel
+        entry = end + bend.bend_zone.half_width_mm
+        path = [section(p) for p in panels.get(panel, ())]
+        hits = []
+        for a, b in zip(path, path[1:]+path[:1]):
+            (u, a0), (v, b0) = sorted((a, b))
+            if u <= 0 < v:
+                hits.append((a0-u*(b0-a0)/(v-u), abs(a0-b0) <= EPS))
+        hits.sort()
+        exits = [b for a,b in zip(hits[::2], hits[1::2]) if abs(a[0]-entry) <= EPS]
+        if len(exits) != 1 or not exits[0][1] or exits[0][0] <= entry+EPS:
+            return None, None
+        end = exits[0][0]
+        key = None
+        for other, adjacent in state.bends.items():
+            ref = adjacent.bend_zone
+            if other in seen or ref is None or panel not in (adjacent.fixed_panel, adjacent.moving_panel):
+                continue
+            (u, a), (v, b) = sorted(section(p) for p in ref.axis_xy)
+            if u <= 0 <= v and abs(a-b) <= EPS and abs(a-ref.half_width_mm-end) <= EPS:
+                key, end = other, a
+                break
+    return end, key
+
+
+def outside_dimension(state, bid, flange, *, panels=None):
     """Return post-operation length and both witnesses in the folded frame."""
     angle = state.angles[bid]
     if flange is None or flange.variable or not 0 < abs(angle) < 180:
         return None, None
     zone = state.bends[bid].bend_zone
     start = -_corner(zone, angle)
-    end = flange.pitch
+    end, key = _through_flat(state, flange, panels)
+    if end is None:
+        return None, None
     z = -zone.thickness_mm if angle > 0 else 0.
     end_z = z
-    if flange.neighbour is not None:
-        key = flange.neighbour
+    if key is not None:
         previous = state.angles[key]
         if not 0 < abs(previous) < 180:
             return None, None

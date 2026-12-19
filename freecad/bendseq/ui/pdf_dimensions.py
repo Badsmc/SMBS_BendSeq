@@ -12,7 +12,10 @@ def stop_section(faces, gauge):
                if (edge := gauge_rear_envelope_from_faces(faces, x)) is not None]
     if not samples:
         return None
-    _, station, z = max(samples)
+    reach, station, z = max(samples)
+    # The CAD stop Z is its face centre, often well above the sheet.
+    # Anchor the witness at the material only for a coincident S plane.
+    end_z = z if abs(reach - gauge.stop.s_mm) <= 1e-5 else gauge.stop.z_mm
     lines = [pair for face in faces for pair in face_segments(face, station)]
     if not lines:
         return None
@@ -21,7 +24,7 @@ def stop_section(faces, gauge):
                if a*b <= 0 and abs(b-a) > 1e-8]
     if heights:
         z = (min(heights) + max(heights)) / 2
-    return lines, gauge.stop.s_mm, z, gauge.stop.z_mm
+    return lines, gauge.stop.s_mm, z, end_z
 
 
 def flange_section(faces, placement, reference, length):
