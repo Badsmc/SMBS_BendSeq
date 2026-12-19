@@ -159,7 +159,10 @@ def backgauge_preview_mixin(_warn):
                         from ..core.kinematics2d.gauge_seating import lower_stop
                         offset = getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.)
                         stations = tuple(x + offset for x in local)
-                        seat = lower_stop(planes, stations, model, bounds)
+                        trials = []
+                        seat = lower_stop(planes, stations, model, bounds, trace=trials)
+                        _desktop_debug_event("BACKGAUGE_LOWER_PLANES", bend=bend_id,
+                                             stations_xm_mm=stations, trials=trials)
                         if seat:
                             result = seat[0], ""
                             self._backgauge_preview_cache[key] = result
@@ -169,6 +172,10 @@ def backgauge_preview_mixin(_warn):
                     requested_z = position.z_mm
                     previous = self._backgauge_preview_position(index - 1) if index > 0 else None
                     preferred = previous[0].z_mm if model.automatic and previous and previous[0] else position.z_mm
+                    if model.automatic and planes:
+                        # If the lower wall is blocked, do not skim the upper
+                        # wall with the very edge of the finger to retain old Z.
+                        preferred = requested_z
                     position, limited_note = self._limit_gauge_height(index, position, preferred, tooling=tooling)
                     note = " · ".join(filter(None, (note, limited_note)))
                     _desktop_debug_event(

@@ -1,5 +1,5 @@
 """Conservative lower stop planes for a formed, overhanging rear flange."""
-from math import isfinite
+from math import floor, isfinite
 
 from .backgauge_2d import BackgaugePosition2D
 from .gauge_motion_limits import bounded_gauge_height
@@ -61,23 +61,51 @@ def lower_planes(faces, stations, edges, min_depth, bounds):
     return tuple(result)
 
 
-def lower_stop(planes, stations, model, geometry):
+def _die_under_finger(outline, start, end):
+    """Clip the die perimeter to the finger footprint, including edge crossings.
+
+    A broad base below a narrow shoulder must not project the top of
+    the die across the entire base. Keep the full profile if malformed.
+    """
+    if len(outline) < 3 or not all(isfinite(v) for pt in outline for v in pt):
+        return outline
+    points = []
+    for (a, z), (b, w) in zip(outline, (*outline[1:], outline[0])):
+        if start <= a <= end:
+            points.append((a, z))
+        for x in (start, end):
+            if min(a,b) < x < max(a,b):
+                points.append((x, z + (w-z)*(x-a)/(b-a)))
+    return tuple(points)
+
+
+def lower_stop(planes, stations, model, geometry, *, trace=None):
     """Choose nearest accessible S, then centre the face on shared material."""
     if not planes or not model.automatic or model.edge_clearance_mm:
         return None
     bounds, span, outline, spans = geometry
     for s, lo, hi, limit in planes:
-        cap = min(model.z_max_mm, limit)
+        # Do not let two-decimal output round the finger into the overhang.
+        cap = min(model.z_max_mm, floor(limit*100)/100)
+        profile = _die_under_finger(outline, s+bounds[0], s+bounds[1])
+        if trace is not None:
+            trace.append(dict(s_mm=s, wall_z_mm=(lo,hi), max_center_z_mm=cap,
+                              die_top_under_finger_mm=max((z for _,z in profile), default=None),
+                              finger_z_bounds_mm=bounds[4:6], result="Z_TRAVEL"))
         if cap < model.z_min_mm:
             continue
         mid = (lo+hi)/2
         height = bounded_gauge_height(mid, mid, model.z_min_mm, cap,
             s_mm=s, stations=stations, gauge_bounds=bounds, face_z_span=span,
-            die_polygon=outline, die_spans=spans)
+            die_polygon=profile, die_spans=spans)
         if height.z_mm is None:
+            if trace is not None:
+                trace[-1]["result"] = "DIE_CLEARANCE" if height.overlaps_die else "Z_TRAVEL"
             continue
         z = height.z_mm
         a, b = max(lo,z+span[0]), min(hi,z+span[1])
+        if trace is not None:
+            trace[-1]["result"] = "CONTACT" if b-a > _EPS else "NO_FACE_OVERLAP"
         if b-a > _EPS:
             return BackgaugePosition2D(s,z), (a+b)/2
     return None

@@ -41,3 +41,13 @@ class CompactPDF(unittest.TestCase):
         sheets = list(_collision_layout(list("abcd"),700,960,doc))
         self.assertEqual([len(s) for s in sheets],[3,1])
         self.assertEqual([item[0] for s in sheets for item in s],list("abcd"))
+
+    def test_collision_image_does_not_squeeze_translated_text(self):
+        from freecad.bendseq.ui.bend_instructions_pdf import _finding_tables
+        hit = dict(operation="B07", phase="forming", angle_deg=90, component="P01",
+                   tool="punch", occ_overlap_volume_mm3=2.0728)
+        card, = _finding_tables([hit]*6, hit, "map.png", "Проверка пересечений",
+                                compact=True)
+        self.assertIn('<p align="center"><img', card)
+        self.assertNotIn('<td><img', card)
+        self.assertEqual(card.count('2.0728'),6)

@@ -623,17 +623,13 @@ def _finding_tables(group, hit, name, overlap_label, *, compact=False):
     sheets = []
     for start in range(0, len(group), 10):
         end = min(start+10, len(group))
-        if compact:
-            html = (f'<table width="100%" cellspacing="4"><tr><td width="48%">'
-                    f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
-                    f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
-                    f'<p class="muted">{escape(overlap_label)}</p></td>'
-                    f'<td><img width="440" height="198" src="{name}"></td></tr></table>')
-        else:
-            html = (f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
-                    f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
-                    f'<p align="center"><img width="640" height="288" src="{name}"></p>'
-                    f'<p class="muted">{escape(overlap_label)}</p>')
+        # Qt can collapse the first column of a nested percentage table
+        # beside a fixed-width bitmap. Keep all prose in full-width blocks.
+        image_width = 480 if compact else 640
+        html = (f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
+                f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
+                f'<p align="center"><img width="{image_width}" height="{image_width*9//20}" src="{name}"></p>'
+                f'<p class="muted">{escape(overlap_label)}</p>')
         html += (
                 f'<h2>{tr("pdf_findings")} {start+1}–{end} / {len(group)}</h2>'
                 f'<table cellspacing="0" cellpadding="5" width="100%"><tr><th>№</th><th>{tr("pdf_phase")}</th>'
@@ -667,7 +663,7 @@ def _collision_layout(cards, width, height, document):
         y, sheet = 0., []
         for html, size in zip(cards[start:start+count], group):
             h = size*scale + 10
-            sheet.append((html, (0, y, width, h), 900))
+            sheet.append((html, (0, y, width, h), 670 if count == 1 else 900))
             y += h + 2
         yield sheet
         start += count

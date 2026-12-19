@@ -62,3 +62,15 @@ class GaugeSeating(unittest.TestCase):
         self.model.edge_clearance_mm=0
         self.model.automatic=False
         self.assertIsNone(self.seat())
+
+    def test_stepped_die_uses_local_clearance(self):
+        # The top ends before the stop, but the wider base extends under it.
+        self.geometry = self.geometry[:2]+(((0,0),(13,0),(13,-5),(30,-5),(30,-50),(0,-50)),())
+        stop, _ = self.seat()
+        self.assertAlmostEqual(stop.s_mm,14.5)
+        self.assertGreaterEqual(stop.z_mm-7,-5)
+        self.assertLess(float(f"{stop.z_mm:.2f}")+7,12)
+
+    def test_slope_crosses_finger_footprint(self):
+        self.geometry = self.geometry[:2]+(((0,0),(14,0),(25,-11),(25,-50),(0,-50)),())
+        self.assertIsNone(self.seat())
