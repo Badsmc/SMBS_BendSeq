@@ -16,6 +16,8 @@ def stop_section(faces, gauge):
     # The CAD stop Z is its face centre, often well above the sheet.
     # Anchor the witness at the material only for a coincident S plane.
     end_z = z if abs(reach - gauge.stop.s_mm) <= 1e-5 else gauge.stop.z_mm
+    if getattr(gauge, "contact_z", None) is not None:
+        end_z = gauge.contact_z
     lines = [pair for face in faces for pair in face_segments(face, station)]
     if not lines:
         return None

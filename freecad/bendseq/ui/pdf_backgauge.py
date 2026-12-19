@@ -17,6 +17,7 @@ class PdfGauge:
     nominal: bool = True
     draw_cad: bool = False
     from_cad_setup: bool = False
+    contact_z: float | None = None
 
     def table_value(self):
         if self.stop is None:
@@ -117,6 +118,16 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
                 if stop is not None and isfinite(stop.s_mm) and stop.s_mm > 0 and (
                         not model.automatic or stop.s_mm - model.edge_clearance_mm > min_depth + 1e-5):
                     stations = tuple(workspace._gauge_stations_for_index(index))
+                    if model.automatic and not cad_note and stations:
+                        from ..core.kinematics2d.gauge_seating import lower_planes, lower_stop
+                        geometry = workspace._gauge_limit_geometry(index)
+                        edges = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
+                        planes = lower_planes(faces, stations, edges, min_depth, geometry[0])
+                        seat = lower_stop(planes, stations, model, geometry)
+                        if (seat and abs(seat[0].s_mm-stop.s_mm) <= 1e-5
+                                and abs(seat[0].z_mm-stop.z_mm) <= 1e-5):
+                            return PdfGauge(stop, stations, nominal=False, draw_cad=True,
+                                            from_cad_setup=True, contact_z=seat[1])
                     nominal = bool(cad_note) or not _contact_at_stations(
                         workspace, index, stop, stations, faces)
                     return PdfGauge(stop, stations, _clean_note(cad_note), nominal=nominal, draw_cad=True,

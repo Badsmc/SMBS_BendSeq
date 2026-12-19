@@ -185,7 +185,8 @@ def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_de
 
 
 def sequenced_gauge_envelopes(session, *, finger_count,
-                              reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0, x_limits=None):
+                              reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0, x_limits=None,
+                              lower_by_bend=None, gauge_bounds=()):
     """Calculate automatic stations and their rear envelopes for each bend."""
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
@@ -228,6 +229,10 @@ def sequenced_gauge_envelopes(session, *, finger_count,
             targets[bend_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))
+            if lower_by_bend is not None and gauge_bounds:
+                from .gauge_seating import lower_planes
+                lower_by_bend[bend_id] = lower_planes(
+                    faces, stations, targets[bend_id][1], zone.half_width_mm, gauge_bounds)
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             errors[bend_id] = str(exc)
         state.set_angle(bend_id, float(bend.angle_deg))
