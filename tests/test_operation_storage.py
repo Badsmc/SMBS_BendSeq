@@ -248,7 +248,18 @@ class ProjectPlan(TestCase):
                     panel._autosave_plan()
                     self.assertFalse(draft.exists())
                     panel._manual_orientation_overrides["B01"] = True
-                    panel._autosave_plan()
+                    panel._recovery_timer = Mock()
+                    observer = _SMBSFCStdSaveObserver(panel)
+                    observer.slotDeletedDocument(NS(Name="Other"))
+                    self.assertFalse(draft.exists())
+                    App.addDocumentObserver(observer)
+                    try:
+                        App.closeDocument(doc.Name)
+                    finally:
+                        App.removeDocumentObserver(observer)
+                    panel._recovery_timer.stop.assert_called_once()
+                    doc = App.openDocument(path)
+                    panel._activated_unfold = doc.Body_Unfold
                     self.assertTrue(draft.exists())
                     self.assertEqual(Path(path).read_bytes(), original)
                     self.assertIsNone(recovery.read(draft, "different revision"))

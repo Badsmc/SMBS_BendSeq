@@ -217,7 +217,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 from .plan_recovery import edit_key
                 self._recovery_key = edit_key(self)
                 self._recovery_ready = True
-                self._recovery_timer.start(2000)
+                self._recovery_timer.start(120_000)
             # Refresh native FreeCAD command availability once a real
             # SheetMetal part is committed, not on mere selection.
             Gui.updateGui()

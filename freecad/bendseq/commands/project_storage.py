@@ -82,7 +82,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             write_included_json(document, snapshot)
             return snapshot
 
-        def _autosave_plan(self):
+        def _autosave_plan(self, *, closing_document=None):
             if (not getattr(self, "_recovery_ready", False) or self.session is None
                     or self._task_progress_busy or self._staged_dnd_in_progress):
                 return
@@ -91,7 +91,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 key = recovery.edit_key(self)
                 if key == self._recovery_key:
                     return
-                doc = self._bound_smbs_document()
+                doc = closing_document if closing_document is not None else self._bound_smbs_document()
                 if self._activated_unfold.Document != doc:
                     return
                 path = recovery.location(doc, self._activated_unfold.Name)

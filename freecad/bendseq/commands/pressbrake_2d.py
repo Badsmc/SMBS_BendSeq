@@ -84,6 +84,22 @@ class _SMBSFCStdSaveObserver:
     def __init__(self, workspace):
         self._panel_ref = weakref.ref(workspace)
 
+    def slotDeletedDocument(self, document):
+        # FreeCAD closes documents before Qt's aboutToQuit. The source
+        # objects are still readable here, even if the viewer stays open.
+        panel = self._panel_ref()
+        if (panel is None or not getattr(panel, "_recovery_ready", False)
+                or document.Name != panel._smbs_document_name):
+            return
+        try:
+            panel._recovery_timer.stop()
+            panel._autosave_plan(closing_document=document)
+        except (RuntimeError, ReferenceError) as exc:
+            _warn("Recovery on document close failed: " + str(exc))
+        finally:
+            panel._recovery_ready = False
+            panel._smbs_allow_auto_embed = False
+
     def slotStartSaveDocument(self, document, filename):
         panel = self._panel_ref()
         if panel is None or panel.session is None:
