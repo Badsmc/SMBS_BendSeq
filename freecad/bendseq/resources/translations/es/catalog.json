@@ -1,4 +1,5 @@
 {
+  "recover_changed_solid": "Los datos del sólido 3D han cambiado. Los pliegues y contornos coinciden, pero los agujeros o recortes pueden variar. ¿Restaurar el plan y las herramientas para revisarlos? Compruebe las dimensiones y colisiones.",
   "activate_unfold": "Activar",
   "activate_unfold_tip": "Activar el desarrollo de SheetMetal seleccionado y restaurar el plan de plegado y las herramientas guardadas",
   "unfold_active": "Desarrollo activo · {name}",

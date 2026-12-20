@@ -77,9 +77,40 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
 
         def _write_embedded_smbs_json(self, document):
             """Stage a native included attachment without calling save()."""
-            from freecad.bendseq.integration.fcstd_session_store import (
-                build_snapshot, write_included_json,
-            )
+            from ..integration.fcstd_session_store import write_included_json
+            snapshot = self._plan_snapshot(document)
+            write_included_json(document, snapshot)
+            return snapshot
+
+        def _autosave_plan(self):
+            if (not getattr(self, "_recovery_ready", False) or self.session is None
+                    or self._task_progress_busy or self._staged_dnd_in_progress):
+                return
+            from . import plan_recovery as recovery
+            try:
+                key = recovery.edit_key(self)
+                if key == self._recovery_key:
+                    return
+                doc = self._bound_smbs_document()
+                if self._activated_unfold.Document != doc:
+                    return
+                path = recovery.location(doc, self._activated_unfold.Name)
+                if path is None:
+                    return
+                snapshot = self._plan_snapshot(doc)
+                recovery.save(path, snapshot, recovery.revision(doc))
+                self._recovery_key = key
+                self._recovery_error = None
+                _desktop_debug_event("PLAN_AUTOSAVED", document=doc.Name,
+                                     unfold=self._activated_unfold.Name)
+            except Exception as exc:
+                if getattr(self, "_recovery_error", None) != str(exc):
+                    self._recovery_error = str(exc)
+                    _desktop_debug_event("PLAN_AUTOSAVE_FAILED", error=str(exc))
+                    self.status.setText(tr("automatic_json_saving_is_unavailable", error=exc))
+
+        def _plan_snapshot(self, document):
+            from ..integration.fcstd_session_store import build_snapshot
 
             if document is None or (
                 str(getattr(document, "Name", ""))
@@ -124,7 +155,6 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             )
             from .operation_storage import capture
             snapshot["tooling"]["operations"] = capture(self)
-            write_included_json(document, snapshot)
             return snapshot
 
         def _restore_embedded_smbs_json(self, document):
@@ -135,13 +165,46 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             )
 
             payload = read_included_json(document)
+            from . import plan_recovery as recovery
+            from ..integration.fcstd_session_store import StaleGeometryError
+            if getattr(self, "_activated_unfold", None) is not None:
+                try:
+                    path = recovery.location(document, self._activated_unfold.Name)
+                    draft = recovery.read(path, recovery.revision(document))
+                except (ValueError, OSError, TypeError, KeyError) as exc:
+                    _desktop_debug_event("PLAN_RECOVERY_INVALID", error=str(exc))
+                    draft = None
+                if draft is not None and payload is not None:
+                    # Prefer an exact embedded match to an obsolete local draft.
+                    try:
+                        validate_restore(draft, self.session, document)
+                    except EmbeddedSessionError:
+                        try:
+                            validate_restore(payload, self.session, document)
+                        except EmbeddedSessionError:
+                            pass
+                        else:
+                            draft = None
+                if draft is not None:
+                    payload = draft
+                    _desktop_debug_event("PLAN_RECOVERY_FOUND", document=document.Name)
             if payload is None:
                 self._smbs_allow_auto_embed = True
                 self._embedded_diagnostics_history = None
                 return tr("no_saved_smbs_session_in_the_fcstd_file")
-            order, prefix = validate_restore(
-                payload, self.session, document
-            )
+            try:
+                order, prefix = validate_restore(payload, self.session, document)
+            except StaleGeometryError as exc:
+                if exc.changed != ("source_brep_sha256",):
+                    raise
+                from .workspace_runtime import _qt
+                box = _qt()[2].QMessageBox
+                if box.question(self, "PressBrakeSim", tr("recover_changed_solid"),
+                                box.Yes | box.No, box.No) != box.Yes:
+                    raise
+                order, prefix = validate_restore(payload, self.session, document,
+                                                 accept_brep_change=True)
+                _desktop_debug_event("PLAN_BREP_CHANGE_ACCEPTED", document=document.Name)
             self._smbs_allow_auto_embed = True
             if self.timer.isActive() or self.playing:
                 self._stop_timer()

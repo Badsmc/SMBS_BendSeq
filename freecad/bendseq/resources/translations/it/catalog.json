@@ -1,4 +1,5 @@
 {
+  "recover_changed_solid": "I dati del solido 3D sono cambiati. Pieghe e contorni coincidono, ma fori o tagli possono differire. Ripristinare piano e utensili per la verifica? Ricontrollare dimensioni e collisioni.",
   "activate_unfold": "Attiva",
   "activate_unfold_tip": "Attiva lo sviluppo SheetMetal selezionato e ripristina il piano di piegatura e gli utensili salvati",
   "unfold_active": "Sviluppo attivo · {name}",

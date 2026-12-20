@@ -1,4 +1,5 @@
 {
+  "recover_changed_solid": "De 3D-gegevens zijn gewijzigd. Buigingen en contouren komen overeen, maar gaten of uitsparingen kunnen verschillen. Plan en gereedschap herstellen voor controle? Controleer maten en botsingen opnieuw.",
   "activate_unfold": "Activeren",
   "activate_unfold_tip": "Activeer de geselecteerde SheetMetal-uitslag en herstel het opgeslagen buigplan en de gereedschappen",
   "unfold_active": "Actieve uitslag · {name}",

@@ -147,9 +147,12 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._last_tick_monotonic: float | None = None
     self._closing = False
     self._qt_is_valid = _qt_validity_check(QtCore)
+    self._recovery_ready = False
+    self._recovery_timer = QtCore.QTimer(self)
+    self._recovery_timer.timeout.connect(self._autosave_plan)
     self.timer = QtCore.QTimer(self)
     self.timer.setTimerType(QtCore.Qt.PreciseTimer)
-    self.timer.setInterval(25)  # 40 Hz Qt playback; one timer only
+    self.timer.setInterval(25)  # 40 Hz Qt playback
     self.timer.timeout.connect(self.advance)
 
 def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientation_column):

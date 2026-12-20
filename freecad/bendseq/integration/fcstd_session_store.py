@@ -612,7 +612,7 @@ def decode_snapshot(raw):
     return payload
 
 
-def validate_restore(snapshot, session, document):
+def validate_restore(snapshot, session, document, *, accept_brep_change=False):
     """Return validated order and prefix, or fail before any live mutation."""
     saved_hash = snapshot["geometry"]["sha256"]
     live = geometry_manifest(session, document)
@@ -620,7 +620,10 @@ def validate_restore(snapshot, session, document):
             and saved_hash != geometry_manifest(session, document, legacy_brep=True)["sha256"]):
         old = snapshot["geometry"]["data"]
         changed = sorted(k for k, v in live["data"].items() if old.get(k) != v)
-        raise StaleGeometryError("STALE_GEOMETRY: " + ", ".join(changed))
+        if not (accept_brep_change and changed == ["source_brep_sha256"]):
+            error = StaleGeometryError("STALE_GEOMETRY: " + ", ".join(changed))
+            error.changed = tuple(changed)
+            raise error
     saved = snapshot["order"]
     current = tuple(str(x) for x in session.canonical_order)
     if set(saved["bend_ids"]) != set(current) or len(saved["bend_ids"]) != len(current):

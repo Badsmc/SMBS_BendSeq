@@ -373,6 +373,8 @@ class _PreviewPanel:
                 _desktop_debug_event("WORKSPACE_CLOSE_STARTED", qt_state=self._qt_debug_state())
                 if self._playback_alive():
                     self.timer.stop()
+                self._recovery_timer.stop()
+                self._autosave_plan()
                 self._closing = True
                 job = getattr(self, "_screen_job", None)
                 if job is not None:

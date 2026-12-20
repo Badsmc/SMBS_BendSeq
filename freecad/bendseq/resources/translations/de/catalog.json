@@ -1,4 +1,5 @@
 {
+  "recover_changed_solid": "Die 3D-Körperdaten haben sich geändert. Biegungen und Konturen stimmen überein, Bohrungen oder Ausschnitte können abweichen. Plan und Werkzeuge zur Prüfung wiederherstellen? Maße und Kollisionen erneut prüfen.",
   "activate_unfold": "Aktivieren",
   "activate_unfold_tip": "Ausgewählte SheetMetal-Abwicklung aktivieren und gespeicherten Biegeplan und Werkzeuge wiederherstellen",
   "unfold_active": "Aktive Abwicklung · {name}",

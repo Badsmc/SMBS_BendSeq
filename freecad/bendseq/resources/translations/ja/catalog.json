@@ -1,4 +1,5 @@
 {
+  "recover_changed_solid": "3Dソリッドのデータが変わりました。曲げと輪郭は一致しますが、穴や切り欠きが異なる可能性があります。確認用に計画と金型を復元しますか？寸法と干渉を再確認してください。",
   "activate_unfold": "有効化",
   "activate_unfold_tip": "選択した SheetMetal 展開図を有効にし、保存済みの曲げ計画と金型を復元します",
   "unfold_active": "有効な展開図 · {name}",

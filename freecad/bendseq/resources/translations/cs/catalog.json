@@ -1,4 +1,5 @@
 {
+  "recover_changed_solid": "Data 3D tělesa se změnila. Ohyby a obrysy se shodují, ale otvory nebo výřezy se mohou lišit. Obnovit plán a nástroje ke kontrole? Znovu zkontrolujte rozměry a kolize.",
   "activate_unfold": "Aktivovat",
   "activate_unfold_tip": "Aktivovat vybraný rozvin plechu SheetMetal a obnovit uložený plán ohýbání a nástroje",
   "unfold_active": "Aktivní rozvin · {name}",

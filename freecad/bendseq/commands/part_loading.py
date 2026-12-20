@@ -68,6 +68,10 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
 
             # Retire all part-specific pages, not just the FAST chooser.
             # Failed loads above leave the existing workspace untouched.
+            if getattr(self, "_recovery_ready", False):
+                self._autosave_plan()
+                self._recovery_timer.stop()
+                self._recovery_ready = False
             retire_part_tasks(self)
             self._set_task_result("FAST", "idle", tr("search_has_not_run_for_this_part"))
             self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
@@ -208,6 +212,12 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             )
             self.check_result.setText(msg)
             self._update_task_progress()
+            if (self._activated_unfold is not None and self._smbs_allow_auto_embed
+                    and hasattr(self, "_recovery_timer")):
+                from .plan_recovery import edit_key
+                self._recovery_key = edit_key(self)
+                self._recovery_ready = True
+                self._recovery_timer.start(2000)
             # Refresh native FreeCAD command availability once a real
             # SheetMetal part is committed, not on mere selection.
             Gui.updateGui()

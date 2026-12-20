@@ -1,4 +1,5 @@
 {
+  "recover_changed_solid": "Os dados do sólido 3D mudaram. As dobras e os contornos coincidem, mas os furos ou recortes podem diferir. Restaurar o plano e as ferramentas para revisão? Verifique novamente as dimensões e colisões.",
   "activate_unfold": "Ativar",
   "activate_unfold_tip": "Ativar a planificação do SheetMetal selecionada e restaurar o plano de quinagem e as ferramentas guardadas",
   "unfold_active": "Planificação ativa · {name}",

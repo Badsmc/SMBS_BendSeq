@@ -236,8 +236,43 @@ class ProjectPlan(TestCase):
                 self.assertEqual(session.controller.operation_snapshot(), data["order"]["operation_steps"])
                 self.assertEqual(panel._operation_overrides["B02.1"].length_override_mm, 37.5)
                 self.assertEqual(panel._auto_plan[1]["B02.2"].punch.tool_id, "P")
+                from freecad.bendseq.commands import plan_recovery as recovery
+                panel._staged_dnd_in_progress = False
+                panel._operation_weights = {}
+                panel.retract_warning_checkbox.isChecked.return_value = False
+                panel._recovery_ready = True
+                panel._recovery_key = recovery.edit_key(panel)
+                with patch.object(recovery, "freecad_user_directory", return_value=Path(folder)):
+                    draft = recovery.location(doc, "Body_Unfold")
+                    original = Path(path).read_bytes()
+                    panel._autosave_plan()
+                    self.assertFalse(draft.exists())
+                    panel._manual_orientation_overrides["B01"] = True
+                    panel._autosave_plan()
+                    self.assertTrue(draft.exists())
+                    self.assertEqual(Path(path).read_bytes(), original)
+                    self.assertIsNone(recovery.read(draft, "different revision"))
+                    self.assertNotEqual(draft, recovery.location(doc, "Body_Unfold001"))
+                    panel._manual_orientation_overrides.clear()
+                    session.controller = StagedBendSequenceController(session.fold_state)
+                    session.reset_all_bends = session.controller.reset
+                    session.set_bend_order = session.controller.set_bend_order
+                    panel._restore_embedded_smbs_json(doc)
+                    self.assertEqual(panel._manual_orientation_overrides, {"B01": True})
+                    self.assertEqual(panel._operation_overrides["B02.1"].length_override_mm, 37.5)
+                    draft.write_bytes(b"bad")
+                    session.controller = StagedBendSequenceController(session.fold_state)
+                    session.reset_all_bends = session.controller.reset
+                    session.set_bend_order = session.controller.set_bend_order
+                    panel._restore_embedded_smbs_json(doc)
+                    self.assertEqual(panel._manual_orientation_overrides, {"B01": False})
                 doc.Source.Shape = Part.makeBox(52,25,1)
                 with self.assertRaisesRegex(store.StaleGeometryError, "source_brep_sha256"):
                     store.validate_restore(data, session, doc)
+                self.assertEqual(store.validate_restore(data, session, doc,
+                                 accept_brep_change=True)[0], order)
+                session.unfold_data.thickness_mm = 2
+                with self.assertRaises(store.StaleGeometryError):
+                    store.validate_restore(data, session, doc, accept_brep_change=True)
             finally:
                 App.closeDocument(doc.Name)
