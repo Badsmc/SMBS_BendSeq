@@ -157,9 +157,8 @@ class Timeline(TestCase):
         c.restore_operation_snapshot(snapshot)
         self.assertEqual(c.order, ("B02","B01"))
 
-    def test_prebend_editor_add_edit_and_remove(self):
+    def editor(self):
         import os
-        from unittest.mock import patch
         from freecad.bendseq.commands.staged_operations import staged_operations_mixin
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         try:
@@ -167,7 +166,7 @@ class Timeline(TestCase):
             core, gui, widgets = _qt()
         except ImportError as exc:
             self.skipTest(str(exc))
-        app = widgets.QApplication.instance() or widgets.QApplication([])
+        self.app = widgets.QApplication.instance() or widgets.QApplication([])
         dialogs = []
         updates = []
         mixin = staged_operations_mixin(core, widgets, lambda *a: False,
@@ -177,7 +176,8 @@ class Timeline(TestCase):
             def _playback_alive(self):
                 return True
 
-            def _on_staged_plan_changed(self, message):
+            def _on_staged_plan_changed(self, message, *, retained_tools):
+                self.retained = retained_tools
                 updates.append(message)
 
         panel = Panel()
@@ -187,6 +187,13 @@ class Timeline(TestCase):
         panel.status = widgets.QLabel(panel)
         panel.session.can_reorder = self.ctrl.can_reorder
         panel._operation_overrides["B01"] = ToolingSetup2D()
+
+        self.addCleanup(panel.close)
+        return panel, widgets, dialogs, updates
+
+    def test_prebend_editor_add_edit_and_remove(self):
+        from unittest.mock import patch
+        panel, widgets, dialogs, updates = self.editor()
 
         def apply(value, edit=None):
             panel._edit_prebend_dialog("B01", edit)
@@ -204,7 +211,98 @@ class Timeline(TestCase):
             self.assertTrue(panel._remove_prebend("B01",operation_id="B01.1"))
         self.assertEqual([op.target_angle_deg for op in self.ctrl.operation_steps], [60,90,-90])
         self.assertEqual(len(updates),4)
-        panel.close()
+
+    def test_editor_separates_first_pass_and_finish_in_four_bend_plan(self):
+        from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
+        bends = [NS(bend_id=bid, angle_deg=angle) for bid, angle in
+                 (("B01",91.), ("B02",91.), ("B03",-91.), ("B04",-91.))]
+        state = FoldState(NS(rooted=lambda _: bends, panels={}), "P0")
+        ctrl = self.ctrl = StagedBendSequenceController(state, order=("B01","B03","B02","B04"))
+        self.session.controller = ctrl
+        panel, widgets, dialogs, updates = self.editor()
+        panel._operation_overrides = {}
+        original = ToolingSetup2D(station_xm_mm=100.)
+        panel._tool_plan_key = lambda: "before"
+        panel._auto_plan = ("before", {"B01":original}, {"B04":original})
+        panel._edit_prebend_dialog("B01")
+        dialog = dialogs[-1]
+        angle = dialog.findChild(widgets.QDoubleSpinBox, "SMBS_PreBendAngle")
+        self.assertEqual(angle.value(),45.5)
+        from freecad.bendseq.commands.workspace_runtime import _qt
+        core, _, _ = _qt()
+        angle.setLocale(core.QLocale("ru_RU"))
+        angle.lineEdit().setText("32.75°")
+        angle.interpretText()
+        self.assertAlmostEqual(angle.value(),32.75)
+        finish = dialog.findChild(widgets.QSpinBox, "SMBS_FinishPosition")
+        first = dialog.findChild(widgets.QSpinBox, "SMBS_PreBendPosition")
+        finish.setValue(5)
+        first.setValue(2)
+        first.setValue(1)
+        preview = dialog.findChild(widgets.QListWidget, "SMBS_PreBendPlacement")
+        self.assertIn("32.75°", preview.item(0).text())
+        self.assertIn("B01.2", preview.item(4).text())
+        self.assertEqual(len(ctrl.operation_steps), 4)
+        dialog.findChild(widgets.QDialogButtonBox).accepted.emit()
+        self.assertEqual([op.operation_id for op in ctrl.operation_steps],
+                         ["B01.1","B03","B02","B04","B01.2"])
+        self.assertEqual(ctrl.operation_start_deg(4),32.75)
+        self.assertEqual(set(panel.retained), {"B01.1","B01.2"})
+        self.assertIsNot(panel.retained["B01.1"], panel.retained["B01.2"])
+        self.assertIs(panel.retained["B01.2"], original)
+
+    def test_edit_from_nonflat_row_cancel_and_negative_angle(self):
+        panel, widgets, dialogs, updates = self.editor()
+        c = self.ctrl
+        c.seek_staged_operation_start(1)
+        self.assertFalse(c.can_reorder())
+        panel._edit_prebend_dialog("B02")
+        dialogs[-1].reject()
+        self.assertEqual(c.active_index,1)
+        self.assertEqual(c.fold_state.angles["B01"],90.)
+        self.assertFalse(updates)
+        panel._edit_prebend_dialog("B02")
+        dialog = dialogs[-1]
+        angle = dialog.findChild(widgets.QDoubleSpinBox, "SMBS_PreBendAngle")
+        angle.lineEdit().setText(angle.prefix()+"35,25°")
+        angle.interpretText()
+        self.assertAlmostEqual(angle.value(),35.25)
+        dialog.findChild(widgets.QSpinBox, "SMBS_PreBendPosition").setValue(1)
+        dialog.findChild(widgets.QDialogButtonBox).accepted.emit()
+        self.assertEqual([op.target_angle_deg for op in c.operation_steps], [-35.25,90.,-90.])
+        self.assertEqual(c.active_index,0)
+        self.assertTrue(c.can_reorder())
+        c.seek_staged_operation_start(2)
+        panel._edit_prebend_dialog("B02", "B02.1")
+        dialog = dialogs[-1]
+        dialog.findChild(widgets.QDoubleSpinBox, "SMBS_PreBendAngle").setValue(42.)
+        dialog.findChild(widgets.QDialogButtonBox).accepted.emit()
+        self.assertEqual(c.operation_start_deg(2),-42.)
+
+    def test_staged_drop_from_selected_finish_and_rejected_move(self):
+        panel, widgets, dialogs, updates = self.editor()
+        from freecad.bendseq.commands.workspace_runtime import _qt
+        core, _, _ = _qt()
+        c = self.ctrl
+        self.add(35.)
+        c.seek_staged_operation_start(1)
+        panel._closing = False
+        panel._qt_is_valid = lambda obj: True
+        panel._populate_operations = lambda: None
+        panel.operations = widgets.QTreeWidget(panel)
+        def drop(ids):
+            panel.operations.clear()
+            for key in ids:
+                item = widgets.QTreeWidgetItem(panel.operations)
+                item.setData(0, int(core.Qt.UserRole)+1, key)
+            panel._apply_staged_drop()
+
+        drop(["B01.2","B01.1","B02"])
+        self.assertFalse(updates)
+        self.assertEqual(c.fold_state.angles["B01"],35.)
+        drop(["B01.1","B02","B01.2"])
+        self.assertEqual(c.operation_at(2).operation_id,"B01.2")
+        self.assertEqual(len(updates),1)
 
     def test_schedule_lists_segments_of_the_selected_pass(self):
         from freecad.bendseq.ui.bend_information import bend_rows

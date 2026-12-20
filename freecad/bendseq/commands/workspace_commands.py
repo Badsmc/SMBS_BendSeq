@@ -74,6 +74,18 @@ class PressBrake2DCommand:
         if mdi is None:
             raise RuntimeError("FreeCAD MDI area was not found")
 
+        # The sequence editor is an auxiliary MDI window. Opening the
+        # simulation controls must not take focus from the active drawing
+        # or native animation, even if FreeCAD creates a new document.
+        active = mdi.activeSubWindow()
+        try:
+            self._open(mdi, main, QtCore, QtWidgets, doc, selected, active)
+        finally:
+            if (active is not None and mdi.activeSubWindow() is not active
+                    and active in mdi.subWindowList()):
+                mdi.setActiveSubWindow(active)
+
+    def _open(self, mdi, main, QtCore, QtWidgets, doc, selected, active):
         name = "SMBS_PressBrake2D_Workspace"
         existing = next(
             (win for win in mdi.subWindowList() if win.objectName() == name),
@@ -99,9 +111,9 @@ class PressBrake2DCommand:
         if existing is not None:
             # A hidden-but-live MDI workspace can be brought back without
             # discarding the operator's unsaved order and per-operation poses.
-            if not existing.isVisible():
+            if active is None:
                 existing.show()
-            mdi.setActiveSubWindow(existing)
+                mdi.setActiveSubWindow(existing)
             if doc is not None and selected and not workspace._task_progress_busy:
                 try:
                     unfold = resolve_selected_unfold(doc, selected)
@@ -111,9 +123,9 @@ class PressBrake2DCommand:
                     source = (doc.Name, unfold)
                     if getattr(workspace, "_simulation_source", None) != source:
                         workspace.load_part(selection=selected, document=doc)
-            show_workspace_controls(workspace, tab=1)
-            viewer = workspace._preview_3d
-            if viewer._native and getattr(viewer, "_native_doc", None):
+            # Leave an in-progress specialist form (e.g. pre-bend) intact.
+            show_workspace_controls(workspace, tab=None if workspace._task_stack.currentIndex() >= 2 else 1)
+            if active is not None:
                 workspace._update_3d_preview(force=True)
             else:
                 workspace._open_coin_preview()
@@ -170,14 +182,18 @@ class PressBrake2DCommand:
         mdi.addSubWindow(window)
         window.resize(1000, 720)
         window.show()
-        mdi.setActiveSubWindow(window)
+        if active is None:
+            mdi.setActiveSubWindow(window)
         # A valid selected part must be loaded BEFORE handing the control
         # widgets to the native Tasks pane. Previously the empty-state
         # panel could appear first and remain visually blank on macOS.
         if doc is not None and selected:
             widget.load_part(selection=selected, document=doc)
         show_workspace_controls(widget, tab=1)
-        widget._open_coin_preview()
+        if active is None:
+            widget._open_coin_preview()
+        else:
+            widget._update_3d_preview(force=True)
 
 
 class LoadPartCommand:

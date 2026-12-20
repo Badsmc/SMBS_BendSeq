@@ -167,7 +167,7 @@ class TaskLifecycleTest(unittest.TestCase):
                    and n.name=="is_current_plan")
         controller=NS(operation_steps=("B01","B02"))
         session=NS(controller=controller,can_reorder=lambda:True)
-        workspace=NS(session=session,_playback_alive=lambda:True,_task_progress_busy=False)
+        workspace=NS(session=session,_playback_alive=lambda:True,_task_progress_busy=False, timer=NS(isActive=lambda:False), playing=False)
         ns={"self":workspace,"controller":controller,"source_steps":tuple(controller.operation_steps)}
         exec(compile(ast.Module(body=[guard],type_ignores=[]),"<prebend-guard>","exec"),ns)
         check=ns["is_current_plan"]
@@ -178,9 +178,9 @@ class TaskLifecycleTest(unittest.TestCase):
         workspace._task_progress_busy=True
         self.assertFalse(check())
         workspace._task_progress_busy=False
-        session.can_reorder=lambda:False
+        workspace.playing=True
         self.assertFalse(check())
-        session.can_reorder=lambda:True
+        workspace.playing=False
         session.controller=NS(operation_steps=("B01","B02"))
         self.assertFalse(check())
         workspace.session=None

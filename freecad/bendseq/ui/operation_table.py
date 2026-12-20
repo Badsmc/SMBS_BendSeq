@@ -67,9 +67,9 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             }[op.kind]
             return (
                 str(idx),
-                "{} · {} ({} → {})".format(
-                    op.operation_id, step_name, b.fixed_panel, b.moving_panel
-                ),
+                (f"{op.operation_id} · {step_name} {op.target_angle_deg:+.2f}°"
+                 if op.kind != "SINGLE" else
+                 f"{op.operation_id} · {step_name} ({b.fixed_panel} → {b.moving_panel})"),
                 "",  # 180° uses the native Qt check indicator.
                 "{:+.1f}°".format(b.angle_deg),
                 "{:+.1f}°".format(cur),
@@ -156,6 +156,9 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
                     item = self.operations.topLevelItem(idx - 1)
                     bend_id = bend.bend_id
+                    # Never let a drop turn an operation into a hidden child.
+                    if item.flags() & QtCore.Qt.ItemIsDropEnabled:
+                        item.setFlags(item.flags() & ~QtCore.Qt.ItemIsDropEnabled)
                     item.setData(0, QtCore.Qt.UserRole, bend_id)
                     op = self.session.controller.operation_at(idx - 1)
                     item.setData(0, int(QtCore.Qt.UserRole) + 1, op.operation_id)

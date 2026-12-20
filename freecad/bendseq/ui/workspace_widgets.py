@@ -188,7 +188,8 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                     or owner._staged_dnd_in_progress
                     or owner.timer.isActive()
                     or owner.playing
-                    or not owner.session.can_reorder()):
+                    or owner._task_progress_busy
+                    or not owner.session.controller.has_stages):
                 event.ignore()
                 return
             # Ignore selection/redraw events while Qt owns the

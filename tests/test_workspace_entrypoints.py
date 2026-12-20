@@ -62,3 +62,74 @@ class WorkspaceEntryTests(unittest.TestCase):
         dialog.setDocumentName.assert_called_once_with("Source")
         dialog.setAutoCloseOnTransactionChange.assert_called_once_with(False)
         dialog.setAutoCloseOnDeletedDocument.assert_called_once_with(True)
+
+    def test_simulation_toolbar_preserves_active_document_and_open_editor(self):
+        gui, mdi = Mock(), Mock()
+        gui.getMainWindow.return_value.findChild.return_value = mdi
+        workspace, shell, active = Mock(), Mock(), Mock()
+        workspace._closing = workspace._task_progress_busy = False
+        workspace._qt_is_valid.return_value = True
+        shell.objectName.return_value = "SMBS_PressBrake2D_Workspace"
+        shell.widget.return_value = workspace
+        mdi.subWindowList.return_value = [active, shell]
+        mdi.activeSubWindow.return_value = active
+        with patch.dict("sys.modules", {"FreeCADGui":gui}), patch.multiple(
+                workspace_commands, _qt=lambda:(Mock(),Mock(),Mock()),
+                _selection_snapshot=lambda:(None, []), is_debug_log_enabled=lambda:False,
+                show_workspace_controls=Mock()) as _:
+            for index in (0, 1, 2):
+                workspace._task_stack.currentIndex.return_value = index
+                workspace_commands.PressBrake2DCommand().Activated()
+                workspace_commands.show_workspace_controls.assert_called_with(
+                    workspace, tab=None if index==2 else 1)
+            mdi.setActiveSubWindow.assert_not_called()
+            workspace._open_coin_preview.assert_not_called()
+            workspace._viewer_tabs.setCurrentWidget.assert_not_called()
+            self.assertEqual(workspace._update_3d_preview.call_count,3)
+            # A native view can temporarily take focus when it gets recreated.
+            mdi.activeSubWindow.side_effect = [active, shell]
+            workspace_commands.PressBrake2DCommand().Activated()
+            mdi.setActiveSubWindow.assert_called_once_with(active)
+
+    def test_tabbed_mdi_keeps_drawing_on_first_open_and_animation_on_reuse(self):
+        import os
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        try:
+            core, gui, widgets = workspace_commands._qt()
+        except ImportError as exc:
+            self.skipTest(str(exc))
+        app = widgets.QApplication.instance() or widgets.QApplication([])
+        main = widgets.QMainWindow()
+        mdi = widgets.QMdiArea(main)
+        mdi.setViewMode(widgets.QMdiArea.TabbedView)
+        main.setCentralWidget(mdi)
+        main.show()
+        drawing = mdi.addSubWindow(widgets.QWidget())
+        drawing.show()
+        viewer = widgets.QWidget()
+        viewer._closing = False
+        viewer._qt_is_valid = lambda obj: True
+        viewer._task_stack = widgets.QStackedWidget(viewer)
+        viewer._task_stack.addWidget(widgets.QWidget())
+        viewer._open_coin_preview = Mock()
+        viewer._update_3d_preview = Mock()
+        host = NS(getMainWindow=lambda:main)
+        with patch.dict("sys.modules", {"FreeCADGui":host}), patch.object(
+                panel, "_PreviewPanel", return_value=viewer), patch.multiple(
+                workspace_commands, _selection_snapshot=lambda:(None, []),
+                is_debug_log_enabled=lambda:False, show_workspace_controls=Mock()):
+            command = workspace_commands.PressBrake2DCommand()
+            mdi.setActiveSubWindow(drawing)
+            command.Activated()
+            app.processEvents()
+            self.assertIs(mdi.activeSubWindow(),drawing)
+            animation = mdi.addSubWindow(widgets.QWidget())
+            animation.show()
+            mdi.setActiveSubWindow(animation)
+            command.Activated()
+            app.processEvents()
+            self.assertIs(mdi.activeSubWindow(),animation)
+            viewer._open_coin_preview.assert_not_called()
+            self.assertEqual(viewer._update_3d_preview.call_count,2)
+        viewer._closing = True
+        main.close()
