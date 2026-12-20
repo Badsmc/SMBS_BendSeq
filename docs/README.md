@@ -16,9 +16,9 @@
 
 | Guide | Contents |
 | --- | --- |
-| [Development and releases](DEVELOPMENT.md) | Branches, checks and release workflow |
-| [Native package and acceptance](NATIVE_PACKAGE_MIGRATION.md) | Architecture, data migration, testing and rollback |
-| [Native Tasks lifecycle](NATIVE_TASKS_LIFETIME.md) | Task ownership and window behavior |
-| [Shared machine pose](MACHINE_POSE_SINGLE_SOURCE.md) | Placement used by search and simulation |
-| [Addon Index preparation](ADDON_INDEX_SUBMISSION.md) | Dependencies and remaining publication steps |
+| [Development and releases](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/DEVELOPMENT.md) | Branches, checks and release workflow |
+| [Native package and acceptance](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/NATIVE_PACKAGE_MIGRATION.md) | Architecture, data migration, testing and rollback |
+| [Native Tasks lifecycle](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/NATIVE_TASKS_LIFETIME.md) | Task ownership and window behavior |
+| [Shared machine pose](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/MACHINE_POSE_SINGLE_SOURCE.md) | Placement used by search and simulation |
+| [Addon Index preparation](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/ADDON_INDEX_SUBMISSION.md) | Dependencies and remaining publication steps |
 | [CAD provenance](ASSET_PROVENANCE.md) | Author-confirmed model inventory and licensing |

@@ -2,6 +2,13 @@
 
 ## 0.2.3 — 2026-12-20
 
+- Activate a SheetMetal unfold separately from simulation. Edit pre-bends and finishing passes in the sequence.
+- Configure timed local backups and backups on close or part changes.
+- Short punches can move to a clamp with the die, workpiece and backgauge fingers.
+- Compact PDF layouts retain operation diagrams and warnings. Table rows activate on click.
+- Rotated parts and pre-bends retain the specified sheet thickness.
+- Development tools and tests stay in Dev-0.2.3. CI runs its pinned suite against the release.
+
 - Tasks shows the active document, unfold and plan state. Local backups are distinct from FCStd saves.
 - Automatic CAD backgauge placement supports an explicit rear edge or accessible lower plane per operation. An unavailable pinned plane suppresses the stop reading.
 - Backgauge preview keeps up to 128 cached positions. The save observer updates its baseline after native save completion.

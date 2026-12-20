@@ -66,18 +66,6 @@ def _face_axis_intervals(polygon, xmin, xmax, reference_z,
     return tuple(spans)
 
 
-def _face_axis_slice(polygon, xmin, xmax, reference_z, excluded_height,
-                     tolerance=1e-5):
-    """Legacy local-crossing diagnostic; NOT a reason to discard a plan."""
-    spans = _face_axis_intervals(
-        polygon, xmin, xmax, reference_z, excluded_height, tolerance,
-    )
-    if spans:
-        left, right, z = spans[0]
-        return (left + right) * 0.5, z
-    return None
-
-
 def _dominant_panel_axis_intrusion(polygon, xmin, xmax, reference_z,
                                    excluded_height, *, span_fraction=0.65):
     """Find only a broad intrusion, spanning >=65% of active tool length.

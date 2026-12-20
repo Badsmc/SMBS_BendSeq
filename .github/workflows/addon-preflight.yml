@@ -1,54 +1,39 @@
 name: Addon preflight
-
 on:
   push:
-    branches: [main, develop, 'feature/**', 'refactor/**', 'fix/**']
+    branches: [main, develop]
   pull_request:
-    branches: [main, develop, 'feature/**', 'refactor/**', 'fix/**']
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  headless:
+  release:
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: false
       matrix:
         python: ['3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Inspect runtime dependencies and manifest
-        run: python scripts/addon_preflight.py
-      - name: Check generated Qt translation source
-        run: python scripts/build_qt_translations.py --check
-      - name: Guard unchanged core and FCStd session algorithms
-        run: python scripts/check_core_migration.py
-      - name: Compile all Python sources
-        run: python -m compileall -q freecad scripts tests Init.py InitGui.py
-      - name: Run headless regression tests
-        run: python -m unittest discover -s tests -v
-
-  qt-translations:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Qt Linguist development tool
-        run: sudo apt-get update && sudo apt-get install -y qt6-l10n-tools
-      - name: Compile and validate native Qt catalog
-        run: python3 scripts/build_qt_translations.py --check --compile --lrelease /usr/lib/qt6/bin/lrelease
-      - name: Validate compiled catalog exists
-        # The QM binary varies across lrelease/Qt toolchain versions.
-        # Source catalog consistency is already verified by --check above.
-        run: test -s freecad/bendseq/resources/translations/BendSeq_ru.qm
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BendSeq-Qt-translations
-          path: freecad/bendseq/resources/translations/BendSeq_ru.qm
-          if-no-files-found: error
+      - name: Check release archive before loading external tests
+        run: |
+          git archive --format=zip -o "$RUNNER_TEMP/addon.zip" HEAD
+          unzip -tq "$RUNNER_TEMP/addon.zip"
+          unzip -Z1 "$RUNNER_TEMP/addon.zip" > "$RUNNER_TEMP/files"
+          if grep -E '^(tests|tools|scripts|\.github)/|\.(ts|pyc|gitkeep)$' "$RUNNER_TEMP/files"; then exit 1; fi
+          python -m compileall -q freecad Init.py InitGui.py
+      - name: Run the pinned Dev-0.2.3 suite against the release
+        env:
+          SUITE: 85d17c317990c9f22a75c4a36a3626a08af05a76
+        run: |
+          git fetch --no-tags --depth=1 origin "$SUITE"
+          git restore --source="$SUITE" --worktree -- tests scripts
+          python scripts/addon_preflight.py
+          python -m unittest discover -s tests -v

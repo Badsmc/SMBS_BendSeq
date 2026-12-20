@@ -40,10 +40,6 @@ def _vec_normalize(v: Point3D, eps: float = 1e-12) -> Point3D:
     return (v[0] / n, v[1] / n, v[2] / n)
 
 
-def _vec_dot(a: Point3D, b: Point3D) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
 def _vec_cross(a: Point3D, b: Point3D) -> Point3D:
     return (
         a[1] * b[2] - a[2] * b[1],

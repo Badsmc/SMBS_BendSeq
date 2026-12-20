@@ -90,8 +90,6 @@ from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import (
     WorkpiecePlacement3D,
     Matrix3x3,
     Point3D,
-    _mat_mult,
-    _mat_vec,
 )
 from freecad.bendseq.core.kinematics2d.workpiece_transfer_3d import Transfer3D, build_transfer_3d
 
