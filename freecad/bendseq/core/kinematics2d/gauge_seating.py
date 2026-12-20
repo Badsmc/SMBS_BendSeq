@@ -79,6 +79,10 @@ def _die_under_finger(outline, start, end):
     return tuple(points)
 
 
+def matching_planes(planes, face):
+    return tuple(p for p in planes if face and all(abs(a-b) <= 1e-5 for a,b in zip(p[:3], face)))
+
+
 def lower_stop(planes, stations, model, geometry, *, trace=None):
     """Choose nearest accessible S, then centre the face on shared material."""
     if not planes or not model.automatic or model.edge_clearance_mm:

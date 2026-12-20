@@ -1,4 +1,12 @@
 {
+  "stop_surface": "突き当て面",
+  "stop_edge": "後端",
+  "stop_unavailable": "面を使用できません",
+  "plan_new": "新規プラン",
+  "plan_file": "FCStd 内",
+  "plan_backup": "ローカルコピー",
+  "plan_changed": "変更済み",
+  "plan_error": "プランを確認",
   "recover_changed_solid": "3Dソリッドのデータが変わりました。曲げと輪郭は一致しますが、穴や切り欠きが異なる可能性があります。確認用に計画と金型を復元しますか？寸法と干渉を再確認してください。",
   "recovery_copies": "曲げ計画のローカルバックアップ",
   "autosave_plan": "終了時と部品切り替え時に自動保存",

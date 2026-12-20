@@ -253,7 +253,7 @@ def _validate_backgauge_settings(data, canonical):
         model = BackgaugeModel2D.from_dict(data)
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise EmbeddedSessionError("Invalid FCStd backgauge: " + str(exc)) from exc
-    if set(model.positions) - set(canonical):
+    if (set(model.positions) | set(model.surfaces)) - set(canonical):
         raise EmbeddedSessionError("FCStd backgauge has unknown bend IDs")
     return model.to_dict()
 

@@ -107,6 +107,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 snapshot = self._plan_snapshot(doc)
                 recovery.save(path, snapshot, recovery.revision(doc))
                 self._recovery_key = key
+                self._plan_origin = "plan_backup"
                 self._recovery_error = None
                 _desktop_debug_event("PLAN_AUTOSAVED", document=doc.Name,
                                      unfold=self._activated_unfold.Name)
@@ -172,6 +173,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             )
 
             payload = read_included_json(document)
+            self._plan_origin = "plan_file" if payload is not None else "plan_new"
             from . import plan_recovery as recovery
             from ..integration.fcstd_session_store import StaleGeometryError
             if getattr(self, "_activated_unfold", None) is not None:
@@ -194,6 +196,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                             draft = None
                 if draft is not None:
                     payload = draft
+                    self._plan_origin = "plan_backup"
                     _desktop_debug_event("PLAN_RECOVERY_FOUND", document=document.Name)
             if payload is None:
                 self._smbs_allow_auto_embed = True

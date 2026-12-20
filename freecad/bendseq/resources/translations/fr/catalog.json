@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Surface de butée",
+  "stop_edge": "Bord arrière",
+  "stop_unavailable": "Surface indisponible",
+  "plan_new": "Nouveau plan",
+  "plan_file": "Dans FCStd",
+  "plan_backup": "Copie locale",
+  "plan_changed": "Modifié",
+  "plan_error": "Vérifier le plan",
   "recover_changed_solid": "Les données du solide 3D ont changé. Les plis et contours correspondent, mais les trous ou découpes peuvent différer. Restaurer le plan et les outils pour examen ? Revérifiez les dimensions et les collisions.",
   "recovery_copies": "Copies locales du plan de pliage",
   "autosave_plan": "Enregistrer automatiquement à la fermeture et au changement de pièce",

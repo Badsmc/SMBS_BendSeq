@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Superficie di battuta",
+  "stop_edge": "Bordo posteriore",
+  "stop_unavailable": "Superficie non disponibile",
+  "plan_new": "Nuovo piano",
+  "plan_file": "In FCStd",
+  "plan_backup": "Copia locale",
+  "plan_changed": "Modificato",
+  "plan_error": "Verificare il piano",
   "recover_changed_solid": "I dati del solido 3D sono cambiati. Pieghe e contorni coincidono, ma fori o tagli possono differire. Ripristinare piano e utensili per la verifica? Ricontrollare dimensioni e collisioni.",
   "recovery_copies": "Copie locali del piano di piegatura",
   "autosave_plan": "Salva automaticamente alla chiusura e al cambio pezzo",

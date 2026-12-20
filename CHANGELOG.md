@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.2.3 — 2026-12-18
+## 0.2.3 — 2026-12-20
 
-Development preview on `Dev-0.2.3`.
+- Tasks shows the active document, unfold and plan state. Local backups are distinct from FCStd saves.
+- Automatic CAD backgauge placement supports an explicit rear edge or accessible lower plane per operation. An unavailable pinned plane suppresses the stop reading.
+- Backgauge preview keeps up to 128 cached positions. The save observer updates its baseline after native save completion.
 
 - **F** measures the local flat flange to the edge or the next bend axis. Adjacent bends are measured over their shared span. The die support check uses the same flat dimension.
 - **S** is the backgauge setting for the incoming shape. A star means contact is unconfirmed. The gauge can be on the opposite side from the dimensioned flange.

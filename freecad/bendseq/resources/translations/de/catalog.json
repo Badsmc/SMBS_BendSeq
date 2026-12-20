@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Anschlagfläche",
+  "stop_edge": "Hinterkante",
+  "stop_unavailable": "Fläche nicht verfügbar",
+  "plan_new": "Neuer Plan",
+  "plan_file": "In FCStd",
+  "plan_backup": "Lokale Kopie",
+  "plan_changed": "Geändert",
+  "plan_error": "Plan prüfen",
   "recover_changed_solid": "Die 3D-Körperdaten haben sich geändert. Biegungen und Konturen stimmen überein, Bohrungen oder Ausschnitte können abweichen. Plan und Werkzeuge zur Prüfung wiederherstellen? Maße und Kollisionen erneut prüfen.",
   "recovery_copies": "Lokale Biegeplankopien",
   "autosave_plan": "Beim Schließen und Teilewechsel automatisch speichern",

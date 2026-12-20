@@ -109,6 +109,7 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
     min_depth = getattr(getattr(bend, "bend_zone", None), "half_width_mm", 0.)
     cad = bool(model is not None and model.cad_geometry_enabled)
     cad_note = ""
+    face = getattr(model, "surfaces", {}).get(getattr(operation, "operation_id", operation.bend_id))
     if cad:
         try:
             preview = workspace._backgauge_preview_position(index)
@@ -122,6 +123,9 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
                         geometry = workspace._gauge_limit_geometry(index)
                         edges = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
                         planes = lower_planes(faces, stations, edges, min_depth, geometry[0])
+                        if face is not None:
+                            from ..core.kinematics2d.gauge_seating import matching_planes
+                            planes = matching_planes(planes, face)
                         seat = lower_stop(planes, stations, model, geometry)
                         if (seat and abs(seat[0].s_mm-stop.s_mm) <= 1e-5
                                 and abs(seat[0].z_mm-stop.z_mm) <= 1e-5):
@@ -133,6 +137,9 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
                                     from_cad_setup=True)
         except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
             cad_note = tr("gauge_limit_geometry_unavailable", error=str(exc))
+
+    if face is not None:
+        return PdfGauge(note=cad_note or tr("stop_unavailable"))
 
     if model is not None and not model.automatic and (
             not model.part_label or model.part_label == workspace.session.part_label):

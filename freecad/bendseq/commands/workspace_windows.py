@@ -303,6 +303,34 @@ def show_workspace_controls(workspace, tab=None):
     header.setObjectName("SMBS_TaskSection")
     header.setContentsMargins(OUTER_MARGIN, SECTION_GAP, OUTER_MARGIN, 0)
     layout.addWidget(header)
+    from .plan_recovery import plan_status
+    indicator = QtWidgets.QLabel(form)
+    indicator.setObjectName("SMBS_PlanStatus")
+    indicator.setTextFormat(QtCore.Qt.PlainText)
+    indicator.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+    indicator.setContentsMargins(OUTER_MARGIN, 0, OUTER_MARGIN, 0)
+    layout.addWidget(indicator)
+
+    def refresh_plan():
+        try:
+            obj = getattr(workspace, "_activated_unfold", None)
+            if obj is None:
+                indicator.hide()
+                return
+            name = "{} / {}".format(obj.Document.Label, obj.Label)
+            state = tr(plan_status(workspace))
+            value = state + " · " + name
+            indicator.setToolTip(value)
+            indicator.setText(indicator.fontMetrics().elidedText(
+                value, QtCore.Qt.ElideMiddle, max(1, indicator.contentsRect().width())))
+            indicator.show()
+        except (RuntimeError, ReferenceError, AttributeError):
+            indicator.hide()
+
+    timer = QtCore.QTimer(indicator)
+    timer.timeout.connect(refresh_plan)
+    timer.start(2000)
+    QtCore.QTimer.singleShot(0, refresh_plan)
     layout.addWidget(workspace._task_stack)
     workspace._task_section_label = header
 

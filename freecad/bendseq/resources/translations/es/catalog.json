@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Superficie de tope",
+  "stop_edge": "Borde trasero",
+  "stop_unavailable": "Superficie no disponible",
+  "plan_new": "Plan nuevo",
+  "plan_file": "En FCStd",
+  "plan_backup": "Copia local",
+  "plan_changed": "Modificado",
+  "plan_error": "Revisar plan",
   "recover_changed_solid": "Los datos del sólido 3D han cambiado. Los pliegues y contornos coinciden, pero los agujeros o recortes pueden variar. ¿Restaurar el plan y las herramientas para revisarlos? Compruebe las dimensiones y colisiones.",
   "recovery_copies": "Copias locales del plan de plegado",
   "autosave_plan": "Guardar automáticamente al cerrar y cambiar de pieza",

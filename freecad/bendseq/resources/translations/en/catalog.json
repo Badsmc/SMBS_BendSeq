@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Stop surface",
+  "stop_edge": "Rear edge",
+  "stop_unavailable": "Surface unavailable",
+  "plan_new": "New plan",
+  "plan_file": "In FCStd",
+  "plan_backup": "Local backup",
+  "plan_changed": "Modified",
+  "plan_error": "Check plan",
   "recover_changed_solid": "The 3D solid record changed. Bends and panel outlines match, but holes or cutouts may differ. Restore the plan and tooling for review? Recheck dimensions and collisions before use.",
   "recovery_copies": "Local bend plan backups",
   "autosave_plan": "Autosave on close and when switching parts",

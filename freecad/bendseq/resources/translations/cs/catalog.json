@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Plocha dorazu",
+  "stop_edge": "Zadní hrana",
+  "stop_unavailable": "Plocha není dostupná",
+  "plan_new": "Nový plán",
+  "plan_file": "V FCStd",
+  "plan_backup": "Místní kopie",
+  "plan_changed": "Změněno",
+  "plan_error": "Zkontrolovat plán",
   "recover_changed_solid": "Data 3D tělesa se změnila. Ohyby a obrysy se shodují, ale otvory nebo výřezy se mohou lišit. Obnovit plán a nástroje ke kontrole? Znovu zkontrolujte rozměry a kolize.",
   "recovery_copies": "Místní kopie plánu ohýbání",
   "autosave_plan": "Automaticky uložit při zavření a změně dílu",

@@ -108,6 +108,7 @@ class _SMBSFCStdSaveObserver:
             getattr(panel, "_smbs_document_name", "")
         ):
             return
+        panel._pending_embed = None
         if not getattr(panel, "_smbs_allow_auto_embed", False):
             reason = getattr(panel, "_smbs_auto_embed_error", "")
             if reason:
@@ -117,11 +118,24 @@ class _SMBSFCStdSaveObserver:
             return
         try:
             panel._write_embedded_smbs_json(document)
+            if getattr(panel, "_recovery_ready", False):
+                from .plan_recovery import edit_key
+                panel._pending_embed = (document.Name, str(filename), edit_key(panel))
         except Exception as exc:
+            panel._recovery_error = str(exc)
             # Never corrupt or abort the user's CAD document save.
             message = tr("smbs_json_was_not_embedded_in_the_fcstd", error=exc)
             _error(message + "\n" + traceback.format_exc())
             panel.status.setText(message)
+
+    def slotFinishSaveDocument(self, document, filename):
+        panel = self._panel_ref()
+        pending = getattr(panel, "_pending_embed", None)
+        if pending and pending[:2] == (document.Name, str(filename)):
+            panel._pending_embed = None
+            panel._recovery_key = pending[2]
+            panel._plan_origin = "plan_file"
+            panel._recovery_error = None
 
 
 def get_runtime_git_info() -> dict:

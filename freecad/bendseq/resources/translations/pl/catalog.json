@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Powierzchnia oporowa",
+  "stop_edge": "Tylna krawędź",
+  "stop_unavailable": "Powierzchnia niedostępna",
+  "plan_new": "Nowy plan",
+  "plan_file": "W FCStd",
+  "plan_backup": "Kopia lokalna",
+  "plan_changed": "Zmieniono",
+  "plan_error": "Sprawdź plan",
   "recover_changed_solid": "Zmieniono dane bryły 3D. Gięcia i kontury są zgodne, ale otwory lub wycięcia mogą się różnić. Przywrócić plan i narzędzia do kontroli? Sprawdź ponownie wymiary i kolizje.",
   "recovery_copies": "Lokalne kopie planu gięcia",
   "autosave_plan": "Automatyczny zapis przy zamykaniu i zmianie części",

@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Aanslagvlak",
+  "stop_edge": "Achterrand",
+  "stop_unavailable": "Vlak niet beschikbaar",
+  "plan_new": "Nieuw plan",
+  "plan_file": "In FCStd",
+  "plan_backup": "Lokale kopie",
+  "plan_changed": "Gewijzigd",
+  "plan_error": "Plan controleren",
   "recover_changed_solid": "De 3D-gegevens zijn gewijzigd. Buigingen en contouren komen overeen, maar gaten of uitsparingen kunnen verschillen. Plan en gereedschap herstellen voor controle? Controleer maten en botsingen opnieuw.",
   "recovery_copies": "Lokale kopieën van het buigplan",
   "autosave_plan": "Automatisch opslaan bij sluiten en wisselen van onderdeel",

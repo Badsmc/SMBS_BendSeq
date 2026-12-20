@@ -130,6 +130,23 @@ def backgauge_preview_mixin(_warn):
             from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugePosition2D
             return BackgaugePosition2D(position.s_mm, result.z_mm), note
 
+        def _remember_stop(self, key, result):
+            cache = self._backgauge_preview_cache
+            if len(cache) >= 128 and key not in cache:
+                cache.pop(next(iter(cache)))
+            cache[key] = result
+            return result
+
+        def _available_stop_faces(self, index):
+            from ..core.kinematics2d.gauge_seating import lower_stop
+            geometry = self._gauge_limit_geometry(index)
+            local, _, planes = self._gauge_target_section(
+                self._effective_operation_orientation_map(), index, None, geometry[0])
+            offset = getattr(self._gauge_tooling(index), "station_xm_mm", 0.)
+            stations = tuple(x + offset for x in local)
+            return tuple(dict.fromkeys(p[:3] for p in planes
+                         if lower_stop((p,), stations, self.backgauge_model, geometry)))
+
         def _backgauge_preview_position(self, index, tooling=None):
             """Shared setup position of the CAD stop face for the table and viewer."""
             model, session = self.backgauge_model, self.session
@@ -168,6 +185,10 @@ def backgauge_preview_mixin(_warn):
                 if model.automatic:
                     local, envelopes, planes = self._gauge_target_section(
                         orientations, index, tooling, bounds[0])
+                    from ..core.kinematics2d.gauge_seating import matching_planes
+                    face = getattr(model, "surfaces", {}).get(step.operation_id)
+                    if face is not None:
+                        planes = matching_planes(planes, face)
                     if planes:
                         from ..core.kinematics2d.gauge_seating import lower_stop
                         offset = getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.)
@@ -178,8 +199,9 @@ def backgauge_preview_mixin(_warn):
                                              stations_xm_mm=stations, trials=trials)
                         if seat:
                             result = seat[0], ""
-                            self._backgauge_preview_cache[key] = result
-                            return result
+                            return self._remember_stop(key, result)
+                    if face:
+                        return self._remember_stop(key, (None, tr("stop_unavailable")))
                 key_id = step.operation_id if step.operation_id in model.positions else bend_id
                 position, note = visual_gauge_target(model, key_id, envelopes, translate=tr)
                 if position is not None:
@@ -205,8 +227,7 @@ def backgauge_preview_mixin(_warn):
                     bend_id, exc,
                 ))
                 result = None
-            self._backgauge_preview_cache[key] = result
-            return result
+            return self._remember_stop(key, result)
 
         def _coin_backgauge_positions(self, index, *, at_collision=False, tooling=None):
             """Read the existing machine setup and feed the Coin CAD fingers."""

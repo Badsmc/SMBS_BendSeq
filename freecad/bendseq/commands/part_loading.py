@@ -175,6 +175,9 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._update_tooling_status_label()
             from ..integration.fcstd_session_store import StaleGeometryError
             restore_message = ""
+            self._recovery_error = None
+            self._plan_origin = "plan_new"
+            self._pending_embed = None
             self._restore_warning = ""
             try:
                 restore_message = self._restore_embedded_smbs_json(doc)

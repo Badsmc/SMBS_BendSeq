@@ -9,7 +9,7 @@ The existing Stage B polygon-contact oracle performs the actual overlap tests.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from typing import Any, Mapping, Optional
 
@@ -48,7 +48,19 @@ class BackgaugeModel2D:
     z_max_mm: float = 20.0
     fixed_spacing_mm: float = 0.0
 
+    # Missing = automatic, empty tuple = rear edge, otherwise (S, low Z, high Z).
+    surfaces: Mapping[str, tuple] = field(default_factory=dict)
+
     def __post_init__(self):
+        if not isinstance(self.surfaces, Mapping) or (self.surfaces and not (self.automatic and self.cad_geometry_enabled)):
+            raise ValueError("Surface selection requires automatic CAD positioning")
+        for key, face in self.surfaces.items():
+            if (not isinstance(key, str) or not key or not isinstance(face, (tuple, list))
+                    or len(face) not in (0, 3)
+                    or any(type(v) not in (int, float) or not isfinite(v) for v in face)
+                    or face and (face[0] <= 0 or face[1] >= face[2])):
+                raise ValueError("Invalid stop surface")
+        object.__setattr__(self, "surfaces", {k: tuple(v) for k,v in self.surfaces.items()})
         if (isinstance(self.fixed_spacing_mm, bool) or
                 not isinstance(self.fixed_spacing_mm, (int, float)) or
                 not isfinite(self.fixed_spacing_mm) or self.fixed_spacing_mm < 0):
@@ -203,6 +215,7 @@ class BackgaugeModel2D:
             "positions": {bid: p.to_dict() for bid, p in self.positions.items()},
             "part_label": self.part_label,
             "automatic": self.automatic,
+            **({"surfaces": {k: list(v) for k,v in self.surfaces.items()}} if self.surfaces else {}),
             "edge_clearance_mm": float(self.edge_clearance_mm),
             "initial_feed_preview_mm": float(self.initial_feed_preview_mm),
             "cad_geometry_enabled": self.cad_geometry_enabled,
@@ -236,6 +249,7 @@ class BackgaugeModel2D:
                 for bid, p in positions.items()
             },
             part_label=str(data.get("part_label", "")),
+            surfaces=data.get("surfaces", {}),
             automatic=data.get("automatic", False),
             edge_clearance_mm=float(data.get("edge_clearance_mm", 0.0)),
             initial_feed_preview_mm=float(data.get("initial_feed_preview_mm", 0.0)),

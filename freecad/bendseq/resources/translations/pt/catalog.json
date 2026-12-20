@@ -1,4 +1,12 @@
 {
+  "stop_surface": "Superfície de encosto",
+  "stop_edge": "Borda traseira",
+  "stop_unavailable": "Superfície indisponível",
+  "plan_new": "Novo plano",
+  "plan_file": "Em FCStd",
+  "plan_backup": "Cópia local",
+  "plan_changed": "Alterado",
+  "plan_error": "Verificar plano",
   "recover_changed_solid": "Os dados do sólido 3D mudaram. As dobras e os contornos coincidem, mas os furos ou recortes podem diferir. Restaurar o plano e as ferramentas para revisão? Verifique novamente as dimensões e colisões.",
   "recovery_copies": "Cópias locais do plano de quinagem",
   "autosave_plan": "Guardar automaticamente ao fechar e mudar de peça",

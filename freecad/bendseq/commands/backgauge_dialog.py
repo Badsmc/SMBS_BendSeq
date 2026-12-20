@@ -148,15 +148,22 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
     dims.addRow(tr("reference_width_s_center_position"), width)
     dims.addRow(tr("reference_height_z_without_geometry"), height)
     layout.addLayout(dims)
-    table = click_only_rows(W.QTableWidget(0, 3, dlg), QtCore)
+    table = click_only_rows(W.QTableWidget(0, 4, dlg), QtCore)
     table.setObjectName("SMBS_BackgaugeTargets")
-    table.setHorizontalHeaderLabels((tr("bend"), tr("s_center_mm"), tr("z_center_mm")))
+    table.setHorizontalHeaderLabels((tr("bend"), tr("s_center_mm"), tr("z_center_mm"), tr("stop_surface")))
     table.horizontalHeader().setStretchLastSection(True)
     table.setColumnWidth(0, 100)
     table.setColumnWidth(1, 160)
     layout.addWidget(table, 1)
-    table.setEnabled(not auto.isChecked())
-    auto.toggled.connect(lambda enabled: table.setEnabled(not enabled))
+    def columns(automatic):
+        table.setColumnHidden(1, automatic)
+        table.setColumnHidden(2, automatic)
+        table.setColumnHidden(3, not automatic)
+
+    columns(auto.isChecked())
+    auto.toggled.connect(columns)
+    selectors = {}
+
     session = workspace.session
     steps = tuple(session.controller.operation_steps) if session else ()
     bends = {step.operation_id: step.bend_id for step in steps}
@@ -172,6 +179,24 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
             (2, str(point.z_mm) if point else ""),
         ):
             table.setItem(row, col, W.QTableWidgetItem(value))
+        combo = W.QComboBox(table)
+        combo.addItem("Auto")
+        combo.addItem(tr("stop_edge"))
+        options = [None, ()]
+        if model and model.automatic and model.cad_geometry_enabled:
+            try:
+                for face in workspace._available_stop_faces(row):
+                    options.append(face)
+                    combo.addItem("S {:g} · Z {:g} … {:g} mm".format(*face))
+            except (ValueError, KeyError, TypeError, RuntimeError, AttributeError, OSError) as exc:
+                combo.setToolTip(str(exc))
+        selected = getattr(model, "surfaces", {}).get(bid)
+        if selected not in options:
+            options.append(selected)
+            combo.addItem(tr("stop_unavailable"))
+        combo.setCurrentIndex(options.index(selected))
+        selectors[bid] = combo, options
+        table.setCellWidget(row, 3, combo)
     if not bends:
         warning = W.QLabel(tr("load_the_part_before_setting_coordinates"))
         layout.addWidget(warning)
@@ -239,6 +264,8 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
                 width_s_mm=float(width.value()),
                 height_z_mm=float(height.value()),
                 positions=targets,
+                surfaces={k: opts[c.currentIndex()] for k, (c, opts) in selectors.items()
+                          if auto.isChecked() and c.currentIndex() > 0},
                 part_label=workspace.session.part_label,
                 automatic=auto.isChecked(),
                 edge_clearance_mm=float(clearance.value()),
@@ -272,7 +299,7 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
                 return
         workspace.backgauge_model = new_model
         workspace._backgauge_settings.setValue(
-            "backgauge/config_json", json.dumps(new_model.to_dict())
+            "backgauge/config_json", json.dumps({k: v for k,v in new_model.to_dict().items() if k != "surfaces"})
         )
         workspace._backgauge_settings.setValue("backgauge/enabled", True)
         workspace.status.setText(

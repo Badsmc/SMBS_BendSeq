@@ -1,4 +1,12 @@
 {
+  "stop_surface": "挡料面",
+  "stop_edge": "后缘",
+  "stop_unavailable": "挡料面不可用",
+  "plan_new": "新方案",
+  "plan_file": "已存入 FCStd",
+  "plan_backup": "本地备份",
+  "plan_changed": "已修改",
+  "plan_error": "检查方案",
   "recover_changed_solid": "三维实体数据已更改。折弯和轮廓一致，但孔或切口可能不同。是否恢复方案和模具以供检查？请重新检查尺寸和碰撞。",
   "recovery_copies": "折弯方案本地备份",
   "autosave_plan": "关闭或切换零件时自动保存",
