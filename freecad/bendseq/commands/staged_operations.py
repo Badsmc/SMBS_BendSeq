@@ -64,6 +64,8 @@ def _remap_passes(panel, before, bend_id, removed=None, automatic=None):
     if len(old) == 1 and new[0] in panel._operation_overrides:
         panel._operation_overrides[new[0]] = copy(panel._operation_overrides[new[0]])
     model = panel.backgauge_model
+    if getattr(model, "surfaces", None):
+        panel.backgauge_model = replace(model, surfaces=move(model.surfaces))
     if model is not None and not model.automatic and (
             not model.part_label or model.part_label == panel.session.part_label):
         positions = dict(model.positions)

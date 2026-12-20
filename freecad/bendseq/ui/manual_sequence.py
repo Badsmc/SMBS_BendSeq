@@ -18,30 +18,89 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
                 self.status.setText(tr("load_a_sheetmetal_unfold_first"))
                 return
             if not self._manual_selection_enabled:
-                self._toggle_manual_order(True)
+                self._start_sequence_selection()
             else:
                 self._viewer_tabs.setCurrentWidget(self._flat_view)
                 self._draw_flat_pattern(reset_camera=False)
             show_workspace_controls(self, tab=1)
 
-        def _toggle_manual_order(self, enabled):
-            if enabled and self.session is not None and self.session.controller.has_stages:
+        def _start_sequence_selection(self):
+            """Start with an empty selection and one full-angle pass per bend."""
+            from ..commands.staged_operations import _remap_passes
+            from ..core.kinematics2d.staged_bends import BendOperation
+
+            session = self.session
+            ctrl = session.controller
+            self._stop_timer()
+            before = ctrl.operation_steps
+            self._sequence_backup = (
+                session, tuple(session.bend_order), ctrl.operation_snapshot(),
+                list(self._manual_sequence_prefix), getattr(self, "_auto_plan", None), self.backgauge_model,
+                dict(self._operation_overrides), dict(self._manual_orientation_overrides),
+                dict(self._manual_operation_orientation_overrides),
+                set(self._fast_advisory_orientation_keys),
+                self._manual_orientation_order, dict(self._manual_orientation_by_bend),
+            )
+            session.reset_all_bends()
+            ctrl.restore_operation_snapshot([
+                BendOperation(bid, bid, ctrl.target_for(bid)).to_dict()
+                for bid in session.canonical_order
+            ])
+            for step in before:
+                if step.kind == "FINISH":
+                    _remap_passes(self, before, step.bend_id)
+            session.active_bend_index = ctrl.active_index
+            self.press_cycle = None
+            self._auto_plan = None
+            self._manual_sequence_prefix = []
+            self._preview_only_planar_order = None
+            self._manual_orientation_order = ()
+            self._manual_orientation_by_bend = {}
+            self._fast_advisory_orientation_keys.clear()
+            self._latest_mesh_collision = None
+            self._embedded_diagnostics_history = None
+            self._machine_pose_fault = None
+            self._machine_gauge_envelope_cache = None
+            self._ergonomic_loading_cache_key = None
+            self._set_collision_views(())
+            self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
+            self._viewer_tabs.setCurrentWidget(self._flat_view)
+            self._manual_selection_enabled = True
+            if not self._apply_manual_order(()):
+                self._cancel_sequence_selection()
                 self._close_sequence_edit_controls()
-                self.status.setText(tr("for_a_staged_bend_reorder_operations_by_dragging_table"))
                 return
-            if enabled and self.session is None:
-                self._manual_selection_enabled = False
-                self.status.setText(tr("load_a_sheetmetal_unfold_first"))
-                return
-            self._manual_selection_enabled = bool(enabled)
-            if enabled:
-                self._manual_preview_unverified = False
-                self._manual_preview_notice.hide()
-                self._stop_timer()
-                self.session.reset_all_bends()
-                self._viewer_tabs.setCurrentWidget(self._flat_view)
-                self._draw_flat_pattern(reset_camera=True)
+            self._open_sequence_edit_controls()
             self._update_manual_hint()
+
+        def _cancel_sequence_selection(self):
+            backup = getattr(self, "_sequence_backup", None)
+            if not backup or backup[0] is not self.session:
+                return
+            (session, order, steps, prefix, automatic, self.backgauge_model,
+             self._operation_overrides, self._manual_orientation_overrides,
+             self._manual_operation_orientation_overrides, self._fast_advisory_orientation_keys,
+             orientation_order, orientation_map) = backup
+            self._stop_timer()
+            session.reset_all_bends()
+            session.set_bend_order(order)
+            session.controller.restore_operation_snapshot(steps)
+            self._manual_selection_enabled = False
+            self.press_cycle = None
+            self._machine_gauge_envelope_cache = None
+            self._backgauge_preview_cache.clear()
+            self._ergonomic_loading_cache_key = None
+            self._manual_preview_unverified = session.controller.has_stages
+            if self._manual_preview_unverified:
+                self._manual_preview_notice.setText(tr("prebend_finish_kinematic_simulation_sequence_collision_check_not_performed"))
+            self._manual_preview_notice.setVisible(self._manual_preview_unverified)
+            self.status.setText(tr("manual_preview_collisions_unchecked"))
+            self._auto_plan = automatic
+            self._manual_orientation_order = orientation_order
+            self._manual_orientation_by_bend = orientation_map
+            self._manual_sequence_prefix = prefix
+            self._sync_manual_order_input()
+            self._populate_operations()
 
         def _update_manual_hint(self):
             """Compact status instead of an instructional text panel."""

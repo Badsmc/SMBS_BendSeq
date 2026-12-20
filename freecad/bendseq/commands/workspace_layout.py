@@ -451,6 +451,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                                 self.play_btn, self.next_step_btn)
 
             def close_sequence_edit_controls():
+                self._sequence_backup = None
                 # Only lightweight widget state, safe during FAST commit.
                 self._manual_selection_enabled = False
                 edit_controls.hide()
@@ -464,32 +465,28 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
 
             def finish_sequence(*, cancel):
                 if self.session is not None and cancel:
-                    self._apply_manual_order(self._sequence_before_edit)
-                    self._manual_sequence_prefix = list(self._prefix_before_edit)
-                    self._sync_manual_order_input()
+                    self._cancel_sequence_selection()
                 close_sequence_edit_controls()
                 if self.session is not None:
                     self._configure_for_active_bend()
                     self._draw_flat_pattern(reset_camera=False)
 
+            def open_sequence_edit_controls():
+                edit_controls.show()
+                select_lines.setAccessibleName(tr("apply_bend_sequence"))
+                set_action_icon(select_lines, "btn_apply.svg")
+                select_lines.setToolTip(tr("apply_bend_sequence"))
+                for button in playback_buttons:
+                    button.hide()
+                self._update_operations_visual_state()
+
+            self._open_sequence_edit_controls = open_sequence_edit_controls
+
             def toggle_sequence():
-                if self.session is None:
-                    self.activate_manual_mode()
-                elif self.session.controller.has_stages:
-                    self.status.setText(tr("for_a_staged_bend_reorder_operations_by_dragging_table"))
-                elif not edit_controls.isHidden():
+                if not edit_controls.isHidden():
                     finish_sequence(cancel=False)
                 else:
-                    self._sequence_before_edit = list(self.session.bend_order)
-                    self._prefix_before_edit = list(self._manual_sequence_prefix)
                     self.activate_manual_mode()
-                    edit_controls.show()
-                    select_lines.setAccessibleName(tr("apply_bend_sequence"))
-                    set_action_icon(select_lines, "btn_apply.svg")
-                    select_lines.setToolTip(tr("apply_bend_sequence"))
-                    for button in playback_buttons:
-                        button.hide()
-                    self._update_operations_visual_state()
 
             select_lines.clicked.connect(toggle_sequence)
             cancel_edit.clicked.connect(lambda: finish_sequence(cancel=True))
