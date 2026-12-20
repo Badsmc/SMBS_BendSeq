@@ -26,44 +26,6 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             auto = plan[2 if playback else 1] if plan else {}
             return {**auto, **self._operation_overrides} if self._operation_overrides else auto
 
-        def _station_tools(self, *, playback=False):
-            """Add temporary station placements without saving them as user overrides."""
-            from dataclasses import replace
-            from math import dist
-            from ..core.kinematics2d.virtual_segments import fixed_station, layout, punch_station, stationed_punch
-            assigned = self._operation_tools(playback=playback)
-            base = self.tooling_setup
-            if not (base.punch and base.die and self.session):
-                return assigned
-            clamps = self._virtual_clamps()
-            if not clamps.centres_mm:
-                return assigned
-            steps = self.session.controller.operation_steps
-            key = (id(self.session), tuple(steps), clamps, id(base), id(base.punch), id(base.die),
-                   base.length_override_mm, base.die_length_override_mm, base.visible,
-                   base.match_active_bend_length, base.tool_assembly, base.punch_section_offsets_xm,
-                   base.die_section_offsets_xm)
-            if getattr(self, "_station_key", None) != key:
-                defaults = {}
-                native = (None if base.match_active_bend_length else
-                          fixed_station(base, getattr(base.punch, "length_mm", None), clamps))
-                for step in steps:
-                    if native is not None:
-                        if native is not base:
-                            defaults[step.operation_id] = native
-                        continue
-                    length = base.length_override_mm or dist(*self.session.fold_state.bends[step.bend_id].axis_xyz)
-                    if not punch_station(length, clamps):
-                        continue
-                    x, upper, valid = stationed_punch(base.punch, length, clamps)
-                    lower = layout(base.die, base.die_length_override_mm or length, punch=False)
-                    defaults[step.operation_id] = replace(
-                        base, station_xm_mm=x, active_bend_length_mm=length,
-                        virtual_segments=(upper, lower), station_unsupported=not valid)
-                self._station_defaults = defaults
-                self._station_key = key
-            return {**self._station_defaults, **assigned}
-
         def _edit_operation_tooling(self, op):
             if self.session is None or self.timer.isActive() or self._task_progress_busy:
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
@@ -106,9 +68,6 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             if self._mesh_collision_index is not None or hits:
                 self._collision_display_active = False
             self._mesh_collision_index = None
-            self._operation_checks = {}
-            self._check_order = tuple(self.session.bend_order)
-            self._check_gauge = getattr(self, "backgauge_model", None)
             self._mesh_collision_hits = tuple(hits)
             self._collision_preview_tools = preview_tools or {}
             self._mesh_collision_identity = self._mesh_preview_identity()
@@ -191,17 +150,13 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 nonlocal latest_collision
                 latest_collision = (hit, component, tool, common)
 
-            tools = self._station_tools()
-            previous = getattr(self, "_operation_checks", {})
-            if getattr(self, "_mesh_collision_identity", None) != self._mesh_preview_identity():
-                previous = {}
             report = yield from mesh_steps(
                 self.session, cycle,
                 tuple(step.operation_id for step in operations),
                 budget_seconds=default_budget,
                 min_overlap_mm3=default_overlap,
                 progress=progress, on_collision=capture_collision,
-                operation_tools=tools, virtual_clamps=self._virtual_clamps(),
+                operation_tools=self._operation_tools(), virtual_clamps=self._virtual_clamps(),
             )
             yield None  # Deliver any cancellation queued during the last CAD call.
             job.before_commit()
@@ -211,12 +166,6 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 tuple(report["findings"])
                 + tuple({**hit, "conditional": True} for hit in report["conditional_findings"])
             )
-            from ..ui.operation_checks import mesh_verdicts
-            self._operation_checks = mesh_verdicts(report, tools)
-            for op in report.get("unassigned", ()):
-                if op in previous and previous[op][0] != "clear":
-                    self._operation_checks[op] = previous[op]
-            self._update_operations_visual_state()
             if self._mesh_collision_hits:
                 self._collision_display_active = False
                 self._show_next_mesh_collision()
@@ -225,10 +174,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             hits = len(report["findings"])
             conditional = len(report["conditional_findings"])
             unresolved = len(report["unresolved"])
-            proposals = [op for op in report["completed"] if getattr(tools.get(op), "preview_clamp_minimum", 0)]
             if hits:
                 state, summary = "error", tr("confirmed_collisions", count=hits)
-            elif report["pending"] or unresolved or proposals:
+            elif report["pending"] or unresolved:
                 state, summary = "warning", tr("the_check_is_incomplete")
             elif conditional:
                 state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
@@ -254,14 +202,11 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 checked=len(report["completed"]), total=len(operations),
                 seconds=report["elapsed_seconds"],
             )
-            for op in proposals:
-                details += "\n" + op + " · " + tr("single_clamp_preview", count=tools[op].preview_clamp_minimum)
             if report["pending"]:
                 details += "\n" + tr("remaining", order=", ".join(report["pending"]))
                 reason = report["reason"]
                 if reason == "UNASSIGNED_TOOLING":
-                    reason = "\n".join(op + " · " + self._operation_checks[op][1]
-                                       for op in report["unassigned"])
+                    reason = tr("auto_tooling_failed") + " " + ", ".join(report["unassigned"])
                 details += "\n" + (tr("time_limit_reached") if reason == "TIME_BUDGET" else reason)
             self._set_task_result("Mesh", state, summary, details, "\n".join(findings))
             self._mesh_task_result_identity = self._mesh_collision_identity

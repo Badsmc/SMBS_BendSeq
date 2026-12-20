@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from freecad.bendseq.commands import workspace_diagnostics, task_status
+from freecad.bendseq.commands.workspace_layout import workspace_layout_mixin
 from freecad.bendseq.commands.part_loading import part_loading_mixin
 from freecad.bendseq.commands.staged_operations import staged_operations_mixin
 from freecad.bendseq.commands.loading_orientation import loading_orientation_mixin
@@ -21,6 +22,14 @@ class WorkspaceEditing(unittest.TestCase):
         self.assertIs(panel.session, session)
         retire.assert_not_called()
         panel.status.setText.assert_called_once_with("Select a part")
+
+    def test_compact_columns_restore(self):
+        panel = workspace_layout_mixin(None, None, None, None)()
+        panel.operations = Mock()
+        for width, hidden in ((589, True), (590, False)):
+            panel._apply_context_width(width)
+            for column in (3, 4, 5, 6):
+                panel.operations.setColumnHidden.assert_any_call(column, hidden)
 
     def test_disabled_diagnostics_and_search_need_no_widgets(self):
         panel = workspace_diagnostics.workspace_diagnostics_mixin(None, None, None, __file__, Mock(), Mock())()

@@ -68,10 +68,6 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
 
             # Retire all part-specific pages, not just the FAST chooser.
             # Failed loads above leave the existing workspace untouched.
-            if getattr(self, "_recovery_ready", False):
-                self._autosave_plan()
-                self._recovery_timer.stop()
-                self._recovery_ready = False
             retire_part_tasks(self)
             self._set_task_result("FAST", "idle", tr("search_has_not_run_for_this_part"))
             self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
@@ -84,23 +80,10 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self.tooling_setup.set_tool_assembly(None)
             self.tooling_setup.set_match_active_bend_length(True)
             self._close_tool_assembly_report()
-            if self.session is not None:
-                # A new unfold without a plan starts with the same defaults as
-                # a fresh workspace, never the previous project's stored tools.
-                from ..core.kinematics2d.tooling_25d import ToolingSetup2D
-                self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
-                self._auto_select_default_tooling()
-                self._refresh_tooling_combos()
-                self.backgauge_model = self._default_backgauge
-                self._operation_weights = self._default_operation_weights.copy()
-                self.retract_warning_checkbox.setChecked(False)
-                self._close_sequence_edit_controls()
-            self._activated_unfold = None
             self._simulation_source = None
             if prepared_session is None:
                 unfold = resolve_selected_unfold(doc, selection)
                 self._simulation_source = (doc.Name, unfold)
-                self._activated_unfold = doc.getObject(unfold)
             self._release_part_results()
             self.session = new_session
             # A saved project may override these defaults during restoration below.
@@ -175,10 +158,6 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._update_tooling_status_label()
             from ..integration.fcstd_session_store import StaleGeometryError
             restore_message = ""
-            self._recovery_error = None
-            self._plan_origin = "plan_new"
-            self._pending_embed = None
-            self._restore_warning = ""
             try:
                 restore_message = self._restore_embedded_smbs_json(doc)
             except StaleGeometryError as exc:
@@ -201,27 +180,17 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 restore_message = (tr("could_not_read_json", error=exc)
                                    + tr("automatic_json_saving_is_unavailable", error=exc))
                 self._smbs_allow_auto_embed = False
-                self._restore_warning = restore_message
             self._sync_manual_order_input()
             try:
                 self._register_embedded_smbs_observer()
             except Exception as exc:
                 _warn("SMBS save observer not registered: " + str(exc))
-                issue = tr("automatic_json_saving_is_unavailable", error=exc)
-                restore_message += issue
-                self._restore_warning += issue
+                restore_message += tr("automatic_json_saving_is_unavailable", error=exc)
             self.status.setText(
                 msg + (" | " + restore_message if restore_message else "")
             )
             self.check_result.setText(msg)
             self._update_task_progress()
-            if (self._activated_unfold is not None and self._smbs_allow_auto_embed
-                    and hasattr(self, "_recovery_timer")):
-                from .plan_recovery import edit_key
-                self._recovery_key = edit_key(self)
-                self._recovery_ready = True
-                from ..ui.workbench_preferences import recovery_settings
-                self.apply_recovery_settings(*recovery_settings())
             # Refresh native FreeCAD command availability once a real
             # SheetMetal part is committed, not on mere selection.
             Gui.updateGui()

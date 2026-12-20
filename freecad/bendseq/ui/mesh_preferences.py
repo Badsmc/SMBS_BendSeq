@@ -100,51 +100,27 @@ class CollisionPreferences:
     """Localize the native preference page when FreeCAD opens it."""
 
     def __init__(self):
+        import FreeCADGui as Gui
+        from pathlib import Path
         from .localization import tr
-        from .preference_layout import group, note, row, scroll_page
         from ..commands.workspace_runtime import _qt
 
+        path = Path(__file__).resolve().parents[1] / "resources" / "panels" / "MeshPreferences.ui"
+        self.form = Gui.PySideUic.loadUi(str(path))
+        self.form.setWindowTitle(tr("collision_check"))
+        self.form.meshGroup.setTitle(tr("collision_defaults"))
+        self.form.budgetLabel.setText(tr("time_limit_s"))
+        self.form.overlapLabel.setText(tr("minimum_penetration_volume_mm"))
         self._core, _, qt = _qt()
-        self.form, layout = scroll_page(qt, tr("collision_check"))
-        _, form = group(qt, layout, tr("collision_defaults"))
-        shared = qt.QLabel(tr("collision_check") + " · " + tr("auto_tooling"))
-        shared.setWordWrap(True)
-        form.addRow(shared)
-        self.form.budget = qt.QSpinBox()
-        self.form.budget.setObjectName("budget")
-        self.form.budget.setRange(1, 3600)
-        row(qt, form, "time_limit_s", self.form.budget)
-        self.form.overlap = qt.QDoubleSpinBox()
-        self.form.overlap.setObjectName("overlap")
-        self.form.overlap.setDecimals(6)
-        self.form.overlap.setRange(0.000001, 1000.)
-        self.form.overlap.setSingleStep(0.0001)
-        row(qt, form, "minimum_penetration_volume_mm", self.form.overlap)
-
-        tooling_group, form = group(qt, layout, tr("auto_tooling"))
-        caption = note(qt, "shortfall_per_side")
-        caption.setToolTip(tr("sets_the_virtual_punch_and_die_length_to_the"))
-        form.addRow(caption)
-        self.shortfalls = []
-        for kind, key in zip(("punch", "die"), SHORT_KEYS):
-            spin = qt.QDoubleSpinBox(tooling_group)
-            spin.setObjectName(key)
-            spin.setRange(0., 100000.)
-            spin.setSuffix(" " + tr("unit_mm"))
-            row(qt, form, kind, spin)
-            self.shortfalls.append(spin)
-        self.shortfall_notice = note(qt, "shortfall_warning")
-        form.addRow(self.shortfall_notice)
-        for spin in self.shortfalls:
-            spin.valueChanged.connect(self._sync_shortfall_warning)
-
-        transparent_group, form = group(qt, layout, tr("mesh_view_mode"))
+        transparent_group = qt.QGroupBox(tr("mesh_view_mode"), self.form)
+        form = qt.QFormLayout(transparent_group)
+        form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
         self.display_mode = qt.QComboBox(transparent_group)
         self.display_mode.setObjectName("MeshDisplayMode")
         self.display_mode.setAccessibleName(tr("mesh_view_mode"))
         self.display_mode.addItem(tr("mesh_grouped_mode"), True)
         self.display_mode.addItem(tr("mesh_exact_mode"), False)
-        row(qt, form, "mode", self.display_mode)
+        form.addRow(tr("mode"), self.display_mode)
         self.transparency = []
         for key, _, caption in _VIEW_TRANSPARENCY:
             spin = qt.QSpinBox(transparent_group)
@@ -152,11 +128,35 @@ class CollisionPreferences:
             spin.setRange(0, 100)
             spin.setSuffix(" %")
             spin.setToolTip(tr("pdf_transparency_hint"))
-            row(qt, form, caption, spin)
+            label = tr(caption)
+            spin.setAccessibleName(label)
+            form.addRow(label, spin)
             self.transparency.append(spin)
-        form.addRow(note(qt, "pdf_transparency_hint"))
-        layout.addStretch()
-        self.loadSettings()
+        self.form.layout().insertWidget(1, transparent_group)
+
+        tooling_group = qt.QGroupBox(tr("auto_tooling") + " · " + tr("virtual"), self.form)
+        form = qt.QFormLayout(tooling_group)
+        form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
+        caption = qt.QLabel(tr("shortfall_per_side"), tooling_group)
+        caption.setWordWrap(True)
+        form.addRow(caption)
+        self.shortfalls = []
+        for kind, key in zip(("punch", "die"), SHORT_KEYS):
+            spin = qt.QDoubleSpinBox(tooling_group)
+            spin.setObjectName(key)
+            spin.setRange(0., 100000.)
+            spin.setSuffix(" " + tr("unit_mm"))
+            label = tr(kind)
+            spin.setAccessibleName(label)
+            form.addRow(label, spin)
+            self.shortfalls.append(spin)
+        self.shortfall_notice = qt.QLabel(shortfall_warning(), tooling_group)
+        self.shortfall_notice.setWordWrap(True)
+        form.addRow(self.shortfall_notice)
+        for spin in self.shortfalls:
+            spin.valueChanged.connect(self._sync_shortfall_warning)
+        self.form.layout().insertWidget(2, tooling_group)
+        self._sync_shortfall_warning()
 
     def _sync_shortfall_warning(self, *_):
         self.shortfall_notice.setVisible(any(spin.value() > 0 for spin in self.shortfalls))

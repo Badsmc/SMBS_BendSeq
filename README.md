@@ -1,43 +1,12 @@
-# SMBS BendSeq · PressBrakeSim 0.2.3
+# SMBS BendSeq · PressBrakeSim 0.2.2
 
 **SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order and select tooling for each operation, and preview the part and tooling in 3D. Use **Collision check** to check the selected sequence for sampled tool collisions.
 
-**Version 0.2.3 — public preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
+**Version 0.2.2 — public preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
 
 > **Intended use — preliminary assessment only.** This addon helps users explore bend sequences and assess a part before production. Calculated sequences, workpiece orientations, backgauge values and collision results may be incorrect or incomplete. A sequence shown as clear is not a guarantee that the part can be manufactured or that the machine setup is safe. Verify the proposed sequence, tooling, clearances and machine settings independently with a qualified operator before using them on a press brake.
 
 [Workflow demonstrations](#workflow-demonstrations) · [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start) · [Collision checks](#collision-checks) · [Tooling](#tooling)
-
-## Changes in 0.2.3
-
-20 December 2026 · [Version history](CHANGELOG.md)
-
-### Added
-
-- **Part activation.** Select a SheetMetal unfold and click **Activate** to load its available plan and enable the other commands. **Simulation** opens the preview without requiring another selection.
-- **Pre-bend editing.** Add, edit or remove intermediate passes and place other operations between a pre-bend and its finishing pass.
-- **Autosave preferences.** Enable local backups when closing or switching parts and optionally set a timer. The default interval is 120 seconds.
-- **Plan status.** Tasks shows the document and unfold. A local backup is separate from the plan in FCStd. Save the document to transfer the plan.
-- **Stop surface.** In Tooling → Backgauge, enable automatic CAD placement and save. Reopen the dialog to select Auto, the rear edge or an available lower wall by S and Z interval per operation. If geometry changes, recheck the selected surface. An unavailable wall leaves the setting blank. This does not certify contact or check the complete finger trajectory.
-
-### Tooling and interface improvements
-
-- Auto Tooling evaluates offsets that place short punches under clamps. The workpiece, die and backgauge fingers move with the punch. Clamp locations and mounting requirements stay fixed.
-- Click a row to select it. The simulation table fits the width of the Tasks panel even with long status messages.
-
-### PDF instructions and dimensions
-
-- Compact PDF layouts save space on operation and collision pages while retaining dimension diagrams and warnings.
-- **F** measures the local flat flange to the edge or the next bend axis. Adjacent bends are measured over their shared span. The die support check uses the same flat dimension.
-- **S** is the backgauge setting for the incoming shape. A star means contact is unconfirmed. The gauge can be on the opposite side from the dimensioned flange.
-- **L** measures the outside dimension after the operation using the actual bend angles and theoretical corners. A dash means the reference is uncertain, varies across the flange or needs a bend that has not yet been formed. Check the drawing.
-
-### Fixes and performance
-
-- Section calculations retain the specified sheet thickness for rotated parts and pre-bends.
-- The workbench updates the plan state when FreeCAD finishes saving the FCStd file. This prevents a skipped backup after reverting to an earlier plan.
-- The backgauge preview cache holds up to 128 positions.
-- DXF import builds native contours with the FreeCAD compound constructor, including holes. PDF export works with incomplete tooling and marks unverified settings.
 
 ## What changed in 0.2.2
 
@@ -124,7 +93,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 
 ### Manual installation
 
-1. Download the [0.2.3 ZIP from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
+1. Download the [0.2.2 ZIP from `main`](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/main.zip). The [`develop` branch](https://github.com/Badsmc/SMBS_BendSeq/tree/develop) is used for ongoing development.
 2. Find your user `Mod` directory by running this in FreeCAD's Python console:
 
    ```python
@@ -139,7 +108,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 
 ## Quick start
 
-1. **Load a flat pattern.** Select one SheetMetal Unfold in the model tree and click **Activate**. BendSeq checks the saved FCStd plan against the selected geometry before restoring the order, pre-bends, orientations, tooling and machine settings. Open **Simulation** without selecting the part again. For an ASCII DXF, open **DXF flat pattern**, enable the relevant layers, assign angles to the bend lines, and click **Calculate**.
+1. **Load a flat pattern.** Select a SheetMetal unfold in the model tree and open **Simulation**. For an ASCII DXF, open **DXF flat pattern**, enable the relevant layers, assign angles to the bend lines, and click **Calculate**.
 2. **Set the bend order.** Select the bend lines in order in **Simulation** and review the part orientation at each step.
 3. **Choose tooling.** Run **Auto tooling** after completing the sequence, select a common pair under **Tooling**, or assign a pair to an individual bend.
 4. **Check the setup.** Run **Collision check** and review the findings. Repeat the check after changing the order, tools or lengths.
@@ -175,7 +144,7 @@ See the [tooling library notes](freecad/bendseq/resources/default_toollibrary/RE
 
 See the [documentation index](docs/README.md) for tooling, PDF export, staged bends, project persistence and development guides.
 
-`main` contains the public 0.2.3 preview; `develop` is used for integration, and `dev-0.2.2` preserves the development snapshot. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
+`main` contains the public 0.2.2 preview; `develop` is used for integration, and `dev-0.2.2` preserves the development snapshot. See [development and releases](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md).
 
 Original code is licensed under [LGPL-2.1-or-later](LICENSE-Code); original non-code resources under [CC-BY-SA-4.0](LICENSE-Assets). Bundled CAD authorship is confirmed by maintainer Badsmc. See [licensing](LICENSE.md) and [CAD provenance](docs/ASSET_PROVENANCE.md).
 
@@ -189,7 +158,7 @@ To test through Addon Manager before official indexing, add `https://github.com/
 
 ## Native package and user data
 
-The 0.2.3 package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
+The 0.2.2 package requires FreeCAD 1.1.3+ and Python 3.11+. Install it into a single addon folder with FreeCAD closed and remove duplicate enabled installations.
 
 Writable tooling, segment inventories, configs, templates and saved sequences are stored under `FreeCAD.getUserAppDataDir()/BendSeq/`. Existing installation data is copied and SHA-256 verified on first library access; original files and existing destination files are preserved. Conflicts are retained for review.
 

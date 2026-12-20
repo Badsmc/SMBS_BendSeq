@@ -45,6 +45,7 @@ from .workspace_windows import (
     _workspace_is_live,
     get_workspace_widget,
     _selection_snapshot,
+    saved_session_unfold_selection,
     show_workspace_controls,
     activate_task_dialog,
     _PART_TASK_KEYS,
@@ -84,22 +85,6 @@ class _SMBSFCStdSaveObserver:
     def __init__(self, workspace):
         self._panel_ref = weakref.ref(workspace)
 
-    def slotDeletedDocument(self, document):
-        # FreeCAD closes documents before Qt's aboutToQuit. The source
-        # objects are still readable here, even if the viewer stays open.
-        panel = self._panel_ref()
-        if (panel is None or not getattr(panel, "_recovery_ready", False)
-                or document.Name != panel._smbs_document_name):
-            return
-        try:
-            panel._recovery_timer.stop()
-            panel._autosave_plan(closing_document=document)
-        except (RuntimeError, ReferenceError) as exc:
-            _warn("Recovery on document close failed: " + str(exc))
-        finally:
-            panel._recovery_ready = False
-            panel._smbs_allow_auto_embed = False
-
     def slotStartSaveDocument(self, document, filename):
         panel = self._panel_ref()
         if panel is None or panel.session is None:
@@ -108,7 +93,6 @@ class _SMBSFCStdSaveObserver:
             getattr(panel, "_smbs_document_name", "")
         ):
             return
-        panel._pending_embed = None
         if not getattr(panel, "_smbs_allow_auto_embed", False):
             reason = getattr(panel, "_smbs_auto_embed_error", "")
             if reason:
@@ -118,24 +102,11 @@ class _SMBSFCStdSaveObserver:
             return
         try:
             panel._write_embedded_smbs_json(document)
-            if getattr(panel, "_recovery_ready", False):
-                from .plan_recovery import edit_key
-                panel._pending_embed = (document.Name, str(filename), edit_key(panel))
         except Exception as exc:
-            panel._recovery_error = str(exc)
             # Never corrupt or abort the user's CAD document save.
             message = tr("smbs_json_was_not_embedded_in_the_fcstd", error=exc)
             _error(message + "\n" + traceback.format_exc())
             panel.status.setText(message)
-
-    def slotFinishSaveDocument(self, document, filename):
-        panel = self._panel_ref()
-        pending = getattr(panel, "_pending_embed", None)
-        if pending and pending[:2] == (document.Name, str(filename)):
-            panel._pending_embed = None
-            panel._recovery_key = pending[2]
-            panel._plan_origin = "plan_file"
-            panel._recovery_error = None
 
 
 def get_runtime_git_info() -> dict:
@@ -253,7 +224,7 @@ class _PreviewPanel:
         ManualSequence = manual_sequence_mixin(QtWidgets, show_workspace_controls)
         FlatPattern = flat_pattern_mixin(QtCore, QtGui, QtWidgets)
         OperationTable = operation_table_mixin(
-            QtCore, QtWidgets, set_action_icon, _LOADING_ORIENTATION_COLUMN, QtGui
+            QtCore, QtWidgets, set_action_icon, _LOADING_ORIENTATION_COLUMN
         )
 
         from .tool_selection import tool_selection_mixin
@@ -315,6 +286,12 @@ class _PreviewPanel:
                 initialize_workspace(self, library_root, QtCore, get_runtime_git_info)
                 build_controls(self, QtCore, QtWidgets, widget_types,
                                _SLIDER_SCALE, _LOADING_ORIENTATION_COLUMN)
+
+            def eventFilter(self, watched, event):
+                if (getattr(self, "_task_stack", None) is watched
+                        and event.type() == QtCore.QEvent.Resize):
+                    self._apply_context_width(event.size().width())
+                return super().eventFilter(watched, event)
 
             def _show_bend_information(self):
                 if self.session is None:
@@ -381,17 +358,7 @@ class _PreviewPanel:
                 from freecad.bendseq.core.geometry_backend.io.clamp_validator import (
                     load_clamp_config,
                 )
-                from pathlib import Path
-                root = self.tool_library.library_root
-                try:
-                    stat = (Path(root) / "config.json").stat()
-                    key = (root, stat.st_mtime_ns, stat.st_size)
-                except FileNotFoundError:
-                    key = (root, None)
-                if getattr(self, "_clamp_file_key", None) != key:
-                    self._library_clamps = load_clamp_config(root)
-                    self._clamp_file_key = key
-                return self._library_clamps
+                return load_clamp_config(self.tool_library.library_root)
 
             def closeEvent(self, event):
                 if self._closing:
@@ -403,8 +370,6 @@ class _PreviewPanel:
                 _desktop_debug_event("WORKSPACE_CLOSE_STARTED", qt_state=self._qt_debug_state())
                 if self._playback_alive():
                     self.timer.stop()
-                self._recovery_timer.stop()
-                self._autosave_plan()
                 self._closing = True
                 job = getattr(self, "_screen_job", None)
                 if job is not None:

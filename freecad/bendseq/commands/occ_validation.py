@@ -60,7 +60,7 @@ def occ_validation_mixin(QtCore, QtWidgets, _error):
             locked_controls = (
                 self.manual_validate_3d_btn,
                 self.manual_simulate_btn, self.manual_order_input,
-                self.saved_sequences_btn,
+                self.saved_sequences_btn, self.add_part_btn,
                 self.select_punch_combo, self.select_die_combo,
                 self.tool_library_btn, self.move_up_btn,
                 self.move_down_btn, self.restore_order_btn,

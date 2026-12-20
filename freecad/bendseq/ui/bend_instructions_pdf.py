@@ -20,9 +20,10 @@ from freecad.bendseq.ui.localization import phase_label, tr, tr_message
 from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValidatorError, load_clamp_config
 from freecad.bendseq.core.kinematics2d.coupled_kinematics_2d import CoupledAirBendingKinematics
 from .pdf_backgauge import PdfGauge, gauge_for_pdf
-from .pdf_dimensions import dimension_image, flange_section, stop_section
-from .pdf_folded_dimension import folded_length_text
-from ..core.kinematics2d.flange_geometry import outside_dimension
+from .pdf_folded_dimension import (
+    folded_edge_length, folded_length_text, formed_flange_extent,
+    gauged_flange_extent, locate_gauged_edges,
+)
 from freecad.bendseq.core.kinematics2d.machine_pose_contract import bend_support_plane_zm, compute_machine_pose
 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import native_tool_meshes
 from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
@@ -66,14 +67,12 @@ def suggested_pdf_path(workspace):
     return label + ".pdf"
 
 
-def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z, station=0., *, placements=None):
+def _operation_faces(session, state, bend_id, phase, reverse, rear_frame, support_z, station=0.):
     placement = compute_machine_pose(
         state, bend_id, phase=phase, desired_midpoint_xm=station,
         support_plane_zm=support_z,
         reverse_axis=reverse, rear_panel_vertices_xy=rear_frame,
     )
-    if placements is not None:
-        placements.append(placement)
     return build_sheet_preview_faces(
         state, session.panel_vertices_xy, bend_id, None,
         machine_placement=placement,
@@ -186,7 +185,7 @@ def _mesh_faces(mesh, kind, offset):
 
 def _cached_meshes(cache, tooling, length):
     virtual = length if tooling.match_active_bend_length else None
-    key = (id(tooling.punch), id(tooling.die), getattr(tooling, "station_xm_mm", 0.), tooling.punch_section_spans_xm,
+    key = (id(tooling.punch), id(tooling.die), tooling.punch_section_spans_xm,
            tooling.die_section_spans_xm, virtual, getattr(tooling, "die_length_override_mm", None),
            tuple(tooling.punch_section_offsets_xm or ()),
            tuple(tooling.die_section_offsets_xm or ()),
@@ -205,7 +204,7 @@ def _tools_for_diagram(tooling, length, ram_z, native_meshes):
     from ..core.kinematics2d.virtual_segments import preview_spans
     parts = getattr(tooling, "virtual_segments", ())
     die_length = getattr(tooling, "die_length_override_mm", None) or length
-    spans = {kind: preview_spans(rows, die_length if kind == "die" else length, getattr(tooling, "station_xm_mm", 0.)) for kind, rows in zip(("punch", "die"), parts) if rows}
+    spans = {kind: preview_spans(rows, die_length if kind == "die" else length) for kind, rows in zip(("punch", "die"), parts) if rows}
     if native_meshes:
         marks = punch_marks(tooling, length)
         return tuple(PreviewFace3D(
@@ -241,8 +240,6 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     assembly = getattr(setup, "tool_assembly", None)
     if kind == "punch" and getattr(assembly, "punch_cutouts_mm", None) is not None:
         title += f" · X = {assembly.punch_center_xm:+.2f} {tr('unit_mm')}"
-    elif getattr(setup, "station_xm_mm", 0.):
-        title += f" · X = {setup.station_xm_mm:+.2f} {tr('unit_mm')}"
     if not segment_text or (segments in ("", "—") and not getattr(setup, "virtual_segments", ())):
         return title
     spans = getattr(setup, f"{kind}_section_spans_xm")
@@ -260,9 +257,6 @@ def operation_page_slots(count, width, height, *, large_first=False):
         raise ValueError("count must be an integer from 1 to 10")
     if count == 1:
         return ((0., 0., width, height),)
-    if count == 2 and height > width and not large_first:
-        half = (height - 12) / 2
-        return ((0., 0., width, half), (0., half + 12, width, half))
     slots = []
     top = 0.
     remaining = count
@@ -355,7 +349,7 @@ def _flat_pattern_image(session, operations, core, gui):
                                  core.Qt.AlignCenter, str(number))
             painter.setPen(ink)
             painter.drawText(core.QRectF(1100, y-24, 292, 48), core.Qt.AlignVCenter | core.Qt.AlignLeft,
-                             f"{op.operation_id}   {op.target_angle_deg:+.2f}°   {_bend_direction(op.target_angle_deg)}")
+                             f"{op.bend_id}   {op.target_angle_deg:+.2f}°   {_bend_direction(op.target_angle_deg)}")
     finally:
         painter.end()
     return image
@@ -385,70 +379,39 @@ def _notice(message, *, confirmed=False):
 
 
 def _operation_html(index, total, operation, initial_angle, reverse, details, options,
-                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False, dimension_name=None):
+                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False):
     target = operation.target_angle_deg
-    compact = options.positions_per_page == 2 and wide
-    if compact:
-        title = f"{escape(operation.operation_id)} · {escape(_stage_name(operation))}"
-        angle = f"{initial_angle:+.2f}° → {target:+.2f}°"
-        rotation = "180°" if reverse else "0°"
-        html = (f'<table width="100%" cellspacing="0" cellpadding="7" bgcolor="#F5F5F7"><tr>'
-                f'<td style="color:#0071E3;font-size:21px"><b>{index+1:02d} / {total:02d}</b></td>'
-                f'<td style="font-size:19px"><b>{title}</b></td>'
-                f'<td style="font-family:monospace;font-size:18px"><b>{angle}</b></td>'
-                f'<td><b>{escape(_bend_direction(target))}</b></td>'
-                f'<td>{escape(tr("part_rotation"))} <b>{rotation}</b></td></tr></table>')
-        tools, dimensions = [], []
-        for label, value in details:
-            if label.startswith(("F · ", "S · ", "L · ")):
-                dimensions.append(f'<td><span class="muted">{escape(label)}</span><br>'
-                                  f'<b style="font-family:monospace;font-size:16px;color:#0071E3">{escape(value)}</b></td>')
-            else:
-                tools.append(f'<td><b>{escape(label)}</b> · {escape(value)}</td>')
-        for cells, bg in ((tools, "#FFFFFF"), (dimensions, "#EFF6FF")):
-            if cells:
-                html += f'<table width="100%" cellspacing="0" cellpadding="5" bgcolor="{bg}"><tr>' + "".join(cells) + '</tr></table>'
-    else:
-        html = (f'<table width="100%" cellspacing="0" cellpadding="8"><tr>'
-                f'<td bgcolor="#105fb7" width="22%" align="center" style="color:white;font-size:21px">'
-                f'<b style="font-size:21px">{index+1:02d} / {total:02d}</b></td>'
-                f'<td bgcolor="#eaf3ff" style="font-size:21px"><b style="font-size:21px">{escape(operation.operation_id)}</b>'
-                f' · {escape(_stage_name(operation))}</td></tr></table>')
-        metrics = ((tr("bend_angle"), f"{initial_angle:+.2f}° → {target:+.2f}°", 46),
-                   (tr("bend_direction"), _bend_direction(target), 26),
-                   (tr("part_rotation"), "180°" if reverse else "0°", 28))
-        html += '<table width="100%" cellpadding="7" cellspacing="0"><tr>'
-        for title, value, width in metrics:
-            html += (f'<td width="{width}%"><span class="muted">{escape(title)}</span><br>'
-                     f'<b style="font-size:20px">{escape(value)}</b></td>')
-        html += '</tr></table>'
-        if details:
-            html += '<table width="100%" cellspacing="0" cellpadding="5">'
-            for i, (label, value) in enumerate(details):
-                color = "#f1f5f9" if i % 2 == 0 else "#fafbfd"
-                html += (f'<tr bgcolor="{color}"><td width="20%"><b>{escape(label)}</b></td>'
-                         f'<td>{escape(value)}</td></tr>')
-            html += '</table>'
-        if dimension_name:
-            html += f'<p align="center"><img width="640" height="144" src="{dimension_name}"></p>'
-    notices = ""
+    html = (f'<table width="100%" cellspacing="0" cellpadding="8"><tr>'
+            f'<td bgcolor="#105fb7" width="22%" align="center" style="color:white;font-size:21px">'
+            f'<b style="font-size:21px">{index+1:02d} / {total:02d}</b></td>'
+            f'<td bgcolor="#eaf3ff" style="font-size:21px"><b style="font-size:21px">{escape(operation.operation_id)}</b>'
+            f' · {escape(_stage_name(operation))}</td></tr></table>')
+    metrics = ((tr("bend_angle"), f"{initial_angle:+.2f}° → {target:+.2f}°", 46),
+               (tr("bend_direction"), _bend_direction(target), 26),
+               (tr("part_rotation"), "180°" if reverse else "0°", 28))
+    html += '<table width="100%" cellpadding="7" cellspacing="0"><tr>'
+    for title, value, width in metrics:
+        html += (f'<td width="{width}%"><span class="muted">{escape(title)}</span><br>'
+                 f'<b style="font-size:20px">{escape(value)}</b></td>')
+    html += '</tr></table>'
+    if details:
+        html += '<table width="100%" cellspacing="0" cellpadding="5">'
+        for i, (label, value) in enumerate(details):
+            color = "#f1f5f9" if i % 2 == 0 else "#fafbfd"
+            html += (f'<tr bgcolor="{color}"><td width="20%"><b>{escape(label)}</b></td>'
+                     f'<td>{escape(value)}</td></tr>')
+        html += '</table>'
     if conditional:
-        notices += _notice(conditional + " · " + tr("pdf_amber"))
+        html += _notice(conditional + " · " + tr("pdf_amber"))
     if hits:
         count = sum(not hit.get("conditional") for hit in hits)
         source = tr("collision_check") + (" · " + tr("pdf_rejected") if rejected_tool else "")
         if any(h.get("phase") == "APPROACH" and h.get("fraction") == 0 for h in hits):
             source += " · " + tr("pdf_initial_overlap")
-        notices += _notice(" · ".join((source, _counts(count, len(hits)), tr("pdf_evidence"))),
+        html += _notice(" · ".join((source, _counts(count, len(hits)), tr("pdf_evidence"))),
                         confirmed=bool(count))
     if warnings:
-        notices += _notice(" ".join(warnings))
-    if compact and dimension_name:
-        html += (f'<table width="100%" cellspacing="2"><tr><td width="66%">'
-                 f'<img width="640" height="144" src="{dimension_name}"></td>'
-                 f'<td valign="middle">{notices}</td></tr></table>')
-    else:
-        html += notices
+        html += _notice(" ".join(warnings))
     views = [(key, tr(title)) for key, title in (("before", "setup_before_bending"),
                                                  ("after", "shape_after_bending")) if options.includes(key)]
     paired = wide and len(views) == 2
@@ -605,8 +568,7 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
         overlap_label += " · " + tr("pdf_rejected")
     status = tr("pdf_conditional") if hit.get("conditional") else tr("pdf_confirmed")
     if options.group_collisions and group:
-        return _finding_tables(group, hit, name, overlap_label,
-                               compact=options.positions_per_page == 2 and not options.landscape)
+        return _finding_tables(group, hit, name, overlap_label)
     return [f'<h1>{tr("pdf_evidence")} · {escape(str(hit["operation"]))}</h1>'
             + _notice(status, confirmed=not hit.get("conditional")) +
             f'<p>{escape(_sample_phase(hit))} · {escape(_tool_name(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
@@ -616,21 +578,17 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
             f'{escape(tr("pdf_clearance_note"))}</p>']
 
 
-def _finding_tables(group, hit, name, overlap_label, *, compact=False):
+def _finding_tables(group, hit, name, overlap_label):
     """Repeat the combined map and distinguish totals from each page's findings."""
     count = sum(not h.get("conditional") for h in group)
     summary = _notice(tr("pdf_all_samples") + " · " + _counts(count, len(group)), confirmed=bool(count))
     sheets = []
     for start in range(0, len(group), 10):
         end = min(start+10, len(group))
-        # Qt can collapse the first column of a nested percentage table
-        # beside a fixed-width bitmap. Keep all prose in full-width blocks.
-        image_width = 480 if compact else 640
         html = (f'<h1>{tr("pdf_map")} · {escape(str(hit["operation"]))}</h1>' + summary +
                 f'<p>{tr("pdf_reference_pose")} · {escape(_sample_phase(hit))} · {float(hit["angle_deg"]):.2f}°</p>'
-                f'<p align="center"><img width="{image_width}" height="{image_width*9//20}" src="{name}"></p>'
-                f'<p class="muted">{escape(overlap_label)}</p>')
-        html += (
+                f'<p align="center"><img width="640" height="288" src="{name}"></p>'
+                f'<p class="muted">{escape(overlap_label)}</p>'
                 f'<h2>{tr("pdf_findings")} {start+1}–{end} / {len(group)}</h2>'
                 f'<table cellspacing="0" cellpadding="5" width="100%"><tr><th>№</th><th>{tr("pdf_phase")}</th>'
                 f'<th>{tr("tool")}</th><th>{tr("pdf_component")}</th><th>{tr("pdf_finding")}</th><th>{tr("unit_mm")}³</th></tr>')
@@ -643,30 +601,6 @@ def _finding_tables(group, hit, name, overlap_label, *, compact=False):
                      f'<td>{float(sample["occ_overlap_volume_mm3"]):.6g}</td></tr>')
         sheets.append(html + f'</table><p class="muted">{escape(tr("pdf_clearance_note"))}</p>')
     return sheets
-
-
-def _collision_layout(cards, width, height, document):
-    """Measure translated cards in Qt, keeping long findings on a single sheet."""
-    sizes = []
-    for html in cards:
-        document.setTextWidth(900)
-        document.setHtml("<html><body>" + html + "</body></html>")
-        size = document.size()
-        sizes.append(max(size.height(), 1))
-    start = 0
-    while start < len(cards):
-        count = min(3, len(cards)-start)
-        while count > 1 and sum(sizes[start:start+count]) * .67 + count*12 > height:
-            count -= 1
-        group = sizes[start:start+count]
-        scale = (height - 12*count) / sum(group)
-        y, sheet = 0., []
-        for html, size in zip(cards[start:start+count], group):
-            h = size*scale + 10
-            sheet.append((html, (0, y, width, h), 670 if count == 1 else 900))
-            y += h + 2
-        yield sheet
-        start += count
 
 
 def _draw_sheet(painter, document, sheet, part, number, total, width, height, core, gui):
@@ -706,7 +640,7 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
         painter.restore()
 
 
-def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positions_per_page=2, large_first=False, options=None):
+def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positions_per_page=1, large_first=False, options=None):
     """Export one setup page per operation without modifying the active document."""
     from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
     started = perf_counter()
@@ -741,7 +675,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     text_options.setWrapMode(gui.QTextOption.WrapAtWordBoundaryOrAnywhere)
     document.setDefaultTextOption(text_options)
     manual = replace(workspace.tooling_setup, visible=True)
-    assigned = dict(getattr(workspace, "_station_tools", getattr(workspace, "_operation_tools", lambda: {}))())
+    assigned = dict(getattr(workspace, "_operation_tools", lambda: {})())
     rejected = getattr(workspace, "_collision_preview_tools", {})
     warnings = []
     frame = beam = None
@@ -778,26 +712,22 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
 
     # Resolve global virtual stock once per operation, even for table-only exports.
     if manual.match_active_bend_length and (manual.punch or manual.die):
-        from ..core.kinematics2d.virtual_segments import layout as stock_layout, stationed_punch
+        from ..core.kinematics2d.virtual_segments import layout as stock_layout
         from ..core.geometry_backend.io.clamp_validator import ClampConfig
         try:
             supports = workspace._virtual_clamps()
         except (AttributeError, OSError, ValueError, ClampValidatorError):
             supports = ClampConfig.from_defaults()
-        if not supports.centres_mm and clamp_spans:
-            supports = replace(supports, positions_mm=tuple((a+b)/2 for a,b in clamp_spans))
         for op in operations:
             if op.operation_id in assigned:
                 continue
             span = manual.length_override_mm or dist(*state.bends[op.bend_id].axis_xyz)
-            x, valid = 0., True
             try:
-                x, upper, valid = stationed_punch(manual.punch, span, supports)
-                parts = (upper, stock_layout(manual.die, manual.die_length_override_mm or span, punch=False))
+                parts = (stock_layout(manual.punch, span, punch=True, clamps=supports),
+                         stock_layout(manual.die, span, punch=False))
             except (OSError, ValueError, TypeError):
                 parts = ((), ())
-            assigned[op.operation_id] = replace(manual, virtual_segments=parts, active_bend_length_mm=span,
-                                                station_xm_mm=x, station_unsupported=not valid)
+            assigned[op.operation_id] = replace(manual, virtual_segments=parts, active_bend_length_mm=span)
 
     # Scope the caches to one export. Never retain a previous machine or
     # substitute another height for an exact recorded position.
@@ -830,7 +760,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if options.shows("collision"):
         for hit in current_collision_hits(workspace):
             hits_by_operation.setdefault(hit.get("operation"), []).append(hit)
-    flat_lengths = []
     gauges = []
     folded_lengths = []
     include_flange = options.includes("folded_edge_length")
@@ -844,31 +773,28 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         initial_angle = state.angles[bid]
         outer_radius = state.bends[bid].bend_zone.outer_radius_mm
         station = getattr(tooling, "station_xm_mm", 0.)
+        gauged_edges = ()
+        flange_extent = None
         try:
-            from ..core.kinematics2d.machine_pose_contract import operation_start_stroke
-            start_stroke = operation_start_stroke(state, bid, initial_angle, tooling)
             placement = compute_machine_pose(state, bid, phase="APPROACH",
-                                             support_plane_zm=bend_support_plane_zm(outer_radius, start_stroke),
-                                             reverse_axis=reverse,
+                                             support_plane_zm=outer_radius, reverse_axis=reverse,
                                              rear_panel_vertices_xy=rear_frame, desired_midpoint_xm=station)
             before = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bid, None, machine_placement=placement,
                 panel_meshes=getattr(session.unfold_data, "panel_meshes", None))
-            stop_info = gauge_for_pdf(workspace, index, operation, before, station,
-                                      bend_length=length, ram_width=ram_width)
+            stop_info = gauge_for_pdf(workspace, index, operation, before, station)
         except _CAD_ERRORS as exc:
             if options.includes("cards"):
                 raise
             stop_info = PdfGauge(note=tr("gauge_limit_geometry_unavailable", error=str(exc)))
         gauges.append(stop_info.table_value())
-        flange = getattr(session, "local_flanges", {}).get(bid)
-        # Same local pitch as the die check, independent of prior folds and stop travel.
-        flat = getattr(session, "local_bend_dimensions_mm", {}).get(bid)
-        flat_lengths.append(flat)
+        if include_flange and stop_info.stop is not None:
+            gauged_edges = locate_gauged_edges(state, session.panel_build.outline_vertices_xy,
+                                             before, placement, stop_info, model)
+            if not gauged_edges:
+                flange_extent = gauged_flange_extent(state, bid, before, placement, stop_info, model)
         if is_debug_log_enabled():
-            debug_event("PDF_BACKGAUGE_DISTANCE", flat_mm=flat, operation=operation.operation_id,
-                        punch_reversed=bool(getattr(tooling.punch, "punch_reversed", False)),
-                        reverse_axis=reverse, station_xm=station,
+            debug_event("PDF_BACKGAUGE_DISTANCE", operation=operation.operation_id,
                         s_mm=stop_info.stop.s_mm if stop_info.stop is not None else None,
                         z_mm=stop_info.stop.z_mm if stop_info.stop is not None else None,
                         stations_xm=stop_info.stations, previous_angle_deg=initial_angle,
@@ -886,34 +812,18 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         else:
             stroke = 0.0
         state.set_angle(bid, operation.target_angle_deg)
-        folded_length, reference = (outside_dimension(state, bid, flange, panels=session.panel_vertices_xy)
-                                    if include_flange else (None, None))
+        folded_length = folded_edge_length(state, bid, gauged_edges) if include_flange else None
+        if folded_length is None and flange_extent is not None:
+            folded_length = formed_flange_extent(state, bid, flange_extent)
         folded_lengths.append(folded_length)
         if include_flange and is_debug_log_enabled():
             debug_event("PDF_FOLDED_EDGE_LENGTH", operation=operation.operation_id, length_mm=folded_length,
-                        panel=flange.panel if flange else None,
-                        neighbour=flange.neighbour if flange else None,
-                        variable=flange.variable if flange else None)
+                        formed_return=flange_extent is not None,
+                        gauged_panels=sorted({str(panel) for panel, _ in gauged_edges}))
         if not cards:
             continue
-        placements = []
         after = _operation_faces(session, state, bid, "BOTTOM", reverse, rear_frame,
-                                 bend_support_plane_zm(outer_radius, stroke), station, placements=placements)
-        dimension_name = None
-        if include_flange and options.shows("part"):
-            setup_view = stop_section(before, stop_info) if stop_info.stop is not None else None
-            folded_view = None
-            if reference and placements and folded_length is not None:
-                folded_view = flange_section(after, placements[0], reference, folded_length)
-            if is_debug_log_enabled():
-                debug_event("PDF_DIMENSION_SECTIONS", operation=operation.operation_id,
-                            stop_section=bool(setup_view), folded_section=bool(folded_view),
-                            reverse_axis=reverse, neighbour_angle=(
-                                state.angles[flange.neighbour] if flange and flange.neighbour else None))
-            if setup_view or folded_view:
-                dimension_name = f"smbs-dim-{index}.png"
-                diagrams.append((dimension_name, dimension_image(
-                    qt_core, gui, setup_view, folded_view, stop_info.nominal)))
+                                 bend_support_plane_zm(outer_radius, stroke), station)
         stations, stop = stop_info.stations, stop_info.stop
         axis = ((0, station-length/2, 0), (0, station+length/2, 0))
         length = tooling.length_override_mm or length
@@ -966,9 +876,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             die_size = getattr(tooling, "die_length_override_mm", None) or length
             if min(length, die_size) < axis_length - 1e-6:
                 card_warnings = [*warnings, tr("shortfall_warning")]
-        if getattr(tooling, "station_unsupported", False):
-            card_warnings = [*card_warnings, (tr("single_clamp_preview", count=tooling.preview_clamp_minimum)
-                if getattr(tooling, "preview_clamp_minimum", 0) else tr("no_punch_supported_by_the_specified_clamps"))]
         if not paired:
             card_warnings = [tr("pdf_missing_tools") + ". " + tr("pdf_sheet_only")]
             content = options.content.copy()
@@ -998,12 +905,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 if options.shows(kind):
                     details.append((tr(kind), _tool_line(tooling, kind, row[column],
                                                         segment_text=options.includes("segment_text"))))
-        if include_flange:
-            details.append(("F · " + tr("flat_flange_mm"), folded_length_text(flat)))
-        details.append(("S · " + tr("pdf_stop_distance"), stop_info.card_value()))
+        details.append((tr("pdf_stop_distance"), stop_info.card_value()))
         if include_flange:
             value = folded_length_text(folded_length)
-            details.append(("L · " + tr("pdf_outside"), f"L = {value} {tr('unit_mm')}" if folded_length is not None else value))
+            details.append((tr("pdf_outside"), f"L = {value} {tr('unit_mm')}" if folded_length is not None else value))
         start = index - index % positions_per_page
         slots = operation_page_slots(min(positions_per_page, len(operations)-start),
                                      available_width, available_height, large_first=large_first)
@@ -1012,8 +917,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, card_options,
                                conditional=mark_label(marks, tr) if marks else "", hits=operation_hits,
                                rejected_tool=operation.operation_id in rejected,
-                               section_note=section_note, warnings=card_warnings, wide=wide,
-                               dimension_name=dimension_name)
+                               section_note=section_note, warnings=card_warnings, wide=wide)
         pages.append((html, (x, y, width, height), 1000 if wide else 670))
     mark("operation_cards")
     collision_pages = []
@@ -1039,10 +943,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             except _CAD_ERRORS as exc:
                 collision_pages.append(f'<h1>{tr("pdf_evidence")} · {escape(str(hit.get("operation","")))}</h1>'
                                        f'<p>{tr("pdf_unavailable")}: {escape(tr_message(exc))}</p>')
-        if not collision_pages and pages and positions_per_page == 2:
-            html, slot, tw = pages[-1]
-            pages[-1] = (html + _notice(tr("pdf_no_findings")), slot, tw)
-        elif not collision_pages:
+        if not collision_pages:
             collision_pages.append(f'<h1>{tr("pdf_evidence")}</h1><p>{tr("pdf_no_findings")}</p>')
 
     reference = []
@@ -1052,12 +953,11 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         drawing = Path(suggested_pdf_path(workspace)).stem
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
                                     diagrams, options, qt_core, gui, _COLORS, _bend_direction,
-                                     folded_lengths=folded_lengths, flat_lengths=flat_lengths))
+                                     folded_lengths=folded_lengths))
 
     if not reference and not pages:
         from .pdf_bend_table import gauge_only_tables
-        gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else (),
-                                              flat_lengths if include_flange else ()))
+        gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else ()))
     else:
         gauge_pages = []
     document.setHtml("<html><body></body></html>")
@@ -1094,10 +994,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             sheets.append([(flat, full, 670)])
         sheets.extend([(html, full, 670)] for html in gauge_pages)
         sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
-        if positions_per_page == 2 and not options.landscape and options.group_collisions:
-            sheets.extend(_collision_layout(collision_pages, available_width, available_height, document))
-        else:
-            sheets.extend([(html, full, 670)] for html in collision_pages)
+        sheets.extend([(html, full, 670)] for html in collision_pages)
         painter = gui.QPainter(writer)
         if not painter.isActive():
             raise OSError(tr("could_not_save_the_pdf"))

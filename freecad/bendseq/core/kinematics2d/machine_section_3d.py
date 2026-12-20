@@ -215,8 +215,6 @@ def compute_machine_cutting_plane_section(
         zone_poly_sz = tuple(dedup_poly)
 
         if active_bend and bend_id == active_bend_id:
-            # Use the local surface pair before projecting and merging points.
-            section["profile_thickness_mm"] = math.dist(zone_sec["inner"][0], zone_sec["outer"][0])
             section["zone_polygon"] = zone_poly_sz
             section["inner_surface"] = inner_sz
             section["outer_surface"] = outer_sz

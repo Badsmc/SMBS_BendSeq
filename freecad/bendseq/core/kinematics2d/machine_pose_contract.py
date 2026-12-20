@@ -92,10 +92,7 @@ def compute_machine_pose_frame(
         raise ValueError("nonfinite_machine_pose_inputs")
     if type(reverse_axis) is not bool:
         raise ValueError("reverse_axis_must_be_bool")
-    # A returned, partly formed flange must land in the same orientation
-    # at transfer end, initial contact and the first forming sample.
-    bisector = name in _BISECTOR_PHASES or (
-        name in _FLAT_LOADING_PHASES and abs(signed_angle_deg) > 1e-8)
+    bisector = name in _BISECTOR_PHASES
     pose = WorkpiecePlacement3D.compute_placement(
         fold_state,
         bend_id,
@@ -158,11 +155,3 @@ def bend_support_plane_zm(
             or outer < 0.0 or stroke < 0.0 or lift < 0.0):
         raise ValueError("invalid_bend_support_height")
     return outer - stroke + lift
-
-def operation_start_stroke(state, bend_id, initial_angle, tooling):
-    """Absolute penetration of the existing bend with this pass's die."""
-    if abs(initial_angle) <= 1e-8:
-        return 0.
-    from .coupled_kinematics_2d import CoupledAirBendingKinematics
-    model = CoupledAirBendingKinematics.from_tooling_and_fold_state(tooling, state, bend_id)
-    return model.stroke_for_angle(abs(initial_angle))

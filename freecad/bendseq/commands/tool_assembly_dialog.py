@@ -325,13 +325,8 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
                     feedback.setText(tr("no_suitable_segments_for_preview", bend=bend_id))
                 self._tooling_sections_preview = (bend_id, sections) if any(sections.values()) else None
                 if self._tooling_sections_preview is not None:
-                    controller = self.session.controller
-                    row = (controller.active_index if controller.active_bend_id == bend_id else
-                           next(i for i, step in enumerate(controller.operation_steps)
-                                if step.bend_id == bend_id))
-                    item = self.operations.topLevelItem(row)
-                    self.operations.setCurrentItem(item)
-                    self._on_operation_selected(item)
+                    row = self.session.bend_order.index(bend_id)
+                    self.operations.setCurrentItem(self.operations.topLevelItem(row))
                     self._open_coin_preview()
                 else:
                     self.draw()

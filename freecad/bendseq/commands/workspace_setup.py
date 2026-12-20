@@ -6,10 +6,11 @@ from ..ui.workbench_preferences import simulation_defaults
 from ..ui.mesh_preferences import mesh_grouped_view, mesh_transparency
 from ..core.kinematics2d.tooling_25d import ToolLibrary25D, ToolingSetup2D
 from ..feature_flags import is_debug_enabled
-from freecad.bendseq.ui.item_views import click_only_rows
+from ..icon_theme import set_action_icon
 from ..ui.localization import tr
 from ..ui.native_preferences import NativePreferences
 from ..ui.workspace_widgets import _button, _playback_button
+from .workspace_commands import LoadPartCommand
 from .workspace_runtime import _error, _log, _pressbrake_user_data_directory, _qt_validity_check
 
 
@@ -38,9 +39,6 @@ def _tooling_status_text(setup):
 
 def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self.session = None
-    self._activating_part = False
-    self._activated_unfold = None
-    self._simulation_source = None
     self.tool_library = ToolLibrary25D(library_root=library_root)
     self._operation_overrides = {}
     self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
@@ -113,7 +111,6 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
                 )
             except (ValueError, TypeError, KeyError) as exc:
                 _error("Backgauge configuration rejected: " + str(exc))
-    self._default_backgauge = self.backgauge_model
     self._manual_selection_enabled = False
     self._manual_preview_unverified = False
     self._smbs_document_name = None
@@ -147,12 +144,9 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._last_tick_monotonic: float | None = None
     self._closing = False
     self._qt_is_valid = _qt_validity_check(QtCore)
-    self._recovery_ready = False
-    self._recovery_timer = QtCore.QTimer(self)
-    self._recovery_timer.timeout.connect(self._autosave_plan)
     self.timer = QtCore.QTimer(self)
     self.timer.setTimerType(QtCore.Qt.PreciseTimer)
-    self.timer.setInterval(25)  # 40 Hz Qt playback
+    self.timer.setInterval(25)  # 40 Hz Qt playback; one timer only
     self.timer.timeout.connect(self.advance)
 
 def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientation_column):
@@ -242,11 +236,14 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     self.play_btn.setToolTip(tr("play_pause_or_resume_the_selected_simulation_mode"))
     self.next_step_btn = _playback_button(QtCore, QtWidgets, ">>|", self.next_step, False)
     self.fit_btn = _playback_button(QtCore, QtWidgets, tr("fit"), self.fit, True)
+    self.add_part_btn = _playback_button(QtCore, QtWidgets, "+", LoadPartCommand().Activated, True)
+    set_action_icon(self.add_part_btn, "btn_add_selected_unfold.svg", compact=True)
+    self.add_part_btn.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
     buttons = (
-        self.reset_btn, self.prev_step_btn, self.play_btn,
+        self.add_part_btn, self.reset_btn, self.prev_step_btn, self.play_btn,
         self.next_step_btn, self.fit_btn,
     )
-    captions = (tr("reset"),
+    captions = (tr("add_the_selected_sheetmetal_unfold"), tr("reset"),
                 "← " + tr("step_ee899dd5"), self.play_btn.toolTip(),
                 tr("step_ee899dd5") + " →", tr("fit"))
     row.setColumnMinimumWidth(0, 0)
@@ -282,7 +279,7 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     order_row.setColumnStretch(2, 1)
     root.addLayout(order_row)
 
-    self.operations = click_only_rows(widget_types.operations_tree(), QtCore)
+    self.operations = widget_types.operations_tree()
     self.operations.stage_drop_owner = self
     self.operations.setHeaderLabels([
         tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
@@ -300,6 +297,9 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
         tr("rotate_the_blank_180_around_the_vertical_axis_for"),
     )
     self.operations.setRootIsDecorated(False)
+    self.operations.setHorizontalScrollBarPolicy(
+        QtCore.Qt.ScrollBarAsNeeded
+    )
     self.operations.setObjectName("SMBS_Operations")
     self.operations.setToolTip(
         tr("before_bend_gives_the_flat_pattern_distance_to_the")
@@ -307,7 +307,7 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     )
     self.operations.setAlternatingRowColors(True)
     self.operations.setMinimumHeight(max(168, self.operations.fontMetrics().height() * 10))
-    self.operations.itemClicked.connect(self._on_operation_selected)
+    self.operations.currentItemChanged.connect(self._on_operation_selected)
     self.operations.itemChanged.connect(self._on_operation_orientation_changed)
     self.operations.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
     self.operations.customContextMenuRequested.connect(
@@ -320,7 +320,6 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     self.check_result.hide()
 
     self._install_workspace_layout(root, QtCore, QtWidgets)
-    self._default_operation_weights = self._operation_weights.copy()
     self._flange_warning_banner = QtWidgets.QLabel(self)
     self._flange_warning_banner.setObjectName("SMBS_FlangeDieWarning")
     self._flange_warning_banner.setWordWrap(True)

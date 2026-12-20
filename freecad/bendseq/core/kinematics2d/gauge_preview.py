@@ -5,7 +5,7 @@ The separate flat-pattern dimension measures the nominal local flange.
 """
 from __future__ import annotations
 
-from math import dist, hypot, isfinite
+from math import hypot, isfinite
 
 from .backgauge_2d import BackgaugePosition2D
 
@@ -105,92 +105,44 @@ def gauge_rear_envelope_from_faces(faces, station_xm_mm):
     return rear_s, (min(z_at_edge) + max(z_at_edge)) / 2.0
 
 
-def finger_limits(width, bounds=()):
-    """Allowed contact X after accounting for the CAD body on both sides."""
-    if not width or width <= 0:
-        return None
-    left, right = bounds[2:4] if len(bounds) >= 4 else (0., 0.)
-    return -width/2 - min(left, 0.), width/2 - max(right, 0.)
-
-
-def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_depth=0.):
-    """Widest continuous contact over the active bend, shorter reach on ties.
-
-    Sweep the outermost material at each X, then verify every finger against
-    the complete section. An internal seam cannot be used through a rear wall.
-    """
-    from heapq import heappush, heappop
-    if count < 1:
-        return ()
+def centered_gauge_stations(faces, count, spacing_mm=0.0):
+    """Place finger centers at the midpoints of equal parts of the rear edge."""
     faces = tuple(faces)
-    lo, hi = window or (-float("inf"), float("inf"))
-    starts, cuts = {}, set()
+    rear_s = max((s for face in faces for s, _, _ in face.vertices), default=0.0)
+    tolerance = 1e-5
+    if rear_s <= tolerance or count < 1:
+        return ()
+    spans = []
     for face in faces:
         vertices = tuple(face.vertices)
         for a, b in zip(vertices, vertices[1:] + vertices[:1]):
-            if a[0] <= 1e-7 or abs(a[0]-b[0]) > 1e-5:
-                continue
-            left, right = sorted((a[1], b[1]))
-            left, right = max(lo, left), min(hi, right)
-            if right-left > 1e-5:
-                starts.setdefault(left, []).append((-a[0], right))
-                cuts.update((left, right))
-    active, spans = [], []
-    xs = sorted(cuts)
-    for left, right in zip(xs, xs[1:]):
-        for run in starts.get(left, ()):
-            heappush(active, run)
-        while active and active[0][1] <= left:
-            heappop(active)
-        if not active:
-            continue
-        depth = -active[0][0]
-        # At a relief the mesh can end exactly on the active tangent.
-        # This is a panel boundary, not a flange beyond the bend.
-        if depth <= min_depth + 1e-5:
-            continue
-        if spans and abs(spans[-1][0]-depth) < 1e-5 and left-spans[-1][2] < 1e-5:
-            spans[-1] = (depth, spans[-1][1], right)
+            if rear_s - min(a[0], b[0]) <= tolerance:
+                left, right = sorted((a[1], b[1]))
+                if right - left > tolerance:
+                    spans.append((left, right))
+    # Adjacent faces can describe one edge. Keep real gaps between them.
+    merged = []
+    for left, right in sorted(spans):
+        if merged and left <= merged[-1][1] + tolerance:
+            merged[-1] = (merged[-1][0], max(right, merged[-1][1]))
         else:
-            spans.append((depth, left, right))
-    center = (lo+hi)/2 if window else 0.
+            merged.append((left, right))
+    if not merged:
+        return ()
+    left, right = max(merged, key=lambda span: span[1] - span[0])
     if count == 2 and spacing_mm > 0:
-        # The two fingers can touch separate tabs at the same depth. Intersect
-        # left-finger runs with the right-finger runs translated by the pitch.
-        pairs = []
-        j = 0
-        for depth, left, right in spans:
-            while j < len(spans) and spans[j][2] < left+spacing_mm-1e-6:
-                j += 1
-            index = j
-            while index < len(spans) and spans[index][1] <= right+spacing_mm+1e-6:
-                other, a, b = spans[index]
-                if abs(other-depth) <= 1e-5:
-                    pairs.append((depth, max(left, a-spacing_mm), min(right+spacing_mm, b)))
-                index += 1
-        spans = pairs
-    for depth, left, right in sorted(spans, key=lambda span: (
-            round(span[1]-span[2], 5), round(span[0], 5), abs((span[1]+span[2])/2-center))):
-        if count == 2 and spacing_mm > 0:
-            if right-left < spacing_mm-1e-6:
-                continue
-            mid = (left+right)/2
-            stations = (mid-spacing_mm/2, mid+spacing_mm/2)
-        else:
-            stations = tuple(left+(i+.5)*(right-left)/count for i in range(count))
-        if all((edge := gauge_rear_envelope_from_faces(faces, x)) is not None
-               and abs(edge[0]-depth) <= 1e-5 for x in stations):
-            return stations
-    return ()
+        center = (left + right) / 2
+        return center - spacing_mm / 2, center + spacing_mm / 2
+    return tuple(left + (index + 0.5) * (right - left) / count
+                 for index in range(count))
 
 
 def sequenced_gauge_envelopes(session, *, finger_count,
-                              reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0, x_limits=None,
-                              lower_by_bend=None, gauge_bounds=(), start_strokes=None):
+                              reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0):
     """Calculate automatic stations and their rear envelopes for each bend."""
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
-    from .machine_pose_contract import compute_machine_pose, bend_support_plane_zm, operation_start_stroke
+    from .machine_pose_contract import compute_machine_pose
 
     order = tuple(session.bend_order)
     if len(order) != len(set(order)):
@@ -200,48 +152,32 @@ def sequenced_gauge_envelopes(session, *, finger_count,
 
     state = FoldState(session.graph, session.fixed_panel)
     targets, errors = {}, {}
-    steps = getattr(getattr(session, "controller", None), "operation_steps", ())
-    timeline = ((op.operation_id, op.bend_id, op.target_angle_deg) for op in steps) if steps else (
-        (bid, bid, state.bends[bid].angle_deg) for bid in order)
-    for op_id, bend_id, target in timeline:
+    for bend_id in order:
         bend = state.bends[bend_id]
         zone = bend.bend_zone
         try:
             if zone is None:
                 raise ValueError("missing authoritative bend zone")
-            stroke = (start_strokes or {}).get(op_id)
-            if stroke is None:
-                stroke = operation_start_stroke(state, bend_id, state.angles[bend_id], None)
             placement = compute_machine_pose(
                 state, bend_id,
-                support_plane_zm=bend_support_plane_zm(zone.outer_radius_mm, stroke),
+                support_plane_zm=float(zone.outer_radius_mm),
                 phase="APPROACH",
                 rear_panel_vertices_xy=(
-                    session.panel_vertices_xy if op_id in rear_frame_bend_ids else None
+                    session.panel_vertices_xy if bend_id in rear_frame_bend_ids else None
                 ),
-                reverse_axis=bool(reverse_axis_by_bend.get(op_id, reverse_axis_by_bend.get(bend_id, False))),
+                reverse_axis=bool(reverse_axis_by_bend.get(bend_id, False)),
             )
             faces = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bend_id, None,
                 machine_placement=placement,
-                panel_meshes=getattr(getattr(session, "unfold_data", None), "panel_meshes", None),
             )
-            half = dist(*bend.axis_xyz)/2
-            window = (-half, half)
-            if x_limits:
-                window = max(-half, x_limits[0]), min(half, x_limits[1])
-            stations = centered_gauge_stations(faces, finger_count, spacing_mm, window=window,
-                                               min_depth=zone.half_width_mm)
-            targets[op_id] = (stations, tuple(
+            stations = centered_gauge_stations(faces, finger_count, spacing_mm)
+            targets[bend_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))
-            if lower_by_bend is not None and gauge_bounds:
-                from .gauge_seating import lower_planes
-                lower_by_bend[op_id] = lower_planes(
-                    faces, stations, targets[op_id][1], zone.half_width_mm, gauge_bounds)
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
-            errors[op_id] = str(exc)
-        state.set_angle(bend_id, float(target))
+            errors[bend_id] = str(exc)
+        state.set_angle(bend_id, float(bend.angle_deg))
     return targets, errors
 
 

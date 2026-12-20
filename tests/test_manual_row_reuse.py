@@ -24,7 +24,7 @@ class ManualRows(unittest.TestCase):
 
         class Panel(QtWidgets.QWidget, manual_sequence_mixin(QtWidgets, Mock()),
                     flat_pattern_mixin(QtCore, QtGui, QtWidgets),
-                    operation_table_mixin(QtCore, QtWidgets, Mock(), 2, QtGui)):
+                    operation_table_mixin(QtCore, QtWidgets, Mock(), 2)):
             pass
 
         panel = Panel()
@@ -80,15 +80,6 @@ class ManualRows(unittest.TestCase):
         self.addCleanup(translation.stop)
         panel._populate_operations()
         row = panel.operations.topLevelItem(0)
-        idle = row.icon(1).cacheKey()
-        self.assertFalse(row.icon(1).isNull())
-        panel._mesh_collision_identity = "tested"
-        panel._check_order = ids
-        panel._check_gauge = panel.backgauge_model = None
-        panel._operation_checks = {"A": ("collision", "P1"), "B": ("conditional", "P2"), "C": ("clear", "ok")}
-        panel._update_operations_visual_state()
-        self.assertEqual(len({idle, *(panel.operations.topLevelItem(i).icon(1).cacheKey() for i in range(3))}), 4)
-        self.assertIn("P1", row.toolTip(1))
         from freecad.bendseq.core.kinematics2d import flange_die_check as flange
         for prefix, first in [(("C",), "C"), (("C","B"), "C"), (("C",), "C"), ((), "A")]:
             with patch.object(flange, "assess_flanges", wraps=flange.assess_flanges) as assess:
@@ -100,7 +91,6 @@ class ManualRows(unittest.TestCase):
                 self.assertEqual(panel.manual_order_input.text(), " ".join(prefix or ids))
                 self.assertEqual(assess.call_count, 1)
             self.assertIs(panel.operations.topLevelItem(0), row)
-            self.assertEqual(row.icon(1).cacheKey(), idle)
             self.assertEqual("flange_below_die_opening" in row.text(7), first == "A")
             panel.operations.itemWidget(row, 9).click()
             panel.operations.itemWidget(row, 10).click()

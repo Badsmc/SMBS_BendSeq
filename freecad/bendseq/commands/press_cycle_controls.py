@@ -40,7 +40,7 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                 self.backgauge_model.initial_feed_preview_mm
                 if self.backgauge_model is not None else 0.0
             )
-            self.press_cycle.bind_operation_tools(getattr(self, "_station_tools", self._operation_tools)(playback=True))
+            self.press_cycle.bind_operation_tools(self._operation_tools(playback=True))
             if create:
                 self.press_cycle.set_execution_mode(self.execution_mode)
             return self.press_cycle
@@ -115,14 +115,10 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
 
             can_reorder_fn = getattr(self.session, "can_reorder", None)
             can_reorder_val = can_reorder_fn() if callable(can_reorder_fn) else False
-            canonical = getattr(self.session, "canonical_order", bend_order)
-            controller = getattr(self.session, "controller", None)
-            if getattr(controller, "has_stages", False):
-                bend_order = tuple(op.bend_id for op in controller.operation_steps)
-                canonical = tuple(sorted(bend_order, key=canonical.index))
             can_edit_order = can_reorder_val and len(bend_order) > 1
             idx = getattr(self.session, "active_bend_index", 0)
             total = len(bend_order)
+            canonical = getattr(self.session, "canonical_order", bend_order)
             self.move_up_btn.setEnabled(can_edit_order and idx > 0)
             self.move_down_btn.setEnabled(can_edit_order and 0 <= idx < total - 1)
             self.restore_order_btn.setEnabled(

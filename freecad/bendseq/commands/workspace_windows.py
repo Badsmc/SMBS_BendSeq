@@ -221,6 +221,27 @@ def _selection_snapshot():
     return getattr(App, "ActiveDocument", None), list(Gui.Selection.getSelection())
 
 
+def saved_session_unfold_selection(document):
+    """Find a saved SheetMetal unfold without guessing from other open files.
+
+    Only a valid embedded SMBS snapshot may trigger automatic reloading.
+    The usual geometry fingerprint is checked again during load_part().
+    """
+    if document is None or document.getObject("SMBS_Data") is None:
+        return ()
+    from freecad.bendseq.integration.fcstd_session_store import read_included_json
+
+    snapshot = read_included_json(document)
+    if snapshot is None:
+        return ()
+    name = snapshot["geometry"]["data"].get("unfold_object")
+    unfold = document.getObject(name) if isinstance(name, str) else None
+    if (unfold is None or not getattr(unfold, "Name", "").endswith("_Unfold")
+            or not hasattr(unfold, "baseObject")):
+        return ()
+    return (unfold,)
+
+
 def show_workspace_controls(workspace, tab=None):
     """Display ALL SMBS control pages inside the standard FreeCAD Tasks view.
 
@@ -303,34 +324,6 @@ def show_workspace_controls(workspace, tab=None):
     header.setObjectName("SMBS_TaskSection")
     header.setContentsMargins(OUTER_MARGIN, SECTION_GAP, OUTER_MARGIN, 0)
     layout.addWidget(header)
-    from .plan_recovery import plan_status
-    indicator = QtWidgets.QLabel(form)
-    indicator.setObjectName("SMBS_PlanStatus")
-    indicator.setTextFormat(QtCore.Qt.PlainText)
-    indicator.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
-    indicator.setContentsMargins(OUTER_MARGIN, 0, OUTER_MARGIN, 0)
-    layout.addWidget(indicator)
-
-    def refresh_plan():
-        try:
-            obj = getattr(workspace, "_activated_unfold", None)
-            if obj is None:
-                indicator.hide()
-                return
-            name = "{} / {}".format(obj.Document.Label, obj.Label)
-            state = tr(plan_status(workspace))
-            value = state + " · " + name
-            indicator.setToolTip(value)
-            indicator.setText(indicator.fontMetrics().elidedText(
-                value, QtCore.Qt.ElideMiddle, max(1, indicator.contentsRect().width())))
-            indicator.show()
-        except (RuntimeError, ReferenceError, AttributeError):
-            indicator.hide()
-
-    timer = QtCore.QTimer(indicator)
-    timer.timeout.connect(refresh_plan)
-    timer.start(2000)
-    QtCore.QTimer.singleShot(0, refresh_plan)
     layout.addWidget(workspace._task_stack)
     workspace._task_section_label = header
 
@@ -353,7 +346,6 @@ def show_workspace_controls(workspace, tab=None):
     ))
     workspace.status.setObjectName("SMBS_StatusLabel")
     workspace.status.setWordWrap(True)
-    workspace.status.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
     workspace.status.setMaximumHeight(16777215)
     footer_layout.addWidget(workspace.status)
     layout.addWidget(footer)

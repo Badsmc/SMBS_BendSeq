@@ -486,7 +486,7 @@ def _assemble_machine_tool(cad_shape, base_machine_shape, tool_id, sec_len,
         )
         span_xm = (section_spans_xm[0][0], section_spans_xm[-1][1])
         total_len = sum(section.length_mm for section in sections)
-    elif section_offsets_xm and (len(section_offsets_xm) > 1 or section_offsets_xm[0]):
+    elif section_offsets_xm and len(section_offsets_xm) > 1:
         sections_list = []
         fused_shape = None
         for idx, off_x in enumerate(section_offsets_xm):

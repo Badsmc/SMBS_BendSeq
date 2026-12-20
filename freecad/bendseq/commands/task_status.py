@@ -18,10 +18,6 @@ def task_status_mixin(QtCore, QtWidgets):
             if getattr(self, "_task_progress_busy", False):
                 state, caption = "running", "Running"
             badge = self._task_status_chip
-            badge.setToolTip(message)
-            if getattr(self, "_native_task_panel", None) is not None:
-                simulation = self._task_stack.currentWidget() is self._page_simulation
-                self.status.setVisible(not simulation or state == "error")
             if badge.property("state") != state:
                 badge.setProperty("state", state)
                 badge.style().unpolish(badge)
@@ -101,14 +97,11 @@ def task_status_mixin(QtCore, QtWidgets):
                 self.task_progress.setValue(0)
                 self._task_progress_caption.setText("0%")
                 return
-            controller = getattr(session, "controller", None)
-            n = getattr(controller, "total_steps", len(session.bend_order))
+            n = len(session.bend_order)
             idx = min(n, max(0, int(session.active_bend_index)))
             try:
                 angle = float(session.current_angle_deg)
-                start = controller.operation_start_deg(idx) if getattr(controller, "has_stages", False) and idx < n else 0.
-                angle -= start
-                target = abs(float(session.target_angle_deg) - start)
+                target = abs(float(session.target_angle_deg))
                 fraction = (
                     min(1.0, abs(angle) / target) if target > 1e-8 else 0.0
                 )

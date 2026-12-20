@@ -10,7 +10,6 @@ from freecad.bendseq.core.kinematics2d.backgauge_2d import (
     BackgaugeModel2D, BackgaugePosition2D,
 )
 
-from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 
 
@@ -148,55 +147,28 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
     dims.addRow(tr("reference_width_s_center_position"), width)
     dims.addRow(tr("reference_height_z_without_geometry"), height)
     layout.addLayout(dims)
-    table = click_only_rows(W.QTableWidget(0, 4, dlg), QtCore)
+    table = W.QTableWidget(0, 3, dlg)
     table.setObjectName("SMBS_BackgaugeTargets")
-    table.setHorizontalHeaderLabels((tr("bend"), tr("s_center_mm"), tr("z_center_mm"), tr("stop_surface")))
+    table.setHorizontalHeaderLabels((tr("bend"), tr("s_center_mm"), tr("z_center_mm")))
     table.horizontalHeader().setStretchLastSection(True)
     table.setColumnWidth(0, 100)
     table.setColumnWidth(1, 160)
     layout.addWidget(table, 1)
-    def columns(automatic):
-        table.setColumnHidden(1, automatic)
-        table.setColumnHidden(2, automatic)
-        table.setColumnHidden(3, not automatic)
-
-    columns(auto.isChecked())
-    auto.toggled.connect(columns)
-    selectors = {}
-
-    session = workspace.session
-    steps = tuple(session.controller.operation_steps) if session else ()
-    bends = {step.operation_id: step.bend_id for step in steps}
+    table.setEnabled(not auto.isChecked())
+    auto.toggled.connect(lambda enabled: table.setEnabled(not enabled))
+    bends = tuple(workspace.session.canonical_order) if workspace.session else ()
     for bid in bends:
         row = table.rowCount()
         table.insertRow(row)
         bid_item = W.QTableWidgetItem(bid)
         bid_item.setFlags(bid_item.flags() & ~QtCore.Qt.ItemIsEditable)
         table.setItem(row, 0, bid_item)
-        point = model.positions.get(bid, model.positions.get(bends[bid])) if model else None
+        point = model.positions.get(bid) if model else None
         for col, value in (
             (1, str(point.s_mm) if point else ""),
             (2, str(point.z_mm) if point else ""),
         ):
             table.setItem(row, col, W.QTableWidgetItem(value))
-        combo = W.QComboBox(table)
-        combo.addItem("Auto")
-        combo.addItem(tr("stop_edge"))
-        options = [None, ()]
-        if model and model.automatic and model.cad_geometry_enabled:
-            try:
-                for face in workspace._available_stop_faces(row):
-                    options.append(face)
-                    combo.addItem("S {:g} · Z {:g} … {:g} mm".format(*face))
-            except (ValueError, KeyError, TypeError, RuntimeError, AttributeError, OSError) as exc:
-                combo.setToolTip(str(exc))
-        selected = getattr(model, "surfaces", {}).get(bid)
-        if selected not in options:
-            options.append(selected)
-            combo.addItem(tr("stop_unavailable"))
-        combo.setCurrentIndex(options.index(selected))
-        selectors[bid] = combo, options
-        table.setCellWidget(row, 3, combo)
     if not bends:
         warning = W.QLabel(tr("load_the_part_before_setting_coordinates"))
         layout.addWidget(warning)
@@ -242,9 +214,6 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
         second_x = float(second_station.value())
         if auto.isChecked() and abs(second_x - station.value()) < 1e-6:
             second_x = station.value() + (100.0 if station.value() <= 9900.0 else -100.0)
-        if workspace.session is not session or (session and tuple(session.controller.operation_steps) != steps):
-            W.QMessageBox.warning(dlg, tr("backgauge"), tr("part_sequence_or_tooling_has_changed"))
-            return
         targets = {}
         try:
             for row in range(table.rowCount() if not auto.isChecked() else 0):
@@ -264,8 +233,6 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
                 width_s_mm=float(width.value()),
                 height_z_mm=float(height.value()),
                 positions=targets,
-                surfaces={k: opts[c.currentIndex()] for k, (c, opts) in selectors.items()
-                          if auto.isChecked() and c.currentIndex() > 0},
                 part_label=workspace.session.part_label,
                 automatic=auto.isChecked(),
                 edge_clearance_mm=float(clearance.value()),
@@ -299,7 +266,7 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
                 return
         workspace.backgauge_model = new_model
         workspace._backgauge_settings.setValue(
-            "backgauge/config_json", json.dumps({k: v for k,v in new_model.to_dict().items() if k != "surfaces"})
+            "backgauge/config_json", json.dumps(new_model.to_dict())
         )
         workspace._backgauge_settings.setValue("backgauge/enabled", True)
         workspace.status.setText(

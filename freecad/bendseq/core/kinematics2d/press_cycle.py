@@ -568,14 +568,6 @@ class PressCycleController:
         self._set_punch_z(self.contact_z_mm - max(0.0, stroke))
         self.contact_tracking_status = "UNVERIFIED_SLIDER_KINEMATIC_PREVIEW"
 
-    @property
-    def approach_contact_z_mm(self):
-        """Keep contact_z_mm as the zero-angle datum for absolute strokes."""
-        if not getattr(self.sequence, "has_stages", False):
-            return self.contact_z_mm
-        start = self.sequence.operation_start_deg(self.sequence.active_index)
-        return self.contact_z_mm - self.coupled_kinematics.stroke_for_angle(abs(start))
-
     def preview_workpiece_support_zm(self) -> float:
         """Shared V-die sheet position from the same coupled stroke as PUNCH.
 
@@ -807,15 +799,12 @@ class PressCycleController:
                     f"UNSUPPORTED: Missing authoritative BendZone geometry for next bend '{nxt.bend_id}'"
                 )
             next_tooling = (self._operation_tools or {}).get(next_op, self.manual_tooling)
-            from .machine_pose_contract import operation_start_stroke
-            start_stroke = operation_start_stroke(
-                self.sequence.fold_state, next_id, self.sequence.fold_state.angles[next_id], next_tooling)
             end_pose = compute_machine_pose(
                 self.sequence.fold_state,
                 nxt.bend_id,
                 phase="TRANSFER_TARGET",
                 desired_midpoint_xm=getattr(next_tooling, "station_xm_mm", 0.),
-                support_plane_zm=bend_support_plane_zm(next_outer_r, start_stroke),
+                support_plane_zm=next_outer_r,
                 reverse_axis=self._loading_reverse_axis_for_step(
                     self.sequence.active_index + 1
                 ),
@@ -898,8 +887,8 @@ class PressCycleController:
         # ------------------------------------------------------------------
         if self.phase == CyclePhase.APPROACH:
             next_z = self.ram_z_mm - self.config.approach_speed_mm_s * effective_dt
-            if next_z <= self.approach_contact_z_mm + 1e-6:
-                self._set_punch_z(self.approach_contact_z_mm)
+            if next_z <= self.contact_z_mm + 1e-6:
+                self._set_punch_z(self.contact_z_mm)
                 self.phase = CyclePhase.CONTACT
                 return True
             self._set_punch_z(next_z)
@@ -909,7 +898,7 @@ class PressCycleController:
         # 6.2 CONTACT: Contact boundary reached (GEOMETRIC_CONTACT or ASSUMED_CONTACT)
         # ------------------------------------------------------------------
         if self.phase == CyclePhase.CONTACT:
-            self._set_punch_z(self.approach_contact_z_mm)
+            self._set_punch_z(self.contact_z_mm)
             self.phase = CyclePhase.BENDING
             return True
 
@@ -1077,8 +1066,8 @@ class PressCycleController:
                     retract_lift_mm=self.assisted_retract_lift_mm(),
                 )
             else:
-                support_z = (self.preview_workpiece_support_zm()
-                             if getattr(self.sequence, "has_stages", False) else outer_r)
+                # IDLE, APPROACH, CONTACT: sheet outer surface rests flat on die shoulders (Z_m = 0)
+                support_z = outer_r
         else:
             support_z = 0.0
 

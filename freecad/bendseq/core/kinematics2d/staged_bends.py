@@ -152,12 +152,8 @@ class StagedBendSequenceController(BendSequenceController):
         self.reorder_operations([s.operation_id for s in sorted_steps])
         self.active_index = 0
 
-    def add_prebend(self, bend_id, intermediate_angle_deg, *, operation_id=None, append=False):
-        """Edit an existing pass or insert a new pass immediately before FINISH.
-
-        The original two-argument API still updates the first pre-bend.
-        Targets are signed absolute angles, never angle increments.
-        """
+    def add_prebend(self, bend_id: str, intermediate_angle_deg: float) -> None:
+        """Create/update the PREBEND then FINISH operations for one bend."""
         self._ensure_can_reorder()
         if bend_id not in self.canonical_order:
             raise SequenceError("Unknown physical bend: " + bend_id)
@@ -165,73 +161,53 @@ class StagedBendSequenceController(BendSequenceController):
             intermediate = float(intermediate_angle_deg)
         except (ValueError, TypeError) as exc:
             raise SequenceError("Enter a numeric intermediate angle.") from exc
-        steps = list(self.operation_steps)
-        indices = [i for i, op in enumerate(steps) if op.bend_id == bend_id]
-        if operation_id is not None:
-            index = next((i for i in indices[:-1] if steps[i].operation_id == operation_id), None)
-            if index is None or append:
-                raise SequenceError("Unknown pre-bend operation.")
+        final = self.target_for(bend_id)
+        if not isfinite(intermediate) or (
+            intermediate * final <= 0.0
+            or abs(intermediate) <= ANGLE_EPS
+            or abs(intermediate) >= abs(final) - ANGLE_EPS
+        ):
+            raise SequenceError(
+                "The intermediate angle must have the same sign as the final angle "
+                "and lie strictly between 0° and the specified final angle."
+            )
+        steps = list(self._stage_steps)
+        existing = next(
+            (i for i, s in enumerate(steps)
+             if s.bend_id == bend_id and s.kind == "PREBEND"), None
+        )
+        if existing is None:
+            index = next(i for i, s in enumerate(steps) if s.bend_id == bend_id)
+            steps[index] = BendOperation(bend_id + ".2", bend_id, final, "FINISH")
+            steps.insert(index, BendOperation(
+                bend_id + ".1", bend_id, intermediate, "PREBEND"
+            ))
+            self.active_index = index
         else:
-            index = indices[-1] if append else indices[0]
-        if index == indices[-1]:
-            steps[index] = BendOperation(f"{bend_id}.{len(indices)+1}", bend_id,
-                                         self.target_for(bend_id), "FINISH")
-            steps.insert(index, BendOperation(f"{bend_id}.{len(indices)}", bend_id,
-                                              intermediate, "PREBEND"))
-        else:
-            steps[index] = BendOperation(steps[index].operation_id, bend_id, intermediate, "PREBEND")
-        self._validate_timeline(steps)
+            steps[existing] = BendOperation(
+                bend_id + ".1", bend_id, intermediate, "PREBEND"
+            )
+            self.active_index = existing
         self._stage_steps = tuple(steps)
-        self.active_index = index
         self._completed_steps = 0
         self.status = PlaybackStatus.IDLE
 
-    def remove_prebend(self, bend_id, *, operation_id=None):
-        """Remove one selected pass, or collapse the entire split for legacy callers."""
+    def remove_prebend(self, bend_id: str) -> None:
         self._ensure_can_reorder()
-        steps = [op for op in self.operation_steps if not (
-            op.bend_id == bend_id and op.kind == "PREBEND"
-            and (operation_id is None or op.operation_id == operation_id))]
-        if len(steps) == self.total_steps:
+        steps = list(self._stage_steps)
+        if not any(s.bend_id == bend_id and s.kind == "PREBEND" for s in steps):
             return
-        indices = [i for i, op in enumerate(steps) if op.bend_id == bend_id]
-        for number, index in enumerate(indices, 1):
-            op = steps[index]
-            steps[index] = (BendOperation(bend_id, bend_id, op.target_angle_deg)
-                            if len(indices) == 1 else
-                            BendOperation(f"{bend_id}.{number}", bend_id, op.target_angle_deg, op.kind))
-        self._validate_timeline(steps)
+        steps = [s for s in steps if not (
+            s.bend_id == bend_id and s.kind == "PREBEND"
+        )]
+        for i, step in enumerate(steps):
+            if step.bend_id == bend_id:
+                steps[i] = BendOperation(bend_id, bend_id, self.target_for(bend_id))
+                self.active_index = i
+                break
         self._stage_steps = tuple(steps)
-        if not self.has_stages:
-            self.order = tuple(op.bend_id for op in self._stage_steps)
-        self.active_index = indices[-1]
         self._completed_steps = 0
         self.status = PlaybackStatus.IDLE
-
-    def _validate_timeline(self, steps):
-        """Enforce one terminal pass and strictly increasing magnitude per line."""
-        counts, previous, finished = {}, {}, set()
-        for op in steps:
-            bid = op.bend_id
-            if bid in finished:
-                raise SequenceError("Each bend must have exactly one final stage.")
-            n = counts[bid] = counts.get(bid, 0) + 1
-            target, final = op.target_angle_deg, self.target_for(bid)
-            if op.kind == "PREBEND":
-                if (not isfinite(target) or target * final <= 0
-                        or not previous.get(bid, 0.) + ANGLE_EPS < abs(target) < abs(final)-ANGLE_EPS):
-                    raise SequenceError("The intermediate angle must have the same sign as the final angle "
-                                        "and lie strictly between 0° and the specified final angle.")
-                previous[bid] = abs(target)
-            else:
-                if (op.kind == "SINGLE") != (n == 1):
-                    raise SequenceError("Finish bend precedes pre-bend.")
-                finished.add(bid)
-            expected = bid if op.kind == "SINGLE" else f"{bid}.{n}"
-            if op.operation_id != expected:
-                raise SequenceError("Operation identity mismatch.")
-        if finished != set(self.canonical_order) or len({op.operation_id for op in steps}) != len(steps):
-            raise SequenceError("Each bend must have exactly one final stage.")
 
     def reorder_operations(self, operation_ids: Sequence[str]) -> None:
         self._ensure_can_reorder()
@@ -241,11 +217,16 @@ class StagedBendSequenceController(BendSequenceController):
                 or set(ids) != set(by_id)):
             raise SequenceError("The operation order contains missing or duplicate entries.")
         steps = tuple(by_id[op_id] for op_id in ids)
-        self._validate_timeline(steps)
+        seen: set[str] = set()
+        for op in steps:
+            if op.kind == "FINISH" and op.bend_id not in seen:
+                raise SequenceError(
+                    f"Finish bend {op.bend_id} cannot precede its pre-bend."
+                )
+            if op.kind == "PREBEND":
+                seen.add(op.bend_id)
         active_id = self.active_operation_id
         self._stage_steps = steps
-        if not self.has_stages:
-            self.order = tuple(op.bend_id for op in self._stage_steps)
         self.active_index = ids.index(active_id)
         self._completed_steps = 0
         self.status = PlaybackStatus.IDLE
@@ -255,8 +236,10 @@ class StagedBendSequenceController(BendSequenceController):
 
     def restore_operation_snapshot(self, data: Sequence[dict]) -> None:
         self._ensure_can_reorder()
-        if not isinstance(data, (list, tuple)):
+        if not isinstance(data, (list, tuple)) or len(data) > 2 * len(self.canonical_order):
             raise SequenceError("Invalid pre-bend operation list.")
+        from collections import Counter
+        counts = Counter()
         staged = []
         for entry in data:
             if not isinstance(entry, dict):
@@ -266,17 +249,32 @@ class StagedBendSequenceController(BendSequenceController):
             op_id = entry.get("operation_id")
             if bid not in self.canonical_order or kind not in ("SINGLE", "PREBEND", "FINISH"):
                 raise SequenceError("Unknown bend or operation stage.")
+            counts[(bid, kind)] += 1
             target = entry.get("target_angle_deg")
             if isinstance(target, bool) or not isinstance(target, (int, float)) or not isfinite(target):
                 raise SequenceError("Invalid stage angle.")
             final = self.target_for(bid)
             if kind in ("SINGLE", "FINISH") and abs(target - final) > ANGLE_EPS:
                 raise SequenceError("Final angle differs from the model.")
+            if kind == "PREBEND" and not (target * final > 0 and ANGLE_EPS < abs(target) < abs(final) - ANGLE_EPS):
+                raise SequenceError("Invalid pre-bend angle.")
+            expected_id = bid if kind == "SINGLE" else bid + (".1" if kind == "PREBEND" else ".2")
+            if op_id != expected_id:
+                raise SequenceError("Operation identity mismatch.")
             staged.append(BendOperation(op_id, bid, float(target), kind))
-        self._validate_timeline(staged)
+        for bid in self.canonical_order:
+            kinds = [s.kind for s in staged if s.bend_id == bid]
+            if sorted(kinds) not in (["SINGLE"], ["FINISH", "PREBEND"]):
+                raise SequenceError("Each bend must have exactly one final stage.")
+        if len({s.operation_id for s in staged}) != len(staged):
+            raise SequenceError("Duplicate operation identifier.")
+        seen = set()
+        for step in staged:
+            if step.kind == "PREBEND":
+                seen.add(step.bend_id)
+            if step.kind == "FINISH" and step.bend_id not in seen:
+                raise SequenceError("Finish bend precedes pre-bend.")
         self._stage_steps = tuple(staged)
-        if not self.has_stages:
-            self.order = tuple(op.bend_id for op in self._stage_steps)
         self.active_index = 0
         self._completed_steps = 0
         self.status = PlaybackStatus.IDLE

@@ -128,16 +128,6 @@ Note: Select tools in Tooling for full production verification.</source>
       <translation>сверху</translation>
     </message>
     <message>
-      <source>Activate</source>
-      <comment>activate_unfold</comment>
-      <translation>Активировать</translation>
-    </message>
-    <message>
-      <source>Activate the selected SheetMetal unfold and restore its saved bend plan and tooling</source>
-      <comment>activate_unfold_tip</comment>
-      <translation>Активировать выбранную развёртку SheetMetal и восстановить сохранённый план гибки и оснастку</translation>
-    </message>
-    <message>
       <source>ACTIVE BEND</source>
       <comment>active_bend</comment>
       <translation>АКТИВНЫЙ ГИБ</translation>
@@ -381,21 +371,6 @@ Note: Select tools in Tooling for full production verification.</source>
       <source>automatic orientation</source>
       <comment>automatic_orientation</comment>
       <translation>подбор положения</translation>
-    </message>
-    <message>
-      <source>Autosave on close and when switching parts</source>
-      <comment>autosave_plan</comment>
-      <translation>Автосохранение при закрытии и смене детали</translation>
-    </message>
-    <message>
-      <source>Interval (seconds)</source>
-      <comment>autosave_seconds</comment>
-      <translation>Интервал, с</translation>
-    </message>
-    <message>
-      <source>Also save on a timer</source>
-      <comment>autosave_timed</comment>
-      <translation>Дополнительно сохранять по таймеру</translation>
     </message>
     <message>
       <source>Available after a confirmed punch collision during retract. Tests alternative OCC poses and shows assisted lift when no new blocker is found. The original collision stays recorded.</source>
@@ -3347,11 +3322,6 @@ Punch end zone: {:.1f} mm</source>
       <translation>Границы пересечения</translation>
     </message>
     <message>
-      <source>Calculated</source>
-      <comment>pdf_calculated</comment>
-      <translation>Расчётное</translation>
-    </message>
-    <message>
       <source>Choose</source>
       <comment>pdf_choose_file</comment>
       <translation>Выбрать</translation>
@@ -3392,11 +3362,6 @@ Punch end zone: {:.1f} mm</source>
       <translation>Контакт</translation>
     </message>
     <message>
-      <source>Backgauge contact is unconfirmed. Check finger positions and travel.</source>
-      <comment>pdf_contact_unconfirmed</comment>
-      <translation>Контакт с упором не подтверждён. Проверьте положение пальцев и доступный ход.</translation>
-    </message>
-    <message>
       <source>After bending</source>
       <comment>pdf_content_after</comment>
       <translation>После гибки</translation>
@@ -3419,7 +3384,7 @@ Punch end zone: {:.1f} mm</source>
     <message>
       <source>Folded dimension to gauged edge</source>
       <comment>pdf_content_folded_edge_length</comment>
-      <translation>Размер после гибки (L)</translation>
+      <translation>Размер до кромки упора после гиба</translation>
     </message>
     <message>
       <source>Backgauge and flange information</source>
@@ -3492,9 +3457,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Вписать весь станок вместо рабочей зоны</translation>
     </message>
     <message>
-      <source>F measures the flat flange. S is the stop setting. L runs from the theoretical outside corner to the edge or next formed corner. Check missing dimensions (—) against the drawing.</source>
+      <source>L: calculated outside dimension after the bend, along the flange to the gauged edge or return. A dash means it could not be established. Check against the drawing.</source>
       <comment>pdf_flange_note</comment>
-      <translation>F — полка по развёртке. S — установка упора. L — от теоретического наружного угла до торца или следующего сформированного угла. Размеры с прочерком (—) проверьте по чертежу.</translation>
+      <translation>L — расчётный наружный размер после гиба вдоль полки до кромки или уже согнутого отгиба, который касается упора. Прочерк — размер не определён. Сверяйте с чертежом.</translation>
     </message>
     <message>
       <source>Destination folder does not exist.</source>
@@ -3612,9 +3577,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Путь сохранения PDF</translation>
     </message>
     <message>
-      <source>Dimension after bending</source>
+      <source>Outside flange on the gauged side</source>
       <comment>pdf_outside</comment>
-      <translation>Размер после гибки</translation>
+      <translation>Наружный размер полки со стороны упора</translation>
     </message>
     <message>
       <source>Overlap volume</source>
@@ -3707,9 +3672,9 @@ Punch end zone: {:.1f} mm</source>
       <translation>Начало подвода</translation>
     </message>
     <message>
-      <source>Backgauge setting</source>
+      <source>Bend line to stop</source>
       <comment>pdf_stop_distance</comment>
-      <translation>Установка заднего упора</translation>
+      <translation>От линии гиба до упора</translation>
     </message>
     <message>
       <source>Tool length</source>
@@ -3775,31 +3740,6 @@ Punch end zone: {:.1f} mm</source>
       <source>Physical bend: {bend}\nFinal angle: {angle:+.2f}° (unchanged)\nSet an intermediate absolute angle and drag only the pre-bend row between the fixed operations.</source>
       <comment>physical_bend_nfinal_angle_unchanged_nset_an_intermediate_absolute</comment>
       <translation>Физический гиб: {bend}\nКонечный угол: {angle:+.2f}° (не меняется)\nЗадайте промежуточный абсолютный угол и перетащите только строку предгиба между зафиксированными операциями.</translation>
-    </message>
-    <message>
-      <source>Local backup</source>
-      <comment>plan_backup</comment>
-      <translation>Локальная копия</translation>
-    </message>
-    <message>
-      <source>Modified</source>
-      <comment>plan_changed</comment>
-      <translation>Изменено</translation>
-    </message>
-    <message>
-      <source>Check plan</source>
-      <comment>plan_error</comment>
-      <translation>Проверьте план</translation>
-    </message>
-    <message>
-      <source>In FCStd</source>
-      <comment>plan_file</comment>
-      <translation>В FCStd</translation>
-    </message>
-    <message>
-      <source>New plan</source>
-      <comment>plan_new</comment>
-      <translation>Новый план</translation>
     </message>
     <message>
       <source>Plan “{}” saved. FAST will suggest it when the geometry matches exactly.</source>
@@ -4155,16 +4095,6 @@ Punch end zone: {:.1f} mm</source>
       <source>Recording folder: {}. Click Start JSONL recording.</source>
       <comment>recording_folder_click_start_jsonl_recording</comment>
       <translation>Каталог записи: {}. Нажмите «Начать запись JSONL».</translation>
-    </message>
-    <message>
-      <source>The 3D solid record changed. Bends and panel outlines match, but holes or cutouts may differ. Restore the plan and tooling for review? Recheck dimensions and collisions before use.</source>
-      <comment>recover_changed_solid</comment>
-      <translation>Запись 3D-тела изменилась. Параметры гибов и контуры панелей совпадают, но могли измениться отверстия или вырезы. Восстановить план и оснастку для проверки? Перед работой заново проверьте размеры и коллизии.</translation>
-    </message>
-    <message>
-      <source>Local bend plan backups</source>
-      <comment>recovery_copies</comment>
-      <translation>Локальные копии плана гибки</translation>
     </message>
     <message>
       <source>Reference height Z (without geometry):</source>
@@ -4989,11 +4919,6 @@ Simulation and Verification are ready.</source>
       <translation>Симуляция без подтверждённого результата OCC</translation>
     </message>
     <message>
-      <source>Simulation only. One clamp, minimum required {count}.</source>
-      <comment>single_clamp_preview</comment>
-      <translation>Только для симуляции. Один зажим, по настройкам требуется минимум {count}.</translation>
-    </message>
-    <message>
       <source>SMBS — Backgauge (FCStd preview)</source>
       <comment>smbs_backgauge_fcstd_preview</comment>
       <translation>SMBS — Задний упор (FCStd, визуализация)</translation>
@@ -5228,11 +5153,6 @@ Simulation and Verification are ready.</source>
       <translation>Штрафы шагов: </translation>
     </message>
     <message>
-      <source>No segment combination covers {length:g} mm</source>
-      <comment>stock_for_length_missing</comment>
-      <translation>Нет подходящего набора сегментов на {length:g} мм</translation>
-    </message>
-    <message>
       <source>Stock or clamps changed. Calculate the layout again.</source>
       <comment>stock_or_clamps_changed_calculate_the_layout_again</comment>
       <translation>Склад или зажимы изменились. Подберите набор заново.</translation>
@@ -5248,19 +5168,9 @@ Simulation and Verification are ready.</source>
       <translation>Для удаления предгиба сначала остановите симуляцию и нажмите Reset.</translation>
     </message>
     <message>
-      <source>Rear edge</source>
-      <comment>stop_edge</comment>
-      <translation>Задний торец</translation>
-    </message>
-    <message>
       <source>Stop playback before changing the sequence</source>
       <comment>stop_playback_before_changing_the_sequence</comment>
       <translation>Остановите воспроизведение перед сменой порядка</translation>
-    </message>
-    <message>
-      <source>Stop surface</source>
-      <comment>stop_surface</comment>
-      <translation>Поверхность упора</translation>
     </message>
     <message>
       <source>Stop the simulation and load a part before saving a template.</source>
@@ -5276,11 +5186,6 @@ Simulation and Verification are ready.</source>
       <source>Stop the simulation or wait for the check to finish.</source>
       <comment>stop_the_simulation_or_wait_for_the_check_to</comment>
       <translation>Остановите симуляцию или дождитесь окончания проверки.</translation>
-    </message>
-    <message>
-      <source>Surface unavailable</source>
-      <comment>stop_unavailable</comment>
-      <translation>Плоскость недоступна</translation>
     </message>
     <message>
       <source>Suggested clamp positions. Check them against the machine.</source>
@@ -5818,11 +5723,6 @@ This setting applies only to operation {operation}, not to every stage of {bend}
       <source>Unexpected error: {error}</source>
       <comment>unexpected_error_caf118e2</comment>
       <translation>Неожиданная ошибка: {error}</translation>
-    </message>
-    <message>
-      <source>Active unfold · {name}</source>
-      <comment>unfold_active</comment>
-      <translation>Активная развёртка · {name}</translation>
     </message>
     <message>
       <source>mm</source>

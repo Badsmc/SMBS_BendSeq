@@ -68,7 +68,7 @@ COMMANDS_MAP = {
 _COMMAND_RESOURCES = {
     "SMBS_PressBrake2D": ("btn_simulation.svg", "simulation", "open_the_coin3d_simulation_and_freecad_tasks_panel"),
     "SMBS_DxfManual": ("btn_dxf_flat_pattern.svg", "dxf_flat_pattern", "assign_angles_to_bend_lines_in_a_dxf_flat"),
-    CMD_LOAD_PART: ("btn_part.svg", "activate_unfold", "activate_unfold_tip"),
+    "SMBS_LoadPart": ("btn_part.svg", "part", "load_the_selected_sheetmetal_unfold"),
     "SMBS_ToolingTab": ("btn_tooling.svg", "tooling_ab652d22", "open_simulator_tooling"),
     "SMBS_SequenceCatalog": ("btn_sequences.svg", "sequences", "open_bend_sequences_saved_as_json"),
     "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "preview_the_fcstd_backgauge_position_against_the_flat_outline"),
@@ -85,32 +85,6 @@ _COMMAND_RESOURCES = {
     "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
     "SMBS_ToolLayout": ("btn_tool_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
 }
-
-
-# The toolbar and menu share FreeCAD commands. Use the same gate before
-# and after their implementations have been imported.
-_PART_ACTIONS = (CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, CMD_AUTO_TOOLING, CMD_MESH,
-                 CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST)
-_PART_COMMANDS = frozenset((*_PART_ACTIONS, CMD_SEQUENCE_CATALOG, CMD_BACKGAUGE,
-                            CMD_MANUAL, CMD_SETTINGS, CMD_INFORMATION))
-
-
-def _refresh_part_actions():
-    """FreeCAD can defer painting the new IsActive state until the next idle poll."""
-    api = getattr(FreeCADGui, "Command", None)
-    if not callable(getattr(api, "get", None)):
-        return
-    for name in _PART_ACTIONS:
-        if name == CMD_FAST and not is_fast_search_enabled():
-            continue
-        try:
-            command = api.get(name)
-            enabled = command.isActive()
-            for action in command.getAction():
-                action.setEnabled(enabled)
-        except (AttributeError, KeyError, TypeError, RuntimeError, ReferenceError):
-            # Older hosts may expose only native IsActive polling.
-            continue
 
 
 class _DeferredCommand:
@@ -142,21 +116,22 @@ class _DeferredCommand:
         if self._command == CMD_FAST and not is_fast_search_enabled():
             return False
         # Polling this method must not import the large solver or UI modules.
-        if self._command in _PART_COMMANDS:
+        if self._instance is not None:
+            return self._instance.IsActive()
+        if self._command in {
+            "SMBS_SequenceCatalog", "SMBS_Backgauge", "SMBS_Manual",
+            "SMBS_Settings", "SMBS_FastSearch", "SMBS_BendInformation",
+            "SMBS_BendInstructionsPdf", CMD_AUTO_TOOLING, "SMBS_MeshCheck",
+        }:
             import sys
             module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
             return bool(module is not None and module._has_loaded_part())
-        if self._instance is not None:
-            return self._instance.IsActive()
         return True
 
     def Activated(self):
         if self._command == CMD_FAST and not is_fast_search_enabled():
             return
-        result = self._resolve().Activated()
-        if self._command in (CMD_LOAD_PART, CMD_DXF_MANUAL):
-            _refresh_part_actions()
-        return result
+        return self._resolve().Activated()
 
 
 _REGISTERED_COMMANDS: set[str] = set()
@@ -175,6 +150,19 @@ def register_commands() -> None:
         # Do not swallow registration errors: broken installations must fail visibly.
         FreeCADGui.addCommand(name, _DeferredCommand(name, module, class_name))
         _REGISTERED_COMMANDS.add(name)
+
+
+class _SMBSAutoOpenObserver:
+    """Auto-resume an embedded SMBS session when FreeCAD finishes opening it."""
+
+    def __init__(self, workbench):
+        self.workbench = workbench
+
+    def slotFinishOpenDocument(self, document):
+        owner = self.workbench
+        if owner is not None:
+            owner._schedule_saved_document(document)
+
 
 
 _DISCLAIMER_ACKNOWLEDGED = False
@@ -319,7 +307,7 @@ class SMBSWorkbench(Workbench):
         # Use the same command IDs on both surfaces, including optional FAST.
         # Menu users get the same workflow without needing the toolbar.
         toolbar = [
-            CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
+            CMD_DXF_MANUAL, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
         ]
@@ -346,9 +334,65 @@ class SMBSWorkbench(Workbench):
         from PySide import QtCore
         _sync_fast_actions()
         QtCore.QTimer.singleShot(0, _sync_fast_actions)
-        # Opening a document or switching workbenches must not choose an
-        # unfold. Only the explicit Activate command restores a SheetMetal plan.
-        _refresh_part_actions()
+        # On switching to SMBS, restore the active saved document even when
+        # it was originally opened using a different FreeCAD workbench.
+        import FreeCAD as App
+        if getattr(self, "_smbs_open_observer", None) is None:
+            observer = _SMBSAutoOpenObserver(self)
+            App.addDocumentObserver(observer)
+            self._smbs_open_observer = observer
+        self._schedule_saved_document(getattr(App, "ActiveDocument", None))
+
+    def _schedule_saved_document(self, document):
+        if getattr(self, "_smbs_open_observer", None) is None:
+            return
+        name = getattr(document, "Name", None)
+        if not name:
+            return
+        from PySide import QtCore
+        QtCore.QTimer.singleShot(0, lambda: self._resume_saved_document(name))
+
+    def _resume_saved_document(self, name):
+        if getattr(self, "_smbs_open_observer", None) is None:
+            return
+        import FreeCAD as App
+        try:
+            document = App.getDocument(name)
+            active = getattr(App, "ActiveDocument", None)
+            if (document is None or active is None
+                    or getattr(active, "Name", None) != name
+                    or document.getObject("SMBS_Data") is None):
+                return
+        except (NameError, RuntimeError, ReferenceError):
+            # A document may be closed before the queued resume runs.
+            return
+        # The marker is only a cheap gate. The reader still validates the payload.
+        from freecad.bendseq.commands.pressbrake_2d import (
+            get_workspace_widget, saved_session_unfold_selection,
+        )
+        workspace = get_workspace_widget()
+        if (workspace is not None and workspace.session is not None
+                and getattr(workspace, "_smbs_document_name", None) == name):
+            return
+        try:
+            unfold = saved_session_unfold_selection(document)
+        except Exception as exc:
+            App.Console.PrintWarning(
+                tr("smbs_fcstd_automatic_loading_rejected_n", error=exc)
+            )
+            return
+        if unfold:
+            # The command builds native FreeCAD Tasks/MDI once; load_part()
+            # validates the saved geometry and restores all settings.
+            try:
+                from freecad.bendseq.commands.pressbrake_2d import PressBrake2DCommand
+                PressBrake2DCommand().Activated(
+                    document=document, selection=unfold,
+                )
+            except Exception as exc:
+                App.Console.PrintWarning(
+                    tr("smbs_fcstd_automatic_restoration_failed_n", error=exc)
+                )
 
     def Deactivated(self) -> None:
         if is_debug_enabled():
@@ -359,6 +403,11 @@ class SMBSWorkbench(Workbench):
         lifecycle = sys.modules.get("freecad.bendseq.ui.lifecycle_debug")
         if lifecycle is not None:
             lifecycle.uninstall()
+        observer = getattr(self, "_smbs_open_observer", None)
+        self._smbs_open_observer = None
+        if observer is not None:
+            import FreeCAD as App
+            App.removeDocumentObserver(observer)
 
     def GetClassName(self) -> str:
         return "Gui::PythonWorkbench"

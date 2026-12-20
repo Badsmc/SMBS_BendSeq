@@ -2,26 +2,9 @@
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..core.kinematics2d.staged_orientation import reverse_axis_for_operation
 from .localization import tr
-from ..core.kinematics2d.flange_geometry import outside_dimension
 
 
-def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column, gui=None):
-    class ToolingButton(QtWidgets.QToolButton):
-        def fit_caption(self):
-            # Never display a truncated punch rotation such as "18…".
-            caption = self.fontMetrics().horizontalAdvance(self.text()) + 8
-            if not self.text() or self.width() < caption:
-                style = QtCore.Qt.ToolButtonIconOnly
-            elif self.width() < caption + self.iconSize().width() + 6:
-                style = QtCore.Qt.ToolButtonTextOnly
-            else:
-                style = QtCore.Qt.ToolButtonTextBesideIcon
-            self.setToolButtonStyle(style)
-
-        def resizeEvent(self, event):
-            super().resizeEvent(event)
-            self.fit_caption()
-
+def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column):
     class OperationTable:
         def _prebend_button_clicked(self, _checked=False):
             self._edit_prebend_dialog(self.sender().property("bendId"))
@@ -29,7 +12,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
         def _operation_tool_button_clicked(self, _checked=False):
             self._edit_operation_tooling(self.sender().property("operationId"))
 
-        def _format_operation_row(self, idx: int, b, operation_tools, flange_checks):
+        def _format_operation_row(self, idx: int, b, operation_tools, flange_checks) -> tuple[str, ...]:
             cur = self.session.fold_state.angles[b.bend_id]
             done = self.session.controller.is_bend_completed(b.bend_id)
             is_active = (idx - 1) == self.session.active_bend_index
@@ -60,6 +43,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             gauge = (
                 None if (
                     self._manual_selection_enabled
+                    or self.session.controller.has_stages
                     or getattr(self, "_fast_apply_skip_table_gauge", False)
                 )
                 else self._backgauge_preview_position(idx - 1)
@@ -67,15 +51,9 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             face_s = gauge[0].s_mm if gauge is not None and gauge[0] is not None else None
             if self.session.controller.has_stages:
                 done = (idx <= self.session.controller.completed_step_count)
-                if done:
-                    cur = op.target_angle_deg
-                elif not is_active:
-                    cur = self.session.controller.operation_start_deg(idx - 1)
                 status_str = (
                     tr("stage_complete") if done else (tr("active_stage") if is_active else tr("waiting"))
                 ) + " [UNVERIFIED]"
-            if gauge and gauge[1]:
-                status_str += " · " + gauge[1]
             if flange_warning:
                 status_str += " · " + flange_warning
             step_name = {
@@ -83,9 +61,9 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             }[op.kind]
             return (
                 str(idx),
-                (f"{op.operation_id} · {step_name} {op.target_angle_deg:+.2f}°"
-                 if op.kind != "SINGLE" else
-                 f"{op.operation_id} · {step_name} ({b.fixed_panel} → {b.moving_panel})"),
+                "{} · {} ({} → {})".format(
+                    op.operation_id, step_name, b.fixed_panel, b.moving_panel
+                ),
                 "",  # 180° uses the native Qt check indicator.
                 "{:+.1f}°".format(b.angle_deg),
                 "{:+.1f}°".format(cur),
@@ -94,7 +72,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 status_str,
                 retract_label,
                 "",
-            ), (gauge[1] if gauge else "") or flange_warning
+            )
 
         def _populate_operations_fast(self):
             """Reuse normal editable table without native gauge previews.
@@ -145,40 +123,14 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             try:
                 count = self.operations.topLevelItemCount()
                 operation_tools = self._operation_tools()
-                from .operation_checks import badge
-                checks = getattr(self, "_operation_checks", {})
-                if checks and (self._mesh_collision_identity is None
-                               or self._check_order != tuple(self.session.bend_order)
-                               or self._check_gauge is not self.backgauge_model
-                               or (not self._manual_selection_enabled
-                                   and self._mesh_collision_identity != self._mesh_preview_identity())):
-                    self._operation_checks = checks = {}
-                icons = self.__dict__.setdefault("_operation_icons", {})
                 flange_checks = {}
-                staged = self.session.controller.has_stages
-                if staged:
-                    # Each tooltip uses the same post-operation state as the PDF.
-                    from ..core.kinematics2d.panel_kinematics import FoldState
-                    key = (id(self.session), tuple(self.session.controller.operation_steps))
-                    if getattr(self, "_stage_lengths_key", None) != key:
-                        state = FoldState(self.session.graph, self.session.fixed_panel)
-                        lengths = {}
-                        for step in self.session.controller.operation_steps:
-                            state.set_angle(step.bend_id, step.target_angle_deg)
-                            flange = self.session.local_flanges.get(step.bend_id)
-                            lengths[step.operation_id] = outside_dimension(
-                                state, step.bend_id, flange, panels=self.session.panel_vertices_xy)[0]
-                        self._stage_lengths_key, self._stage_lengths = key, lengths
                 for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
                     item = self.operations.topLevelItem(idx - 1)
                     bend_id = bend.bend_id
-                    # Never let a drop turn an operation into a hidden child.
-                    if item.flags() & QtCore.Qt.ItemIsDropEnabled:
-                        item.setFlags(item.flags() & ~QtCore.Qt.ItemIsDropEnabled)
                     item.setData(0, QtCore.Qt.UserRole, bend_id)
                     op = self.session.controller.operation_at(idx - 1)
                     item.setData(0, int(QtCore.Qt.UserRole) + 1, op.operation_id)
-                    cols, warning = self._format_operation_row(idx, bend, operation_tools, flange_checks)
+                    cols = self._format_operation_row(idx, bend, operation_tools, flange_checks)
                     # Calculating machine gauge envelopes can be slow.
                     # The FreeCAD Tasks root may be destroyed meanwhile,
                     # including on macOS Qt6 OverlayManager callbacks.
@@ -191,15 +143,6 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         return
                     for col, label in enumerate(cols):
                         item.setText(col, label)
-                    flange = getattr(self.session, "local_flanges", {}).get(bend_id)
-                    if staged:
-                        length = self._stage_lengths[op.operation_id]
-                    else:
-                        length, _ = outside_dimension(self.session.fold_state, bend_id, flange,
-                                                      panels=getattr(self.session, "panel_vertices_xy", None))
-                    value = "—" if length is None else f"{length:.2f}"
-                    item.setToolTip(5, f"F · {tr('flat_flange_mm')}  {cols[5]}\n"
-                                       f"L · {tr('pdf_outside')}  {value} {tr('unit_mm')}")
                     item.setCheckState(
                         orientation_column,
                         QtCore.Qt.Checked
@@ -226,25 +169,15 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     item.setToolTip(
                         orientation_column, tooltip,
                     )
-                    state, note = checks.get(op.operation_id, ("idle", tr("not_checked")))
-                    if state == "clear" and warning:
-                        state, note = "warning", note + "\n" + warning
-                    if gui is not None:
-                        if state not in icons:
-                            icons[state] = badge(gui, QtCore, state)
-                        item.setIcon(1, icons[state])
-                    item.setToolTip(7, note + "\n" + cols[7])
-                    item.setToolTip(8, cols[8])
-                    header = self.operations.headerItem()
                     item.setToolTip(
-                        1, note + "\n" + " | ".join(
-                            f"{header.toolTip(col) or header.text(col)}: {label}"
+                        1, " | ".join(
+                            f"{self.operations.headerItem().text(col)}: {label}"
                             for col, label in enumerate(cols) if label
                         ),
                     )
                     tool_btn = self.operations.itemWidget(item, 10)
                     if tool_btn is None:
-                        tool_btn = ToolingButton(self.operations)
+                        tool_btn = QtWidgets.QToolButton(self.operations)
                         tool_btn.setObjectName("SMBS_OperationTooling")
                         set_action_icon(tool_btn, "btn_tool_layout.svg", compact=True)
                         tool_btn.clicked.connect(self._operation_tool_button_clicked)
@@ -260,27 +193,14 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         if assigned.active_bend_length_mm is not None:
                             label += f" · {assigned.active_bend_length_mm:g} mm"
                         angle = "180°" if punch_angle(assigned.punch) else ""
-                    hint = label
-                    if assigned and assigned.punch and assigned.die:
-                        from html import escape
-                        from .tool_segment_display import segment_strip
-                        hint = escape(label)
-                        parts = getattr(assigned, "virtual_segments", ())
-                        for i, kind in enumerate(("punch", "die")):
-                            sizes = ([row[0] for row in parts[i]] if parts else
-                                     [b-a for a,b in getattr(assigned, kind + "_section_spans_xm", ())])
-                            if sizes:
-                                text = " + ".join(f"{size:g}" for size in sizes)
-                                hint += f"<br>{escape(tr(kind))} · {segment_strip(kind, text)} {tr('unit_mm')}"
-                        hint = "<html>" + hint + "</html>"
-                    tool_btn.setToolTip(hint)
+                    tool_btn.setToolTip(label)
                     tool_btn.setAccessibleName(label)
+                    tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
                     if fixed and (fixed.punch is None or fixed.die is None):
                         tool_btn.setText("⚠")
                         tool_btn.setToolTip(tr("select_a_punch_and_die_first"))
                     else:
                         tool_btn.setText(("✓ " if fixed else "") + angle)
-                    tool_btn.fit_caption()
                     if self.operations.itemWidget(item, 9) is None:
                         if op.kind == "PREBEND":
                             # Quick action next to Edit, plus the prominent
@@ -297,18 +217,22 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                                 tr("edit_prebend") + op.operation_id
                             )
                             edit_btn.clicked.connect(
-                                lambda _checked=False, bid=bend_id, oid=op.operation_id:
-                                self._edit_prebend_dialog(bid, oid)
+                                lambda _checked=False, bid=bend_id:
+                                self._edit_prebend_dialog(bid)
                             )
                             delete_btn = QtWidgets.QToolButton(controls)
                             delete_btn.setText("×")
                             set_action_icon(delete_btn, "btn_prebend_delete.svg", compact=True)
                             delete_btn.setObjectName("SMBS_DeletePrebendRow")
-                            delete_btn.setToolTip(tr("remove_prebend") + " " + op.operation_id)
+                            delete_btn.setToolTip(
+                                tr("remove_prebend_and_restore_normal_bend").format(
+                                    op.operation_id, bend_id
+                                )
+                            )
                             delete_btn.clicked.connect(
-                                lambda _checked=False, bid=bend_id, oid=op.operation_id:
+                                lambda _checked=False, bid=bend_id:
                                 QtCore.QTimer.singleShot(
-                                    0, lambda: self._remove_prebend(bid, operation_id=oid)
+                                    0, lambda: self._remove_prebend(bid)
                                 )
                             )
                             actions.addWidget(edit_btn)
@@ -316,10 +240,17 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                             self.operations.setItemWidget(item, 9, controls)
                         else:
                             add_btn = QtWidgets.QToolButton(self.operations)
-                            add_btn.setText("+")
-                            set_action_icon(add_btn, "btn_prebend_add.svg", compact=True)
+                            add_btn.setText("+" if op.kind == "SINGLE" else tr("edit"))
+                            set_action_icon(add_btn, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
                             add_btn.clicked.connect(self._prebend_button_clicked)
                             self.operations.setItemWidget(item, 9, add_btn)
+                    else:
+                        widget = self.operations.itemWidget(item, 9)
+                        if isinstance(widget, QtWidgets.QToolButton):
+                            widget.setText(
+                                "+" if op.kind == "SINGLE" else tr("edit")
+                            )
+                            set_action_icon(widget, "btn_prebend_add.svg" if op.kind == "SINGLE" else "btn_prebend_edit.svg", compact=True)
                     action = self.operations.itemWidget(item, 9)
                     if isinstance(action, QtWidgets.QToolButton):
                         action.setProperty("bendId", bend_id)
@@ -343,8 +274,6 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 check = assess_flanges(self.session, setup.die)
                 checks[key] = check, dict(check["short_bends"])
             check, short = checks[key]
-            if bend_id in check["unknown_bends"]:
-                return tr("flange_dimensions_unknown", bends=bend_id)
             if bend_id in short:
                 return tr("flange_below_die_opening", bend=bend_id, flange=short[bend_id],
                           opening=check["opening_mm"], minimum=check["nominal_min_flange_mm"])

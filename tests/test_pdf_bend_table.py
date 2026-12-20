@@ -22,9 +22,7 @@ class BendTableTest(unittest.TestCase):
         first, last = bend_tables(*args)
         self.assertIn("A&amp;B", first)
         self.assertIn("1.50 mm", first)
-        self.assertEqual(first.count("P1"), 1)
-        self.assertEqual(first.split("</table>")[-2].count(">P01</b>"), 15)
-        self.assertIn(">P02</b>", last)
+        self.assertEqual(first.count("P1"), 15)
         self.assertIn("P2", last)
         self.assertIn("47.00°", last)
         self.assertIn(">16</b>", last)
@@ -43,7 +41,7 @@ class BendTableTest(unittest.TestCase):
         args = (self.session, "Sirmi toe", ops, stops, None, {}, [], options,
                 None, None, {}, lambda _: "Up")
         html = next(bend_tables(*args, folded_lengths=[89.80, 90.24]))
-        for needle in ("89.56*", "89.80", "90.24", tr("pdf_calculated"), tr("pdf_flange_note")):
+        for needle in ("89.56*", "89.80", "90.24", tr("pdf_flange_note")):
             self.assertIn(needle, html)
         self.assertIn("90.24", next(gauge_only_tables(ops, stops, [89.80, 90.24])))
         options.content["folded_edge_length"] = False
@@ -101,27 +99,3 @@ class BendTableTest(unittest.TestCase):
         setup.die_section_spans_xm = ()
         rows, _ = _segment_rows(self.session, ops, setup, {}, PdfOptions())
         self.assertEqual(rows[1][1], ["—"])
-
-    def test_clamp_notes_and_tool_names_are_outside_cells(self):
-        from freecad.bendseq.ui.localization import tr
-        from html import escape
-        ops = [NS(operation_id=str(i), bend_id="A", target_angle_deg=90.) for i in range(16)]
-        def setup(count, turned=False):
-            return NS(punch=NS(name="High & long", tool_id="PX", punch_reversed=turned),
-                      die=NS(name="Die <12>", tool_id="V12"),
-                      station_unsupported=True, preview_clamp_minimum=count)
-        first, last = bend_tables(self.session, "Test", ops, ["10"]*16, setup(2),
-                                  {"1":setup(3, True)}, [], PdfOptions(), None, None, {}, lambda _: "Up")
-        for block in (first, last):
-            table, notes = block.rsplit("</table>", 1)
-            self.assertNotIn("High &amp; long", table)
-            self.assertIn(">P01</b>", table)
-            self.assertIn(">D01</b>", table)
-            self.assertEqual(notes.count("High &amp; long (PX)"), 1)
-            self.assertEqual(notes.count("Die &lt;12&gt; (V12)"), 1)
-            warning = escape(tr("single_clamp_preview", count=2))
-            self.assertNotIn(warning, table)
-            self.assertEqual(notes.count(warning), 1)
-        self.assertIn("180°", first)
-        self.assertIn("<sup>2</sup>", first)
-        self.assertNotIn("<sup>", last)

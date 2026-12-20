@@ -4,8 +4,7 @@ from math import dist, isfinite
 
 from ..core.kinematics2d.punch_orientation import oriented_punch
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
-from ..core.kinematics2d.virtual_segments import layout, stationed_punch
-from freecad.bendseq.ui.item_views import click_only_rows
+from ..core.kinematics2d.virtual_segments import layout
 from .localization import tr, tr_message
 from .tool_section_preview import draw_tool_section
 
@@ -19,30 +18,16 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
         raise ValueError(tr("invalid_configuration"))
     if punch is None or die is None:
         raise ValueError(tr("select_a_punch_and_die_first"))
-    station, upper, valid = stationed_punch(punch, length, clamps)
-    minimum = 0
-    if (not upper and getattr(clamps, "min_clamps_under_punch", 1) > 1
-            and clamps.centres_mm and length <= clamps.width_mm):
-        # A geometry-only proposal must still pass stock, seam and overhang checks.
-        x, trial, ok = stationed_punch(punch, length, replace(clamps, min_clamps_under_punch=1))
-        total = sum(row[0] for row in trial)
-        if ok and trial and length-1e-6 <= total <= clamps.width_mm and x in clamps.centres_mm:
-            minimum = clamps.min_clamps_under_punch
-            station, upper = x, trial
-            if manual_length is None and total > length + 1e-6:
-                die_length = die_length or length
-                length = manual_length = total
-    parts = (upper, layout(die, die_length or length, punch=False))
+    parts = (layout(punch, length, punch=True, clamps=clamps), layout(die, die_length or length, punch=False))
     if clamps is not None and not parts[0]:
         from ..core.kinematics2d.virtual_segments import inventory
-        if not valid or inventory(punch)[0] in ("LOADED", "INVALID"):
+        if inventory(punch)[0] in ("LOADED", "INVALID"):
             raise ValueError(tr("no_punch_supported_by_the_specified_clamps"))
     return replace(base, punch=punch, die=die, visible=True, aligned=False,
                    aligned_bend_id=None, tool_assembly=None, punch_section_offsets_xm=(),
                    die_section_offsets_xm=(), match_active_bend_length=True,
                    active_bend_length_mm=length, length_override_mm=manual_length,
-                   station_unsupported=bool(minimum), preview_clamp_minimum=minimum,
-                   station_xm_mm=station, virtual_segments=parts, die_length_override_mm=die_length)
+                   virtual_segments=parts, die_length_override_mm=die_length)
 
 
 def show_editor(panel, step, core, gui, qt, embed):
@@ -61,7 +46,7 @@ def show_editor(panel, step, core, gui, qt, embed):
         if selected is not None and selected.validation_status != ValidationStatus.INVALID:
             tools = [selected] + [t for t in tools if t.tool_id != selected.tool_id]
         box.addWidget(qt.QLabel(tr(key)))
-        view = click_only_rows(qt.QListWidget(), core)
+        view = qt.QListWidget()
         view.setObjectName("SMBS_Operation_" + key)
         view.setViewMode(qt.QListView.IconMode)
         view.setMovement(qt.QListView.Static)
@@ -181,8 +166,6 @@ def show_editor(panel, step, core, gui, qt, embed):
                                         None if follow.isChecked() else spin.value(), panel._virtual_clamps(),
                                         die_length=die_spin.value() or None)
             panel._set_operation_tooling(op, setup)
-            if setup and setup.preview_clamp_minimum:
-                panel.status.setText(op + " · " + tr("single_clamp_preview", count=setup.preview_clamp_minimum))
         except (ValueError, RuntimeError, TypeError, OSError) as exc:
             feedback.setText(tr_message(exc))
             return

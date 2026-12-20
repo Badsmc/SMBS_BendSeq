@@ -1,7 +1,6 @@
 """Manual bending of a single flat outline from an ASCII DXF."""
 from dataclasses import asdict, dataclass
 from freecad.bendseq.icon_theme import set_action_icon
-from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
 from itertools import combinations, groupby
@@ -344,8 +343,9 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
     import FreeCAD as App
     import Part
 
-    from freecad.bendseq.commands.part_session import LoadedPartSession
+    from freecad.bendseq.commands.pressbrake_2d import LoadedPartSession
     from freecad.bendseq.integration.panel_builder import BendZoneOverlapError, partition_flat_pattern
+    from freecad.bendseq.core.kinematics2d.gauge_preview import local_bend_dimension_mm
     from freecad.bendseq.core.kinematics2d.panel_graph import graph_from_panel_build
     from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
 
@@ -435,10 +435,13 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
                 tuple(tuple((points[i].x, points[i].y) for i in triangle)
                       for triangle in triangles), tuple(rings),
             )
+    dimensions = {bend.bend_id: local_bend_dimension_mm(
+        axis, panels.outline_vertices_xy, tuple(other for other in axes if other != axis),
+    ) for bend, axis in zip(bends, axes)}
     session = LoadedPartSession(Path(path).stem, SimpleNamespace(
         thickness_mm=thickness, dxf_manual=True, panel_meshes=meshes,
-        flat_contours=Part.Compound([wire, *(hole.OuterWire for hole in holes)]),
-    ), panels, graph, vertices, fixed, state)
+        flat_contours=Part.makeCompound([wire, *(hole.OuterWire for hole in holes)]),
+    ), panels, graph, vertices, fixed, state, local_bend_dimensions_mm=dimensions)
     session.set_bend_order(tuple(bend.bend_id for bend in bends))
     return session
 
@@ -456,7 +459,7 @@ def add_flat_pattern(document, session):
     group.addObject(outline)
     bends = document.addObject("Part::Feature", "DXFBendLines")
     bends.Label = tr("bend_lines")
-    bends.Shape = Part.Compound([
+    bends.Shape = Part.makeCompound([
         Part.makeLine(App.Vector(*start), App.Vector(*end))
         for bend in session.ordered_bends
         for start, end in (bend.axis_xyz,)
@@ -519,7 +522,7 @@ class DxfManualCommand:
         import FreeCAD as App
         import FreeCADGui as Gui
         from freecad.bendseq.commands.pressbrake_2d import (
-            LoadPartCommand, _qt, get_workspace_widget, show_workspace_controls,
+            PressBrake2DCommand, _qt, get_workspace_widget, show_workspace_controls,
         )
 
         global _active_dxf_dialog
@@ -655,7 +658,7 @@ class DxfManualCommand:
         drawing_actions.addStretch()
         layout.addLayout(drawing_actions)
         layout.addWidget(view, 1)
-        layers_box = click_only_rows(qt.QListWidget(), core)
+        layers_box = qt.QListWidget()
         layers_box.setMaximumHeight(120)
         layer_entries = {}
         for layer in sorted(set(layers) | set(unsupported)):
@@ -843,7 +846,7 @@ class DxfManualCommand:
                       folded_preview_warning=warning)
                 workspace = get_workspace_widget()
                 if workspace is None:
-                    LoadPartCommand().open_empty_workspace()
+                    PressBrake2DCommand().Activated()
                     workspace = get_workspace_widget()
                 if workspace is None:
                     raise RuntimeError(tr("could_not_open_pressbrakesim"))

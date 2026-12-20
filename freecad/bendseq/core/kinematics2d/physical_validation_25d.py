@@ -128,7 +128,7 @@ def check_current_25d_pose(
     tooling,
     *,
     native_3d: bool = True,
-    desired_midpoint_xm: float | None = None,
+    desired_midpoint_xm: float = 0.0,
     match_active_bend_length: bool | None = None,
     virtual_tool_length_mm: float | None = None,
     allow_end_zone_collision: bool | None = None,
@@ -140,8 +140,6 @@ def check_current_25d_pose(
     No source document or FoldState is rewritten. Optional native D6 checks
     require real FCStd tools; missing data returns UNVERIFIED.
     """
-    if desired_midpoint_xm is None:
-        desired_midpoint_xm = getattr(tooling, "station_xm_mm", 0.)
     if session is None or press_cycle is None:
         return _unverified("part_or_press_cycle_missing")
     if getattr(press_cycle, "transfer_fault", None):
@@ -497,7 +495,7 @@ def check_active_25d_bend_trajectory(
     tooling,
     *,
     config=None,
-    desired_midpoint_xm: float | None = None,
+    desired_midpoint_xm: float = 0.0,
     match_active_bend_length: bool | None = None,
     virtual_tool_length_mm: float | None = None,
     allow_end_zone_collision: bool | None = None,
@@ -513,8 +511,6 @@ def check_active_25d_bend_trajectory(
     service still checks the incoming state afterward and refuses a result
     if a mutation escaped. The result is bounded SAMPLED evidence only.
     """
-    if desired_midpoint_xm is None:
-        desired_midpoint_xm = getattr(tooling, "station_xm_mm", 0.)
     if session is None or getattr(session, "fold_state", None) is None:
         return _unverified("part_not_loaded")
     if not getattr(tooling, "aligned", False):

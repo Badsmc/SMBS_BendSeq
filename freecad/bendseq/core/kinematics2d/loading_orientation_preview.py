@@ -7,7 +7,7 @@ orientation must always supersede this preview-only fallback.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import dist, isfinite
+from math import isfinite
 from typing import Mapping, Sequence
 
 
@@ -32,7 +32,7 @@ class LoadingOrientationPreview:
 def plan_preview_loading_orientations(
     state, panel_vertices_xy: Mapping[str, Sequence[tuple[float, float]]],
     order: Sequence[str], *, deadband_mm: float = 10.0,
-    stations_xm_mm=(), centered_finger_count=0, spacing_mm=0.0, panel_meshes=None, operations=(),
+    stations_xm_mm=(), centered_finger_count=0, spacing_mm=0.0,
 ) -> tuple[LoadingOrientationPreview, ...]:
     """Plan 180° machine-Z rotations along the supplied bending sequence.
 
@@ -48,7 +48,7 @@ def plan_preview_loading_orientations(
     from .gauge_preview import centered_gauge_stations, gauge_rear_envelope_from_faces
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
-    from .machine_pose_contract import compute_machine_pose
+    from .workpiece_placement_3d import WorkpiecePlacement3D
 
     if not isfinite(deadband_mm) or deadband_mm < 0:
         raise ValueError("nonnegative finite deadband required")
@@ -63,14 +63,12 @@ def plan_preview_loading_orientations(
         for panel_id in isolated.transforms
     )
     result: list[LoadingOrientationPreview] = []
-    timeline = ((op.bend_id, op.target_angle_deg) for op in operations) if operations else (
-        (bid, isolated.bends[bid].angle_deg) for bid in order)
-    for bend_id, target in timeline:
+    for bend_id in order:
         if not complete_vertices:
             result.append(LoadingOrientationPreview(
                 bend_id, False, None, None, "UNVERIFIED_POSE_UNAVAILABLE",
             ))
-            isolated.set_angle(bend_id, float(target))
+            isolated.set_angle(bend_id, float(isolated.bends[bend_id].angle_deg))
             continue
         zone = isolated.bends[bend_id].bend_zone
         z = float(zone.outer_radius_mm) if zone is not None else 0.0
@@ -81,9 +79,9 @@ def plan_preview_loading_orientations(
                 # helper auto-orients the fixed panel toward the rear when
                 # passed vertices; that extra rotation changes the meaning
                 # of reverse_axis and can put the LONG side at +s/right.
-                placement = compute_machine_pose(
+                placement = WorkpiecePlacement3D.compute_placement(
                     isolated, bend_id, support_plane_zm=z,
-                    phase="APPROACH",
+                    align_bisector=True, align_bend_arc_center=True,
                     reverse_axis=reverse,
                 )
             except (ValueError, TypeError, KeyError, AttributeError):
@@ -103,11 +101,9 @@ def plan_preview_loading_orientations(
                 if (stations_xm_mm or centered_finger_count) and zone is not None:
                     faces = build_sheet_preview_faces(
                         isolated, panel_vertices_xy, bend_id, None,
-                        machine_placement=placement, panel_meshes=panel_meshes,
+                        machine_placement=placement,
                     )
-                    half = dist(*isolated.bends[bend_id].axis_xyz)/2
-                    stations = (centered_gauge_stations(faces, centered_finger_count, spacing_mm,
-                                                       window=(-half, half), min_depth=zone.half_width_mm)
+                    stations = (centered_gauge_stations(faces, centered_finger_count, spacing_mm)
                                 if centered_finger_count else stations_xm_mm)
                     contacts = tuple(
                         edge[0] for station in stations
@@ -139,5 +135,5 @@ def plan_preview_loading_orientations(
                  if best[3] or rear <= best[1] + 1e-4 else
                  "UNVERIFIED_SHORT_REAR_POSE_UNAVAILABLE"),
             ))
-        isolated.set_angle(bend_id, float(target))
+        isolated.set_angle(bend_id, float(isolated.bends[bend_id].angle_deg))
     return tuple(result)

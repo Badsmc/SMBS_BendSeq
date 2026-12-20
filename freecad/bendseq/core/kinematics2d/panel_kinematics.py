@@ -6,7 +6,7 @@ is asserted. Positive angles follow the right-hand rule along axis_xyz.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from math import cos, dist, sin, sqrt, radians, isfinite
+from math import cos, sin, sqrt, radians, isfinite
 
 class KinematicsError(ValueError):
     pass
@@ -333,9 +333,6 @@ class FoldState:
             "other_outer_curves": tuple(other_outer_curves),
             "other_neutral_curves": tuple(other_neutral_curves),
             "other_tangent_lines": tuple(other_tangent_lines),
-            # Corresponding points at the first tangent are one sheet normal
-            # apart. Measure before the parent rotation and 2D projection.
-            "profile_thickness_mm": dist(prof["inner"][0], prof["outer"][0]),
             "zone_polygon": inner_curve + tuple(reversed(outer_curve)),
             "inner_surface": (
                 (fixed_top[0],) + inner_curve + (moving_top[1],)

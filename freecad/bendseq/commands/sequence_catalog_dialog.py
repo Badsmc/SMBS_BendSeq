@@ -7,7 +7,6 @@ from freecad.bendseq.icon_theme import set_action_icon
 from freecad.bendseq.core.kinematics2d.sequence_catalog import load_catalog_file, parse_diagnostic
 
 from freecad.bendseq.ui.native_preferences import NativePreferences
-from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 
 
@@ -38,7 +37,7 @@ def show_sequence_catalog(workspace):
     buttons.addWidget(refresh_btn)
     buttons.addStretch()
     root.addLayout(buttons)
-    table = click_only_rows(QtWidgets.QTableWidget(0, 6), QtCore)
+    table = QtWidgets.QTableWidget(0, 6)
     table.setObjectName("SMBS_SequenceCatalogTable")
     table.setHorizontalHeaderLabels((
         tr("type"), tr("sequence_83d6602a"), tr("penalty"), tr("warnings"), tr("2d_status"), tr("file")))

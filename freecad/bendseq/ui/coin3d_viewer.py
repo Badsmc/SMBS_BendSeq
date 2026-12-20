@@ -467,7 +467,7 @@ def create_coin_viewer(parent=None):
             punch_transform = tooling.punch_machine_transform
             die_transform = tooling.die_machine_transform
             key = (
-                id(punch), id(die), getattr(tooling, "station_xm_mm", 0.), getattr(tooling, "die_length_override_mm", None), bool(tooling.visible), float(transparency),
+                id(punch), id(die), getattr(tooling, "die_length_override_mm", None), bool(tooling.visible), float(transparency),
                 bool(tooling.match_active_bend_length),
                 round(float((tooling.active_bend_length_mm if active_bend_length_mm is None
                              else active_bend_length_mm) or 0.0), 5)

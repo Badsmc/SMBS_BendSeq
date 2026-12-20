@@ -253,7 +253,7 @@ def _validate_backgauge_settings(data, canonical):
         model = BackgaugeModel2D.from_dict(data)
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise EmbeddedSessionError("Invalid FCStd backgauge: " + str(exc)) from exc
-    if (set(model.positions) | set(model.surfaces)) - set(canonical):
+    if set(model.positions) - set(canonical):
         raise EmbeddedSessionError("FCStd backgauge has unknown bend IDs")
     return model.to_dict()
 
@@ -336,7 +336,7 @@ def build_snapshot(
     # External CAD models remain library references, not copied geometry.
     backgauge = _validate_backgauge_settings(
         None if backgauge_model is None else backgauge_model.to_dict(),
-        set(canonical) | stage_ids,
+        canonical,
     )
     clamps = _validate_clamp_settings(
         None if clamp_config is None else clamp_config.to_dict()
@@ -473,6 +473,7 @@ def decode_snapshot(raw):
         raise EmbeddedSessionError("Stored manual prefix is inconsistent")
     operation_steps = data.get("operation_steps", [])
     if (not isinstance(operation_steps, list)
+            or len(operation_steps) > 2 * len(canonical)
             or any(not isinstance(step, dict) for step in operation_steps)):
         raise EmbeddedSessionError("Invalid staged operation collection")
     if operation_steps:
@@ -598,7 +599,7 @@ def decode_snapshot(raw):
                     or len(ref["profile_sha256"]) != 64):
                 raise EmbeddedSessionError("Invalid operation tool reference")
     # Prior version-1 FCStd documents omit these optional sections.
-    _validate_backgauge_settings(tooling.get("backgauge"), set(canonical) | stage_ids)
+    _validate_backgauge_settings(tooling.get("backgauge"), canonical)
     _validate_clamp_settings(tooling.get("clamps"))
     for key in ("punch", "die"):
         ref = tooling.get(key)
@@ -612,7 +613,7 @@ def decode_snapshot(raw):
     return payload
 
 
-def validate_restore(snapshot, session, document, *, accept_brep_change=False):
+def validate_restore(snapshot, session, document):
     """Return validated order and prefix, or fail before any live mutation."""
     saved_hash = snapshot["geometry"]["sha256"]
     live = geometry_manifest(session, document)
@@ -620,10 +621,7 @@ def validate_restore(snapshot, session, document, *, accept_brep_change=False):
             and saved_hash != geometry_manifest(session, document, legacy_brep=True)["sha256"]):
         old = snapshot["geometry"]["data"]
         changed = sorted(k for k, v in live["data"].items() if old.get(k) != v)
-        if not (accept_brep_change and changed == ["source_brep_sha256"]):
-            error = StaleGeometryError("STALE_GEOMETRY: " + ", ".join(changed))
-            error.changed = tuple(changed)
-            raise error
+        raise StaleGeometryError("STALE_GEOMETRY: " + ", ".join(changed))
     saved = snapshot["order"]
     current = tuple(str(x) for x in session.canonical_order)
     if set(saved["bend_ids"]) != set(current) or len(saved["bend_ids"]) != len(current):

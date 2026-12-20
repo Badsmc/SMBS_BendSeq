@@ -534,8 +534,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 progress(index, len(order), operation_id)
             yield None
             source = operation_tools.get(operation_id, fallback)
-            if operation_id in operation_tools and (source.die is None or (
-                    getattr(source, "station_unsupported", False) and not getattr(source, "preview_clamp_minimum", 0))):
+            if operation_id in operation_tools and source.die is None:
                 unassigned.append(operation_id)
                 step = sequence.operation_steps[start_index + index]
                 sequence.fold_state.set_angle(step.bend_id, step.target_angle_deg)
@@ -594,7 +593,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         profile.switch("sheet")
                     cycle.phase = phase
                     if phase is CyclePhase.APPROACH:
-                        cycle.ram_z_mm = cycle.upper_z_mm + fraction*(getattr(cycle, "approach_contact_z_mm", cycle.contact_z_mm)-cycle.upper_z_mm)
+                        cycle.ram_z_mm = cycle.upper_z_mm + fraction*(cycle.contact_z_mm-cycle.upper_z_mm)
                     elif phase is CyclePhase.RETRACT:
                         cycle.ram_z_mm = cycle.bottom_z_mm + fraction*(cycle.upper_z_mm-cycle.bottom_z_mm)
                     else:

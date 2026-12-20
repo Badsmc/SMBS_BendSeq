@@ -2389,8 +2389,6 @@ class ToolingSetup2D:
     die_length_override_mm: Optional[float] = None
     # Machine X of the bend line for a clamp-supported per-operation layout.
     station_xm_mm: float = 0.0
-    station_unsupported: bool = False
-    preview_clamp_minimum: int = 0
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:
@@ -2573,18 +2571,25 @@ class ToolingSetup2D:
                 "missing authoritative thickness data (silent fallbacks are forbidden)."
             )
 
-        resolved_bend_id = bend_id
-        if cross_section is not None:
-            resolved_bend_id = bend_id or cross_section.get("bend_id") or cross_section.get("active_bend_id")
-            # A zero local bend angle does not make the parent panel horizontal.
-            # A projected polygon alone cannot establish the true sheet thickness.
-            measured = cross_section.get("profile_thickness_mm")
-            if measured is not None and abs(measured - sheet_thickness) > 0.05:
-                import logging
-                logging.getLogger(__name__).warning(
-                    "Bend %s: local profile thickness (%.3f mm) differs from authoritative thickness (%.3f mm)",
-                    resolved_bend_id, measured, sheet_thickness,
-                )
+        if cross_section is not None and cross_section.get("neutral_curve"):
+            nc = cross_section["neutral_curve"]
+            resolved_bend_id = bend_id or cross_section.get("bend_id")
+
+            # max(z) - min(z) is admissible ONLY as a verification for a known flat, properly oriented section
+            zone_poly = cross_section.get("zone_polygon") or nc
+            zs = [float(p[1]) for p in zone_poly]
+            if zs:
+                cur_ang = abs(float(cross_section.get("angle_deg", 0.0)))
+                if cur_ang < 1e-3:
+                    z_span = max(zs) - min(zs)
+                    if abs(z_span - sheet_thickness) > 0.05:
+                        import logging
+                        logging.getLogger(__name__).warning(
+                            "Flat section z_span (%.3f mm) differs from authoritative thickness (%.3f mm)",
+                            z_span, sheet_thickness,
+                        )
+        else:
+            resolved_bend_id = bend_id
 
         # The placement moves each active bend line onto the stationary
         # machine axis s=0. A midpoint sampled from the changing sheet arc

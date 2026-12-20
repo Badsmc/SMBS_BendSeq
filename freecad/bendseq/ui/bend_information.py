@@ -1,6 +1,5 @@
 """Bend schedule and flat-pattern geometry for a FreeCAD drawing."""
 from __future__ import annotations
-from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr
 
 from collections import Counter
@@ -31,8 +30,8 @@ def _format_segments(lengths):
 def bend_rows(workspace, *, include_gauge=True):
     session = workspace.session
     controller = session.controller
+    staged = controller.has_stages
     setup = workspace.tooling_setup
-    assigned = getattr(workspace, "_station_tools", getattr(workspace, "_operation_tools", lambda: {}))()
     applied = (setup.punch_section_spans_xm, setup.die_section_spans_xm)
     inputs = None
     error = "—"
@@ -52,26 +51,20 @@ def bend_rows(workspace, *, include_gauge=True):
     for index, operation in enumerate(controller.operation_steps):
         bend_id = operation.bend_id
         bend = session.fold_state.bends[bend_id]
-        gauge = workspace._backgauge_preview_position(index) if include_gauge else None
+        # The gauge preview for the unique bend order does not account for
+        # partial angles or a different orientation on each staged operation.
+        gauge = workspace._backgauge_preview_position(index) if include_gauge and not staged else None
         stop = gauge[0] if gauge else None
         flange = session.local_bend_dimensions_mm.get(bend_id)
         plan = {}
-        active = assigned.get(operation.operation_id, setup)
-        # Inventory suggestions belong only to the base setup. A manual or
-        # automatic pass carries its own actual spans or virtual segments.
-        if inputs is not None and active is setup:
+        if inputs is not None:
             length = dist(*bend.axis_xyz)
             if length not in layouts:
                 punch_stock, die_stock, config = inputs
                 layouts[length] = plan_pair_for_bend(punch_stock, die_stock, length, config)
             plan = layouts[length]
         tools = []
-        parts = active.virtual_segments
-        for num, kind in enumerate(("punch", "die")):
-            spans = getattr(active, kind + "_section_spans_xm")
-            if parts and parts[num]:
-                tools.append(_format_segments(length for length, _, _ in parts[num]))
-                continue
+        for kind, spans in zip(("punch", "die"), applied):
             if spans:
                 tools.append(_format_segments(right - left for left, right in spans))
                 continue
@@ -79,7 +72,7 @@ def bend_rows(workspace, *, include_gauge=True):
             segments = section_plan.get(kind + "_segments", ())
             if segments:
                 tools.append(_format_segments(segment["length_mm"] for segment in segments))
-            elif active is not setup or getattr(active, kind) is None:
+            elif getattr(setup, kind) is None:
                 tools.append("—")
             else:
                 tools.append(tr("no_layout") if inputs is not None else error)
@@ -233,11 +226,11 @@ def show_bend_information(workspace, embed):
     existing = getattr(workspace, "_task_dialogs", {}).get("bend_information")
     if existing is not None:
         existing.reject()
-    core, _, qt = _qt()
+    _, _, qt = _qt()
     dialog = qt.QDialog(workspace)
     layout = qt.QVBoxLayout(dialog)
     rows = bend_rows(workspace)
-    table = click_only_rows(qt.QTableWidget(len(rows), len(HEADERS), dialog), core)
+    table = qt.QTableWidget(len(rows), len(HEADERS), dialog)
     table.setHorizontalHeaderLabels(tuple(tr(label) for label in HEADERS))
     table.setEditTriggers(qt.QAbstractItemView.NoEditTriggers)
     for row, values in enumerate(rows):

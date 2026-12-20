@@ -27,8 +27,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             if not order:
                 self.status.setText(tr("there_are_no_bends_to_simulate"))
                 return
-            staged = self.session.controller.has_stages
-            prefix = () if staged else tuple(self._manual_sequence_prefix)
+            prefix = tuple(self._manual_sequence_prefix)
             if prefix and order[:len(prefix)] != prefix:
                 self.status.setText(
                     tr("the_manual_order_changed_review_the_selected_bend_lines")
@@ -43,7 +42,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             # A replay must NOT discard actual OCC evidence. Retain it
             # only while the explicit order and selected native tooling
             # configuration still match the check that produced it.
-            matched_occ_report = None if staged else self._matching_manual_occ_report(selected)
+            matched_occ_report = self._matching_manual_occ_report(selected)
             if matched_occ_report is None:
                 self._last_manual_sequence_report = None
                 self._manual_3d_verdicts.clear()
@@ -113,7 +112,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     tr("first_bends").format(
                         preview_count, len(order)
                     ) if preview_count < len(order) else
-                    tr("all_bends").format(self.session.controller.total_steps)
+                    tr("all_bends").format(len(order))
                 )
                 self.status.setText(
                     tr("manual_simulation").format(
@@ -158,8 +157,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 if self._viewer_tabs.currentWidget() is self._flat_view:
                     self._draw_flat_pattern(reset_camera=False)
 
-        def _on_operation_selected(self, current, _column=None):
-            """Seek on an explicit row click or a requested setup preview."""
+        def _on_operation_selected(self, current, _previous):
             if (self.session is None or current is None
                     or self._closing or self._staged_dnd_pending
                     or self._staged_dnd_in_progress):
@@ -551,7 +549,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 if (native_hit is not None
                         and ((self.session.active_bend_id == native_hit["bend_id"]
                               and phase_now == hit_phase)
-                             or (self.session.controller.operation_at(previous_bend).bend_id == native_hit["bend_id"]
+                             or (self.session.bend_order[previous_bend] == native_hit["bend_id"]
                                  and phase_before == hit_phase))):
                     if pc is not None:
                         pc.pause()
@@ -593,7 +591,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     self._finish_motion_trace("PLAYBACK_COMPLETED")
                     self.status.setText(tr("auto_play_completed_bends",
                                            mode=phase_label(self.execution_mode.value),
-                                           count=self.session.controller.total_steps,
+                                           count=len(self.session.bend_order),
                                            warning=(tr("manual_preview_without_collision_checks")
                                                     if self._manual_preview_unverified else "")))
                     _log("Sequence playback completed")

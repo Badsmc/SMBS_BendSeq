@@ -1,7 +1,6 @@
 """Tooling library dialog for punches, dies, virtual clamps and backgauges."""
 from __future__ import annotations
 from freecad.bendseq.icon_theme import set_action_icon
-from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 
 from pathlib import Path
@@ -157,7 +156,7 @@ class ToolingPanel:
                     lbl_sections.setWordWrap(True)
                     vbox.addWidget(lbl_sections)
 
-                    self.punch_list = click_only_rows(QtWidgets.QListWidget(), QtCore)
+                    self.punch_list = QtWidgets.QListWidget()
                     self.punch_list.itemSelectionChanged.connect(self._on_selection_changed)
                     vbox.addWidget(self.punch_list)
                     self.reverse_punch_checkbox = QtWidgets.QCheckBox(tr("rotate_punch_180"))
@@ -175,7 +174,7 @@ class ToolingPanel:
                     vbox.setContentsMargins(16, 16, 16, 16)
                     vbox.setSpacing(16)
 
-                    self.die_list = click_only_rows(QtWidgets.QListWidget(), QtCore)
+                    self.die_list = QtWidgets.QListWidget()
                     self.die_list.itemSelectionChanged.connect(self._on_selection_changed)
                     vbox.addWidget(self.die_list)
                     return widget
@@ -186,7 +185,7 @@ class ToolingPanel:
                     vbox.setContentsMargins(16, 16, 16, 16)
                     vbox.setSpacing(16)
 
-                    self.gauge_list = click_only_rows(QtWidgets.QListWidget(), QtCore)
+                    self.gauge_list = QtWidgets.QListWidget()
                     self.gauge_list.itemSelectionChanged.connect(self._on_selection_changed)
                     vbox.addWidget(self.gauge_list)
                     self._refresh_backgauge()
@@ -868,7 +867,7 @@ class ToolingPanel:
                     )
                     explanation.setWordWrap(True)
                     layout.addWidget(explanation)
-                    table = click_only_rows(QtWidgets.QTableWidget(0, 5 if punch else 2, dialog), QtCore)
+                    table = QtWidgets.QTableWidget(0, 5 if punch else 2, dialog)
                     table.setObjectName("SMBS_SegmentStock")
                     table.setHorizontalHeaderLabels(
                         [tr("segment_length_mm"), tr("quantity")] + (

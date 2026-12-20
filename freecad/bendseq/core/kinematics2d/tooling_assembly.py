@@ -81,8 +81,6 @@ def native_section_options(tooling, kind: str) -> dict:
         {"section_spans_xm": spans} if spans
         else {"section_offsets_xm": getattr(tooling, f"{kind}_section_offsets_xm", ()) or None}
     )
-    if not spans and getattr(tooling, "match_active_bend_length", False) and getattr(tooling, "station_xm_mm", 0.):
-        options["section_offsets_xm"] = (tooling.station_xm_mm,)
     punch = getattr(tooling, "punch", None)
     if kind == "punch" and punch is not None:
         options["reverse_punch"] = bool(getattr(punch, "punch_reversed", False))

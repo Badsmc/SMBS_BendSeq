@@ -30,35 +30,14 @@ def native_display_sections(tool, triangles):
 def section_boundary_edges(span, triangles):
     """Exterior edges of both section end caps, without triangulation diagonals."""
     from collections import Counter
-    caps, rims = Counter(), set()
+    counts = Counter()
     for triangle in triangles:
-        for x in span:
-            on = [abs(v[0]-x) < 1e-5 for v in triangle]
-            if sum(on) < 2:
-                continue
-            for i, a in enumerate(triangle):
-                b = triangle[(i+1)%3]
-                if not on[i] or not on[(i+1)%3] or a == b:
-                    continue
-                edge = tuple(sorted(tuple(round(c, 6) for c in point) for point in (a, b)))
-                if all(on):
-                    caps[edge] += 1
-                else:
-                    # Virtual cuts have a rim on the side faces but no cap.
-                    rims.add(edge)
-    return tuple(sorted(rims | {edge for edge, count in caps.items() if count == 1}))
-
-
-def segment_strip(kind, text):
-    """Use the same left-to-right colour key as the 3D assembly."""
-    labels = text.split(" + ")
-    if len(labels) < 2:
-        return text
-    chips = []
-    for index, label in enumerate(labels):
-        color = "#%02x%02x%02x" % tuple(round(c*255) for c in segment_color(kind, index))
-        chips.append(f'<span style="color:{color}">■</span>{label}')
-    return " + ".join(chips)
+        if not any(all(abs(v[0] - x) < 1e-5 for v in triangle) for x in span):
+            continue
+        for a, b in zip(triangle, (*triangle[1:], triangle[0])):
+            counts[tuple(sorted((tuple(round(c, 6) for c in a),
+                                 tuple(round(c, 6) for c in b))))] += 1
+    return tuple(edge for edge, count in counts.items() if count == 1)
 
 
 def suggested_sections(workspace, bend_length):
@@ -179,18 +158,13 @@ def profile_faces(tooling, length, marks, sections=None, ram_z=None):
     from dataclasses import replace
     from ..core.kinematics2d.preview_mesh_3d import build_tool_preview_faces
     sections = dict(sections or {})
-    station = getattr(tooling, "station_xm_mm", 0.)
-    if station and tooling.match_active_bend_length:
-        for kind in ("punch", "die"):
-            size = (tooling.die_length_override_mm if kind == "die" else tooling.length_override_mm) or length
-            sections.setdefault(kind, ((station-size/2, station+size/2),))
     marked = set()
     indices = []
     if marks:
         spans = sections.get("punch") or tooling.punch_section_spans_xm
         if not spans:
             size = length if tooling.match_active_bend_length else tooling.punch.length_mm
-            spans = ((station-size / 2, station+size / 2),)
+            spans = ((-size / 2, size / 2),)
         low, high = spans[0][0] + marks[0], spans[-1][1] - marks[1]
         divided = []
         for i, (a, b) in enumerate(spans):
