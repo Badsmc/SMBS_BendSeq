@@ -10,11 +10,33 @@
 
 ## Changes in 0.2.3
 
+20 December 2026 · [Version history](CHANGELOG.md)
+
+### Added
+
+- **Part activation.** Select a SheetMetal unfold and click **Activate** to load its available plan and enable the other commands. **Simulation** opens the preview without requiring another selection.
+- **Pre-bend editing.** Add, edit or remove intermediate passes and place other operations between a pre-bend and its finishing pass.
+- **Autosave preferences.** Enable local backups when closing or switching parts and optionally set a timer. The default interval is 120 seconds.
 - **Plan status.** Tasks shows the document and unfold. A local backup is separate from the plan in FCStd. Save the document to transfer the plan.
 - **Stop surface.** In Tooling → Backgauge, enable automatic CAD placement and save. Reopen the dialog to select Auto, the rear edge or an available lower wall by S and Z interval per operation. If geometry changes, recheck the selected surface. An unavailable wall leaves the setting blank. This does not certify contact or check the complete finger trajectory.
+
+### Tooling and interface improvements
+
+- Auto Tooling evaluates offsets that place short punches under clamps. The workpiece, die and backgauge fingers move with the punch. Clamp locations and mounting requirements stay fixed.
+- Click a row to select it. The simulation table fits the width of the Tasks panel even with long status messages.
+
+### PDF instructions and dimensions
+
+- Compact PDF layouts save space on operation and collision pages while retaining dimension diagrams and warnings.
 - **F** measures the local flat flange to the edge or the next bend axis. Adjacent bends are measured over their shared span. The die support check uses the same flat dimension.
 - **S** is the backgauge setting for the incoming shape. A star means contact is unconfirmed. The gauge can be on the opposite side from the dimensioned flange.
 - **L** measures the outside dimension after the operation using the actual bend angles and theoretical corners. A dash means the reference is uncertain, varies across the flange or needs a bend that has not yet been formed. Check the drawing.
+
+### Fixes and performance
+
+- Section calculations retain the specified sheet thickness for rotated parts and pre-bends.
+- The workbench updates the plan state when FreeCAD finishes saving the FCStd file. This prevents a skipped backup after reverting to an earlier plan.
+- The backgauge preview cache holds up to 128 positions.
 - DXF import builds native contours with the FreeCAD compound constructor, including holes. PDF export works with incomplete tooling and marks unverified settings.
 
 ## What changed in 0.2.2
