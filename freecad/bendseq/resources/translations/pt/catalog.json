@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Ativar",
+  "activate_unfold_tip": "Ativar a planificação do SheetMetal selecionada e restaurar o plano de quinagem e as ferramentas guardadas",
+  "unfold_active": "Planificação ativa · {name}",
   "about_bendseq": "Sobre o BendSeq",
   "about_version": "Versão: {version}",
   "auto_tooling": "Seleção automática de ferramentas",

@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Attiva",
+  "activate_unfold_tip": "Attiva lo sviluppo SheetMetal selezionato e ripristina il piano di piegatura e gli utensili salvati",
+  "unfold_active": "Sviluppo attivo · {name}",
   "about_bendseq": "Informazioni su BendSeq",
   "about_version": "Versione: {version}",
   "auto_tooling": "Selezione automatica degli utensili",

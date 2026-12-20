@@ -38,6 +38,9 @@ def _tooling_status_text(setup):
 
 def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self.session = None
+    self._activating_part = False
+    self._activated_unfold = None
+    self._simulation_source = None
     self.tool_library = ToolLibrary25D(library_root=library_root)
     self._operation_overrides = {}
     self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
@@ -110,6 +113,7 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
                 )
             except (ValueError, TypeError, KeyError) as exc:
                 _error("Backgauge configuration rejected: " + str(exc))
+    self._default_backgauge = self.backgauge_model
     self._manual_selection_enabled = False
     self._manual_preview_unverified = False
     self._smbs_document_name = None
@@ -313,6 +317,7 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     self.check_result.hide()
 
     self._install_workspace_layout(root, QtCore, QtWidgets)
+    self._default_operation_weights = self._operation_weights.copy()
     self._flange_warning_banner = QtWidgets.QLabel(self)
     self._flange_warning_banner.setObjectName("SMBS_FlangeDieWarning")
     self._flange_warning_banner.setWordWrap(True)

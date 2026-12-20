@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Activate",
+  "activate_unfold_tip": "Activate the selected SheetMetal unfold and restore its saved bend plan and tooling",
+  "unfold_active": "Active unfold · {name}",
   "about_bendseq": "About BendSeq",
   "about_version": "Version: {version}",
   "auto_tooling": "Auto tooling",

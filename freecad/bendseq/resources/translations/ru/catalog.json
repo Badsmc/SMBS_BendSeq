@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Активировать",
+  "activate_unfold_tip": "Активировать выбранную развёртку SheetMetal и восстановить сохранённый план гибки и оснастку",
+  "unfold_active": "Активная развёртка · {name}",
   "about_bendseq": "О BendSeq",
   "about_version": "Версия: {version}",
   "auto_tooling": "Автоподбор оснастки",

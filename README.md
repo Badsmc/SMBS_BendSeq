@@ -115,7 +115,7 @@ Open **Tools → Addon Manager**. If SMBS BendSeq is available in your configure
 
 ## Quick start
 
-1. **Load a flat pattern.** Select a SheetMetal unfold in the model tree and open **Simulation**. For an ASCII DXF, open **DXF flat pattern**, enable the relevant layers, assign angles to the bend lines, and click **Calculate**.
+1. **Load a flat pattern.** Select one SheetMetal Unfold in the model tree and click **Activate**. BendSeq checks the saved FCStd plan against the selected geometry before restoring the order, pre-bends, orientations, tooling and machine settings. Open **Simulation** without selecting the part again. For an ASCII DXF, open **DXF flat pattern**, enable the relevant layers, assign angles to the bend lines, and click **Calculate**.
 2. **Set the bend order.** Select the bend lines in order in **Simulation** and review the part orientation at each step.
 3. **Choose tooling.** Run **Auto tooling** after completing the sequence, select a common pair under **Tooling**, or assign a pair to an individual bend.
 4. **Check the setup.** Run **Collision check** and review the findings. Repeat the check after changing the order, tools or lengths.

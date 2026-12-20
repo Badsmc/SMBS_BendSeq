@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "激活",
+  "activate_unfold_tip": "激活所选的 SheetMetal 展开图并恢复已保存的折弯方案和模具",
+  "unfold_active": "当前展开图 · {name}",
   "about_bendseq": "关于 BendSeq",
   "about_version": "版本：{version}",
   "auto_tooling": "自动选择模具",

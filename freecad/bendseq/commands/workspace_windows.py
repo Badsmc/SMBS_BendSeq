@@ -221,27 +221,6 @@ def _selection_snapshot():
     return getattr(App, "ActiveDocument", None), list(Gui.Selection.getSelection())
 
 
-def saved_session_unfold_selection(document):
-    """Find a saved SheetMetal unfold without guessing from other open files.
-
-    Only a valid embedded SMBS snapshot may trigger automatic reloading.
-    The usual geometry fingerprint is checked again during load_part().
-    """
-    if document is None or document.getObject("SMBS_Data") is None:
-        return ()
-    from freecad.bendseq.integration.fcstd_session_store import read_included_json
-
-    snapshot = read_included_json(document)
-    if snapshot is None:
-        return ()
-    name = snapshot["geometry"]["data"].get("unfold_object")
-    unfold = document.getObject(name) if isinstance(name, str) else None
-    from .part_session import is_sheetmetal_unfold
-    if not is_sheetmetal_unfold(unfold):
-        return ()
-    return (unfold,)
-
-
 def show_workspace_controls(workspace, tab=None):
     """Display ALL SMBS control pages inside the standard FreeCAD Tasks view.
 

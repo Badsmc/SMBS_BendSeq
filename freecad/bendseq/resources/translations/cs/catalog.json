@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Aktivovat",
+  "activate_unfold_tip": "Aktivovat vybraný rozvin plechu SheetMetal a obnovit uložený plán ohýbání a nástroje",
+  "unfold_active": "Aktivní rozvin · {name}",
   "about_bendseq": "O aplikaci BendSeq",
   "about_version": "Verze: {version}",
   "auto_tooling": "Automatický výběr nástrojů",

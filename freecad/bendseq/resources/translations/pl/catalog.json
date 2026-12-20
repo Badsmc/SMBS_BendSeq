@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Aktywuj",
+  "activate_unfold_tip": "Aktywuj wybrane rozwinięcie SheetMetal i przywróć zapisany plan gięcia oraz narzędzia",
+  "unfold_active": "Aktywne rozwinięcie · {name}",
   "about_bendseq": "O BendSeq",
   "about_version": "Wersja: {version}",
   "auto_tooling": "Automatyczny dobór narzędzi",

@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Aktivieren",
+  "activate_unfold_tip": "Ausgewählte SheetMetal-Abwicklung aktivieren und gespeicherten Biegeplan und Werkzeuge wiederherstellen",
+  "unfold_active": "Aktive Abwicklung · {name}",
   "about_bendseq": "Über BendSeq",
   "about_version": "Version: {version}",
   "auto_tooling": "Automatische Werkzeugauswahl",

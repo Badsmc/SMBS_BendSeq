@@ -519,7 +519,7 @@ class DxfManualCommand:
         import FreeCAD as App
         import FreeCADGui as Gui
         from freecad.bendseq.commands.pressbrake_2d import (
-            PressBrake2DCommand, _qt, get_workspace_widget, show_workspace_controls,
+            LoadPartCommand, _qt, get_workspace_widget, show_workspace_controls,
         )
 
         global _active_dxf_dialog
@@ -843,7 +843,7 @@ class DxfManualCommand:
                       folded_preview_warning=warning)
                 workspace = get_workspace_widget()
                 if workspace is None:
-                    PressBrake2DCommand().open_empty_workspace()
+                    LoadPartCommand().open_empty_workspace()
                     workspace = get_workspace_widget()
                 if workspace is None:
                     raise RuntimeError(tr("could_not_open_pressbrakesim"))

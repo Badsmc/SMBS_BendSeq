@@ -45,7 +45,6 @@ from .workspace_windows import (
     _workspace_is_live,
     get_workspace_widget,
     _selection_snapshot,
-    saved_session_unfold_selection,
     show_workspace_controls,
     activate_task_dialog,
     _PART_TASK_KEYS,

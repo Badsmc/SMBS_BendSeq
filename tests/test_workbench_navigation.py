@@ -27,6 +27,7 @@ class NavigationTest(unittest.TestCase):
                 self.assertLess(bar.index(wb.CMD_MESH), bar.index(wb.CMD_BEND_INSTRUCTIONS_PDF))
                 self.assertEqual(bar[0], wb.CMD_DXF_MANUAL)
                 self.assertIn("SMBS_ToolLayout", menu)
+                self.assertEqual(bar[1:3], [wb.CMD_LOAD_PART, wb.CMD_PRESSBRAKE_2D])
                 for command in commands:
                     self.assertIn(command, wb.COMMANDS_MAP)
                     self.assertIn(command, wb._COMMAND_RESOURCES)
@@ -105,36 +106,13 @@ class NavigationTest(unittest.TestCase):
         self.assertIn(f"Версия: {__version__}", html)
         self.assertIn('href="https://github.com/Badsmc/SMBS_BendSeq"', html)
 
-    def test_auto_resume_plain_document_does_not_import_simulation(self):
-        import sys
-        from types import SimpleNamespace
-        document = SimpleNamespace(Name="Plain", getObject=Mock(return_value=None))
-        app = SimpleNamespace(ActiveDocument=document, getDocument=lambda name: document)
-        workbench = SimpleNamespace(_smbs_open_observer=object())
-        with patch.dict(sys.modules, {"FreeCAD": app,
-                                      "freecad.bendseq.commands.pressbrake_2d": None}):
-            wb.SMBSWorkbench._resume_saved_document(workbench, "Plain")
-        document.getObject.assert_called_once_with("SMBS_Data")
-
-    def test_auto_resume_validates_marked_documents(self):
-        import sys
-        from types import SimpleNamespace
-        document = SimpleNamespace(Name="Saved", getObject=Mock(return_value=object()))
-        app = SimpleNamespace(ActiveDocument=document, getDocument=lambda name: document,
-                              Console=Mock())
-        verify = Mock()
-        unfold = object()
-        verify.side_effect = [(unfold,), ValueError("invalid saved plan")]
-        command = Mock()
-        simulator = SimpleNamespace(get_workspace_widget=lambda: None,
-                                    saved_session_unfold_selection=verify,
-                                    PressBrake2DCommand=lambda: command)
-        workbench = SimpleNamespace(_smbs_open_observer=object())
-        with patch.dict(sys.modules, {"FreeCAD": app,
-                                      "freecad.bendseq.commands.pressbrake_2d": simulator}), \
-                patch.object(wb, "tr", side_effect=lambda key, **kwargs: key):
-            wb.SMBSWorkbench._resume_saved_document(workbench, "Saved")
-            wb.SMBSWorkbench._resume_saved_document(workbench, "Saved")
-        self.assertEqual(verify.call_count, 2)
-        command.Activated.assert_called_once_with(document=document, selection=(unfold,))
-        app.Console.PrintWarning.assert_called_once()
+    def test_switching_workbench_does_not_activate_saved_plan(self):
+        app, qt = Mock(), Mock()
+        with patch.dict("sys.modules", {"FreeCAD": app, "PySide": qt}), patch.multiple(
+                wb, FreeCADGui=Mock(), is_debug_enabled=lambda: False,
+                _show_manufacturing_disclaimer=Mock(), _sync_fast_actions=Mock(),
+                _refresh_part_actions=Mock()):
+            wb.SMBSWorkbench.Activated(Mock())
+        app.addDocumentObserver.assert_not_called()
+        app.ActiveDocument.getObject.assert_not_called()
+        qt.QtCore.QTimer.singleShot.assert_called_once()

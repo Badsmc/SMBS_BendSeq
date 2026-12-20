@@ -80,10 +80,23 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self.tooling_setup.set_tool_assembly(None)
             self.tooling_setup.set_match_active_bend_length(True)
             self._close_tool_assembly_report()
+            if self.session is not None:
+                # A new unfold without a plan starts with the same defaults as
+                # a fresh workspace, never the previous project's stored tools.
+                from ..core.kinematics2d.tooling_25d import ToolingSetup2D
+                self.tooling_setup = ToolingSetup2D(match_active_bend_length=True)
+                self._auto_select_default_tooling()
+                self._refresh_tooling_combos()
+                self.backgauge_model = self._default_backgauge
+                self._operation_weights = self._default_operation_weights.copy()
+                self.retract_warning_checkbox.setChecked(False)
+                self._close_sequence_edit_controls()
+            self._activated_unfold = None
             self._simulation_source = None
             if prepared_session is None:
                 unfold = resolve_selected_unfold(doc, selection)
                 self._simulation_source = (doc.Name, unfold)
+                self._activated_unfold = doc.getObject(unfold)
             self._release_part_results()
             self.session = new_session
             # A saved project may override these defaults during restoration below.
@@ -158,6 +171,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._update_tooling_status_label()
             from ..integration.fcstd_session_store import StaleGeometryError
             restore_message = ""
+            self._restore_warning = ""
             try:
                 restore_message = self._restore_embedded_smbs_json(doc)
             except StaleGeometryError as exc:
@@ -180,12 +194,15 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 restore_message = (tr("could_not_read_json", error=exc)
                                    + tr("automatic_json_saving_is_unavailable", error=exc))
                 self._smbs_allow_auto_embed = False
+                self._restore_warning = restore_message
             self._sync_manual_order_input()
             try:
                 self._register_embedded_smbs_observer()
             except Exception as exc:
                 _warn("SMBS save observer not registered: " + str(exc))
-                restore_message += tr("automatic_json_saving_is_unavailable", error=exc)
+                issue = tr("automatic_json_saving_is_unavailable", error=exc)
+                restore_message += issue
+                self._restore_warning += issue
             self.status.setText(
                 msg + (" | " + restore_message if restore_message else "")
             )

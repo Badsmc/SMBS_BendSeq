@@ -386,6 +386,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             )
             if warnings:
                 note += tr("limitations") + "; ".join(warnings)
+                self._restore_warning = note
             return note
 
     return ProjectStorage

@@ -37,6 +37,10 @@ def coin_preview_mixin(_warn):
 
         def _update_3d_preview(self, force=False):
             """Send the shared FoldState, tooling and OCC pose to Coin3D."""
+            # Restoring a plan updates many controls. Their draw callbacks
+            # must not create an animation document during activation.
+            if getattr(self, "_activating_part", False):
+                return False
             if not self._playback_alive():
                 return False
             viewer = self._preview_3d

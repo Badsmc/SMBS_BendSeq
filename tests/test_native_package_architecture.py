@@ -70,7 +70,8 @@ wb.register_commands()
 assert "freecad.bendseq.commands.pressbrake_2d" not in sys.modules
 assert "freecad.bendseq.integration.dxf_manual" not in sys.modules
 assert commands["SMBS_AutoTooling"].GetResources()["MenuText"]
-assert commands["SMBS_PressBrake2D"].IsActive()
+assert commands["SMBS_LoadPart"].IsActive()
+assert not commands["SMBS_PressBrake2D"].IsActive()
 for name in ("SMBS_AutoTooling", "SMBS_ToolingTab", "SMBS_ToolLayout",
              "SMBS_MeshCheck", "SMBS_BendInstructionsPdf"):
     assert not commands[name].IsActive(), name

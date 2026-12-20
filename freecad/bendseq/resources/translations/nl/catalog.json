@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Activeren",
+  "activate_unfold_tip": "Activeer de geselecteerde SheetMetal-uitslag en herstel het opgeslagen buigplan en de gereedschappen",
+  "unfold_active": "Actieve uitslag · {name}",
   "about_bendseq": "Over BendSeq",
   "about_version": "Versie: {version}",
   "auto_tooling": "Automatische gereedschapskeuze",

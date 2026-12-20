@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "有効化",
+  "activate_unfold_tip": "選択した SheetMetal 展開図を有効にし、保存済みの曲げ計画と金型を復元します",
+  "unfold_active": "有効な展開図 · {name}",
   "about_bendseq": "BendSeq について",
   "about_version": "バージョン: {version}",
   "auto_tooling": "金型の自動選択",

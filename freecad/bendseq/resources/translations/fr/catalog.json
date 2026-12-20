@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "Activer",
+  "activate_unfold_tip": "Activer le déplié SheetMetal sélectionné et restaurer le plan de pliage et les outils enregistrés",
+  "unfold_active": "Déplié actif · {name}",
   "about_bendseq": "À propos de BendSeq",
   "about_version": "Version : {version}",
   "auto_tooling": "Sélection automatique des outils",

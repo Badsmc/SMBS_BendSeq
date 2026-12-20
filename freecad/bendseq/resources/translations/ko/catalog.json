@@ -1,4 +1,7 @@
 {
+  "activate_unfold": "활성화",
+  "activate_unfold_tip": "선택한 SheetMetal 전개도를 활성화하고 저장된 절곡 계획과 금형을 복원합니다",
+  "unfold_active": "활성 전개도 · {name}",
   "about_bendseq": "BendSeq 정보",
   "about_version": "버전: {version}",
   "auto_tooling": "금형 자동 선택",

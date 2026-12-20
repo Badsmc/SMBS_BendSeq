@@ -21,7 +21,7 @@ class ToolingCommand:
 
     def Activated(self):
         from freecad.bendseq.commands.pressbrake_2d import (
-            PressBrake2DCommand, get_workspace_widget,
+            LoadPartCommand, get_workspace_widget,
             activate_task_dialog, embed_task_dialog,
         )
         from freecad.bendseq.core.geometry_backend.io.tooling_library import ToolingLibrary
@@ -30,7 +30,7 @@ class ToolingCommand:
 
         workspace = get_workspace_widget()
         if workspace is None:
-            PressBrake2DCommand().open_empty_workspace()
+            LoadPartCommand().open_empty_workspace()
             workspace = get_workspace_widget()
         if workspace is None:
             raise RuntimeError("PressBrakeSim workspace did not open")
@@ -60,7 +60,7 @@ class ToolingSettingsCommand:
 
     def Activated(self):
         from freecad.bendseq.commands.pressbrake_2d import (
-            PressBrake2DCommand, get_workspace_widget, _qt,
+            LoadPartCommand, get_workspace_widget, _qt,
             activate_task_dialog, embed_task_dialog,
         )
         from freecad.bendseq.ui.tooling_panel import ToolingPanel
@@ -68,7 +68,7 @@ class ToolingSettingsCommand:
 
         workspace = get_workspace_widget()
         if workspace is None:
-            PressBrake2DCommand().open_empty_workspace()
+            LoadPartCommand().open_empty_workspace()
             workspace = get_workspace_widget()
         if workspace is None:
             return

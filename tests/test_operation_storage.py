@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace as NS
 from unittest import TestCase, skipUnless
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import json
 
 from freecad.bendseq.commands.operation_storage import capture, restore
@@ -120,10 +120,13 @@ class ProjectPlan(TestCase):
             doc = App.newDocument()
             try:
                 doc.addObject("Part::Feature", "Source").Shape = Part.makeBox(50, 25, 1)
-                doc.addObject("Part::Feature", "Unfold").Shape = Part.makeBox(50, 25, 1)
+                flat = doc.addObject("Part::Feature", "Body_Unfold")
+                flat.Shape = Part.makeBox(50, 25, 1)
+                flat.addProperty("App::PropertyLinkSub", "baseObject")
+                flat.baseObject = (doc.Source, ["Face1"])
                 doc.recompute()
                 session = self.session
-                session.unfold_data = NS(source_object="Source", unfold_object="Unfold",
+                session.unfold_data = NS(source_object="Source", unfold_object="Body_Unfold",
                     source_face="Face1", k_factor_standard="ansi", thickness_mm=1,
                     bends=[NS(bend_id=k, fold_angle_deg=90, radius_mm=1, inner_radius_mm=1,
                               thickness_mm=1, bend_allowance_mm=2, length_mm=50,
@@ -136,7 +139,16 @@ class ProjectPlan(TestCase):
                 payload["tooling"]["operations"] = capture(self.panel)
                 from freecad.bendseq.commands.pressbrake_2d import _SMBSFCStdSaveObserver
                 from freecad.bendseq.commands.project_storage import project_storage_mixin
-                panel = project_storage_mixin(_SMBSFCStdSaveObserver)()
+                from freecad.bendseq.commands.part_loading import part_loading_mixin
+                from freecad.bendseq.commands.part_session import resolve_selected_unfold
+                from freecad.bendseq.commands.workspace_commands import LoadPartCommand
+
+                class Workspace(project_storage_mixin(_SMBSFCStdSaveObserver),
+                                part_loading_mixin(Mock(), lambda *_: ("loaded", session, "Loaded"),
+                                                   resolve_selected_unfold, Mock())):
+                    pass
+
+                panel = Workspace()
                 panel.__dict__.update(vars(self.panel))
                 panel._smbs_allow_auto_embed = True
                 panel._smbs_document_name = doc.Name
@@ -195,7 +207,26 @@ class ProjectPlan(TestCase):
                     setattr(panel, field, Mock())
                 panel.backgauge_model = None
                 session.part_label = "Test"
-                panel._restore_embedded_smbs_json(doc)
+                # Exercise the activation path with real FreeCAD attachment IO.
+                # Only the CAD-to-session build and GUI controls are substitutes.
+                for field in ("mesh_show_collision_btn _set_task_result _finish_motion_trace "
+                              "_stop_timer _close_tool_assembly_report _preview_3d "
+                              "_update_tooling_status_label _set_playback_controls_enabled "
+                              "_sync_manual_order_input _register_embedded_smbs_observer "
+                              "status check_result _update_task_progress").split():
+                    setattr(panel, field, Mock())
+                panel.session = None
+                panel._task_progress_busy = False
+                panel._activated_unfold = None
+                widgets = Mock()
+                import FreeCADGui
+                with patch.object(FreeCADGui, "updateGui", create=True):
+                    self.assertTrue(LoadPartCommand._load_selected(
+                        panel, doc, [doc.Body_Unfold], None, widgets))
+                widgets.QMessageBox.warning.assert_not_called()
+                self.assertEqual(panel._activated_unfold, doc.Body_Unfold)
+                self.assertFalse(panel._activating_part)
+                self.assertTrue(panel._smbs_allow_auto_embed, panel._smbs_auto_embed_error)
                 if gauge is not None:
                     self.assertEqual(panel.backgauge_model.positions,gauge.positions)
                 self.assertEqual(panel._manual_sequence_prefix, list(order))

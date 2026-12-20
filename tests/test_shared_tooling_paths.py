@@ -86,13 +86,14 @@ class SharedToolingTests(unittest.TestCase):
             ctrl.set_execution_mode.assert_called_once_with(panel.execution_mode)
             ctrl.bind_operation_tools.assert_called_with({"A": "P2"})
 
-    def test_commands_open_once_and_reuse(self):
-        workspace = Mock()
+    def test_commands_reuse_only_an_activated_session(self):
+        workspace = NS(session=object(), open_tooling_settings_dialog=Mock(), open_settings_dialog=Mock())
         with patch.object(commands, "get_workspace_widget", side_effect=[None, workspace, workspace]), \
-                patch.object(commands.PressBrake2DCommand, "Activated") as open_panel:
+                patch.object(commands.PressBrake2DCommand, "Activated") as simulation:
+            commands.ToolingTabCommand().Activated()
             commands.ToolingTabCommand().Activated()
             commands.SettingsCommand().Activated()
-            open_panel.assert_called_once()
+            simulation.assert_not_called()
             workspace.open_tooling_settings_dialog.assert_called_once()
             workspace.open_settings_dialog.assert_called_once()
 
