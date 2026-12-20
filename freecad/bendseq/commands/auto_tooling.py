@@ -1,6 +1,7 @@
 """On-demand library selection for the fixed manual operation timeline."""
-from dataclasses import replace
 from collections import deque
+from copy import copy
+from dataclasses import replace
 from math import dist
 from time import perf_counter
 
@@ -11,6 +12,7 @@ from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingS
 from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
 from ..ui.localization import tr, tr_message
+from .tooling_rank import Trial, best_path, mounting_rank
 
 
 def _narrow_size(tool, length, clamps):
@@ -59,6 +61,53 @@ def _resources(stage):
     from .process_memory import memory_sample
     debug_event("AUTO_TOOLING_RESOURCES", stage=stage, cache=native_cache_stats(),
                 **memory_sample())
+
+
+def _mountable(spans, clamps):
+    """Check the actual loaded sections at fixed machine-X clamp centres."""
+    from ..core.geometry_backend.io.clamp_validator import ClampConfig, PunchSegment
+    from ..core.kinematics2d.segment_assembly_planner import _validate_clamps
+    if not isinstance(clamps, ClampConfig) or not clamps.centres_mm:
+        return True
+    fixed = replace(clamps, repositionable=False, joints_must_be_on_clamps=True)
+    return bool(_validate_clamps(tuple(PunchSegment(a, b) for a, b in spans), fixed))
+
+
+def _neighbour_layouts(setup, neighbours, clamps, narrow):
+    """Offer stocked lengths used on adjacent bends, never stretching stock.
+
+    Rebuild as for FCStd restoration. Each variant still needs its own Mesh
+    test. Preserve the shortest supported punch on a narrow bend.
+    """
+    from ..core.kinematics2d.virtual_segments import layout, stationed_punch
+    from ..ui.operation_tooling import operation_setup
+    upper, lower = setup.virtual_segments
+    punch_size = setup.active_bend_length_mm
+    die_size = setup.die_length_override_mm or punch_size
+    seen = {(punch_size, die_size)}
+    for required in sorted(set(neighbours)):
+        p, d = punch_size, die_size
+        if not narrow and upper and required > p + 1e-6:
+            parts = stationed_punch(setup.punch, required, clamps)[1]
+            if parts:
+                p = sum(item[0] for item in parts)
+        if lower and required > d + 1e-6:
+            parts = layout(setup.die, required, punch=False)
+            if parts:
+                d = sum(item[0] for item in parts)
+        for sizes in ((p, d), (p, die_size), (punch_size, d)):
+            if sizes in seen:
+                continue
+            seen.add(sizes)
+            try:
+                trial = operation_setup(setup, setup.punch, setup.die, punch_size,
+                                        sizes[0], clamps, die_length=sizes[1])
+            except ValueError:
+                continue
+            if (not trial.station_unsupported and
+                    all(abs(sum(item[0] for item in rows)-size) <= 1e-6
+                        for rows, size in zip(trial.virtual_segments, sizes) if rows)):
+                yield trial
 
 
 def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, planner=None, die_parts=None):
@@ -120,6 +169,11 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
             if shifted is not setup:
                 setup = shifted
                 spans = verified_fixed_tool_spans(setup)
+        actual = getattr(spans, "punch_sections_xm", ()) or (spans.punch_span_xm,)
+        if not _mountable(actual, clamps):
+            if failure is not None:
+                failure["reason"] = "NO_CLAMP_COMPATIBLE_ASSEMBLY"
+            return None
         for kind, (low, high) in (("PUNCH", spans.punch_span_xm), ("DIE", spans.die_span_xm)):
             if low > setup.station_xm_mm-length/2+1e-6 or high < setup.station_xm_mm+length/2-1e-6:
                 if failure is not None:
@@ -317,51 +371,13 @@ def select_tools(*args, **kwargs):
 
 
 def _minimize_changes(steps, choices):
-    """Dynamic programming over screened candidates. Gaps split the plan."""
-    plan = {}
-    frontier, keys = [], []
-    def finish():
-        if frontier:
-            node = min(frontier, key=lambda entry: entry[0])
-            while node:
-                _, op, setup, node = node
-                plan[op] = setup
-
-    for step in steps:
-        op = step.operation_id
-        if not choices.get(op):
-            finish()
-            frontier, keys = [], []
-            continue
-        # Decode each setup only once per row. Keep the same lexicographic
-        # priorities and first-on-tie behaviour for all screened candidates.
-        row = []
-        next_keys = []
-        for setup in choices[op]:
-            die_id, punch_id = setup.die.tool_id, setup.punch.tool_id
-            angle = punch_angle(setup.punch)
-            span = (setup.active_bend_length_mm, setup.die_length_override_mm,
-                    setup.virtual_segments, setup.tool_assembly, setup.station_xm_mm)
-            best = prev = None
-            for node, (die, punch, mount, stock) in zip(frontier, keys):
-                total, dies, flips, lengths = node[0]
-                swap_die, swap_punch = die != die_id, punch != punch_id
-                moves = total + swap_die + swap_punch
-                if best is not None and moves > best[0]:
-                    continue
-                cost = (moves, dies + swap_die, flips + (not swap_punch and mount != angle),
-                        lengths + (stock != span))
-                if best is None or cost < best:
-                    best, prev = cost, node
-            row.append((best or (0, 0, 0, 0), op, setup, prev))
-            next_keys.append((die_id, punch_id, angle, span))
-        keys = next_keys
-        frontier = row
-    finish()
-    return plan
+    """Fixed-loading callers can rank screened tooling with the same planner."""
+    rows = {op: [Trial(setup) for setup in tools] for op, tools in choices.items()}
+    return {op: trial.setup for op, trial in best_path(steps, rows).items()}
 
 
-def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, clamp_previews=None, background=False, limits=(0., 0.)):
+def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, clamp_previews=None, background=False, limits=(0., 0.),
+                     selected_orientations=None, locked_orientations=(), gauge=None, metrics=None):
     run_start = perf_counter()
     totals = {}
     _resources("start")
@@ -373,7 +389,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     assessments = {d.tool_id: assess_flanges(session, d) for d in dies}
     short = {key: dict(data["short_bends"]) for key, data in assessments.items()}
     chosen, blocked, incomplete = {}, [], {}
-    choices = {}
+    choices, lengths = {}, {}
     base = getattr(cycle, "manual_tooling", cycle.tooling)
     panel_geometry = PanelGeometry()
     planner = None
@@ -386,6 +402,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                     dies=[d.tool_id for d in dies])
     steps = tuple(steps)
+    bend_lengths = [dist(*session.fold_state.bends[s.bend_id].axis_xyz) for s in steps]
     from ..core.kinematics2d.virtual_segments import inventory
     die_stock = {}
     die_cache = {}
@@ -401,7 +418,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         preview_minimum = 0
         op = step.operation_id
         sheet_samples = SheetSamples()
-        length = dist(*session.fold_state.bends[step.bend_id].axis_xyz)
+        length = bend_lengths[index]
         if base.match_active_bend_length:
             from ..core.kinematics2d.native_tool_loader import prioritize_native_lengths
             upcoming = []
@@ -415,7 +432,16 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))
         punches.sort(key=lambda p: p.tool_id != getattr(preferred.punch, "tool_id", None))
         error = None
-        chosen_options = []
+        lengths[op] = length
+        original = getattr(cycle, "loading_orientation_by_bend", {})
+        initial = bool(original.get(op, original.get(step.bend_id, False)))
+        explore = selected_orientations is not None and op not in (pinned or {}) and op not in locked_orientations
+        reverse = initial
+        cycles = {initial: cycle}
+        if explore:
+            alternate = copy(cycle)
+            alternate.loading_orientation_by_bend = {**original, op: not initial}
+            cycles[not initial] = alternate
         conditional_example = None
         example = None
         def record(punch, die, result, detail=""):
@@ -434,7 +460,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 for name, seconds in stages.items():
                     totals[name] = totals.get(name, 0.) + seconds
                 extra["stage_seconds"] = stages
-            debug_event("AUTO_TOOLING_TRIAL", operation=op, punch=punch.tool_id,
+            debug_event("AUTO_TOOLING_TRIAL", operation=op, reverse_axis=reverse, punch=punch.tool_id,
                         die=die.tool_id, punch_angle_deg=punch_angle(punch), result=result, detail=detail,
                         elapsed_seconds=elapsed, **extra)
 
@@ -488,7 +514,15 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             if cache_key not in die_cache:
                 die_cache[cache_key] = _die_layouts(dies, die_stock, length, limits[1])
             ordered_dies, lower_by_id = die_cache[cache_key]
-        for die in ((fixed.die,) if fixed else ordered_dies):
+        # Test regular pairs for every die before attempting shifted stock
+        # and reduced lengths. A later full-length pair can avoid both retries.
+        neighbours = [bend_lengths[i] for i in (index-1, index+1)
+                      if 0 <= i < len(steps) and bend_lengths[i] > length + 1e-6]
+        pending_stock = {}
+        eligible = (fixed.die,) if fixed else ordered_dies
+        for retrying, die in ((r, d) for r in (False, True) for d in eligible):
+            if retrying and die.tool_id not in pending_stock:
+                continue
             if die_stock and not fixed and die.tool_id not in lower_by_id:
                 if reasons is not None:
                     msg = f"{die.tool_id} · " + tr("stock_for_length_missing", length=length)
@@ -505,22 +539,29 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                  minimum=data["nominal_min_flange_mm"])
                         reasons.setdefault(op, {})[msg] = None
                     continue
-            die_options = []
-            # Try the previous mounting first. Retry only a blocked automatic
-            # pair, keeping its length, sections and die exactly the same.
-            queue = deque([(fixed.punch, fixed, False)]) if fixed else deque(
-                (tool, None, hasattr(tool, "punch_reversed")) for tool in candidates)
-            supported_stock = deque()
-            shorter = deque()
-            deferred = deque()
-            while queue or supported_stock or shorter:
+            if retrying:
+                supported_stock, shorter = pending_stock.pop(die.tool_id)
+                queue = deque()
+            else:
+                # Manual assignments always have exactly one trial.
+                queue = deque([(fixed.punch, fixed, False, initial)]) if fixed else deque(
+                    (tool, None, hasattr(tool, "punch_reversed"), initial) for tool in candidates)
+                supported_stock, shorter = deque(), deque()
+                pending_stock[die.tool_id] = supported_stock, shorter
+            while queue or (retrying and (supported_stock or shorter)):
+                from_fallback = not queue
                 if not queue:
                     if op in chosen:
-                        break
+                        if narrow and not base.match_active_bend_length:
+                            # Native narrow bends have no regular centred setup.
+                            if any(t.setup.die.tool_id == die.tool_id for t in choices[op]):
+                                break
+                        elif not supported_stock or mounting_rank(chosen[op], length) == (0, 0., 0):
+                            break
                     retry_queue = supported_stock or shorter
                     tool, variants, retry = retry_queue[0]
                     try:
-                        queue.append((tool, next(variants), retry))
+                        queue.append((tool, next(variants), retry, initial))
                     except StopIteration:
                         retry_queue.popleft()
                         continue
@@ -528,7 +569,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         error = str(exc)
                         retry_queue.popleft()
                         continue
-                punch, prepared, can_reverse = queue.popleft()
+                punch, prepared, can_reverse, reverse = queue.popleft()
                 profile = ScreenProfile() if is_debug_log_enabled() else None
                 setup_seconds = 0.
                 started = perf_counter()
@@ -573,6 +614,21 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         if stock_failures is not None:
                             stock_failures[op] = length
                         continue
+                    if (prepared is None and selected_orientations is not None
+                            and setup.match_active_bend_length and not preview_minimum):
+                        # A virtual stock suggestion can be longer than the bend.
+                        # Screen the real overhang, including the actual die length.
+                        upper, lower = setup.virtual_segments
+                        total = sum(part[0] for part in upper)
+                        if total > length + 1e-6 and setup.length_override_mm != total:
+                            from ..ui.operation_tooling import operation_setup
+                            setup = operation_setup(setup, punch, die, length, total, clamps,
+                                                    die_length=setup.die_length_override_mm or length)
+                        if neighbours and (upper or lower):
+                            for extra in _neighbour_layouts(setup, neighbours, clamps, narrow):
+                                queue.append((punch, extra, can_reverse, initial))
+                                if explore:
+                                    queue.append((punch, extra, can_reverse, not initial))
                     if preview_minimum:
                         if not setup.match_active_bend_length or setup.station_xm_mm not in clamps.centres_mm:
                             continue
@@ -586,24 +642,28 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         if spans and (setup.station_xm_mm not in clamps.centres_mm or
                                       abs(setup.tool_assembly.punch_center_xm-setup.station_xm_mm) > 1e-6):
                             continue
-                    # A different die can replace a clear pair only with
-                    # strictly better segment coverage. Keep all alternatives
-                    # for the winning die and never skip an unresolved bend.
-                    if (op in chosen and setup.die.tool_id != chosen[op].die.tool_id
-                            and sum(map(bool, setup.virtual_segments)) <=
-                            sum(map(bool, chosen[op].virtual_segments))):
-                        # This die could still win with a later punch. If it does,
-                        # screen its deferred alternatives before reporting them.
-                        if alternatives is not None:
-                            deferred.append((punch, setup, can_reverse))
-                            record(punch, die, "DEFERRED_LOWER_RANK")
-                        else:
-                            record(punch, die, "SKIPPED_LOWER_RANK")
+                    # For a single fixed loading without a stop, equal-quality
+                    # dies cannot save a changeover. On a timeline any die can.
+                    if (len(steps) == 1 and gauge is None and op in chosen
+                            and setup.die.tool_id != chosen[op].die.tool_id
+                            and mounting_rank(setup, length) >= mounting_rank(chosen[op], length)):
+                        record(punch, die, "SKIPPED_LOWER_RANK")
                         continue
+                    if setup.station_unsupported and not setup.preview_clamp_minimum and not fixed:
+                        record(punch, die, "NO_SUPPORTED_PUNCH_LAYOUT", failure)
+                        continue
+                    if (not fixed and setup.match_active_bend_length and not setup.preview_clamp_minimum
+                            and (not setup.virtual_segments or not setup.virtual_segments[0])):
+                        x, half = setup.station_xm_mm, (setup.length_override_mm or length)/2
+                        if not _mountable(((x-half, x+half),), clamps):
+                            record(punch, die, "NO_SUPPORTED_PUNCH_LAYOUT", failure)
+                            continue
                     if (getattr(setup.tool_assembly, "punch_cutouts_mm", None) is not None
                             and not _stock_covers_bend(setup, length)):
                         record(punch, die, "NATIVE_STOCK_COVERAGE", length)
                         continue
+                    if explore and reverse == initial and (prepared is None or from_fallback):
+                        queue.appendleft((punch, setup, can_reverse, not initial))
                     debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
                                 punch=punch.tool_id, die=die.tool_id, segments=setup.virtual_segments,
                                 station_xm_mm=setup.station_xm_mm,
@@ -614,7 +674,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     previous_skips = sheet_samples.skips.copy()
                     previous_occ = sheet_samples.occ_calls, sheet_samples.occ_hits.copy(), sheet_samples.occ_seconds
                     report = screen(
-                        session, cycle, (op,), start_index=index, operation_tools={op: setup},
+                        session, cycles[reverse], (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
                         sheet_samples=sheet_samples, profile=profile,
                         stop_on_collision=fixed is None)
@@ -627,7 +687,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 rejected_early = (fixed is None and report.get("reason") == "FIRST_CONFIRMED_COLLISION"
                                   and bool(report["findings"]) and not report["unresolved"])
                 if is_debug_log_enabled():
-                    debug_event("AUTO_TOOLING_SCREEN", operation=op, punch=punch.tool_id,
+                    debug_event("AUTO_TOOLING_SCREEN", operation=op, reverse_axis=reverse, punch=punch.tool_id,
                                 die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
                                 rejected_early=rejected_early,
                                 model_span_mm=report.get("model_span_mm", {}),
@@ -642,7 +702,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                 reason=report.get("reason"), unresolved=report["unresolved"],
                                 findings=report["findings"],
                                 conditional_findings=report["conditional_findings"])
-                if previews is not None or rejected is not None:
+                if reverse == initial and (previews is not None or rejected is not None):
                     # Keep one coherent tool pose per operation, preferring
                     # confirmed interference to conditional end-zone overlap.
                     hits = tuple(report["findings"]) + tuple(
@@ -650,7 +710,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if hits and (example is None or
                                  (example[1][0].get("conditional") and report["findings"])):
                         example = (setup, hits)
-                if ((report["pending"] and not rejected_early) or report["unresolved"]
+                if ((report["pending"] and not rejected_early) or report["unresolved"] or report.get("unassigned")
                         or not report["samples"]):
                     unresolved = next((h["reason"] for h in report["unresolved"]
                                        if isinstance(h, dict) and h.get("reason")), "")
@@ -659,7 +719,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     record(punch, die, "INCOMPLETE", error)
                     continue
                 if report["findings"] or report["conditional_findings"]:
-                    if (not report["findings"] and rejected is not None
+                    if (reverse == initial and not report["findings"] and rejected is not None
                             and conditional_example is None):
                         conditional_example = (setup, hits)
                     if (not fixed and prepared is None and setup.match_active_bend_length
@@ -674,25 +734,25 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                             base, punch, die, length, clamps, layout_cache), can_reverse))
                     if can_reverse:
                         flipped = oriented_punch(punch, not punch.punch_reversed)
-                        queue.appendleft((flipped, replace(setup, punch=flipped), False))
+                        queue.appendleft((flipped, replace(setup, punch=flipped), False, reverse))
                     record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL")
                     continue
                 record(punch, die, "CLEAR")
-                die_options.append(punch)
-                choices.setdefault(op, []).append(setup)
-                # Rank only clear pairs. Keep the preferred die on ties.
-                if (op not in chosen or
-                        sum(map(bool, setup.virtual_segments)) >
-                        sum(map(bool, chosen[op].virtual_segments))):
+                if can_reverse and selected_orientations is not None and len(steps) > 1:
+                    flipped = oriented_punch(punch, not punch.punch_reversed)
+                    queue.appendleft((flipped, replace(setup, punch=flipped), False, reverse))
+                score = (0, 0, 0., 0.)
+                if gauge is not None:
+                    try:
+                        score = gauge(index, setup, reverse)
+                    except (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError) as exc:
+                        score = (1, 0, 0., 0.)
+                        debug_event("AUTO_TOOLING_GAUGE_UNAVAILABLE", operation=op, detail=str(exc))
+                rotations = report.get("transfer_rotations", {}).get(op, ())
+                trial = Trial(setup, reverse, rotations, score, reverse != initial)
+                choices.setdefault(op, []).append(trial)
+                if op not in chosen or mounting_rank(setup, length) < mounting_rank(chosen[op], length):
                     chosen[op] = preferred = setup
-                    chosen_options = die_options
-                    if deferred:
-                        queue.extend(deferred)
-                        deferred.clear()
-            if op in chosen and (not preferred.virtual_segments or all(preferred.virtual_segments)):
-                break
-        if alternatives is not None and chosen_options:
-            alternatives[op] = chosen_options
         if op not in chosen and conditional_example is not None:
             example = conditional_example
         if example is not None and rejected is not None:
@@ -704,14 +764,29 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 incomplete[op] = error
             else:
                 blocked.append(op)
-    # Preserve stock coverage and avoid introducing a shortfall for fewer changes.
+    # No reduction in changeovers may weaken coverage or clamp support.
+    # A simulation-only proposal cannot influence its neighbours.
+    screened = choices.copy()
     for op, best in chosen.items():
-        def rank(candidate):
-            size = candidate.active_bend_length_mm or 0
-            return (sum(map(bool, candidate.virtual_segments)), candidate.length_override_mm,
-                    candidate.die_length_override_mm, size)
-        choices[op] = [candidate for candidate in choices[op] if rank(candidate) == rank(best)]
-    chosen.update(_minimize_changes(steps, choices))
+        rank = mounting_rank(best, lengths[op])
+        choices[op] = [t for t in choices[op] if not best.preview_clamp_minimum
+                       and mounting_rank(t.setup, lengths[op]) == rank]
+    winners = best_path(steps, choices, totals=metrics)
+    if metrics:
+        debug_event("AUTO_TOOLING_PLAN", selected=len(winners), operations=len(steps), **metrics)
+    for op, trial in winners.items():
+        chosen[op] = trial.setup
+        if selected_orientations is not None:
+            selected_orientations[op] = trial.reverse
+        if alternatives is not None:
+            options = {}
+            for other in screened[op]:
+                if other.setup.die.tool_id == trial.setup.die.tool_id and other.reverse == trial.reverse:
+                    tool = other.setup.punch
+                    options.setdefault((tool.tool_id, punch_angle(tool)), tool)
+            alternatives[op] = list(options.values())
+        debug_event("AUTO_TOOLING_HANDLING", operation=op, reverse_axis=trial.reverse,
+                    gauge_rank=trial.gauge, candidates=len(choices[op]))
     for op, selected in tuple(chosen.items()):
         if getattr(selected, "preview_clamp_minimum", 0):
             if clamp_previews is not None:
@@ -814,6 +889,20 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     cycle = panel._ensure_press_cycle_controller()
     key = panel._tool_plan_key()
     previews, alternatives, reasons, proposals = {}, {}, {}, {}
+    selected_orientations, metrics = {}, {}
+    model = getattr(panel, "backgauge_model", None)
+    automatic_gauge = getattr(model, "cad_geometry_enabled", False) is True and model.automatic
+    gauge = None
+    if automatic_gauge:
+        from .backgauge_preview import SelectionGauge
+        gauge = SelectionGauge(panel)
+    locked = {s.operation_id for s in steps
+              if (s.operation_id in panel._manual_operation_orientation_overrides
+                  or s.bend_id in panel._manual_orientation_overrides
+                  or s.operation_id in panel._fast_advisory_orientation_keys
+                  or s.operation_id in (getattr(model, "surfaces", None) or {})
+                  or (model is not None and not model.automatic
+                      and (s.operation_id in model.positions or s.bend_id in model.positions)))}
     from ..core.kinematics2d.virtual_segments import inventory
     tools = tuple(panel.tool_library.list_tools())
     stock_lines = []
@@ -833,10 +922,12 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         panel.session, cycle, steps, tools, *mesh_defaults(), progress,
         panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
         rejected=previews, alternatives=alternatives, reasons=reasons,
-        pinned=dict(panel._operation_overrides), clamp_previews=proposals, background=True, limits=shortfall_limits())
+        pinned=dict(panel._operation_overrides), clamp_previews=proposals, background=True,
+        limits=shortfall_limits(), selected_orientations=selected_orientations,
+        locked_orientations=locked, gauge=gauge, metrics=metrics)
     yield None  # Deliver any cancellation queued during the last CAD call.
     job.before_commit()
-    if key != panel._tool_plan_key():
+    if key != panel._tool_plan_key() or model is not getattr(panel, "backgauge_model", None):
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))
     # A rejected orientation is useful in the trial log, but it does not
     # describe the mounted tool after a successful 180-degree retry.
@@ -846,7 +937,13 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     for op in panel._operation_overrides:
         plan.pop(op, None)
         playback.pop(op, None)
-    panel._auto_plan = (key, plan, playback)
+    # Commit only after cancellation and input checks. Preserve the displayed
+    # orientation of manual, rejected and unassigned operations.
+    panel._automatic_loading = dict(getattr(panel, "_automatic_loading", {}))
+    panel._automatic_loading.update({op: reverse for op, reverse in selected_orientations.items()
+                                     if op not in locked and op not in panel._operation_overrides})
+    cycle.loading_orientation_by_bend = panel._effective_operation_orientation_map()
+    panel._auto_plan = (panel._tool_plan_key(), plan, playback)
     cycle.bind_operation_tools(getattr(panel, "_station_tools", panel._operation_tools)(playback=True))
     panel._backgauge_preview_cache.clear()
     panel._latest_mesh_collision = None
@@ -863,6 +960,11 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         selected = chosen.get(op) or proposals.get(op)
         hits = previews[op][1] if op in previews else ()
         notes = [] if selected else list(reasons.get(op, ()))
+        if selected and selected.virtual_segments and not all(selected.virtual_segments) and stock_lines:
+            missing = [tr(kind) for kind, parts in zip(("punch", "die"), selected.virtual_segments)
+                       if not parts]
+            if any(getattr(tool, "source_file", None) for tool in (selected.punch, selected.die)):
+                notes.append(tr("segments") + " · " + " / ".join(missing) + " · " + tr("virtual"))
         if op in proposals:
             notes.append(tr("single_clamp_preview", count=selected.preview_clamp_minimum))
         if op in incomplete:
@@ -879,6 +981,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
             stop = panel._backgauge_preview_position(index, shown)
             if stop and stop[1]:
                 notes.append(tr("backgauge") + " · " + stop[1])
+            elif not stop or not stop[0]:
+                notes.append(tr("backgauge") + " · " + tr("stop_unavailable"))
         checks[op] = verdict(hits, complete=bool(selected), notes=notes)
         if notes or hits:
             lines.append(op + " · " + checks[op][1].replace("\n", " · "))
@@ -897,6 +1001,10 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     if success:
         lines.append(tr("auto_tooling_ok"))
 
+    if len(steps) > 1 and len(chosen) == len(steps) and metrics:
+        lines.append(f"{tr('punch')} / {tr('die')} · {tr('change').strip()} ×{metrics['tool_changes']}"
+                     f"   ·   {tr('segments')} ↔ ×{metrics['segment_moves']}"
+                     f"   ·   {tr('part_rotation')} ×{metrics['turns'] + metrics['flips']}")
     if short_lines:
         lines[:0] = [shortfall_warning(), *short_lines]
     if any(s.virtual_segments for s in chosen.values()):
@@ -908,7 +1016,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         stock_lines = []
     summary_count = len(lines)
     for op, setup in chosen.items():
-        lines.append(f"{op} · {punch_label(setup.punch)} / {setup.die.name}")
+        degrees = 180 if selected_orientations.get(op) else 0
+        lines.append(f"{op} · {punch_label(setup.punch)} / {setup.die.name} · {tr('part_rotation')} {degrees}°")
         summary = segment_summary(setup)
         if summary:
             lines.append(summary)

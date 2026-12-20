@@ -39,6 +39,8 @@ def capture(panel):
         op = step.operation_id
         if op in tools:
             rows[op] = assignment_row(tools[op], op in panel._operation_overrides)
+            if op in getattr(panel, "_automatic_loading", {}):
+                rows[op]["automatic_loading"] = panel._automatic_loading[op]
     return rows
 
 
@@ -105,5 +107,7 @@ def restore(panel, rows, warnings):
                 manual[op] = UnavailablePair(saved_row=row, match_active_bend_length=row["virtual"])
             else:
                 automatic[op] = empty
+    panel._automatic_loading = {op: row["automatic_loading"] for op, row in rows.items()
+                                if "automatic_loading" in row}
     panel._operation_overrides = manual
     panel._auto_plan = (panel._tool_plan_key(), automatic, dict(automatic)) if automatic else None

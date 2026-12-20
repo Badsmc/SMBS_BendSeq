@@ -199,6 +199,7 @@ def sequence_catalog_mixin(QtWidgets):
             self._stop_timer()
             self.session.reset_all_bends()
             self.session.set_bend_order(order)
+            self._automatic_loading = {}
             self._manual_orientation_overrides.clear()
             orientations = item.get("orientation_by_bend", {})
             if set(orientations) == set(order):

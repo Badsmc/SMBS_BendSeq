@@ -51,13 +51,14 @@ def backgauge_preview_mixin(_warn):
                 return {}, {}
             finger_count = len(self._backgauge_stations())
             steps = session.controller.operation_steps
+            only = getattr(self, "_trial_operation", None)
             strokes = {}
             if session.controller.has_stages:
                 from ..core.kinematics2d.machine_pose_contract import operation_start_stroke
                 tools = getattr(self, "_station_tools", self._operation_tools)(playback=True)
                 previous = {}
                 for op in steps:
-                    if op.bend_id in previous:
+                    if op.bend_id in previous and (only is None or op.operation_id == only):
                         strokes[op.operation_id] = operation_start_stroke(
                             session.fold_state, op.bend_id, previous[op.bend_id],
                             tools.get(op.operation_id, self.tooling_setup))
@@ -75,7 +76,7 @@ def backgauge_preview_mixin(_warn):
             values, errors = sequenced_gauge_envelopes(
                 session, start_strokes=strokes, lower_by_bend=lower, gauge_bounds=bounds, finger_count=finger_count, spacing_mm=model.fixed_spacing_mm,
                 reverse_axis_by_bend=orientations, x_limits=x_limits,
-                rear_frame_bend_ids=self._fast_advisory_orientation_keys,
+                rear_frame_bend_ids=self._fast_advisory_orientation_keys, only_operation=only,
             )
             self._machine_gauge_envelope_cache = (key, (values, lower))
             for bend_id, reason in errors.items():
@@ -214,7 +215,9 @@ def backgauge_preview_mixin(_warn):
                 position, note = visual_gauge_target(model, key_id, envelopes, translate=tr)
                 if position is not None:
                     requested_z = position.z_mm
-                    previous = self._backgauge_preview_position(index - 1) if model.automatic and index > 0 else None
+                    previous = (self._backgauge_preview_position(index - 1)
+                                if model.automatic and index > 0 and not getattr(self, "_trial_operation", None)
+                                else None)
                     preferred = previous[0].z_mm if model.automatic and previous and previous[0] else position.z_mm
                     if model.automatic and planes:
                         # If the lower wall is blocked, do not skim the upper
@@ -290,3 +293,40 @@ def backgauge_preview_mixin(_warn):
             return tuple(value + x for value in stations)
 
     return BackgaugePreview
+
+class SelectionGauge(backgauge_preview_mixin(lambda message: None)):
+    """Read-only trial of the same approach and limits used by the viewer.
+
+    No speculative orientation, station, or cache entry reaches the live panel.
+    A bend's starting shape depends on preceding angles, not on their tooling.
+    """
+
+    def __init__(self, panel):
+        self.session = panel.session
+        self.backgauge_model = panel.backgauge_model
+        self.tool_library = panel.tool_library
+        self._preview_3d = getattr(panel, "_preview_3d", None)
+        self._fast_advisory_orientation_keys = panel._fast_advisory_orientation_keys
+        self._trial_operation = None
+        self._backgauge_preview_cache = {}
+        self._projections = {}
+
+    def _operation_tools(self, *, playback=False):
+        return {self._trial_operation: self.tooling_setup}
+
+    def _effective_operation_orientation_map(self):
+        return {self._trial_operation: self._reverse}
+
+    def __call__(self, index, setup, reverse):
+        op = self.session.controller.operation_at(index).operation_id
+        if self._trial_operation != op:
+            self._projections.clear()
+            self._backgauge_preview_cache.clear()
+        self._trial_operation, self.tooling_setup, self._reverse = op, setup, reverse
+        self._machine_gauge_envelope_cache = self._projections.get(reverse)
+        stop = self._backgauge_preview_position(index, setup)
+        self._projections[reverse] = self._machine_gauge_envelope_cache
+        if not stop or stop[0] is None:
+            return (1, 0, 0., 0.)
+        position, note = stop
+        return (0, int(bool(note)), abs(position.s_mm), abs(position.z_mm))

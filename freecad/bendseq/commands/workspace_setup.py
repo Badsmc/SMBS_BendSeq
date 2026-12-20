@@ -57,6 +57,7 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._preview_only_planar_order = None
     self._partial_preview_limit = None
     self._manual_sequence_prefix: list[str] = []
+    self._automatic_loading = {}
     self._manual_orientation_order = ()
     self._manual_orientation_by_bend = {}
     self._manual_orientation_overrides: dict[str, bool] = {}

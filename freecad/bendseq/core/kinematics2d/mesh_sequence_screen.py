@@ -509,6 +509,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
     tool_cache = {}
     model_spans = {}
+    transfer_rotations = {}
     finished, findings, unresolved = [], [], []
     unassigned = []
     unconfirmed_crossings = 0
@@ -602,6 +603,11 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         sequence.fold_state.set_angle(bend_id, angle)
                         cycle.ram_z_mm = cycle.contact_z_mm - cycle.coupled_kinematics.stroke_for_angle(abs(angle))
                     placement = cycle.current_workpiece_placement_3d()
+                    if sheet_samples is not None and phase in (CyclePhase.APPROACH, CyclePhase.RETRACT):
+                        rotation = getattr(placement, "rotation", None)
+                        if rotation is not None:
+                            frames = transfer_rotations.setdefault(operation_id, [rotation, rotation])
+                            frames[1] = rotation
                     pose = (cycle.current_angle_deg, placement)
                     if sheet_samples is not None:
                         pose = (operation_id, bend_id, tuple(sequence.fold_state.angles.items()), pose)
@@ -749,6 +755,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
         reason = f"{type(exc).__name__}: {exc}"
     return {
         "model_span_mm": model_spans,
+        "transfer_rotations": transfer_rotations,
         "completed": finished, "pending": [op for op in order if op not in finished],
         "unassigned": unassigned,
         "findings": findings, "unresolved": unresolved,

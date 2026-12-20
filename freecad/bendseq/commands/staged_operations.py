@@ -60,6 +60,7 @@ def _remap_passes(panel, before, bend_id, removed=None, automatic=None):
             retained[new[-2]] = copy(retained[new[-1]])
         automatic.clear()
         automatic.update(retained)
+    panel._automatic_loading = move(getattr(panel, "_automatic_loading", {}))
     panel._operation_overrides = move(panel._operation_overrides)
     if len(old) == 1 and new[0] in panel._operation_overrides:
         panel._operation_overrides[new[0]] = copy(panel._operation_overrides[new[0]])

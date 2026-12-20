@@ -194,6 +194,7 @@ def occ_validation_mixin(QtCore, QtWidgets, _error):
                 if physical["steps"]:
                     current_orientation = self._effective_loading_orientation_map()
                     current_orientation.update(reverse_selection)
+                    self._automatic_loading = {}
                     self._manual_orientation_order = tuple(self.session.bend_order)
                     self._manual_orientation_by_bend = current_orientation
                     self._ensure_press_cycle_controller()

@@ -29,6 +29,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._conditional_bends_status.clear()
             self._embedded_diagnostics_history = None
             self._auto_plan = None
+            self._automatic_loading = {}
             self._backgauge_preview_cache.clear()
             self._operation_overrides.clear()
 

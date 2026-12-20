@@ -65,6 +65,7 @@ def edit_key(panel):
 
     return sha256(repr((panel.session.controller.operation_snapshot(), panel.session.bend_order,
                  panel._manual_sequence_prefix, panel._manual_orientation_overrides,
+                 getattr(panel, "_automatic_loading", {}),
                  panel._manual_operation_orientation_overrides, panel._manual_orientation_by_bend,
                  panel._manual_orientation_order, sorted(panel._fast_advisory_orientation_keys),
                  id(getattr(panel, "_auto_plan", None)), [(k, assignment(v)) for k, v in panel._operation_overrides.items()],

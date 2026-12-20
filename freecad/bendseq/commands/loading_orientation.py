@@ -100,6 +100,7 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             # Clicking a checkbox makes this a deliberate user choice,
             # not a disposable orientation from the FAST shortlist.
             self._fast_advisory_orientation_keys.discard(operation_id)
+            getattr(self, "_automatic_loading", {}).pop(operation_id, None)
             if self.session.controller.has_stages and operation_id != bend_id:
                 # Partial and finish operations each have their own override.
                 # A plain SINGLE step retains legacy bend-ID persistence.
@@ -186,7 +187,10 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             if self.session is None or not self.session.controller.has_stages:
                 return choices
             steps = self.session.controller.operation_steps
-            overrides = dict(self._manual_operation_orientation_overrides)
+            overrides = {s.operation_id: value for s in steps
+                         if s.bend_id not in self._manual_orientation_overrides
+                         and (value := getattr(self, "_automatic_loading", {}).get(s.operation_id)) is not None}
+            overrides.update(self._manual_operation_orientation_overrides)
             missing = [op.operation_id for op in steps if op.operation_id != op.bend_id
                        and op.operation_id not in overrides and op.bend_id not in self._manual_orientation_overrides]
             if missing:
@@ -204,7 +208,8 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             # the expensive CAD ergonomic suggestion generator. An
             # already chosen machine pose is authoritative for previews;
             # recomputing its default needlessly opens native documents.
-            known = dict(self._manual_orientation_overrides)
+            known = dict(getattr(self, "_automatic_loading", {}))
+            known.update(self._manual_orientation_overrides)
             if all(bend_id in known for bend_id in order):
                 self._ergonomic_loading_status = (
                     "FAST_OR_MANUAL_ORIENTATION_UNVERIFIED"
@@ -219,7 +224,7 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             else:
                 choices = self._default_loading_orientation_map(order)
             return {
-                bend_id: self._manual_orientation_overrides.get(bend_id, reverse_axis)
+                bend_id: known.get(bend_id, reverse_axis)
                 for bend_id, reverse_axis in choices.items() if bend_id in order
             }
 
