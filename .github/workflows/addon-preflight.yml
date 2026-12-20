@@ -31,10 +31,15 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Check release archive before loading external tests
         run: |
-          git archive --format=zip -o "$RUNNER_TEMP/addon.zip" HEAD
-          unzip -tq "$RUNNER_TEMP/addon.zip"
-          unzip -Z1 "$RUNNER_TEMP/addon.zip" > "$RUNNER_TEMP/files"
-          if grep -E '^(tests|tools|scripts|\.github)/|\.(ts|pyc|gitkeep)$' "$RUNNER_TEMP/files"; then exit 1; fi
+          python - <<'PYTHON'
+          import io, subprocess, zipfile
+          raw = subprocess.check_output(["git", "archive", "--format=zip", "HEAD"])
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None
+              assert not any(name.startswith(("tests/", "tools/", "scripts/", ".github/"))
+                             or name.endswith((".ts", ".pyc", ".gitkeep"))
+                             for name in archive.namelist())
+          PYTHON
           python -m compileall -q freecad Init.py InitGui.py
       - name: Run the pinned Dev-0.2.3 suite against the release
         env:

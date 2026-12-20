@@ -78,7 +78,9 @@ def migrate_user_data(sources=None, destination=None, defaults=None):
     Explicit sources are installation/data roots containing the supported
     directories. No imported CAD model is opened or rewritten by migration.
     """
-    roots = tuple(Path(p).resolve() for p in (legacy_roots() if sources is None else sources))
+    # Preserve the spelling used in stored tooling fingerprints. macOS can
+    # expose the same location under /var and /private/var.
+    roots = tuple(Path(p).absolute() for p in (legacy_roots() if sources is None else sources))
     destination = Path(destination) if destination is not None else paths.user_data()
     destination = destination.resolve()
     defaults = paths.DEFAULT_TOOL_LIBRARY if defaults is None else Path(defaults)
@@ -92,7 +94,7 @@ def migrate_user_data(sources=None, destination=None, defaults=None):
     _atomic_json(journal_path, journal)
     inventory = []
     for root in roots:
-        if root == destination:
+        if root.resolve() == destination or (root.exists() and root.samefile(destination)):
             continue
         for directory in DIRECTORIES:
             source_dir = root / directory
@@ -114,7 +116,7 @@ def migrate_user_data(sources=None, destination=None, defaults=None):
             conflict = any((destination / relative).exists()
                            and digest(destination / relative) != expected
                            for source, relative, expected in files)
-            identity = sha256(str(origin).encode("utf-8")).hexdigest()[:16]
+            identity = sha256(str(origin.resolve()).encode("utf-8")).hexdigest()[:16]
             snapshot = sha256("\n".join(str(relative) + "=" + expected
                                       for source, relative, expected in files).encode("utf-8")).hexdigest()
             for source, relative, expected in files:
@@ -152,7 +154,8 @@ def relocated_path(value):
     try:
         journal = json.loads((paths.user_data() / "migration-v1.json").read_text(encoding="utf-8"))
         for record in reversed(journal["files"]):
-            if Path(record["source"]) == original:
+            source = Path(record["source"])
+            if source == original or (source.name == original.name and source.resolve() == original.resolve()):
                 candidate = Path(record["destination"])
                 if candidate.is_file() and digest(candidate) == record["sha256"]:
                     return str(candidate)
@@ -168,9 +171,9 @@ def previous_paths(value):
         journal = json.loads((paths.user_data() / "migration-v1.json").read_text(encoding="utf-8"))
         for record in reversed(journal["files"]):
             candidate = Path(record["destination"])
-            if (candidate == Path(value) and candidate.is_file()
+            if (candidate.is_file() and (candidate == Path(value) or candidate.resolve() == Path(value).resolve())
                     and digest(candidate) == record["sha256"]):
-                result.append(record["source"])
+                result.extend((record["source"], str(Path(record["source"]).resolve())))
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return tuple(result)
+    return tuple(dict.fromkeys(result))
