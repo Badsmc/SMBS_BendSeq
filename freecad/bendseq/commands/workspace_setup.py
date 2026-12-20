@@ -7,6 +7,7 @@ from ..ui.mesh_preferences import mesh_grouped_view, mesh_transparency
 from ..core.kinematics2d.tooling_25d import ToolLibrary25D, ToolingSetup2D
 from ..feature_flags import is_debug_enabled
 from ..icon_theme import set_action_icon
+from freecad.bendseq.ui.item_views import click_only_rows
 from ..ui.localization import tr
 from ..ui.native_preferences import NativePreferences
 from ..ui.workspace_widgets import _button, _playback_button
@@ -279,7 +280,7 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     order_row.setColumnStretch(2, 1)
     root.addLayout(order_row)
 
-    self.operations = widget_types.operations_tree()
+    self.operations = click_only_rows(widget_types.operations_tree(), QtCore)
     self.operations.stage_drop_owner = self
     self.operations.setHeaderLabels([
         tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
@@ -307,7 +308,7 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     )
     self.operations.setAlternatingRowColors(True)
     self.operations.setMinimumHeight(max(168, self.operations.fontMetrics().height() * 10))
-    self.operations.currentItemChanged.connect(self._on_operation_selected)
+    self.operations.itemClicked.connect(self._on_operation_selected)
     self.operations.itemChanged.connect(self._on_operation_orientation_changed)
     self.operations.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
     self.operations.customContextMenuRequested.connect(

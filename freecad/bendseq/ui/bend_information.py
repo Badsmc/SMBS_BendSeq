@@ -1,5 +1,6 @@
 """Bend schedule and flat-pattern geometry for a FreeCAD drawing."""
 from __future__ import annotations
+from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr
 
 from collections import Counter
@@ -232,11 +233,11 @@ def show_bend_information(workspace, embed):
     existing = getattr(workspace, "_task_dialogs", {}).get("bend_information")
     if existing is not None:
         existing.reject()
-    _, _, qt = _qt()
+    core, _, qt = _qt()
     dialog = qt.QDialog(workspace)
     layout = qt.QVBoxLayout(dialog)
     rows = bend_rows(workspace)
-    table = qt.QTableWidget(len(rows), len(HEADERS), dialog)
+    table = click_only_rows(qt.QTableWidget(len(rows), len(HEADERS), dialog), core)
     table.setHorizontalHeaderLabels(tuple(tr(label) for label in HEADERS))
     table.setEditTriggers(qt.QAbstractItemView.NoEditTriggers)
     for row, values in enumerate(rows):

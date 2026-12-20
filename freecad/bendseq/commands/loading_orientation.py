@@ -138,9 +138,8 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             )
             if self.session.controller.active_operation_id != operation_id:
                 # Checkbox changes do not automatically select the row.
-                self.operations.setCurrentItem(
-                    item, _LOADING_ORIENTATION_COLUMN
-                )
+                self.operations.setCurrentItem(item, _LOADING_ORIENTATION_COLUMN)
+                self._on_operation_selected(item)
             else:
                 cycle = self._ensure_press_cycle_controller()
                 if cycle is not None and cycle.phase == CyclePhase.TRANSFER:

@@ -10,6 +10,7 @@ from freecad.bendseq.core.kinematics2d.backgauge_2d import (
     BackgaugeModel2D, BackgaugePosition2D,
 )
 
+from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 
 
@@ -147,7 +148,7 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
     dims.addRow(tr("reference_width_s_center_position"), width)
     dims.addRow(tr("reference_height_z_without_geometry"), height)
     layout.addLayout(dims)
-    table = W.QTableWidget(0, 3, dlg)
+    table = click_only_rows(W.QTableWidget(0, 3, dlg), QtCore)
     table.setObjectName("SMBS_BackgaugeTargets")
     table.setHorizontalHeaderLabels((tr("bend"), tr("s_center_mm"), tr("z_center_mm")))
     table.horizontalHeader().setStretchLastSection(True)

@@ -1,6 +1,7 @@
 """Manual bending of a single flat outline from an ASCII DXF."""
 from dataclasses import asdict, dataclass
 from freecad.bendseq.icon_theme import set_action_icon
+from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
 from itertools import combinations, groupby
@@ -654,7 +655,7 @@ class DxfManualCommand:
         drawing_actions.addStretch()
         layout.addLayout(drawing_actions)
         layout.addWidget(view, 1)
-        layers_box = qt.QListWidget()
+        layers_box = click_only_rows(qt.QListWidget(), core)
         layers_box.setMaximumHeight(120)
         layer_entries = {}
         for layer in sorted(set(layers) | set(unsupported)):

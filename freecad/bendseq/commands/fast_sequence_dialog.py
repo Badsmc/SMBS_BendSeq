@@ -7,6 +7,7 @@ import traceback
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..icon_theme import set_action_icon
 from ..feature_flags import is_fast_search_enabled
+from freecad.bendseq.ui.item_views import click_only_rows
 from ..ui.localization import tr, tr_message
 
 
@@ -151,7 +152,7 @@ def run_search(self, QtCore, QtWidgets, activate_task_dialog, embed_task_dialog)
     # Use a native sortable QTableWidget, not a flattened
     # sentence per candidate. Column 0 stores the original
     # candidate index independently of visual sorting.
-    choices = QtWidgets.QTableWidget(dialog)
+    choices = click_only_rows(QtWidgets.QTableWidget(dialog), QtCore)
     choices.setObjectName("SMBS_FastCandidateTable")
     choices.setColumnCount(11)
     choices.setHorizontalHeaderLabels((

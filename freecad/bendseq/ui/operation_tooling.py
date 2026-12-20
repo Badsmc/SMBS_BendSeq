@@ -5,6 +5,7 @@ from math import dist, isfinite
 from ..core.kinematics2d.punch_orientation import oriented_punch
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus
 from ..core.kinematics2d.virtual_segments import layout, stationed_punch
+from freecad.bendseq.ui.item_views import click_only_rows
 from .localization import tr, tr_message
 from .tool_section_preview import draw_tool_section
 
@@ -60,7 +61,7 @@ def show_editor(panel, step, core, gui, qt, embed):
         if selected is not None and selected.validation_status != ValidationStatus.INVALID:
             tools = [selected] + [t for t in tools if t.tool_id != selected.tool_id]
         box.addWidget(qt.QLabel(tr(key)))
-        view = qt.QListWidget()
+        view = click_only_rows(qt.QListWidget(), core)
         view.setObjectName("SMBS_Operation_" + key)
         view.setViewMode(qt.QListView.IconMode)
         view.setMovement(qt.QListView.Static)

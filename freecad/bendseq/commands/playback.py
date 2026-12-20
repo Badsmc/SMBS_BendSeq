@@ -158,7 +158,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 if self._viewer_tabs.currentWidget() is self._flat_view:
                     self._draw_flat_pattern(reset_camera=False)
 
-        def _on_operation_selected(self, current, _previous):
+        def _on_operation_selected(self, current, _column=None):
+            """Seek on an explicit row click or a requested setup preview."""
             if (self.session is None or current is None
                     or self._closing or self._staged_dnd_pending
                     or self._staged_dnd_in_progress):

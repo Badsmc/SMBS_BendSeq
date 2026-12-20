@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from copy import copy
 
+from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 from freecad.bendseq.icon_theme import set_action_icon
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
@@ -225,7 +226,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                 field.setPrefix("№ ")
                 row.addRow(label, field)
                 selectors[key] = field
-            preview = QtWidgets.QListWidget(dialog)
+            preview = click_only_rows(QtWidgets.QListWidget(dialog), QtCore)
             preview.setObjectName("SMBS_PreBendPlacement")
             preview.setDragDropMode(QtWidgets.QAbstractItemView.InternalMove)
             preview.setDefaultDropAction(QtCore.Qt.MoveAction)
