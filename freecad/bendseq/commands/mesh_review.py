@@ -10,6 +10,16 @@ from ..ui.localization import interface_language, phase_label, tr, tr_message
 def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                       activate_task_dialog, embed_task_dialog):
     class MeshReview:
+        def _open_tooling_priorities(self):
+            if self.session is None or self._task_progress_busy:
+                return
+            if activate_task_dialog(self, "tooling_priorities"):
+                return
+            from ..ui.tooling_priorities import priorities_dialog
+            dialog = priorities_dialog(self, QtCore, QtWidgets)
+            embed_task_dialog(self, dialog, tr("tooling_priorities"), "tooling_priorities",
+                              add_close_button=False)
+
         def _run_auto_tooling(self):
             from .auto_tooling import run
             if self._native_task_panel is None:

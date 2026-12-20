@@ -377,7 +377,7 @@ def _minimize_changes(steps, choices):
 
 
 def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, clamp_previews=None, background=False, limits=(0., 0.),
-                     selected_orientations=None, locked_orientations=(), gauge=None, metrics=None):
+                     selected_orientations=None, locked_orientations=(), gauge=None, metrics=None, weights=None):
     run_start = perf_counter()
     totals = {}
     _resources("start")
@@ -749,7 +749,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         score = (1, 0, 0., 0.)
                         debug_event("AUTO_TOOLING_GAUGE_UNAVAILABLE", operation=op, detail=str(exc))
                 rotations = report.get("transfer_rotations", {}).get(op, ())
-                trial = Trial(setup, reverse, rotations, score, reverse != initial)
+                trial = Trial(setup, reverse, rotations, score, reverse != initial,
+                              report.get("loading_reach", {}).get(op, (None, None)), length)
                 choices.setdefault(op, []).append(trial)
                 if op not in chosen or mounting_rank(setup, length) < mounting_rank(chosen[op], length):
                     chosen[op] = preferred = setup
@@ -771,7 +772,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         rank = mounting_rank(best, lengths[op])
         choices[op] = [t for t in choices[op] if not best.preview_clamp_minimum
                        and mounting_rank(t.setup, lengths[op]) == rank]
-    winners = best_path(steps, choices, totals=metrics)
+    winners = best_path(steps, choices, totals=metrics, weights=weights)
     if metrics:
         debug_event("AUTO_TOOLING_PLAN", selected=len(winners), operations=len(steps), **metrics)
     for op, trial in winners.items():
@@ -888,6 +889,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
 
     cycle = panel._ensure_press_cycle_controller()
     key = panel._tool_plan_key()
+    weights = panel._selected_operation_weights() if isinstance(getattr(panel, "_operation_weights", None), dict) else None
     previews, alternatives, reasons, proposals = {}, {}, {}, {}
     selected_orientations, metrics = {}, {}
     model = getattr(panel, "backgauge_model", None)
@@ -924,10 +926,11 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         rejected=previews, alternatives=alternatives, reasons=reasons,
         pinned=dict(panel._operation_overrides), clamp_previews=proposals, background=True,
         limits=shortfall_limits(), selected_orientations=selected_orientations,
-        locked_orientations=locked, gauge=gauge, metrics=metrics)
+        locked_orientations=locked, gauge=gauge, metrics=metrics, weights=weights)
     yield None  # Deliver any cancellation queued during the last CAD call.
     job.before_commit()
-    if key != panel._tool_plan_key() or model is not getattr(panel, "backgauge_model", None):
+    if (key != panel._tool_plan_key() or model is not getattr(panel, "backgauge_model", None)
+            or (weights is not None and weights != panel._selected_operation_weights())):
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))
     # A rejected orientation is useful in the trial log, but it does not
     # describe the mounted tool after a successful 180-degree retry.
@@ -1005,6 +1008,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         lines.append(f"{tr('punch')} / {tr('die')} · {tr('change').strip()} ×{metrics['tool_changes']}"
                      f"   ·   {tr('segments')} ↔ ×{metrics['segment_moves']}"
                      f"   ·   {tr('part_rotation')} ×{metrics['turns'] + metrics['flips']}")
+        lines.append(f"{tr('tooling_penalty')} · {metrics['penalty']:.2f}")
     if short_lines:
         lines[:0] = [shortfall_warning(), *short_lines]
     if any(s.virtual_segments for s in chosen.values()):

@@ -385,10 +385,12 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 if key in self._operation_weights:
                     try:
                         number = float(value)
-                        if math.isfinite(number) and 0.0 <= number <= 100000.0:
-                            if self._operation_weights[key] != number:
-                                self._operation_weights[key] = number
-                                # Restored FCStd weights belong to this project only.
+                        if (not math.isfinite(number) or not 0.0 <= number <= 100000.0
+                                or (key == "rotation_deadband_deg" and number >= 180)):
+                            warnings.append(tr("operation_cost") + str(key))
+                            continue
+                        # Restored FCStd weights belong to this project only.
+                        self._operation_weights[key] = number
                     except (TypeError, ValueError):
                         warnings.append(tr("operation_cost") + str(key))
 

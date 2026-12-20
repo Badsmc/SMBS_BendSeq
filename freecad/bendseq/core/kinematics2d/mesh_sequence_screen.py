@@ -509,7 +509,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
     tool_cache = {}
     model_spans = {}
-    transfer_rotations = {}
+    transfer_rotations, loading_reach = {}, {}
     finished, findings, unresolved = [], [], []
     unassigned = []
     unconfirmed_crossings = 0
@@ -632,6 +632,11 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                             if sheet_samples is not None:
                                 sheet_samples.remember(pose, sample)
                         last_pose, last_triangles = pose, sample
+                    if sheet_samples is not None and operation_id not in loading_reach:
+                        # Approach in machine coordinates. Positive Y faces the operator.
+                        front = max((p[1] for _, tri in last_triangles for p in tri), default=0.)
+                        rear = max((-p[1] for _, tri in last_triangles for p in tri), default=0.)
+                        loading_reach[operation_id] = (max(0., front), max(0., rear))
                     # Never pass live OCC shapes, Qt callbacks or the session to a worker.
                     keys = {kind: (generation, pose, cycle.ram_z_mm if kind == "punch" else 0.)
                             for kind, generation in generations.items()}
@@ -756,6 +761,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     return {
         "model_span_mm": model_spans,
         "transfer_rotations": transfer_rotations,
+        "loading_reach": loading_reach,
         "completed": finished, "pending": [op for op in order if op not in finished],
         "unassigned": unassigned,
         "findings": findings, "unresolved": unresolved,

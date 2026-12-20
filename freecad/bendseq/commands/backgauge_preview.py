@@ -329,4 +329,4 @@ class SelectionGauge(backgauge_preview_mixin(lambda message: None)):
         if not stop or stop[0] is None:
             return (1, 0, 0., 0.)
         position, note = stop
-        return (0, int(bool(note)), abs(position.s_mm), abs(position.z_mm))
+        return (0, int(bool(note)), position.s_mm, position.z_mm)

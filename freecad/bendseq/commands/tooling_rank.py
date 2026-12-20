@@ -1,12 +1,19 @@
 """Production costs of already screened setups in the operator's fixed order."""
+from __future__ import annotations
+
+from collections import Counter
 from dataclasses import dataclass
+from math import degrees, atan2
+from functools import lru_cache
+
+from ..core.kinematics2d.operation_cost import OperationWeights, WorkpieceMachineSetup, transition_penalty
 
 from ..core.kinematics2d.punch_orientation import punch_angle
 from ..core.kinematics2d.virtual_segments import preview_spans
 
 
 def _sections(setup, kind):
-    """Absolute machine-X slots, including relief, independent of bend ID."""
+    """Station-relative slots. Charge a whole station shift only once."""
     punch = kind == "punch"
     assembly = setup.tool_assembly
     spans = getattr(assembly, kind + "_spans_xm", ())
@@ -16,14 +23,15 @@ def _sections(setup, kind):
     if parts:
         spans = preview_spans(parts, sum(p[0] for p in parts), setup.station_xm_mm)
     if not spans:
-        offsets = getattr(setup, kind + "_section_offsets_xm", ()) or (setup.station_xm_mm,)
+        offsets = getattr(setup, kind + "_section_offsets_xm", ())
         # Fixed native tools don't change length when the bend line changes.
         length = None
         if getattr(setup, "match_active_bend_length", False):
             length = (None if punch else setup.die_length_override_mm) or setup.active_bend_length_mm
-        return frozenset((round(x, 6), length) for x in offsets)
+        return frozenset((round(x-setup.station_xm_mm, 6), length) for x in offsets)
     relief = getattr(assembly, "punch_cutouts_mm", None) if punch else None
     slots = set()
+    x = setup.station_xm_mm
     for i, (start, end) in enumerate(spans):
         left = right = 0
         if parts:
@@ -31,7 +39,7 @@ def _sections(setup, kind):
             left, right = (width if side == "left" else 0), (width if side == "right" else 0)
         elif relief:
             left, right = relief[0] if not i else 0, relief[1] if i == len(spans)-1 else 0
-        slots.add((round(start, 6), round(end, 6), left, right))
+        slots.add((round(start-x, 6), round(end-x, 6), left, right))
     return frozenset(slots)
 
 
@@ -42,12 +50,13 @@ def _handling(before, after):
     # Relative rotation R_in * R_out^T. A large tilt and an in-plane
     # half-turn are distinct handling operations. A 90° turn is not a flip.
     x, _, z = before
-    u, _, w = after
+    u, v, w = after
     def dot(a, b):
         return sum(i*j for i, j in zip(a, b))
     tilt = dot(z, w) < -1e-6
-    turned = dot(x, u) < -1e-6
-    return int(tilt), int(turned)
+    a, b = dot(x, u), dot(x, v)
+    turn = abs(degrees(atan2(b, a))) if abs(a)+abs(b) > 1e-9 else 0.
+    return round(turn, 6), tilt
 
 
 def mounting_rank(setup, length):
@@ -68,31 +77,96 @@ class Trial:
     rotations: tuple = ()
     gauge: tuple = (0, 0, 0., 0.)
     changed_default: bool = False
+    reaches: tuple = (None, None)
+    bend_length: float | None = None
+
+    def motion(self, op):
+        setup = self.setup
+        unavailable, _, s, z = self.gauge
+        if unavailable or not (s or z):
+            s = z = None
+        def length(kind):
+            if setup.match_active_bend_length or setup.tool_assembly is not None:
+                method = setup.effective_punch_length_mm if kind == "punch" else setup.effective_die_length_mm
+                return method(self.bend_length)
+            return getattr(getattr(setup, kind), "length_mm", None)
+
+        return WorkpieceMachineSetup(
+            bend_id=op, rotation_deg=180. if self.reverse else 0., flipped=False,
+            shift_xm_mm=setup.station_xm_mm, bend_length_mm=self.bend_length or 1.,
+            punch_length_mm=length("punch"), die_length_mm=length("die"),
+            backgauge_s_mm=s, backgauge_z_mm=z,
+            operator_reach_mm=self.reaches[0], rear_reach_mm=self.reaches[1])
 
     def slots(self):
         return (self.setup.punch.tool_id, self.setup.die.tool_id, punch_angle(self.setup.punch),
                 _sections(self.setup, "punch"), _sections(self.setup, "die"))
 
 
-def _moves(old, new, remount):
-    # A moved section is one action, not separate removal and installation.
-    return max(len(old), len(new)) - (0 if remount else len(old & new))
+def _segment_actions(old, new):
+    """Match unchanged slots first, then reusable sections by size and relief."""
+    if old == new:
+        return 0, 0
+    def profile(slot):
+        if len(slot) == 2:
+            return slot[1:]
+        a, b, left, right = slot
+        return round(b-a, 6), left, right
+
+    removed = Counter(map(profile, old-new))
+    added = Counter(map(profile, new-old))
+    moves = sum((removed & added).values())
+    return sum(removed.values()) + sum(added.values()) - 2*moves, moves
 
 
-def best_path(steps, choices, *, totals=None):
-    """Lexicographic dynamic programming. Only clear, mountable rows enter a path."""
+def _changeover(before, after, weights):
+    if before is None:
+        return 0, 0, {}
+    p, d, angle, upper, lower = before
+    punch, die, mount, new_upper, new_lower = after
+    # Tool replacement and a complete punch reversal are charged once.
+    edits, moves = (0, 0) if p != punch else _segment_actions(upper, new_upper)
+    if d == die:
+        additions, shifts = _segment_actions(lower, new_lower)
+        edits += additions
+        moves += shifts
+    return (int(p != punch) + int(d != die), edits + moves, {
+        "punch_change": weights.punch_change if p != punch else 0.,
+        "die_change": weights.die_change if d != die else 0.,
+        "punch_remount": weights.punch_remount if p == punch and angle != mount else 0.,
+        "segment_edit": weights.segment_edit * edits,
+        "segment_move": weights.segment_move * moves,
+    })
+
+
+@dataclass
+class _Node:
+    op: str
+    trial: Trial
+    slots: tuple
+    motion: WorkpieceMachineSetup
+    score: tuple
+    previous: object
+    breakdown: dict
+
+
+def best_path(steps, choices, *, totals=None, weights=None):
+    """Minimise joint handling and tooling cost across each screened run."""
+    weights = weights or OperationWeights()
     plan = {}
     frontier = []
     def finish():
         if frontier:
-            node = min(frontier, key=lambda entry: entry[0])
+            node = min(frontier, key=lambda entry: entry.score)
             if totals is not None:
-                for key, n in zip(("tool_changes", "segment_moves", "flips", "turns",
-                                   "gauge_unavailable", "gauge_warnings"), node[0]):
+                for key, n in zip(("gauge_unavailable", "gauge_warnings", "penalty", "tool_changes",
+                                   "segment_moves", "flips", "turns"), node.score):
                     totals[key] = totals.get(key, 0) + n
             while node:
-                _, op, trial, _, node = node
-                plan[op] = trial
+                if totals is not None:
+                    totals.setdefault("penalties", {})[node.op] = node.breakdown
+                plan[node.op] = node.trial
+                node = node.previous
 
     for step in steps:
         op = step.operation_id
@@ -101,37 +175,38 @@ def best_path(steps, choices, *, totals=None):
             frontier = []
             continue
         row = []
-        handling = {}
+        handling = lru_cache(maxsize=256)(_handling)
+        changes = lru_cache(maxsize=1024)(_changeover)
+        motions = lru_cache(maxsize=1024)(transition_penalty)
         for trial in choices[op]:
-            slots = trial.slots()
-            punch, die, angle, upper, lower = slots
+            slots, motion = trial.slots(), trial.motion(op)
             unavailable, warned, reach, height = trial.gauge
-            best = prev = None
-            for node in frontier:
-                total, segments, flips, turns, lost, notes, s, z, defaults = node[0]
-                p, d, mounting, old_upper, old_lower = node[3]
-                swaps = total + (p != punch) + (d != die)
-                if best is not None and swaps > best[0]:
+            best = None
+            for node in frontier or (None,):
+                prior = node.score if node else (0,)*10
+                lost, notes, points, swaps, segments, flips, turns, s, z, defaults = prior
+                change, actions, tools = changes(node.slots if node else None, slots, weights)
+                cost = points + sum(tools.values())
+                # Only prune on a non-negative lower bound of the weighted score.
+                if best and (lost+unavailable, notes+warned, cost) > best.score[:3]:
                     continue
-                moves = (segments + _moves(old_upper, upper, p != punch or mounting != angle)
-                         + _moves(old_lower, lower, d != die))
-                if best is not None and (swaps, moves) > best[:2]:
-                    continue
-                former = node[2]
-                if former.rotations and trial.rotations:
-                    key = (former.rotations[-1], trial.rotations[0])
-                    if key not in handling:
-                        handling[key] = _handling(*key)
-                    flip, turn = handling[key]
-                else:
-                    flip, turn = 0, former.reverse != trial.reverse
-                cost = (swaps, moves, flips+flip, turns+turn, lost+unavailable, notes+warned,
-                        s+reach, z+height, defaults+trial.changed_default)
-                if best is None or cost < best:
-                    best, prev = cost, node
-            if best is None:
-                best = (0, 0, 0, 0, *trial.gauge, int(trial.changed_default))
-            row.append((best, op, trial, slots, prev))
+                transfer = None
+                if node and node.trial.rotations and trial.rotations:
+                    transfer = handling(node.trial.rotations[-1], trial.rotations[0])
+                move = motions(node.motion if node else None, motion, weights, transfer=transfer)
+                score = (lost+unavailable, notes+warned, cost+move.total,
+                         swaps+change, segments+actions, flips+move.is_flipped,
+                         turns+(move.turn_deg > weights.rotation_deadband_deg),
+                         s+abs(reach), z+abs(height), defaults+trial.changed_default)
+                if best is None or score < best.score:
+                    detail = {**tools, "turn": move.turn_cost, "flip": move.flip_cost,
+                              "shift": move.shift_cost, "length": move.length_change_cost,
+                              "punch_length": move.punch_length_cost, "die_length": move.die_length_cost,
+                              "gauge_s": move.backgauge_move_cost, "gauge_z": move.backgauge_height_cost,
+                              "operator_side": move.operator_side_cost}
+                    best = _Node(op, trial, slots, motion, score, node,
+                                 {key: value for key, value in detail.items() if value})
+            row.append(best)
         frontier = row
     finish()
     return plan

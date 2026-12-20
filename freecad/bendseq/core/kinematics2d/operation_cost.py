@@ -15,7 +15,7 @@ All penalties are finite, non-negative, and dimensionless heuristic points.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from math import isfinite
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -26,10 +26,10 @@ class OperationWeights:
 
     Units: dimensionless penalty points (cost ranking only).
     """
-    turn_fixed: float = 2.0
+    turn_fixed: float = 3.0
     turn_per_90_deg: float = 1.0
     flip: float = 8.0
-    shift_fixed: float = 1.0
+    shift_fixed: float = 20.0
     shift_per_100_mm: float = 0.5
     length_change_fixed: float = 2.0
     length_delta_per_100_mm: float = 0.5
@@ -49,31 +49,15 @@ class OperationWeights:
     shift_deadband_mm: float = 1.0
     length_deadband_mm: float = 0.5
 
+    punch_change: float = 80.0
+    die_change: float = 100.0
+    punch_remount: float = 40.0
+    segment_edit: float = 15.0
+    segment_move: float = 10.0
+
     def __post_init__(self):
-        for name in (
-            "turn_fixed",
-            "turn_per_90_deg",
-            "flip",
-            "shift_fixed",
-            "shift_per_100_mm",
-            "length_change_fixed",
-            "length_delta_per_100_mm",
-            "punch_length_change_fixed",
-            "punch_length_delta_per_100_mm",
-            "die_length_change_fixed",
-            "die_length_delta_per_100_mm",
-            "backgauge_move_fixed",
-            "backgauge_move_per_100_mm",
-            "backgauge_height_change_fixed",
-            "backgauge_height_change_per_10_mm",
-            "backgauge_height_deadband_mm",
-            "operator_short_side_fixed",
-            "operator_short_side_per_100_mm",
-            "operator_side_deadband_mm",
-            "rotation_deadband_deg",
-            "shift_deadband_mm",
-            "length_deadband_mm",
-        ):
+        for field in fields(self):
+            name = field.name
             val = getattr(self, name)
             if isinstance(val, bool) or not isinstance(val, (int, float)) or not isfinite(val) or val < 0:
                 raise ValueError(f"Weight '{name}' must be a finite, non-negative number: {val}")
@@ -81,30 +65,7 @@ class OperationWeights:
             raise ValueError("rotation_deadband_deg must be less than 180 degrees")
 
     def to_dict(self) -> Dict[str, float]:
-        return {
-            "turn_fixed": float(self.turn_fixed),
-            "turn_per_90_deg": float(self.turn_per_90_deg),
-            "flip": float(self.flip),
-            "shift_fixed": float(self.shift_fixed),
-            "shift_per_100_mm": float(self.shift_per_100_mm),
-            "length_change_fixed": float(self.length_change_fixed),
-            "length_delta_per_100_mm": float(self.length_delta_per_100_mm),
-            "punch_length_change_fixed": float(self.punch_length_change_fixed),
-            "punch_length_delta_per_100_mm": float(self.punch_length_delta_per_100_mm),
-            "die_length_change_fixed": float(self.die_length_change_fixed),
-            "die_length_delta_per_100_mm": float(self.die_length_delta_per_100_mm),
-            "backgauge_move_fixed": float(self.backgauge_move_fixed),
-            "backgauge_move_per_100_mm": float(self.backgauge_move_per_100_mm),
-            "backgauge_height_change_fixed": float(self.backgauge_height_change_fixed),
-            "backgauge_height_change_per_10_mm": float(self.backgauge_height_change_per_10_mm),
-            "backgauge_height_deadband_mm": float(self.backgauge_height_deadband_mm),
-            "operator_short_side_fixed": float(self.operator_short_side_fixed),
-            "operator_short_side_per_100_mm": float(self.operator_short_side_per_100_mm),
-            "operator_side_deadband_mm": float(self.operator_side_deadband_mm),
-            "rotation_deadband_deg": float(self.rotation_deadband_deg),
-            "shift_deadband_mm": float(self.shift_deadband_mm),
-            "length_deadband_mm": float(self.length_deadband_mm),
-        }
+        return {f.name: float(getattr(self, f.name)) for f in fields(self)}
 
 
 @dataclass(frozen=True)
@@ -404,6 +365,7 @@ def transition_penalty(
     previous: Optional[WorkpieceMachineSetup],
     current: WorkpieceMachineSetup,
     weights: OperationWeights = OperationWeights(),
+    *, transfer=None,
 ) -> StepPenalty:
     """Calculate step changeover penalty between previous and current bend setups.
 
@@ -425,8 +387,13 @@ def transition_penalty(
             operator_side_cost=operator_side_penalty(current, weights),
         )
 
-    turn = smallest_turn_deg(previous.rotation_deg, current.rotation_deg)
-    flipped = previous.flipped != current.flipped
+    # Mesh provides an exit-to-entry rotation including the bend just made.
+    # Other callers supply successive absolute orientations.
+    if transfer is None:
+        turn = smallest_turn_deg(previous.rotation_deg, current.rotation_deg)
+        flipped = previous.flipped != current.flipped
+    else:
+        turn, flipped = transfer
     shift_delta = abs(current.shift_xm_mm - previous.shift_xm_mm)
     length_delta = abs(current.bend_length_mm - previous.bend_length_mm)
 

@@ -65,6 +65,7 @@ from .workspace_commands import (
     FastSearchCommand,
     BendInformationCommand,
     BendInstructionsPdfCommand,
+    ToolingPrioritiesCommand,
     AutoToolingCommand,
     MeshCheckCommand,
     SettingsCommand,

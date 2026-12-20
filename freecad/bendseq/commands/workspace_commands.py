@@ -379,6 +379,12 @@ class BendInstructionsPdfCommand(_WorkspaceActionCommand):
     icon = "btn_bend_plan_pdf.svg"
 
 
+class ToolingPrioritiesCommand(_WorkspaceActionCommand):
+    label = "tooling_priorities"
+    method = "_open_tooling_priorities"
+    icon = "btn_priorities.svg"
+
+
 class AutoToolingCommand(_WorkspaceActionCommand):
     label = "auto_tooling"
     method = "_run_auto_tooling"

@@ -39,6 +39,7 @@ CMD_FAST = "SMBS_FastSearch"
 CMD_INFORMATION = "SMBS_BendInformation"
 CMD_ABOUT = "SMBS_About"
 CMD_BEND_INSTRUCTIONS_PDF = "SMBS_BendInstructionsPdf"
+CMD_TOOLING_PRIORITIES = "SMBS_ToolingPriorities"
 CMD_AUTO_TOOLING = "SMBS_AutoTooling"
 CMD_MESH = "SMBS_MeshCheck"
 
@@ -55,6 +56,7 @@ COMMANDS_MAP = {
     CMD_INFORMATION: ("commands.pressbrake_2d", "BendInformationCommand"),
     CMD_ABOUT: ("ui.about", "AboutCommand"),
     CMD_BEND_INSTRUCTIONS_PDF: ("commands.pressbrake_2d", "BendInstructionsPdfCommand"),
+    CMD_TOOLING_PRIORITIES: ("commands.pressbrake_2d", "ToolingPrioritiesCommand"),
     CMD_AUTO_TOOLING: ("commands.pressbrake_2d", "AutoToolingCommand"),
     CMD_MESH: ("commands.pressbrake_2d", "MeshCheckCommand"),
     CMD_TOOLING: ("commands.tooling", "ToolingCommand"),
@@ -78,6 +80,7 @@ _COMMAND_RESOURCES = {
     "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
     CMD_ABOUT: ("btn_information.svg", "about_bendseq", "about_bendseq"),
     "SMBS_BendInstructionsPdf": ("btn_bend_plan_pdf.svg", "bend_plan_pdf", "bend_plan_pdf"),
+    CMD_TOOLING_PRIORITIES: ("btn_priorities.svg", "tooling_priorities", "tooling_priorities_tip"),
     CMD_AUTO_TOOLING: ("btn_tool_layout.svg", "auto_tooling", "auto_tooling"),
     "SMBS_MeshCheck": ("btn_mesh.svg", "collision_check", "run_mesh"),
     "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
@@ -89,7 +92,7 @@ _COMMAND_RESOURCES = {
 
 # The toolbar and menu share FreeCAD commands. Use the same gate before
 # and after their implementations have been imported.
-_PART_ACTIONS = (CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, CMD_AUTO_TOOLING, CMD_MESH,
+_PART_ACTIONS = (CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH,
                  CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST)
 _PART_COMMANDS = frozenset((*_PART_ACTIONS, CMD_SEQUENCE_CATALOG, CMD_BACKGAUGE,
                             CMD_MANUAL, CMD_SETTINGS, CMD_INFORMATION))
@@ -321,7 +324,7 @@ class SMBSWorkbench(Workbench):
         toolbar = [
             CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
-            CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
+            CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
         ]
         menu = [*toolbar, "Separator", "SMBS_ToolLayout", "Separator", CMD_ABOUT]
         self.appendMenu(self.MenuText, menu)
