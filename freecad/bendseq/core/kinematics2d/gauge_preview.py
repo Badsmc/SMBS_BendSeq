@@ -89,6 +89,7 @@ def gauge_rear_envelope_from_faces(faces, station_xm_mm):
     from .machine_section_3d import slice_polygon_3d_at_x
 
     candidates = []
+    faces = tuple(faces)
     for face in faces:
         # Coin vertices are (S, machine X, Z). Slice at the finger's X
         # through the displayed sheet, including its formed bend zones.
@@ -102,7 +103,17 @@ def gauge_rear_envelope_from_faces(faces, station_xm_mm):
         return None
     rear_s = max(s for s, _ in candidates)
     z_at_edge = [z for s, z in candidates if rear_s - s <= 1e-5]
-    return rear_s, (min(z_at_edge) + max(z_at_edge)) / 2.0
+    mid = (min(z_at_edge) + max(z_at_edge)) / 2.0
+    # A return can have several disjoint vertical lands at identical S.
+    # A midpoint in the gap cannot be a material witness for simulation or PDF.
+    if max(z_at_edge) - min(z_at_edge) > 1e-5:
+        from .gauge_seating import wall_runs
+        runs = [(a, b) for s, a, b in wall_runs(faces, station_xm_mm)
+                if abs(s - rear_s) <= 1e-5]
+        if runs and not any(a <= mid <= b for a, b in runs):
+            low, high = max(runs, key=lambda span: (span[1] - span[0], -span[0]))
+            mid = (low + high) / 2
+    return rear_s, mid
 
 
 def finger_limits(width, bounds=()):

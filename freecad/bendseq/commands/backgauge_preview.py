@@ -109,12 +109,9 @@ def backgauge_preview_mixin(_warn):
         def _limit_gauge_height(self, index, position, preferred_z, *, stations=None, tooling=None):
             from freecad.bendseq.core.kinematics2d.gauge_motion_limits import bounded_gauge_height
             bounds, face_span, outline, spans = self._gauge_limit_geometry(index, tooling)
-            from ..core.kinematics2d.gauge_preview import finger_limits
-            machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
-            limits = finger_limits(getattr(machine, "ram_mount_width", 0.), bounds)
             if stations is None:
                 stations = self._gauge_stations_for_index(index, tooling)
-            if not stations or (limits and any(not limits[0] <= x <= limits[1] for x in stations)):
+            if not self._stations_in_travel(stations, bounds):
                 return None, tr("workpiece_edge_is_outside_the_backgauge_x_stations")
             model = self.backgauge_model
             result = bounded_gauge_height(
@@ -137,6 +134,12 @@ def backgauge_preview_mixin(_warn):
             cache[key] = result
             return result
 
+        def _stations_in_travel(self, stations, bounds):
+            from ..core.kinematics2d.gauge_preview import finger_limits
+            machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
+            limits = finger_limits(getattr(machine, "ram_mount_width", 0.), bounds)
+            return bool(stations) and (not limits or all(limits[0] <= x <= limits[1] for x in stations))
+
         def _available_stop_faces(self, index):
             from ..core.kinematics2d.gauge_seating import lower_stop
             geometry = self._gauge_limit_geometry(index)
@@ -144,6 +147,8 @@ def backgauge_preview_mixin(_warn):
                 self._effective_operation_orientation_map(), index, None, geometry[0])
             offset = getattr(self._gauge_tooling(index), "station_xm_mm", 0.)
             stations = tuple(x + offset for x in local)
+            if not self._stations_in_travel(stations, geometry[0]):
+                return ()
             return tuple(dict.fromkeys(p[:3] for p in planes
                          if lower_stop((p,), stations, self.backgauge_model, geometry)))
 
@@ -193,6 +198,9 @@ def backgauge_preview_mixin(_warn):
                         from ..core.kinematics2d.gauge_seating import lower_stop
                         offset = getattr(tooling or self._gauge_tooling(index), "station_xm_mm", 0.)
                         stations = tuple(x + offset for x in local)
+                        if not self._stations_in_travel(stations, bounds[0]):
+                            return self._remember_stop(key, (
+                                None, tr("workpiece_edge_is_outside_the_backgauge_x_stations")))
                         trials = []
                         seat = lower_stop(planes, stations, model, bounds, trace=trials)
                         _desktop_debug_event("BACKGAUGE_LOWER_PLANES", bend=bend_id, operation=step.operation_id,

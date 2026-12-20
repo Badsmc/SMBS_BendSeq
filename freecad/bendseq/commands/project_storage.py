@@ -97,6 +97,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             try:
                 key = recovery.edit_key(self)
                 if key == self._recovery_key:
+                    self._recovery_error = None
                     return
                 doc = closing_document if closing_document is not None else self._bound_smbs_document()
                 if self._activated_unfold.Document != doc:
@@ -105,7 +106,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 if path is None:
                     return
                 snapshot = self._plan_snapshot(doc)
-                recovery.save(path, snapshot, recovery.revision(doc))
+                recovery.save(path, snapshot, recovery.revision(doc, self._activated_unfold.Name))
                 self._recovery_key = key
                 self._plan_origin = "plan_backup"
                 self._recovery_error = None
@@ -116,6 +117,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                     self._recovery_error = str(exc)
                     _desktop_debug_event("PLAN_AUTOSAVE_FAILED", error=str(exc))
                     self.status.setText(tr("automatic_json_saving_is_unavailable", error=exc))
+                return False
 
         def _plan_snapshot(self, document):
             from ..integration.fcstd_session_store import build_snapshot
@@ -172,14 +174,15 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 validate_restore, tool_reference, matches_tool_reference,
             )
 
-            payload = read_included_json(document)
+            unfold = getattr(getattr(self, "_activated_unfold", None), "Name", None)
+            payload = read_included_json(document, unfold)
             self._plan_origin = "plan_file" if payload is not None else "plan_new"
             from . import plan_recovery as recovery
             from ..integration.fcstd_session_store import StaleGeometryError
             if getattr(self, "_activated_unfold", None) is not None:
                 try:
                     path = recovery.location(document, self._activated_unfold.Name)
-                    draft = recovery.read(path, recovery.revision(document))
+                    draft = recovery.read(path, recovery.revision(document, unfold))
                 except (ValueError, OSError, TypeError, KeyError) as exc:
                     _desktop_debug_event("PLAN_RECOVERY_INVALID", error=str(exc))
                     draft = None

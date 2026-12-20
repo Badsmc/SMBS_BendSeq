@@ -18,6 +18,11 @@ def group_document_objects(document):
         if obj is not None and obj.TypeId == type_id:
             owned.append(obj)
 
+    for obj in getattr(document, "Objects", ()):
+        if (obj.Name.startswith("SMBS_Data_") and obj.Name.endswith("_Plan")
+                and obj.TypeId == "App::FeaturePython" and "SessionJSON" in obj.PropertiesList):
+            owned.append(obj)
+
     # FoldedPart is a generic name used by the DXF importer. Only collect it
     # when the document also contains the importer's original DXF contour.
     if any(obj.Name == "DXFUnfold" and

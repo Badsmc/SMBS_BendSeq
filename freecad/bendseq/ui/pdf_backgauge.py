@@ -131,6 +131,9 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
                                 and abs(seat[0].z_mm-stop.z_mm) <= 1e-5):
                             return PdfGauge(stop, stations, nominal=False, draw_cad=True,
                                             from_cad_setup=True, contact_z=seat[1])
+                    if face:
+                        # The requested lower wall no longer agrees with the rendered cut.
+                        return PdfGauge(note=cad_note or tr("stop_unavailable"))
                     nominal = bool(cad_note) or not _contact_at_stations(
                         workspace, index, stop, stations, faces)
                     return PdfGauge(stop, stations, _clean_note(cad_note), nominal=nominal, draw_cad=True,

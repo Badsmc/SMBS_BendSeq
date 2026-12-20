@@ -26,6 +26,19 @@ def _vertical_intervals(face, x):
                 yield s, lo, hi
 
 
+def wall_runs(faces, x):
+    """Join coplanar triangles at a finger without filling slots in the wall."""
+    spans = sorted(span for face in faces for span in _vertical_intervals(face, x))
+    joined = []
+    for s, low, high in spans:
+        if joined and abs(s - joined[-1][0]) <= _EPS and low <= joined[-1][2] + _EPS:
+            depth, a, b = joined[-1]
+            joined[-1] = (depth, min(low, a), max(b, high))
+        else:
+            joined.append((s, low, high))
+    return joined
+
+
 def lower_planes(faces, stations, edges, min_depth, bounds):
     """Cache only common contact intervals and conservative overhead limits."""
     if not stations or not all(edges) or not bounds or len(stations) != len(edges):
@@ -35,13 +48,12 @@ def lower_planes(faces, stations, edges, min_depth, bounds):
         return ()
     far = min(s for s, z in edges)
     high = min(z for s, z in edges)
-    shared = [(s, lo, min(hi, high)) for face in faces
-              for s, lo, hi in _vertical_intervals(face, stations[0])
+    shared = [(s, lo, min(hi, high)) for s, lo, hi in wall_runs(faces, stations[0])
               if min_depth+_EPS < s < far-_EPS and lo < high-_EPS]
     if not shared:
         return ()
     for x in stations[1:]:
-        spans = [v for face in faces for v in _vertical_intervals(face, x)]
+        spans = wall_runs(faces, x)
         shared = [(s, max(a,c), min(b,d)) for s,a,b in shared for depth,c,d in spans
                   if abs(s-depth) <= _EPS and max(a,c) < min(b,d)-_EPS]
     result = []
@@ -85,7 +97,7 @@ def matching_planes(planes, face):
 
 def lower_stop(planes, stations, model, geometry, *, trace=None):
     """Choose nearest accessible S, then centre the face on shared material."""
-    if not planes or not model.automatic or model.edge_clearance_mm:
+    if not stations or not planes or not model.automatic or model.edge_clearance_mm:
         return None
     bounds, span, outline, spans = geometry
     for s, lo, hi, limit in planes:

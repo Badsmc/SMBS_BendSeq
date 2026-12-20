@@ -1,4 +1,4 @@
-"""Embed one versioned SMBS JSON snapshot in a native FreeCAD .FCStd document.
+"""Embed a versioned SMBS JSON snapshot per unfold in a native FreeCAD .FCStd document.
 
 Uses App::PropertyFileIncluded. No direct edits to the document's transient
 directory, no ZIP rewriting, no Python pickle and no GUI dependency.
@@ -631,16 +631,36 @@ def validate_restore(snapshot, session, document, *, accept_brep_change=False):
     return tuple(saved["bend_ids"]), tuple(saved["manual_prefix"])
 
 
-def _ensure_data_object(document):
-    obj = document.getObject(OBJECT_NAME)
+def _owner(snapshot):
+    name = snapshot["geometry"]["data"].get("unfold_object")
+    if not isinstance(name, str) or not name:
+        raise EmbeddedSessionError("Missing unfold identity")
+    return name
+
+
+def attachment_name(document, unfold):
+    """Keep the original slot for its first owner, including legacy files."""
+    if not unfold:
+        return OBJECT_NAME
+    secondary = OBJECT_NAME + "_" + sha256(unfold.encode()).hexdigest()[:20] + "_Plan"
+    if document.getObject(secondary) is not None:
+        return secondary
+    primary = document.getObject(OBJECT_NAME)
+    if primary is None or _owner(_read_attachment(primary)) == unfold:
+        return OBJECT_NAME
+    return secondary
+
+
+def _ensure_data_object(document, slot, unfold):
+    obj = document.getObject(slot)
     if obj is None:
-        obj = document.addObject("App::FeaturePython", OBJECT_NAME)
-        obj.Label = "SMBS Data (embedded JSON)"
+        obj = document.addObject("App::FeaturePython", slot)
+        obj.Label = "SMBS Data · " + unfold
         try:
             obj.ViewObject.Visibility = False
         except (AttributeError, RuntimeError):
             pass
-    if obj.Name != OBJECT_NAME:
+    if obj.Name != slot:
         raise EmbeddedSessionError("SMBS data object has an unexpected name")
     specifications = (
         ("App::PropertyFileIncluded", "SessionJSON",
@@ -675,9 +695,14 @@ def write_included_json(document, snapshot):
     decode_snapshot(encoded)
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise EmbeddedSessionError("SMBS session exceeds the embedded size limit")
-    obj = _ensure_data_object(document)
+    unfold = _owner(snapshot)
+    slot = attachment_name(document, unfold)
+    existing = document.getObject(slot)
+    if existing is not None and slot != OBJECT_NAME and _owner(_read_attachment(existing)) != unfold:
+        raise EmbeddedSessionError("Unexpected owner of embedded plan")
+    obj = _ensure_data_object(document, slot, unfold)
     with tempfile.TemporaryDirectory(prefix="smbs_fcstd_") as folder:
-        local_path = Path(folder) / ATTACHMENT_NAME
+        local_path = Path(folder) / (ATTACHMENT_NAME if slot == OBJECT_NAME else slot + ".json")
         local_path.write_bytes(encoded)
         obj.SessionJSON = str(local_path)
         # Once the file property is set, it must reference an existing copy
@@ -694,9 +719,18 @@ def write_included_json(document, snapshot):
     return obj
 
 
-def read_included_json(document):
-    """Read the native included file, checking digest and schema."""
-    obj = document.getObject(OBJECT_NAME)
+def read_included_json(document, unfold=None):
+    """Read only the plan belonging to the requested internal object name."""
+    obj = document.getObject(attachment_name(document, unfold))
+    if obj is None:
+        return None
+    payload = _read_attachment(obj)
+    if unfold and _owner(payload) != unfold:
+        raise EmbeddedSessionError("Unexpected owner of embedded plan")
+    return payload
+
+
+def _read_attachment(obj):
     if obj is None:
         return None
     if "SessionJSON" not in obj.PropertiesList:

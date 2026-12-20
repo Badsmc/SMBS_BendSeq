@@ -319,7 +319,7 @@ def select_tools(*args, **kwargs):
 def _minimize_changes(steps, choices):
     """Dynamic programming over screened candidates. Gaps split the plan."""
     plan = {}
-    frontier = []
+    frontier, keys = [], []
     def finish():
         if frontier:
             node = min(frontier, key=lambda entry: entry[0])
@@ -331,23 +331,31 @@ def _minimize_changes(steps, choices):
         op = step.operation_id
         if not choices.get(op):
             finish()
-            frontier = []
+            frontier, keys = [], []
             continue
+        # Decode each setup only once per row. Keep the same lexicographic
+        # priorities and first-on-tie behaviour for all screened candidates.
         row = []
+        next_keys = []
         for setup in choices[op]:
-            def score(prev):
-                total, dies, flips, lengths = prev[0]
-                prior = prev[2]
-                die = prior.die.tool_id != setup.die.tool_id
-                punch = prior.punch.tool_id != setup.punch.tool_id
-                turn = not punch and punch_angle(prior.punch) != punch_angle(setup.punch)
-                span = (prior.active_bend_length_mm, prior.die_length_override_mm, prior.virtual_segments,
-                        prior.tool_assembly, prior.station_xm_mm)
-                changed = span != (setup.active_bend_length_mm, setup.die_length_override_mm, setup.virtual_segments,
-                                    setup.tool_assembly, setup.station_xm_mm)
-                return total + die + punch, dies + die, flips + turn, lengths + changed
-            prev = min(frontier, key=score) if frontier else None
-            row.append((score(prev) if prev else (0, 0, 0, 0), op, setup, prev))
+            die_id, punch_id = setup.die.tool_id, setup.punch.tool_id
+            angle = punch_angle(setup.punch)
+            span = (setup.active_bend_length_mm, setup.die_length_override_mm,
+                    setup.virtual_segments, setup.tool_assembly, setup.station_xm_mm)
+            best = prev = None
+            for node, (die, punch, mount, stock) in zip(frontier, keys):
+                total, dies, flips, lengths = node[0]
+                swap_die, swap_punch = die != die_id, punch != punch_id
+                moves = total + swap_die + swap_punch
+                if best is not None and moves > best[0]:
+                    continue
+                cost = (moves, dies + swap_die, flips + (not swap_punch and mount != angle),
+                        lengths + (stock != span))
+                if best is None or cost < best:
+                    best, prev = cost, node
+            row.append((best or (0, 0, 0, 0), op, setup, prev))
+            next_keys.append((die_id, punch_id, angle, span))
+        keys = next_keys
         frontier = row
     finish()
     return plan
@@ -362,7 +370,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     valid = [t for t in tools if t.validation_status != ValidationStatus.INVALID]
     punches = [t for t in valid if t.kind == ToolKind.PUNCH]
     dies = [t for t in valid if t.kind == ToolKind.DIE]
-    short = {d.tool_id: dict(assess_flanges(session, d)["short_bends"]) for d in dies}
+    assessments = {d.tool_id: assess_flanges(session, d) for d in dies}
+    short = {key: dict(data["short_bends"]) for key, data in assessments.items()}
     chosen, blocked, incomplete = {}, [], {}
     choices = {}
     base = getattr(cycle, "manual_tooling", cycle.tooling)
@@ -380,6 +389,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     from ..core.kinematics2d.virtual_segments import inventory
     die_stock = {}
     die_cache = {}
+    narrow_cache = {}
     if base.match_active_bend_length:
         for die in dies:
             state, _, rows = inventory(die)
@@ -440,7 +450,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         if not fixed and not base.tool_assembly and getattr(clamps, "centres_mm", ()):
             for tool in punches:
                 try:
-                    size = _narrow_size(tool, length, clamps)
+                    stock_key = (id(tool), length, getattr(clamps, "width_mm", 0))
+                    if stock_key not in narrow_cache:
+                        narrow_cache[stock_key] = _narrow_size(tool, length, clamps)
+                    size = narrow_cache[stock_key]
                 except (OSError, ValueError, TypeError):
                     continue  # Let candidate_setup report the inventory error.
                 if size is not None:
@@ -486,7 +499,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
                 if not fixed:
                     if reasons is not None and die.tool_id in short:
-                        data = assess_flanges(session, die)
+                        data = assessments[die.tool_id]
                         msg = tr("flange_below_die_opening", bend=step.bend_id,
                                  flange=short[die.tool_id][step.bend_id], opening=data["opening_mm"],
                                  minimum=data["nominal_min_flange_mm"])

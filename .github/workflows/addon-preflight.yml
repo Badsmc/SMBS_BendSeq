@@ -1,9 +1,9 @@
 name: Addon preflight
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'Dev-0.2.4']
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, 'Dev-0.2.4']
   workflow_dispatch:
 
 permissions:
@@ -11,9 +11,16 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python: ['3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
@@ -35,5 +42,6 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$SUITE"
           git restore --source="$SUITE" --worktree -- tests scripts
+          cp .github/regression/test_*.py tests/
           python scripts/addon_preflight.py
           python -m unittest discover -s tests -v

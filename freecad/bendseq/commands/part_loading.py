@@ -11,6 +11,9 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
     class PartLoading:
         def _release_part_results(self):
             """Drop CAD evidence and preview caches before binding another part."""
+            self._sequence_backup = None
+            self._operation_checks = {}
+            self._check_gauge = None
             self._flat_render_cache = None
             self._latest_mesh_collision = None
             self._mesh_collision_hits = ()
@@ -69,7 +72,9 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             # Retire all part-specific pages, not just the FAST chooser.
             # Failed loads above leave the existing workspace untouched.
             if getattr(self, "_recovery_ready", False):
-                self._autosave_plan()
+                if self._autosave_plan() is False:
+                    # Keep unsaved work open when the recovery file cannot be written.
+                    return
                 self._recovery_timer.stop()
                 self._recovery_ready = False
             retire_part_tasks(self)

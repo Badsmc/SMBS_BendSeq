@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 
 from ..integration.fcstd_session_store import (
-    MAX_PAYLOAD_BYTES, OBJECT_NAME, _json_bytes, decode_snapshot,
+    MAX_PAYLOAD_BYTES, attachment_name, _json_bytes, decode_snapshot,
 )
 from ..paths import freecad_user_directory
 
@@ -18,8 +18,8 @@ def location(document, unfold):
     return freecad_user_directory() / "BendSeq" / "recovery" / (key + ".recovery")
 
 
-def revision(document):
-    obj = document.getObject(OBJECT_NAME)
+def revision(document, unfold=None):
+    obj = document.getObject(attachment_name(document, unfold))
     return str(obj.PayloadSHA256) if obj is not None else ""
 
 
@@ -56,10 +56,18 @@ def read(path, base):
 def edit_key(panel):
     """Exclude changing animation angles and CAD meshes from the timer poll."""
     setup = panel.tooling_setup
+    def assignment(tool):
+        # Length and station edits can modify a setup without replacing it.
+        return (id(tool), id(getattr(tool, "punch", None)), id(getattr(tool, "die", None)),
+                getattr(tool, "match_active_bend_length", None),
+                getattr(tool, "length_override_mm", None), getattr(tool, "die_length_override_mm", None),
+                getattr(tool, "station_xm_mm", None), id(getattr(tool, "tool_assembly", None)))
+
     return sha256(repr((panel.session.controller.operation_snapshot(), panel.session.bend_order,
                  panel._manual_sequence_prefix, panel._manual_orientation_overrides,
                  panel._manual_operation_orientation_overrides, panel._manual_orientation_by_bend,
-                 id(getattr(panel, "_auto_plan", None)), [(k, id(v)) for k, v in panel._operation_overrides.items()],
+                 panel._manual_orientation_order, sorted(panel._fast_advisory_orientation_keys),
+                 id(getattr(panel, "_auto_plan", None)), [(k, assignment(v)) for k, v in panel._operation_overrides.items()],
                  id(setup.punch), id(setup.die), id(setup.tool_assembly),
                  setup.match_active_bend_length, setup.length_override_mm, setup.die_length_override_mm,
                  panel.backgauge_model, panel._project_clamp_config, panel.cycle_config,

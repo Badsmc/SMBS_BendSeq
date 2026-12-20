@@ -312,6 +312,10 @@ def show_workspace_controls(workspace, tab=None):
     layout.addWidget(indicator)
 
     def refresh_plan():
+        if timer.interval() != 2000:
+            timer.setInterval(2000)
+        if getattr(workspace, "_closing", False) or not workspace._qt_is_valid(indicator):
+            return
         try:
             obj = getattr(workspace, "_activated_unfold", None)
             if obj is None:
@@ -320,7 +324,10 @@ def show_workspace_controls(workspace, tab=None):
             name = "{} / {}".format(obj.Document.Label, obj.Label)
             state = tr(plan_status(workspace))
             value = state + " · " + name
-            indicator.setToolTip(value)
+            issue = (getattr(workspace, "_recovery_error", None)
+                     or getattr(workspace, "_restore_warning", ""))
+            indicator.setToolTip(value + ("\n" + str(issue) if issue else ""))
+            indicator.setAccessibleName(value)
             indicator.setText(indicator.fontMetrics().elidedText(
                 value, QtCore.Qt.ElideMiddle, max(1, indicator.contentsRect().width())))
             indicator.show()
@@ -329,8 +336,7 @@ def show_workspace_controls(workspace, tab=None):
 
     timer = QtCore.QTimer(indicator)
     timer.timeout.connect(refresh_plan)
-    timer.start(2000)
-    QtCore.QTimer.singleShot(0, refresh_plan)
+    timer.start(1)
     layout.addWidget(workspace._task_stack)
     workspace._task_section_label = header
 
