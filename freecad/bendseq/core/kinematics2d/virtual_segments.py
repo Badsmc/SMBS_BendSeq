@@ -32,29 +32,27 @@ def layout(profile, length, *, punch, clamps=None):
     if not source or not str(source).lower().endswith(".fcstd"):
         return ()
     path = Path(relocated_path(source)).expanduser()
-    try:
-        stamp = path.with_suffix(".tooling.json").stat()
-    except FileNotFoundError:
-        return ()
-    return _plan(path, stamp.st_mtime_ns, stamp.st_size, round(length, 6), punch, clamps if punch else None)
+    # Atomic stock edits can preserve both file size and timestamp. Use
+    # the actual validated stock for both the cache key and the calculation.
+    rows = tuple((row["length_mm"], row["quantity"], row.get("cutout_side"), row.get("cutout_mm", 0))
+                 for row in read_positions(path))
+    return _plan(rows, round(length, 6), punch, clamps if punch else None)
 
 
 @lru_cache(maxsize=256)
-def _plan(path, modified, size, length, punch, clamps):
-    rows = read_positions(path)
+def _plan(rows, length, punch, clamps):
     if not rows or length <= 0:
         return ()
     stock = {}
     plain = {}
     ends = {"left": {}, "right": {}}
-    for row in rows:
-        nominal = row["length_mm"]
-        stock[nominal] = stock.get(nominal, 0) + row["quantity"]
-        if not row.get("cutout_side"):
-            plain[nominal] = plain.get(nominal, 0) + row["quantity"]
-        if punch and row.get("cutout_side"):
-            side = ends[row["cutout_side"]]
-            side[nominal] = max(side.get(nominal, 0), row["cutout_mm"])
+    for nominal, quantity, cutout_side, width in rows:
+        stock[nominal] = stock.get(nominal, 0) + quantity
+        if not cutout_side:
+            plain[nominal] = plain.get(nominal, 0) + quantity
+        elif punch:
+            side = ends[cutout_side]
+            side[nominal] = max(side.get(nominal, 0), width)
     inventory = [dict(length_mm=k, quantity=v) for k, v in stock.items()]
     choices, limited = _segment_combinations(inventory, length, max(stock))
     if not choices:

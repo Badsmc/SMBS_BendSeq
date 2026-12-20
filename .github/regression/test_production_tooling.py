@@ -199,3 +199,24 @@ class ProductionTools(TestCase):
         self.assertTrue(all(s.die is self.other for s in plan.values()))
         self.assertTrue(fallbacks.called)
         self.assertFalse(attempts)
+
+    def test_inventory_change_with_identical_timestamp_and_size(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from freecad.bendseq.core.kinematics2d.segment_assembly_planner import write_inventory
+        from freecad.bendseq.core.kinematics2d.virtual_segments import layout
+
+        with TemporaryDirectory() as root:
+            file = Path(root) / "die" / "D.FCStd"
+            file.parent.mkdir()
+            file.touch()
+            tool = NS(source_file=file)
+            stock = file.with_suffix(".tooling.json")
+            write_inventory(file, [dict(length_mm=835, quantity=1)])
+            old = stock.stat()
+            self.assertEqual(len(layout(tool, 167, punch=False)), 1)
+            write_inventory(file, [dict(length_mm=100, quantity=2)])
+            os.utime(stock, ns=(old.st_atime_ns,old.st_mtime_ns))
+            self.assertEqual(stock.stat().st_size, old.st_size)
+            self.assertEqual(layout(tool, 167, punch=False), ((100., "", 0), (100., "", 0)))
