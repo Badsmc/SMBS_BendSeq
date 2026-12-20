@@ -1,5 +1,9 @@
 {
   "recover_changed_solid": "The 3D solid record changed. Bends and panel outlines match, but holes or cutouts may differ. Restore the plan and tooling for review? Recheck dimensions and collisions before use.",
+  "recovery_copies": "Local bend plan backups",
+  "autosave_plan": "Autosave on close and when switching parts",
+  "autosave_timed": "Also save on a timer",
+  "autosave_seconds": "Interval (seconds)",
   "activate_unfold": "Activate",
   "activate_unfold_tip": "Activate the selected SheetMetal unfold and restore its saved bend plan and tooling",
   "unfold_active": "Active unfold · {name}",

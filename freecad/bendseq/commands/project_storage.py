@@ -82,8 +82,15 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             write_included_json(document, snapshot)
             return snapshot
 
+        def apply_recovery_settings(self, enabled, timed, seconds):
+            self._recovery_enabled = enabled
+            self._recovery_timer.stop()
+            if self._recovery_ready and enabled and timed:
+                self._recovery_timer.start(seconds * 1000)
+
         def _autosave_plan(self, *, closing_document=None):
-            if (not getattr(self, "_recovery_ready", False) or self.session is None
+            if (not getattr(self, "_recovery_enabled", True)
+                    or not getattr(self, "_recovery_ready", False) or self.session is None
                     or self._task_progress_busy or self._staged_dnd_in_progress):
                 return
             from . import plan_recovery as recovery

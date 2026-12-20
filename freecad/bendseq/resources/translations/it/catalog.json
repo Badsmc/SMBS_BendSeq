@@ -1,5 +1,9 @@
 {
   "recover_changed_solid": "I dati del solido 3D sono cambiati. Pieghe e contorni coincidono, ma fori o tagli possono differire. Ripristinare piano e utensili per la verifica? Ricontrollare dimensioni e collisioni.",
+  "recovery_copies": "Copie locali del piano di piegatura",
+  "autosave_plan": "Salva automaticamente alla chiusura e al cambio pezzo",
+  "autosave_timed": "Salva anche a intervalli regolari",
+  "autosave_seconds": "Intervallo (secondi)",
   "activate_unfold": "Attiva",
   "activate_unfold_tip": "Attiva lo sviluppo SheetMetal selezionato e ripristina il piano di piegatura e gli utensili salvati",
   "unfold_active": "Sviluppo attivo · {name}",

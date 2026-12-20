@@ -1,5 +1,9 @@
 {
   "recover_changed_solid": "Data 3D tělesa se změnila. Ohyby a obrysy se shodují, ale otvory nebo výřezy se mohou lišit. Obnovit plán a nástroje ke kontrole? Znovu zkontrolujte rozměry a kolize.",
+  "recovery_copies": "Místní kopie plánu ohýbání",
+  "autosave_plan": "Automaticky uložit při zavření a změně dílu",
+  "autosave_timed": "Ukládat také pravidelně",
+  "autosave_seconds": "Interval (sekundy)",
   "activate_unfold": "Aktivovat",
   "activate_unfold_tip": "Aktivovat vybraný rozvin plechu SheetMetal a obnovit uložený plán ohýbání a nástroje",
   "unfold_active": "Aktivní rozvin · {name}",

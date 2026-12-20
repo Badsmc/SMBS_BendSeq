@@ -1,5 +1,9 @@
 {
   "recover_changed_solid": "Zmieniono dane bryły 3D. Gięcia i kontury są zgodne, ale otwory lub wycięcia mogą się różnić. Przywrócić plan i narzędzia do kontroli? Sprawdź ponownie wymiary i kolizje.",
+  "recovery_copies": "Lokalne kopie planu gięcia",
+  "autosave_plan": "Automatyczny zapis przy zamykaniu i zmianie części",
+  "autosave_timed": "Zapisuj również okresowo",
+  "autosave_seconds": "Odstęp (sekundy)",
   "activate_unfold": "Aktywuj",
   "activate_unfold_tip": "Aktywuj wybrane rozwinięcie SheetMetal i przywróć zapisany plan gięcia oraz narzędzia",
   "unfold_active": "Aktywne rozwinięcie · {name}",

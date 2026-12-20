@@ -28,12 +28,23 @@ def manufacturing_popup_hidden():
         return False
 
 
+_INTERVAL_RANGE = (1, 86400)
+
+
+def recovery_settings():
+    group = _general_group()
+    seconds = group.GetInt("AutosaveSeconds", 120)
+    if not _INTERVAL_RANGE[0] <= seconds <= _INTERVAL_RANGE[1]:
+        seconds = 120
+    return group.GetBool("Autosave", True), group.GetBool("TimedAutosave", True), seconds
+
+
 class GeneralPreferences:
     def __init__(self):
         from ..commands.workspace_runtime import _qt
         from .localization import tr
         core, _, qt = _qt()
-        from .preference_layout import check, group, note, scroll_page
+        from .preference_layout import check, group, note, row, scroll_page
         self.form, layout = scroll_page(qt, tr("general_preferences"))
         _, form = group(qt, layout, tr("warning"))
         notice = note(qt, "manufacturing_notice")
@@ -44,14 +55,49 @@ class GeneralPreferences:
         self.hide_popup = check(qt, "hide_manufacturing_popup")
         self.hide_popup.setObjectName("BendSeqHideManufacturingPopup")
         form.addRow(self.hide_popup)
+        _, form = group(qt, layout, tr("recovery_copies"))
+        self.autosave = check(qt, "autosave_plan")
+        self.timed = check(qt, "autosave_timed")
+        self.interval = qt.QSpinBox()
+        self.interval.setRange(*_INTERVAL_RANGE)
+        form.addRow(self.autosave)
+        form.addRow(self.timed)
+        row(qt, form, "autosave_seconds", self.interval)
+        self.interval_label = form.labelForField(self.interval)
+        self.autosave.toggled.connect(self._sync_autosave)
+        self.timed.toggled.connect(self._sync_autosave)
         layout.addStretch()
         self.loadSettings()
 
     def loadSettings(self):
         self.hide_popup.setChecked(manufacturing_popup_hidden())
+        self.original = recovery_settings()
+        enabled, timed, seconds = self.original
+        self.autosave.setChecked(enabled)
+        self.timed.setChecked(timed)
+        self.interval.setValue(seconds)
+        self._sync_autosave()
+
+    def _sync_autosave(self, *_):
+        enabled = self.autosave.isChecked()
+        self.timed.setEnabled(enabled)
+        for widget in (self.interval, self.interval_label):
+            widget.setEnabled(enabled and self.timed.isChecked())
 
     def saveSettings(self):
-        _general_group().SetBool(_MANUFACTURING_POPUP_KEY, self.hide_popup.isChecked())
+        group = _general_group()
+        group.SetBool(_MANUFACTURING_POPUP_KEY, self.hide_popup.isChecked())
+        values = self.autosave.isChecked(), self.timed.isChecked(), self.interval.value()
+        if values == self.original:
+            return
+        group.SetBool("Autosave", values[0])
+        group.SetBool("TimedAutosave", values[1])
+        group.SetInt("AutosaveSeconds", values[2])
+        self.original = values
+        from ..commands.workspace_windows import get_workspace_widget
+        workspace = get_workspace_widget()
+        if workspace is not None:
+            workspace.apply_recovery_settings(*values)
 
 
 def _group():

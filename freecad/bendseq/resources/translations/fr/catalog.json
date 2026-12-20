@@ -1,5 +1,9 @@
 {
   "recover_changed_solid": "Les données du solide 3D ont changé. Les plis et contours correspondent, mais les trous ou découpes peuvent différer. Restaurer le plan et les outils pour examen ? Revérifiez les dimensions et les collisions.",
+  "recovery_copies": "Copies locales du plan de pliage",
+  "autosave_plan": "Enregistrer automatiquement à la fermeture et au changement de pièce",
+  "autosave_timed": "Enregistrer aussi à intervalles réguliers",
+  "autosave_seconds": "Intervalle (secondes)",
   "activate_unfold": "Activer",
   "activate_unfold_tip": "Activer le déplié SheetMetal sélectionné et restaurer le plan de pliage et les outils enregistrés",
   "unfold_active": "Déplié actif · {name}",

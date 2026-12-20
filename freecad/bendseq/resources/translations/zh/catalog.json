@@ -1,5 +1,9 @@
 {
   "recover_changed_solid": "三维实体数据已更改。折弯和轮廓一致，但孔或切口可能不同。是否恢复方案和模具以供检查？请重新检查尺寸和碰撞。",
+  "recovery_copies": "折弯方案本地备份",
+  "autosave_plan": "关闭或切换零件时自动保存",
+  "autosave_timed": "同时定时保存",
+  "autosave_seconds": "间隔（秒）",
   "activate_unfold": "激活",
   "activate_unfold_tip": "激活所选的 SheetMetal 展开图并恢复已保存的折弯方案和模具",
   "unfold_active": "当前展开图 · {name}",

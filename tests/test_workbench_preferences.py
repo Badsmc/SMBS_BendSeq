@@ -20,7 +20,7 @@ class PreferencePages(unittest.TestCase):
 
     def test_general_default_apply_and_cancel(self):
         data = {}
-        group = NS(GetBool=data.get, SetBool=data.__setitem__)
+        group = NS(GetBool=data.get, SetBool=data.__setitem__, GetInt=data.get)
         with patch.object(pages, "_general_group", return_value=group):
             page = pages.GeneralPreferences()
             self.assertFalse(page.hide_popup.isChecked())
@@ -35,6 +35,40 @@ class PreferencePages(unittest.TestCase):
             page.hide_popup.setChecked(False)
             page.saveSettings()
             self.assertFalse(pages.manufacturing_popup_hidden())
+
+    def test_autosave_controls_and_live_timer(self):
+        from freecad.bendseq.commands.project_storage import project_storage_mixin
+        panel = project_storage_mixin(None)()
+        panel._recovery_ready = True
+        panel._recovery_timer = self.core.QTimer()
+        data = {}
+        group = NS(GetBool=data.get, SetBool=data.__setitem__,
+                   GetInt=data.get, SetInt=data.__setitem__)
+        with patch.object(pages, "_general_group", return_value=group), patch(
+                "freecad.bendseq.commands.workspace_windows.get_workspace_widget", return_value=panel):
+            page = pages.GeneralPreferences()
+            self.assertEqual(pages.recovery_settings(), (True, True, 120))
+            page.interval.setValue(300)
+            page.saveSettings()
+            self.assertEqual(panel._recovery_timer.interval(), 300000)
+            self.assertTrue(panel._recovery_timer.isActive())
+            page.timed.setChecked(False)
+            page.saveSettings()
+            self.assertFalse(panel._recovery_timer.isActive())
+            self.assertTrue(panel._recovery_enabled)
+            self.assertFalse(page.interval.isEnabled())
+            page.autosave.setChecked(False)
+            self.assertFalse(page.timed.isEnabled())
+            page.saveSettings()
+            self.assertFalse(panel._recovery_enabled)
+            panel._autosave_plan()
+            page = pages.GeneralPreferences()
+            self.assertEqual(page.original, (False, False, 300))
+            page.autosave.setChecked(True)
+            page.timed.setChecked(True)
+            self.assertTrue(page.interval.isEnabled())
+            page.loadSettings()
+            self.assertFalse(page.autosave.isChecked())
 
     def test_simulation_defaults_and_apply(self):
         data = {}
