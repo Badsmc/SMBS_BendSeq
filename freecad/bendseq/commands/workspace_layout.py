@@ -171,39 +171,47 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             playback_layout = QtWidgets.QVBoxLayout(playback)
             playback_layout.setContentsMargins(0, 0, 0, 0)
             playback_layout.setSpacing(SECTION_GAP)
-            sim_layout.addWidget(playback)
+            sim_layout.addWidget(playback, 1)
             body = QtWidgets.QWidget()
             sim_body = QtWidgets.QVBoxLayout(body)
             sim_body.setContentsMargins(0, 0, 0, 0)
             # Same native TaskView scrolling as SheetMetal and CAM.
             sim_layout.addWidget(body)
             for btn in (
-                self.add_part_btn, self.reset_btn, self.prev_step_btn, self.next_step_btn,
+                self.reset_btn, self.prev_step_btn, self.next_step_btn,
                 self.fit_btn,
             ):
                 style_action(btn, compact=True)
-            self.add_part_btn.setObjectName("SMBS_AddPart")
             style_action(self.play_btn, primary=True, compact=True)
             insert(playback_layout, entries[4])  # Reset / Prev / Play-Pause / Next / Fit
             self.slider.setToolTip(
                 tr("drag_the_slider_to_preview_the_active_operation_between")
             )
             insert(playback_layout, entries[5])  # angle slider
-            self._manual_preview_notice = QtWidgets.QLabel(
-                tr("manual_preview_collisions_unchecked")
-            )
-            self._manual_preview_notice.setWordWrap(True)
-            self._manual_preview_notice.hide()
-            sim_body.addWidget(self._manual_preview_notice)
 
+            class PreviewIndicator(QtWidgets.QLabel):
+                """Keep frame details accessible without reflowing the task page."""
+                def setText(self, message):
+                    self.setToolTip(message)
+                    self.setAccessibleName(message)
+
+                def text(self):
+                    return self.toolTip()
+
+            self._manual_preview_notice = PreviewIndicator("⚠")
+            self._manual_preview_notice.setText(tr("manual_preview_collisions_unchecked"))
+            self._manual_preview_notice.hide()
+            self._coin_frame_status = PreviewIndicator("ⓘ")
             sim_body.setSpacing(SECTION_GAP)
-            self._coin_frame_status = QtWidgets.QLabel()
-            self._coin_frame_status.setWordWrap(True)
-            sim_body.addWidget(self._coin_frame_status)
             self.machine_preview_checkbox = QtWidgets.QCheckBox(tr("show_machine"))
             self.machine_preview_checkbox.setChecked(True)
             self.machine_preview_checkbox.toggled.connect(lambda: self.draw())
-            sim_body.addWidget(self.machine_preview_checkbox)
+            preview_row = QtWidgets.QHBoxLayout()
+            preview_row.addWidget(self.machine_preview_checkbox)
+            preview_row.addStretch()
+            preview_row.addWidget(self._manual_preview_notice)
+            preview_row.addWidget(self._coin_frame_status)
+            sim_body.addLayout(preview_row)
             self._page_simulation = scroll_task_page(
                 simulation, "SMBS_SimulationScroll"
             )
@@ -260,21 +268,13 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             )
             self.auto_orientation_checkbox.setParent(self)
             self.auto_orientation_checkbox.hide()
-            self.operations.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
-            self.operations.header().setResizeContentsPrecision(24)
-            self.operations.header().setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
-            self.operations.header().setStretchLastSection(True)
             self.operations.setStyleSheet(
                 "QTreeWidget#SMBS_Operations {border: 1px solid palette(mid); border-radius: 8px;}"
                 "QTreeWidget#SMBS_Operations::item {padding: 4px 2px;}"
                 "QHeaderView::section {padding: 4px; border: none;"
                 " border-bottom: 1px solid palette(mid);}"
             )
-            self.operations.setMaximumHeight(16777215)
-            self.operations.setSizePolicy(
-                QtWidgets.QSizePolicy.Expanding,
-                QtWidgets.QSizePolicy.Expanding,
-            )
+            self.operations.configure_columns()
             insert(order_body, entries[7], 1)  # actual sequence table
             self.manual_simulate_btn = style_action(
                 QtWidgets.QPushButton(tr("simulate_without_checking")), compact=True
@@ -497,6 +497,9 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self.mesh_show_collision_btn = style_action(
                 QtWidgets.QPushButton(tr("show_collision_in_3d"), self), compact=True,
             )
+            self.mesh_show_collision_btn.setSizePolicy(
+                QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed
+            )
             self.mesh_show_collision_btn.setToolTip(
                 tr("show_the_next_confirmed_collision_return_to_the_standard")
             )
@@ -603,15 +606,9 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             root.addWidget(self.show_task_panel_btn)
             self.show_task_panel_btn.hide()
             self._apply_svg_button_icons()
-            self._task_stack.installEventFilter(self)
-            self._apply_context_width(360)
-
-        def _apply_context_width(self, width):
-            """Keep operator information useful at narrow Tasks widths."""
-            compact = int(width) < 590
-            # Keep orientation and verdicts visible in the narrow Tasks pane.
-            for col in (3, 4, 5, 6):
-                self.operations.setColumnHidden(col, compact)
+            controls.currentChanged.connect(
+                lambda *_: self._on_task_status_change(self.status.text())
+            )
 
         def open_tooling_settings_dialog(self):
             """Show the single tooling page, without nested tabs."""

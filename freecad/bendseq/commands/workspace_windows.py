@@ -346,6 +346,7 @@ def show_workspace_controls(workspace, tab=None):
     ))
     workspace.status.setObjectName("SMBS_StatusLabel")
     workspace.status.setWordWrap(True)
+    workspace.status.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
     workspace.status.setMaximumHeight(16777215)
     footer_layout.addWidget(workspace.status)
     layout.addWidget(footer)

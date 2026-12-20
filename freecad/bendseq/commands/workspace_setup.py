@@ -6,12 +6,10 @@ from ..ui.workbench_preferences import simulation_defaults
 from ..ui.mesh_preferences import mesh_grouped_view, mesh_transparency
 from ..core.kinematics2d.tooling_25d import ToolLibrary25D, ToolingSetup2D
 from ..feature_flags import is_debug_enabled
-from ..icon_theme import set_action_icon
 from freecad.bendseq.ui.item_views import click_only_rows
 from ..ui.localization import tr
 from ..ui.native_preferences import NativePreferences
 from ..ui.workspace_widgets import _button, _playback_button
-from .workspace_commands import LoadPartCommand
 from .workspace_runtime import _error, _log, _pressbrake_user_data_directory, _qt_validity_check
 
 
@@ -237,14 +235,11 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     self.play_btn.setToolTip(tr("play_pause_or_resume_the_selected_simulation_mode"))
     self.next_step_btn = _playback_button(QtCore, QtWidgets, ">>|", self.next_step, False)
     self.fit_btn = _playback_button(QtCore, QtWidgets, tr("fit"), self.fit, True)
-    self.add_part_btn = _playback_button(QtCore, QtWidgets, "+", LoadPartCommand().Activated, True)
-    set_action_icon(self.add_part_btn, "btn_add_selected_unfold.svg", compact=True)
-    self.add_part_btn.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
     buttons = (
-        self.add_part_btn, self.reset_btn, self.prev_step_btn, self.play_btn,
+        self.reset_btn, self.prev_step_btn, self.play_btn,
         self.next_step_btn, self.fit_btn,
     )
-    captions = (tr("add_the_selected_sheetmetal_unfold"), tr("reset"),
+    captions = (tr("reset"),
                 "← " + tr("step_ee899dd5"), self.play_btn.toolTip(),
                 tr("step_ee899dd5") + " →", tr("fit"))
     row.setColumnMinimumWidth(0, 0)
@@ -298,9 +293,6 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
         tr("rotate_the_blank_180_around_the_vertical_axis_for"),
     )
     self.operations.setRootIsDecorated(False)
-    self.operations.setHorizontalScrollBarPolicy(
-        QtCore.Qt.ScrollBarAsNeeded
-    )
     self.operations.setObjectName("SMBS_Operations")
     self.operations.setToolTip(
         tr("before_bend_gives_the_flat_pattern_distance_to_the")

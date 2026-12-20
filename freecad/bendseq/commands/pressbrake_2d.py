@@ -287,12 +287,6 @@ class _PreviewPanel:
                 build_controls(self, QtCore, QtWidgets, widget_types,
                                _SLIDER_SCALE, _LOADING_ORIENTATION_COLUMN)
 
-            def eventFilter(self, watched, event):
-                if (getattr(self, "_task_stack", None) is watched
-                        and event.type() == QtCore.QEvent.Resize):
-                    self._apply_context_width(event.size().width())
-                return super().eventFilter(watched, event)
-
             def _show_bend_information(self):
                 if self.session is None:
                     self.status.setText(tr("load_a_flat_pattern_first"))

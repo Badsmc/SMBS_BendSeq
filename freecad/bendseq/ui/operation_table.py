@@ -6,6 +6,22 @@ from ..core.kinematics2d.flange_geometry import outside_dimension
 
 
 def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column, gui=None):
+    class ToolingButton(QtWidgets.QToolButton):
+        def fit_caption(self):
+            # Never display a truncated punch rotation such as "18…".
+            caption = self.fontMetrics().horizontalAdvance(self.text()) + 8
+            if not self.text() or self.width() < caption:
+                style = QtCore.Qt.ToolButtonIconOnly
+            elif self.width() < caption + self.iconSize().width() + 6:
+                style = QtCore.Qt.ToolButtonTextOnly
+            else:
+                style = QtCore.Qt.ToolButtonTextBesideIcon
+            self.setToolButtonStyle(style)
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            self.fit_caption()
+
     class OperationTable:
         def _prebend_button_clicked(self, _checked=False):
             self._edit_prebend_dialog(self.sender().property("bendId"))
@@ -217,16 +233,18 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         if state not in icons:
                             icons[state] = badge(gui, QtCore, state)
                         item.setIcon(1, icons[state])
-                    item.setToolTip(7, note)
+                    item.setToolTip(7, note + "\n" + cols[7])
+                    item.setToolTip(8, cols[8])
+                    header = self.operations.headerItem()
                     item.setToolTip(
                         1, note + "\n" + " | ".join(
-                            f"{self.operations.headerItem().text(col)}: {label}"
+                            f"{header.toolTip(col) or header.text(col)}: {label}"
                             for col, label in enumerate(cols) if label
                         ),
                     )
                     tool_btn = self.operations.itemWidget(item, 10)
                     if tool_btn is None:
-                        tool_btn = QtWidgets.QToolButton(self.operations)
+                        tool_btn = ToolingButton(self.operations)
                         tool_btn.setObjectName("SMBS_OperationTooling")
                         set_action_icon(tool_btn, "btn_tool_layout.svg", compact=True)
                         tool_btn.clicked.connect(self._operation_tool_button_clicked)
@@ -257,12 +275,12 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         hint = "<html>" + hint + "</html>"
                     tool_btn.setToolTip(hint)
                     tool_btn.setAccessibleName(label)
-                    tool_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
                     if fixed and (fixed.punch is None or fixed.die is None):
                         tool_btn.setText("⚠")
                         tool_btn.setToolTip(tr("select_a_punch_and_die_first"))
                     else:
                         tool_btn.setText(("✓ " if fixed else "") + angle)
+                    tool_btn.fit_caption()
                     if self.operations.itemWidget(item, 9) is None:
                         if op.kind == "PREBEND":
                             # Quick action next to Edit, plus the prominent

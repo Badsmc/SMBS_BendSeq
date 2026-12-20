@@ -179,7 +179,88 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
         def notify(self, visible):
             self._workspace._on_physical_result_change(visible)
 
+    class BendLabel(QtWidgets.QStyledItemDelegate):
+        def initStyleOption(self, option, index):
+            super().initStyleOption(option, index)
+            # Omit the description before Qt elides part of the operation ID.
+            if option.rect.width() < option.fontMetrics.horizontalAdvance(
+                    option.text) + option.decorationSize.width() + 16:
+                option.text = option.text.partition(" · ")[0]
+
     class StagedOperationsTree(QtWidgets.QTreeWidget):
+        def configure_columns(self):
+            self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Expanding)
+            self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+            self.setTextElideMode(QtCore.Qt.ElideRight)
+            self.setItemDelegateForColumn(1, BendLabel(self))
+            header = self.header()
+            header.setTextElideMode(QtCore.Qt.ElideRight)
+            header.setStretchLastSection(False)
+            header.setMinimumSectionSize(1)
+            header.setSectionResizeMode(QtWidgets.QHeaderView.Fixed)
+            labels = self.headerItem()
+            for col in range(self.columnCount()):
+                if not labels.toolTip(col):
+                    labels.setToolTip(col, labels.text(col))
+            for col, title in ((0, "№"), (5, "F"), (6, "S")):
+                labels.setText(col, title)
+            from ..icon_theme import icon_path
+            for col, name in ((9, "btn_prebend_add.svg"), (10, "btn_tool_layout.svg")):
+                labels.setData(col, QtCore.Qt.AccessibleTextRole, labels.text(col))
+                labels.setText(col, "")
+                labels.setIcon(col, QtGui.QIcon(str(icon_path(name))))
+            self._fit_columns()
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            # The viewport shrinks when the vertical scrollbar appears, even
+            # when FreeCAD hasn't resized the surrounding Tasks dock.
+            if self.columnCount() == 11:
+                self._fit_columns()
+
+        def _fit_columns(self):
+            width = self.viewport().width()
+            if width <= 0:
+                return
+            fm = self.fontMetrics()
+            icon = self.style().pixelMetric(QtWidgets.QStyle.PM_SmallIconSize)
+            # Budget the action cells independently of translated row text.
+            actions = 2 * (icon + 10) + 3
+            tooling = icon + fm.horizontalAdvance("✓ 180°") + 16
+            turn = fm.horizontalAdvance("180°") + 12
+            code = icon + fm.horizontalAdvance("B01.1") + 16
+            step = fm.horizontalAdvance("99") + 8
+            number = fm.horizontalAdvance("+180.0°") + 12
+            # Narrow panes give up the optional step number before the ID.
+            turn = min(turn, max(24, width - actions - (icon + 10) - code))
+            tooling = min(tooling, max(icon + 10, width - actions - turn - code))
+            sizes = {2: turn, 9: actions, 10: tooling}
+            remaining = width - sum(sizes.values())
+            # The bend cell retains its check badge and a tooltip with the
+            # full row. Restore optional columns as space becomes available.
+            for columns, size in (((0,), step), ((3,), number), ((4,), number),
+                                  ((5, 6), number), ((7,), number + 24), ((8,), number)):
+                if remaining < code + size * len(columns):
+                    break
+                for col in columns:
+                    sizes[col] = size
+                    remaining -= size
+            if 7 in sizes:
+                extra = (remaining - code) // 2
+                sizes[7] += extra
+                remaining -= extra
+            sizes[1] = max(1, remaining)
+            if remaining < 1:
+                # A dock mid-collapse may briefly be narrower than the buttons.
+                for col in (10, 9, 2):
+                    reduction = min(1 - remaining, sizes[col] - 1)
+                    sizes[col] -= reduction
+                    remaining += reduction
+            for col in range(self.columnCount()):
+                self.setColumnHidden(col, col not in sizes)
+                if col in sizes and self.columnWidth(col) != sizes[col]:
+                    self.setColumnWidth(col, sizes[col])
+
         def dropEvent(tree, event):
             owner = getattr(tree, "stage_drop_owner", None)
             if (owner is None or owner._closing
