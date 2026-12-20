@@ -87,6 +87,32 @@ _COMMAND_RESOURCES = {
 }
 
 
+# The toolbar and menu share FreeCAD commands. Use the same gate before
+# and after their implementations have been imported.
+_PART_ACTIONS = (CMD_TOOLING_TAB, CMD_AUTO_TOOLING, CMD_MESH,
+                 CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST)
+_PART_COMMANDS = frozenset((*_PART_ACTIONS, CMD_SEQUENCE_CATALOG, CMD_BACKGAUGE,
+                            CMD_MANUAL, CMD_SETTINGS, CMD_INFORMATION))
+
+
+def _refresh_part_actions():
+    """FreeCAD can defer painting the new IsActive state until the next idle poll."""
+    api = getattr(FreeCADGui, "Command", None)
+    if not callable(getattr(api, "get", None)):
+        return
+    for name in _PART_ACTIONS:
+        if name == CMD_FAST and not is_fast_search_enabled():
+            continue
+        try:
+            command = api.get(name)
+            enabled = command.isActive()
+            for action in command.getAction():
+                action.setEnabled(enabled)
+        except (AttributeError, KeyError, TypeError, RuntimeError, ReferenceError):
+            # Older hosts may expose only native IsActive polling.
+            continue
+
+
 class _DeferredCommand:
     """Lazy FreeCAD command wrapper with light resource and enablement paths."""
 
@@ -116,22 +142,21 @@ class _DeferredCommand:
         if self._command == CMD_FAST and not is_fast_search_enabled():
             return False
         # Polling this method must not import the large solver or UI modules.
-        if self._instance is not None:
-            return self._instance.IsActive()
-        if self._command in {
-            "SMBS_SequenceCatalog", "SMBS_Backgauge", "SMBS_Manual",
-            "SMBS_Settings", "SMBS_FastSearch", "SMBS_BendInformation",
-            "SMBS_BendInstructionsPdf", CMD_AUTO_TOOLING, "SMBS_MeshCheck",
-        }:
+        if self._command in _PART_COMMANDS:
             import sys
             module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
             return bool(module is not None and module._has_loaded_part())
+        if self._instance is not None:
+            return self._instance.IsActive()
         return True
 
     def Activated(self):
         if self._command == CMD_FAST and not is_fast_search_enabled():
             return
-        return self._resolve().Activated()
+        result = self._resolve().Activated()
+        if self._command in (CMD_PRESSBRAKE_2D, CMD_LOAD_PART, CMD_DXF_MANUAL):
+            _refresh_part_actions()
+        return result
 
 
 _REGISTERED_COMMANDS: set[str] = set()
@@ -389,6 +414,7 @@ class SMBSWorkbench(Workbench):
                 PressBrake2DCommand().Activated(
                     document=document, selection=unfold,
                 )
+                _refresh_part_actions()
             except Exception as exc:
                 App.Console.PrintWarning(
                     tr("smbs_fcstd_automatic_restoration_failed_n", error=exc)

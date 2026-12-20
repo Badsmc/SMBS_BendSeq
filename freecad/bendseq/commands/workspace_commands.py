@@ -17,23 +17,22 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import (
 )
 from .workspace_runtime import (
     _qt,
-    _warn,
 )
 from .part_session import (
     SelectionWarning,
+    is_sheetmetal_unfold,
     resolve_selected_unfold,
 )
 from .workspace_windows import (
     _workspace_is_live,
     get_workspace_widget,
     _selection_snapshot,
-    saved_session_unfold_selection,
     show_workspace_controls,
 )
 
 
 def _has_loaded_part():
-    """Single prerequisite for commands following the Detail action."""
+    """Enable part-dependent commands only after a session is committed."""
     workspace = get_workspace_widget()
     return bool(workspace is not None and workspace.session is not None)
 
@@ -56,13 +55,25 @@ class PressBrake2DCommand:
         else:
             doc = document
             selected = list(selection) if selection is not None else []
-        if doc is not None and not selected:
-            try:
-                selected = list(saved_session_unfold_selection(doc))
-            except Exception as exc:
-                # Corrupted / unrelated attachments must never silently bind
-                # to a different CAD object.
-                _warn("SMBS saved selection rejected: " + str(exc))
+        # A toolbar click must never guess from a shape, a previous session
+        # or SMBS_Data. Automatic restore passes its verified unfold explicitly.
+        if (doc is None or len(selected) != 1
+                or not is_sheetmetal_unfold(selected[0])
+                or getattr(selected[0], "Document", doc) != doc):
+            _, _, widgets = _qt()
+            widgets.QMessageBox.warning(
+                Gui.getMainWindow(), tr("simulation"),
+                tr("select_a_sheetmetal_unfold").rstrip(" :：") + ".",
+            )
+            return
+        self._show(doc, selected)
+
+    def open_empty_workspace(self):
+        """Bootstrap DXF import or the independent tool library without CAD selection."""
+        self._show(None, [])
+
+    def _show(self, doc, selected):
+        import FreeCADGui as Gui
         QtCore, _QtGui, QtWidgets = _qt()
         main = Gui.getMainWindow()
         # Lifetime instrumentation is strictly optional and only runs when
@@ -84,6 +95,25 @@ class PressBrake2DCommand:
             if (active is not None and mdi.activeSubWindow() is not active
                     and active in mdi.subWindowList()):
                 mdi.setActiveSubWindow(active)
+
+    @staticmethod
+    def _load_selected(workspace, doc, selected, main, widgets):
+        if not selected:  # Independent library or DXF bootstrap.
+            return True
+        source = (doc.Name, selected[0].Name)
+        if workspace.session is not None and getattr(workspace, "_simulation_source", None) == source:
+            return True
+        if workspace._task_progress_busy:
+            message = tr("stop_the_simulation_or_wait_for_the_check_to")
+        else:
+            workspace.load_part(selection=selected, document=doc)
+            # A failed load deliberately retains the last valid session. Do
+            # not present that part as the newly selected unfold.
+            if workspace.session is not None and workspace._simulation_source == source:
+                return True
+            message = workspace.status.text()
+        widgets.QMessageBox.warning(main, tr("simulation"), message)
+        return False
 
     def _open(self, mdi, main, QtCore, QtWidgets, doc, selected, active):
         name = "SMBS_PressBrake2D_Workspace"
@@ -114,15 +144,8 @@ class PressBrake2DCommand:
             if active is None:
                 existing.show()
                 mdi.setActiveSubWindow(existing)
-            if doc is not None and selected and not workspace._task_progress_busy:
-                try:
-                    unfold = resolve_selected_unfold(doc, selected)
-                except (SelectionWarning, AttributeError, TypeError, ValueError):
-                    pass
-                else:
-                    source = (doc.Name, unfold)
-                    if getattr(workspace, "_simulation_source", None) != source:
-                        workspace.load_part(selection=selected, document=doc)
+            if not self._load_selected(workspace, doc, selected, main, QtWidgets):
+                return
             # Leave an in-progress specialist form (e.g. pre-bend) intact.
             show_workspace_controls(workspace, tab=None if workspace._task_stack.currentIndex() >= 2 else 1)
             if active is not None:
@@ -187,8 +210,9 @@ class PressBrake2DCommand:
         # A valid selected part must be loaded BEFORE handing the control
         # widgets to the native Tasks pane. Previously the empty-state
         # panel could appear first and remain visually blank on macOS.
-        if doc is not None and selected:
-            widget.load_part(selection=selected, document=doc)
+        if not self._load_selected(widget, doc, selected, main, QtWidgets):
+            window.close()
+            return
         show_workspace_controls(widget, tab=1)
         if active is None:
             widget._open_coin_preview()
@@ -213,7 +237,7 @@ class LoadPartCommand:
         import FreeCADGui as Gui
         doc, selection = _selection_snapshot()
         try:
-            resolve_selected_unfold(doc, selection)
+            unfold = resolve_selected_unfold(doc, selection)
         except (SelectionWarning, AttributeError, TypeError, ValueError) as exc:
             message = tr("select_a_sheetmetal_unfold") + str(exc)
             App.Console.PrintWarning(message + "\\n")
@@ -231,7 +255,7 @@ class LoadPartCommand:
         if workspace is None:
             # Bootstrap the viewer only AFTER validating the selection.
             # PressBrake2DCommand loads this same valid selection once.
-            PressBrake2DCommand().Activated(document=doc, selection=selection)
+            PressBrake2DCommand().Activated(document=doc, selection=[doc.getObject(unfold)])
             workspace = get_workspace_widget()
         else:
             workspace.load_part(selection=selection, document=doc)
@@ -260,11 +284,11 @@ class ToolingTabCommand:
         }
 
     def IsActive(self):
-        return True
+        return _has_loaded_part()
 
     def Activated(self):
         workspace = _open_or_reuse_workspace()
-        if workspace is not None:
+        if workspace is not None and workspace.session is not None:
             workspace.open_tooling_settings_dialog()
 
 

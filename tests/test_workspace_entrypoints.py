@@ -63,6 +63,52 @@ class WorkspaceEntryTests(unittest.TestCase):
         dialog.setAutoCloseOnTransactionChange.assert_called_once_with(False)
         dialog.setAutoCloseOnDeletedDocument.assert_called_once_with(True)
 
+    def test_simulation_needs_one_explicit_unfold_before_opening_any_window(self):
+        gui, widgets = Mock(), Mock()
+        doc = NS(Name="Part", getObject=Mock())
+        unfold = NS(Name="Body_Unfold", Document=doc, baseObject=None)
+        unrelated = NS(Name="Box", Shape=object(), Document=doc)
+        other_doc = NS(Name="Other")
+        command = workspace_commands.PressBrake2DCommand()
+        with patch.dict("sys.modules", {"FreeCADGui": gui}), patch.object(
+                workspace_commands, "_qt", return_value=(None, None, widgets)), patch.object(
+                command, "_show") as show:
+            for document, selection in ((None, []), (doc, []), (doc, [unrelated]),
+                                        (doc, [unfold, unrelated]), (other_doc, [unfold])):
+                with self.subTest(document=document, selection=selection), patch.object(
+                        workspace_commands, "_selection_snapshot", return_value=(document, selection)):
+                    widgets.QMessageBox.warning.reset_mock()
+                    command.Activated()
+                    widgets.QMessageBox.warning.assert_called_once_with(
+                        gui.getMainWindow(), workspace_commands.tr("simulation"),
+                        workspace_commands.tr("select_a_sheetmetal_unfold").rstrip(" :：") + ".")
+                    show.assert_not_called()
+            doc.getObject.assert_not_called()  # No implicit SMBS_Data lookup.
+            command.Activated(document=doc, selection=(unfold,))
+            show.assert_called_once_with(doc, [unfold])
+
+    def test_dxf_bootstrap_ignores_the_current_sheetmetal_selection(self):
+        command = workspace_commands.PressBrake2DCommand()
+        with patch.object(command, "_show") as show, patch.object(
+                workspace_commands, "_selection_snapshot") as snapshot:
+            command.open_empty_workspace()
+            show.assert_called_once_with(None, [])
+            snapshot.assert_not_called()
+
+    def test_failed_or_busy_switch_does_not_preview_the_old_part_as_the_new_one(self):
+        workspace, widgets = Mock(), Mock()
+        workspace._simulation_source = ("Sheet", "First_Unfold")
+        workspace.status.text.return_value = "Cannot read the new unfold"
+        doc = NS(Name="Sheet")
+        selection = [NS(Name="Second_Unfold")]
+        for busy in (True, False):
+            workspace._task_progress_busy = busy
+            self.assertFalse(workspace_commands.PressBrake2DCommand._load_selected(
+                workspace, doc, selection, None, widgets))
+        workspace.load_part.assert_called_once_with(selection=selection, document=doc)
+        self.assertEqual(widgets.QMessageBox.warning.call_count, 2)
+        self.assertEqual(widgets.QMessageBox.warning.call_args.args[-1], workspace.status.text())
+
     def test_simulation_toolbar_preserves_active_document_and_open_editor(self):
         gui, mdi = Mock(), Mock()
         gui.getMainWindow.return_value.findChild.return_value = mdi
@@ -73,15 +119,19 @@ class WorkspaceEntryTests(unittest.TestCase):
         shell.widget.return_value = workspace
         mdi.subWindowList.return_value = [active, shell]
         mdi.activeSubWindow.return_value = active
+        doc = NS(Name="Part")
+        unfold = NS(Name="Body_Unfold", Document=doc, baseObject=None)
+        workspace._simulation_source = (doc.Name, unfold.Name)
         with patch.dict("sys.modules", {"FreeCADGui":gui}), patch.multiple(
                 workspace_commands, _qt=lambda:(Mock(),Mock(),Mock()),
-                _selection_snapshot=lambda:(None, []), is_debug_log_enabled=lambda:False,
+                _selection_snapshot=lambda:(doc, [unfold]), is_debug_log_enabled=lambda:False,
                 show_workspace_controls=Mock()) as _:
             for index in (0, 1, 2):
                 workspace._task_stack.currentIndex.return_value = index
                 workspace_commands.PressBrake2DCommand().Activated()
                 workspace_commands.show_workspace_controls.assert_called_with(
                     workspace, tab=None if index==2 else 1)
+            workspace.load_part.assert_not_called()
             mdi.setActiveSubWindow.assert_not_called()
             workspace._open_coin_preview.assert_not_called()
             workspace._viewer_tabs.setCurrentWidget.assert_not_called()
@@ -113,16 +163,46 @@ class WorkspaceEntryTests(unittest.TestCase):
         viewer._task_stack.addWidget(widgets.QWidget())
         viewer._open_coin_preview = Mock()
         viewer._update_3d_preview = Mock()
-        host = NS(getMainWindow=lambda:main)
+        from freecad.bendseq import workbench as wb
+        doc = NS(Name="Sheet")
+        unfold = NS(Name="Body001_Unfold001", Document=doc, baseObject=None)
+        viewer.session = None
+        viewer._task_progress_busy = False
+
+        def load_part(selection, document):
+            viewer.session = object()
+            viewer._simulation_source = (document.Name, selection[0].Name)
+
+        viewer.load_part = Mock(side_effect=load_part)
+        host = NS(getMainWindow=lambda:main, Command=Mock())
+        actions = {}
+        commands = {}
+        for name in wb._PART_ACTIONS:
+            wrapper = wb._DeferredCommand(name, *wb.COMMANDS_MAP[name])
+            commands[name] = wrapper
+            actions[name] = [main.menuBar().addAction(name), main.addToolBar(name).addAction(name)]
+            for action in actions[name]:
+                action.setEnabled(False)
+
+        host.Command.get.side_effect = lambda name: NS(
+            isActive=commands[name].IsActive, getAction=lambda: actions[name])
         with patch.dict("sys.modules", {"FreeCADGui":host}), patch.object(
                 panel, "_PreviewPanel", return_value=viewer), patch.multiple(
-                workspace_commands, _selection_snapshot=lambda:(None, []),
-                is_debug_log_enabled=lambda:False, show_workspace_controls=Mock()):
-            command = workspace_commands.PressBrake2DCommand()
+                workspace_commands, _selection_snapshot=lambda:(doc, [unfold]),
+                is_debug_log_enabled=lambda:False, show_workspace_controls=Mock()), patch.object(
+                wb, "FreeCADGui", host), patch.object(wb, "is_fast_search_enabled", return_value=False):
+            command = wb._DeferredCommand(wb.CMD_PRESSBRAKE_2D, *wb.COMMANDS_MAP[wb.CMD_PRESSBRAKE_2D])
+            self.assertTrue(command.IsActive())
+            self.assertFalse(any(c.IsActive() for c in commands.values()))
             mdi.setActiveSubWindow(drawing)
             command.Activated()
             app.processEvents()
             self.assertIs(mdi.activeSubWindow(),drawing)
+            viewer.load_part.assert_called_once_with(selection=[unfold], document=doc)
+            for name, wrapper in commands.items():
+                self.assertEqual(wrapper.IsActive(), name != wb.CMD_FAST)
+                for action in actions[name]:
+                    self.assertEqual(action.isEnabled(), name != wb.CMD_FAST)
             animation = mdi.addSubWindow(widgets.QWidget())
             animation.show()
             mdi.setActiveSubWindow(animation)
@@ -131,5 +211,11 @@ class WorkspaceEntryTests(unittest.TestCase):
             self.assertIs(mdi.activeSubWindow(),animation)
             viewer._open_coin_preview.assert_not_called()
             self.assertEqual(viewer._update_3d_preview.call_count,2)
-        viewer._closing = True
+            viewer.load_part.assert_called_once()
+            unfold = NS(Name="Body_Unfold", Document=doc, baseObject=None)
+            command.Activated()
+            viewer.load_part.assert_called_with(selection=[unfold], document=doc)
+            self.assertEqual(viewer.load_part.call_count, 2)
+            viewer._closing = True
+            self.assertFalse(any(c.IsActive() for c in commands.values()))
         main.close()

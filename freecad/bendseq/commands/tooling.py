@@ -30,7 +30,7 @@ class ToolingCommand:
 
         workspace = get_workspace_widget()
         if workspace is None:
-            PressBrake2DCommand().Activated()
+            PressBrake2DCommand().open_empty_workspace()
             workspace = get_workspace_widget()
         if workspace is None:
             raise RuntimeError("PressBrakeSim workspace did not open")
@@ -68,7 +68,7 @@ class ToolingSettingsCommand:
 
         workspace = get_workspace_widget()
         if workspace is None:
-            PressBrake2DCommand().Activated()
+            PressBrake2DCommand().open_empty_workspace()
             workspace = get_workspace_widget()
         if workspace is None:
             return
@@ -115,3 +115,7 @@ class ToolLayoutCommand(ToolingSettingsCommand):
     label = "calculate_tool_layout"
     icon = "btn_tool_layout.svg"
     action = "layout"
+
+    def IsActive(self):
+        from .workspace_commands import _has_loaded_part
+        return _has_loaded_part()

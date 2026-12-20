@@ -843,7 +843,7 @@ class DxfManualCommand:
                       folded_preview_warning=warning)
                 workspace = get_workspace_widget()
                 if workspace is None:
-                    PressBrake2DCommand().Activated()
+                    PressBrake2DCommand().open_empty_workspace()
                     workspace = get_workspace_widget()
                 if workspace is None:
                     raise RuntimeError(tr("could_not_open_pressbrakesim"))
