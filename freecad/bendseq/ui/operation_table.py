@@ -256,6 +256,9 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     angle = ""
                     if assigned and assigned.punch and assigned.die:
                         from ..core.kinematics2d.punch_orientation import punch_label, punch_angle
+                        station = getattr(assigned, "station_layout", None)
+                        if station:
+                            label += f" · {station.layout.name} · X₀ = {station.layout.origin:+g} mm"
                         label += f" · {punch_label(assigned.punch)} / {assigned.die.name}"
                         if assigned.active_bend_length_mm is not None:
                             label += f" · {assigned.active_bend_length_mm:g} mm"

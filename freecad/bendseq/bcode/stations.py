@@ -112,7 +112,7 @@ def compile_station(panel, step, layout, *, resources=None):
         row = rows[kind] = layout.active(kind)
         left, right = row[0].span[0], row[-1].span[1]
         missing = max(0., left-layout.origin+length/2, layout.origin+length/2-right)
-        require(missing <= allowed+1e-6, f"{step.operation_id} · {kind} · −{missing:g} mm")
+        require(missing <= allowed+1e-6, f"{step.operation_id} · {kind} · {missing:g} mm > {allowed:g} mm")
         shortfalls.append(missing)
     active = rows["punch"][0]
     assembly = ToolAssembly(length, tuple(p.span for p in rows["punch"]),

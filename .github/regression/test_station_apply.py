@@ -1,0 +1,105 @@
+"""New station drafts must fit real clamp rows before assignment."""
+from collections import Counter
+from dataclasses import replace
+from types import SimpleNamespace as NS
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from freecad.bendseq.bcode import Piece, Station
+from freecad.bendseq.bcode.placement import centered
+from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
+from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D
+from freecad.bendseq.ui import station_assignment as assignment
+
+
+class NewStation(TestCase):
+    def setUp(self):
+        cfg = replace(ClampConfig.from_defaults(), clamp_count=10, repositionable=False)
+        self.machine = cfg, 1965.
+        pieces = (Piece("punch","P",0.,100.,False,"left",10.,8.,40.),
+                  Piece("punch","P",100.,100.,False,"right",10.,8.,40.),
+                  Piece("die","V12",0.,835.))
+        self.raw = Station("S01",0.,cfg.centres_mm,pieces)
+        self.layout = centered(self.raw,*self.machine)
+        profiles = {replace(p,x=0.):NS(tool_id=p.tool,source_file=p.tool+".FCStd",
+                                         punch_reversed=False) for p in pieces}
+        self.stock = profiles, Counter(profiles.keys())
+        self.steps = [NS(operation_id=op,bend_id=op[:3]) for op in ("B01.1","B01.2","B02")]
+        bends = {op:NS(axis_xyz=((0,0,0),(length,0,0))) for op,length in (("B01",205.),("B02",204.6))}
+        self.panel = NS(session=NS(controller=NS(operation_steps=self.steps,active_index=0,
+                                                 active_operation_id="B01.1"),
+                                   fold_state=NS(bends=bends)),
+                        tooling_setup=ToolingSetup2D(), tool_library=None,
+                        _task_progress_busy=False,playing=False,_manual_selection_enabled=False,
+                        _set_operation_setups=Mock(),_operation_tools=lambda:{})
+        for name,value in (("machine",self.machine),("stock",self.stock),("verified_fixed_tool_spans",None)):
+            context = patch.object(assignment,name,return_value=value)
+            context.start()
+            self.addCleanup(context.stop)
+        limits = patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(7.5,0.))
+        limits.start()
+        self.addCleanup(limits.stop)
+
+    def test_pair_and_die_travel_together(self):
+        self.assertEqual(self.layout.origin,-50.)
+        self.assertEqual([p.x for p in self.layout.pieces],[-100.,0.,-50.])
+        updates = assignment.assign(self.panel,self.steps,self.layout)
+        self.panel._set_operation_setups.assert_called_once_with(updates)
+        self.assertEqual(updates["B01.1"].station_layout.shortfall,(2.5,0.))
+        self.assertAlmostEqual(updates["B02"].station_layout.shortfall[0],2.3)
+        self.assertEqual(updates["B01.2"].station_xm_mm,-50.)
+
+    def test_invalid_last_operation_does_not_change_any_row(self):
+        self.panel.session.fold_state.bends["B02"].axis_xyz = ((0,0,0),(220,0,0))
+        with self.assertRaisesRegex(ValueError,"B02"):
+            assignment.assign(self.panel,self.steps,self.layout)
+        self.panel._set_operation_setups.assert_not_called()
+
+    def test_manual_origin_preserved_and_joint_in_gap_blocked(self):
+        layout = centered(self.raw,*self.machine,fixed_origin=True)
+        self.assertEqual(layout.origin,0.)
+        with self.assertRaisesRegex(ValueError,"CLAMPS"):
+            assignment.assign(self.panel,self.steps,layout)
+        self.panel._set_operation_setups.assert_not_called()
+
+    def test_reorder_tracks_pass_not_row(self):
+        timeline = tuple(self.steps)
+        targets = NS(row=lambda item:item, selectedItems=lambda:[0])
+        self.steps.reverse()
+        self.assertEqual(assignment.selected_steps(self.panel,timeline,targets),[timeline[0]])
+        self.steps.pop()
+        with self.assertRaises(ValueError):
+            assignment.selected_steps(self.panel,timeline,targets)
+
+    def test_add_from_blank_and_close_with_selection(self):
+        try:
+            import FreeCAD
+            import FreeCADGui
+        except ImportError:
+            self.skipTest("FreeCAD GUI")
+        from freecad.bendseq.commands.workspace_runtime import _qt
+        from freecad.bendseq.ui.program_tabs import install_pages
+        from freecad.bendseq.ui.localization import tr
+        C,G,W = _qt()
+        app = W.QApplication.instance() or W.QApplication([])
+        tabs = W.QTabWidget()
+        tabs.addTab(W.QWidget(),"Sequence")
+        page,_ = install_pages(self.panel,tabs,C,G,W)
+        with patch("freecad.bendseq.bcode.stations.machine",return_value=self.machine), \
+             patch("freecad.bendseq.bcode.stations.stock",return_value=self.stock), \
+             patch("sys.excepthook") as hook:
+            tabs.setCurrentWidget(page)
+            catalog = next(b for b in page.findChildren(W.QComboBox) if b.count()==3)
+            add = next(b for b in page.findChildren(W.QPushButton) if b.text()==tr("add"))
+            for index in range(3):
+                catalog.setCurrentIndex(index)
+                add.click()
+            page.findChild(W.QListWidget).selectAll()
+            page.findChild(W.QPushButton,"SMBS_ApplyStation").click()
+            self.panel._set_operation_setups.assert_called_once()
+            updates = self.panel._set_operation_setups.call_args.args[0]
+            self.assertEqual(updates["B02"].station_layout.layout,self.layout)
+            page.findChild(W.QGraphicsView).blocks[0].setSelected(True)
+            tabs.deleteLater()
+            C.QCoreApplication.sendPostedEvents(None,C.QEvent.DeferredDelete)
+            hook.assert_not_called()

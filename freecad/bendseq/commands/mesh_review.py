@@ -96,6 +96,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                     self._operation_overrides.pop(op, None)
                 else:
                     self._operation_overrides[op] = setup
+            # A temporary common-layout preview must not mask a committed station.
+            self._tooling_sections_preview = None
             self._machine_gauge_envelope_cache = None
             self._station_key = None
             self._latest_native_collision = None
@@ -210,6 +212,11 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 latest_collision = (hit, component, tool, common)
 
             tools = self._station_tools()
+            from ..core.kinematics2d.developer_debug_log import is_debug_log_enabled
+            if is_debug_log_enabled():
+                _desktop_debug_event("MESH_STATIONS", operations=[s.operation_id for s in operations],
+                    stations={s.operation_id: tools[s.operation_id].station_layout.layout.to_dict()
+                              for s in operations if getattr(tools.get(s.operation_id),"station_layout",None)})
             previous = getattr(self, "_operation_checks", {})
             if getattr(self, "_mesh_collision_identity", None) != self._mesh_preview_identity():
                 previous = {}

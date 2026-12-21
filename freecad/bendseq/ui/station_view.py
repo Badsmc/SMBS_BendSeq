@@ -72,7 +72,7 @@ def create_view(C, G, W, selected, changed):
                 if not self.piece:
                     self.title.setText(str(round(self.x(),2)))
                 selected(self)
-                changed()
+                changed(self)
             return super().itemChange(what,value)
 
     class Front(W.QGraphicsView):
@@ -84,8 +84,12 @@ def create_view(C, G, W, selected, changed):
             self.setDragMode(W.QGraphicsView.ScrollHandDrag)
             self.setMinimumSize(250,220)
             self.setBackgroundBrush(G.QBrush(G.QColor("#eef3f8")))
-            self.scene().selectionChanged.connect(lambda: selected(self.current()))
+            self.scene().selectionChanged.connect(self._selection_changed)
             self.blocks, self.snap, self.origin = [], True, 0.
+
+        @C.Slot()
+        def _selection_changed(self):
+            selected(self.current())
 
         def current(self):
             return next(iter(self.scene().selectedItems()),None)

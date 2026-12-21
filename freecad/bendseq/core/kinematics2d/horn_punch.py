@@ -6,6 +6,16 @@ from .segment_assembly_planner import _segment_combinations, _unique_segment_ord
 from ..geometry_backend.io.clamp_validator import PunchSegment
 
 
+def supported_offsets(spans, centers, half):
+    """Test zero and interiors between clamp-edge crossings, nearest first."""
+    edges = sorted({c + offset - edge for c in centers for offset in (-half, half)
+                    for edge in (spans[0][0], *(b for a,b in spans))})
+    offsets = {0., *((a+b)/2 for a,b in zip(edges, edges[1:]))}
+    for x in sorted(offsets, key=lambda x: (abs(x), x)):
+        if all(any(abs(b+x-c) < half-1e-6 for c in centers) for _, b in spans[:-1]):
+            yield x
+
+
 def paired_sizes(profile, length, limit):
     """Offer real left + right stock even if the mixed stock search is capped."""
     from .virtual_segments import inventory
@@ -76,15 +86,7 @@ def _pair(stock, length, clamps):
                     return None
                 parts = (left, *((size, "", 0) for size in order), right)
                 spans = preview_spans(parts, length)
-                # Search the interiors between clamp-edge crossings. Translating
-                # only the punch would move the joint relative to the sheet.
-                edges = {c + offset - edge for c in centers for offset in (-half, half)
-                         for edge in (spans[0][0], *(b for a,b in spans))}
-                edges = sorted(edges)
-                stations = {0., *((a+b)/2 for a,b in zip(edges, edges[1:]))}
-                for x in sorted(stations, key=lambda x: (abs(x), x)):
-                    if any(not any(abs(b+x-c) < half-1e-6 for c in centers) for _, b in spans[:-1]):
-                        continue
+                for x in supported_offsets(spans, centers, half):
                     chain = tuple(PunchSegment(a+x,b+x) for a,b in spans)
                     if _validate_clamps(chain, config):
                         return x, parts, True

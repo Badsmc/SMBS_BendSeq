@@ -8,8 +8,9 @@ from .station_view import create_view
 
 
 def build(page, panel, C, G, W):
-    from ..bcode.stations import Station, machine, stock, compile_station
-    from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
+    from ..bcode.stations import Station, machine, stock
+    from ..bcode.placement import centered
+    from .station_assignment import assign, selected_steps, preview_target
     root = W.QVBoxLayout(page.editor)
     header, controls, footer = (W.QHBoxLayout() for _ in range(3))
     root.addLayout(header)
@@ -37,6 +38,20 @@ def build(page, panel, C, G, W):
         return field
     origin, position = spin(), spin()
 
+    automatic = fixed_origin = False
+
+    def manual_move(item):
+        nonlocal automatic
+        if item.piece:
+            automatic = False
+        changed()
+
+    def set_origin(x):
+        nonlocal fixed_origin
+        fixed_origin = True
+        view.mark(x)
+        changed()
+
     def changed(*_):
         page.dirty = True
         page.status.setText(tr("draft_program"))
@@ -48,7 +63,7 @@ def build(page, panel, C, G, W):
             position.setValue(item.x())
             position.blockSignals(False)
 
-    view = create_view(C,G,W,selected,changed)
+    view = create_view(C,G,W,selected,manual_move)
     middle.addWidget(view,1)
     middle.addWidget(targets)
     selected(None)
@@ -63,12 +78,17 @@ def build(page, panel, C, G, W):
                 view.snap = True
 
     def load():
+        nonlocal automatic, fixed_origin
+        automatic, fixed_origin = names.currentData() is None, False
         cfg, width = machine(panel)
         layout = names.currentData() or Station("S01",0.,tuple(cfg.centres_mm),())
         width = width or 2*max(abs(v) for v in cfg.centres_mm)+cfg.width_mm
         view.render_layout(layout,width,cfg)
         name.setText(layout.name)
+        origin.blockSignals(True)
         origin.setValue(layout.origin)
+        origin.blockSignals(False)
+        page.loaded_index = names.currentIndex()
         page.dirty = False
         page.status.clear()
 
@@ -101,6 +121,23 @@ def build(page, panel, C, G, W):
             page.status.setText(tr("no_station_stock"))
         page.timeline = tuple(steps)
 
+    def arrange():
+        if automatic:
+            cfg, width = machine(panel)
+            layout = centered(view.layout_data(name.text()), cfg, width, fixed_origin=fixed_origin)
+            # Replace only the draft pieces. Keep zoom, clamps and the insertion order.
+            for item in view.blocks[:]:
+                if item.piece:
+                    view.blocks.remove(item)
+                    view.scene().removeItem(item)
+            for p in layout.pieces:
+                view.block(p.kind,p.x,p.length,p)
+            origin.blockSignals(True)
+            origin.setValue(layout.origin)
+            origin.blockSignals(False)
+            view.mark(layout.origin)
+        changed()
+
     def add():
         p = catalog.currentData()
         if not p:
@@ -110,21 +147,19 @@ def build(page, panel, C, G, W):
         if p.kind=="punch":
             p = replace(p,reverse=reverse.isChecked())
         view.scene().clearSelection()
-        view.block(p.kind,x,p.length,p).setSelected(True)
-        changed()
+        view.block(p.kind,x,p.length,p)
+        arrange()
+        view.blocks[-1].setSelected(True)
 
     def remove():
         item = view.current()
         if item and item.piece:
             view.blocks.remove(item)
             view.scene().removeItem(item)
-            changed()
+            arrange()
 
     def unassign():
-        steps = panel.session.controller.operation_steps
-        if tuple(steps) != getattr(page,"timeline",()):
-            raise ValueError(tr("refresh"))
-        selected = [steps[targets.row(item)].operation_id for item in targets.selectedItems()]
+        selected = [step.operation_id for step in selected_steps(panel, page.timeline, targets)]
         updates = {op:None for op in selected if getattr(panel._operation_overrides.get(op),"station_layout",None)}
         if updates:
             panel._set_operation_setups(updates)
@@ -132,25 +167,15 @@ def build(page, panel, C, G, W):
             page.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
 
     def commit():
-        steps = panel.session.controller.operation_steps
-        if tuple(steps) != getattr(page,"timeline",()):
-            raise ValueError(tr("refresh"))
+        if names.currentIndex() != page.loaded_index:
+            raise ValueError(tr("load")+" · "+names.currentText())
+        selected = selected_steps(panel, page.timeline, targets)
         layout = view.layout_data(name.text().strip())
-        resources = machine(panel), stock(panel.tool_library)
-        updates = {}
-        for item in targets.selectedItems():
-            step = steps[targets.row(item)]
-            if not item.text().startswith(step.operation_id+" ·"):
-                raise ValueError(tr("refresh"))
-            setup = compile_station(panel,step,layout,resources=resources)
-            if not updates:
-                verified_fixed_tool_spans(setup)
-            updates[step.operation_id] = setup
-        if not updates:
-            raise ValueError(tr("multi_assign"))
-        panel._set_operation_setups(updates)
+        updates = assign(panel, selected, layout)
+        steps = panel.session.controller.operation_steps
         shortage = max(max(s.station_layout.shortfall) for s in updates.values())
         page.dirty = False
+        preview_target(panel, updates)
         refresh()
         for i in range(names.count()):
             if names.itemData(i) == layout:
@@ -159,10 +184,18 @@ def build(page, panel, C, G, W):
                 break
         for index,step in enumerate(steps):
             targets.item(index).setSelected(step.operation_id in updates)
-        prefix = f"⚠ −{shortage:g} mm · " if shortage>1e-6 else ""
-        page.status.setText(prefix+", ".join(updates)+" · "+tr("run_mesh_again_for_the_current_part_and_tooling"))
+        prefix = f"⚠ −{shortage:g} mm · "+tr("shortfall_warning")+" " if shortage>1e-6 else ""
+        page.status.setText("✓ "+tr("applied_layout")+" · "+layout.name+" · "+", ".join(updates)
+                            +" · "+prefix+tr("run_mesh_again_for_the_current_part_and_tooling"))
 
     page.refresh = refresh
+    def choose_layout(*_):
+        if not page.dirty:
+            page.guard(load)
+        elif names.currentIndex() != page.loaded_index:
+            page.status.setText(tr("draft_program")+" · "+tr("load")+" → "+names.currentText())
+
+    names.activated.connect(choose_layout)
     header.addWidget(names,1)
     button(W,header,tr("load"),lambda:page.guard(load))
     header.addWidget(name)
@@ -180,8 +213,9 @@ def build(page, panel, C, G, W):
     footer.addWidget(hint,1)
     button(W,footer,tr("refresh"),lambda:page.guard(refresh))
     button(W,footer,tr("reset"),lambda:page.guard(unassign))
-    button(W,footer,tr("apply"),lambda:page.guard(commit))
+    apply_button = button(W,footer,tr("apply"),lambda:page.guard(commit))
+    apply_button.setObjectName("SMBS_ApplyStation")
+    apply_button.setToolTip(tr("tool_layout")+" · "+tr("multi_assign"))
     position.valueChanged.connect(move)
-    origin.valueChanged.connect(view.mark)
-    origin.valueChanged.connect(changed)
+    origin.valueChanged.connect(set_origin)
     name.textEdited.connect(changed)

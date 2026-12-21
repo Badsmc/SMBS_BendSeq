@@ -479,7 +479,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
 
             def open_sequence_edit_controls():
                 edit_controls.show()
-                select_lines.setText(tr("apply"))
+                select_lines.setText(tr("apply_bend_sequence"))
                 select_lines.setAccessibleName(tr("apply_bend_sequence"))
                 set_action_icon(select_lines, "btn_apply.svg")
                 select_lines.setToolTip(tr("apply_bend_sequence"))

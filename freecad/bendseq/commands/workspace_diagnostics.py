@@ -340,6 +340,11 @@ def workspace_diagnostics_mixin(QtCore, QtGui, QtWidgets, workspace_file, _log, 
                 if pc is not None:
                     frame["punch_id"] = getattr(pc.tooling.punch, "tool_id", None)
                     frame["die_id"] = getattr(pc.tooling.die, "tool_id", None)
+                    station = getattr(pc.tooling, "station_layout", None)
+                    if station:
+                        frame["station"] = station.layout.name
+                        frame["station_x_mm"] = station.layout.origin
+                        frame["station_operation"] = self.session.controller.active_operation_id
                     frame["die_opening_mm"] = getattr(pc.coupled_kinematics, "die_opening_v_mm", None)
                 if gauge_contact is not None:
                     frame["rendered_backgauge"] = {
