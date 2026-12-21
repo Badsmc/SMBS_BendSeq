@@ -27,6 +27,8 @@ def install_pages(panel, tabs, C, G, W):
 
         def reset_session(self):
             self.session = None
+            self.refresh = None
+            self.revision = None
             self.dirty = False
             if self.editor:
                 self.editor.hide()

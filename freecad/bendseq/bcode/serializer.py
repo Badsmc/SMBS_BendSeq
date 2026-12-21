@@ -15,7 +15,7 @@ def to_json(program):
 
 
 def _line(key, value):
-    if isinstance(value,str) and value and not any(c in value for c in ' "\\;{}[]'):
+    if isinstance(value,str) and value and value.strip()==value and not any(c in value for c in ' "\\;{}[]'):
         return key+" "+value
     return key+" "+json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(",",":"))
 

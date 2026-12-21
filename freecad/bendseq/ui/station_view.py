@@ -46,6 +46,12 @@ def create_view(C, G, W, selected, changed):
             name = self.piece.tool if self.piece else tr("clamps")
             self.setToolTip(f"{name} · {self.rect().width():g} mm · X = {self.x():+.3f}")
 
+        def mousePressEvent(self, event):
+            if event.button()==Qt.LeftButton:
+                self.scene().clearSelection()
+                self.setSelected(True)
+            super().mousePressEvent(event)
+
         def itemChange(self, what, value):
             if what == Item.ItemPositionChange and self.scene():
                 x = value.x()

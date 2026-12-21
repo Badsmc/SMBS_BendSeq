@@ -88,6 +88,10 @@ def apply(panel, program):
             require(model and model.cad_geometry_enabled and op.axes["X"] > 0 and
                     model.z_min_mm <= op.axes["R"] <= model.z_max_mm,
                     op.id+" · BACKGAUGE")
+            if "Z1" in op.axes and model.fixed_spacing_mm:
+                require("Z2" in op.axes and
+                        abs(op.axes["Z2"]-op.axes["Z1"]-model.fixed_spacing_mm) < 1e-6,
+                        op.id+" · Z1 / Z2")
     manual, automatic = _assignments(panel, temp, program)
     require(panel.session is session and not panel._task_progress_busy, "B-Code · busy")
     # Commit only after the complete program and all references have resolved.

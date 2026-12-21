@@ -32,6 +32,7 @@ def generate(panel):
     from ..commands.operation_storage import assignment_row, UnavailablePair
     session = panel.session
     table = panel._operation_tools()
+    row_cache = {}
     rotations = panel._effective_operation_orientation_map()
     extra = getattr(panel, "_program_meta", {})
     steps, layouts = [], {}
@@ -39,7 +40,10 @@ def generate(panel):
         op, bid = step.operation_id, step.bend_id
         setup = table.get(op, panel.tooling_setup)
         require(not isinstance(setup, UnavailablePair), op+" · missing stock")
-        row = assignment_row(setup, op in panel._operation_overrides)
+        key = (id(setup), op in panel._operation_overrides)
+        if key not in row_cache:
+            row_cache[key] = assignment_row(setup, key[1])
+        row = row_cache[key]
         station = ""
         if getattr(setup, "station_layout", None):
             layout = setup.station_layout.layout

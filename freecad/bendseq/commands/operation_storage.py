@@ -85,6 +85,7 @@ def restore(panel, rows, warnings):
             return config
 
     layout_cache = {}
+    station_cache = {}
     manual, automatic = {}, {}
     base = panel.tooling_setup
 
@@ -121,8 +122,12 @@ def restore(panel, rows, warnings):
                 from ..bcode.stations import compile_station, Station, stock, machine
                 if "station_resources" not in layout_cache:
                     layout_cache["station_resources"] = machine(panel), stock(panel.tool_library)
-                setup = compile_station(panel, step, Station.from_dict(row["station"]),
-                                        resources=layout_cache["station_resources"])
+                layout = Station.from_dict(row["station"])
+                key = (layout, length)
+                if key not in station_cache:
+                    station_cache[key] = compile_station(panel, step, layout,
+                                                         resources=layout_cache["station_resources"])
+                setup = replace(station_cache[key])
                 if (setup.punch.tool_id != punch.tool_id or setup.die.tool_id != die.tool_id or
                         setup.punch.punch_reversed != punch.punch_reversed):
                     raise ValueError("Station profile changed")

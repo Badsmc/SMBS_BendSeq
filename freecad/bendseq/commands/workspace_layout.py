@@ -570,7 +570,13 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             # All active tooling widgets have been reparented.
             self.physical_check_result.setParent(self)
             self.physical_check_result.hide()
+            self.tooling_group.hide()
             self.tooling_group.deleteLater()
+            # FreeCAD reparents and shows these when the native Tasks panel opens.
+            # Do not let them paint over the program while that panel is absent.
+            for footer in (self.status, self.task_progress, self._task_status_chip,
+                           self._task_progress_caption, self._task_result_icons):
+                footer.hide()
 
             self.retract_warning_checkbox.hide()
 

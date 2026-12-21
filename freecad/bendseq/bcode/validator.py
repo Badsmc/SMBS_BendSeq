@@ -15,7 +15,7 @@ def number(n):
 
 
 def label(s):
-    return isinstance(s, str) and len(s) <= 512 and all(c.isprintable() for c in s)
+    return isinstance(s, str) and len(s) <= 512 and all(c.isprintable() or c=="\u00a0" for c in s)
 
 
 def station(layout):

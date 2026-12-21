@@ -10,7 +10,7 @@ def metadata(data, ids):
     for op, axes in rows.items():
         require(isinstance(axes, dict) and all(k in AXES and number(v) for k,v in axes.items()), op)
         if set(axes) & {"X","R","Z1","Z2"}:
-            require({"X","R"} <= set(axes) and axes["X"] >= 0 and
+            require({"X","R"} <= set(axes) and axes["X"] > 0 and
                     ("Z2" not in axes or "Z1" in axes and axes["Z1"] < axes["Z2"]),
                     op+" · X / R / Z1 / Z2")
     return data

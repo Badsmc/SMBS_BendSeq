@@ -76,6 +76,7 @@ def _records(text):
 def loads(raw):
     try:
         if isinstance(raw, bytes):
+            require(len(raw)<=LIMIT, "B-Code > 4 MiB")
             raw = raw.decode("utf-8-sig")
         require(isinstance(raw, str) and len(raw.encode()) <= LIMIT, "B-Code > 4 MiB")
         data = _json(raw) if raw.lstrip().startswith("{") else _records(raw)
