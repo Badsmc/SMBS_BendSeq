@@ -115,3 +115,78 @@ class HornStock(TestCase):
                 piece = Part.makeBox(2,30,1,App.Vector(x,-15,height+6.5))
                 self.assertEqual(cut.common(piece).Volume > .001, x == -40 or height != 20)
         self.assertAlmostEqual(body.Volume, 200*20*80)
+
+    def test_pair_option_checks_support_and_shortening(self):
+        from freecad.bendseq.core.kinematics2d.horn_punch import paired_candidate
+        write_inventory(self.p.source_file, self.rows + [dict(length_mm=200, quantity=1)])
+        for length in (200., 204.6, 205., 215.):
+            size, x, upper = paired_candidate(self.p, length, 7.5, self.clamps)
+            self.assertEqual((size, x), (200, -50))
+            self.assertEqual([p[1] for p in upper], ["left", "right"])
+        self.assertIsNone(paired_candidate(self.p, 205., 0., self.clamps))
+        self.assertIsNone(paired_candidate(self.p, 216., 7.5, self.clamps))
+        self.assertIsNone(paired_candidate(self.p, 205., 7.5, replace(self.clamps, min_clamps_under_punch=3)))
+        write_inventory(self.p.source_file, self.rows[:1])
+        self.assertIsNone(paired_candidate(self.p, 205., 7.5, self.clamps))
+
+    def test_direct_pair_survives_generic_combination_limit(self):
+        setup = replace(self.base, punch=self.p, die=self.d, virtual_segments=((), ()),
+                        die_length_override_mm=835, active_bend_length_mm=205)
+        with patch("freecad.bendseq.core.kinematics2d.segment_assembly_planner._segment_combinations",
+                   return_value=([], True)):
+            result, = auto._shorter_setups(setup, 205, (7.5, 0), self.clamps)
+        self.assertEqual(result.length_override_mm, 200)
+        self.assertEqual(result.die_length_override_mm, 835)
+        self.assertEqual(result.station_xm_mm, -50)
+
+    def test_cold_restore_and_stock_removal_never_substitute_a_solid(self):
+        import json
+        from freecad.bendseq.commands import operation_storage as storage
+        from freecad.bendseq.ui import coin3d_machine as machine
+        plain = dict(length_mm=200, quantity=1)
+        write_inventory(self.p.source_file, [plain] + [
+            dict(row, cutout_bottom_mm=15., cutout_top_mm=134.) for row in self.rows])
+        for t in (self.p, self.d):
+            t.name = t.tool_id
+            t.to_dict = lambda tool=t: dict(id=tool.tool_id)
+        self.p.punch_reversed = True
+        setup = operation_setup(self.base, self.p, self.d, 205, 200, self.clamps, die_length=835)
+        steps = [NS(operation_id=b, bend_id=b) for b in ("X", "Y")]
+        session = NS(controller=NS(operation_steps=steps), fold_state=NS(
+            bends={b: NS(axis_xyz=((0,0,0),(205,0,0))) for b in ("X","Y")}))
+        root = Path(self.p.source_file).parent.parent
+        panel = NS(session=session, tooling_setup=self.base, _tool_plan_key=lambda: "key",
+                   _virtual_clamps=lambda: ClampConfig.from_defaults(),
+                   _operation_tools=lambda: {"X":setup,"Y":setup}, _operation_overrides={"X":setup},
+                   tool_library=NS(library_root=root, load_tool=lambda key, *a, **kw: self.p if key=="P" else self.d))
+        rows = json.loads(json.dumps(storage.capture(panel)))
+        self.assertEqual(rows["X"]["punch_layout"]["station_xm_mm"], -50.)
+        del rows["Y"]["punch_layout"]  # existing document without explicit segments
+        folder = root / "machine_frame"
+        folder.mkdir()
+        (folder / "machine_frame.FCStd").touch()
+        (folder / "machine_frame.tooling.json").write_text(json.dumps({"visual_mount":dict(
+            assembly_object="Assembly", moving_object="Ram")}))
+        body = NS(TypeId="PartDesign::Body", Shape=NS(isNull=lambda:False))
+        from contextlib import nullcontext
+        doc = NS(getObject={"Assembly":NS(Group=[body]), "Ram":body}.get)
+        with patch.object(machine, "_machine_document", return_value=nullcontext(doc)) as opened, \
+                patch.object(machine, "_global_shape", return_value=None), \
+                patch.object(machine, "_moving_mount_face", return_value=NS(BoundBox=NS(XLength=1965.))):
+            warnings = []
+            storage.restore(panel, rows, warnings)
+            self.assertFalse(warnings)
+            opened.assert_called_once()
+            for actual in (panel._operation_overrides["X"], panel._auto_plan[1]["Y"]):
+                self.assertEqual(actual.station_xm_mm, -50)
+                self.assertEqual(actual.virtual_segments, setup.virtual_segments)
+                self.assertTrue(actual.punch.punch_reversed)
+                self.assertEqual(actual.die_length_override_mm, 835)
+                self.assertEqual(len(relief_windows(actual)), 2)
+        panel._virtual_clamps = lambda: self.clamps
+        write_inventory(self.p.source_file, [plain])
+        storage.restore(panel, {"X": rows["X"]}, warnings)
+        self.assertTrue(warnings)
+        unavailable = panel._operation_overrides["X"]
+        self.assertIsInstance(unavailable, storage.UnavailablePair)
+        self.assertEqual(storage.assignment_row(unavailable, True), rows["X"])

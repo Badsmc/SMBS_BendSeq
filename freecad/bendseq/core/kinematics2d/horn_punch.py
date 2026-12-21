@@ -6,6 +6,31 @@ from .segment_assembly_planner import _segment_combinations, _unique_segment_ord
 from ..geometry_backend.io.clamp_validator import PunchSegment
 
 
+def paired_sizes(profile, length, limit):
+    """Offer real left + right stock even if the mixed stock search is capped."""
+    from .virtual_segments import inventory
+    rows = inventory(profile)[2]
+    left = {r["length_mm"] for r in rows if r.get("cutout_side") == "left"}
+    right = {r["length_mm"] for r in rows if r.get("cutout_side") == "right"}
+    if not left or not right:
+        return ()
+    minimum = length - 2*limit
+    sizes = {round(a+b, 6) for a in left for b in right if minimum <= a+b <= length}
+    # Check for plain filler stock only when a pair fits within the line.
+    if min(left) + min(right) < length and any(not r.get("cutout_side") for r in rows):
+        sizes.add(round(length, 6))
+    return sorted(sizes, reverse=True)
+
+
+def paired_candidate(profile, length, limit, clamps):
+    """Find a clamp-supported pair without altering a die or a manual override."""
+    for size in paired_sizes(profile, length, limit):
+        result = paired_layout(profile, size, clamps)
+        if result:
+            return size, result[0], result[1]
+    return None
+
+
 def paired_layout(profile, length, clamps):
     """Use a real left and right segment, with plain stock between them."""
     if not getattr(clamps, "centres_mm", ()) or not hasattr(clamps, "width_mm"):

@@ -129,6 +129,36 @@ def _moving_mount_face(shape, preferred):
     return candidates[0][1]
 
 
+def _frame_bodies(doc, mount):
+    assembly = doc.getObject(mount["assembly_object"])
+    bodies = [body for body in assembly.Group
+              if body.TypeId == "PartDesign::Body" and not body.Shape.isNull()]
+    return bodies, _moving_body(doc, bodies, mount)
+
+
+def clamps_on_ram(config, width):
+    """Derive the same centred row for restoration, selection and display."""
+    from dataclasses import replace
+    if config.centres_mm or not width:
+        return config
+    count = int((width + config.gap_between_mm) / (config.width_mm + config.gap_between_mm))
+    return replace(config, clamp_count=count)
+
+
+def restore_clamps(config, library_root):
+    """A session may be restored before Coin has loaded the moving beam."""
+    if config is None or config.centres_mm or not library_root:
+        return config
+    path = resolve_machine_frame_fcstd(Path(library_root))
+    if path is None:
+        return config
+    mount = json.loads(path.with_suffix(".tooling.json").read_text(encoding="utf-8"))["visual_mount"]
+    with _machine_document(path) as doc:
+        _, ram = _frame_bodies(doc, mount)
+        face = _moving_mount_face(_global_shape(ram), mount.get("moving_face", "Face1"))
+        return clamps_on_ram(config, face.BoundBox.XLength)
+
+
 def load_frame_meshes(library_root):
     path = resolve_machine_frame_fcstd(library_root)
     if path is None:
@@ -146,11 +176,8 @@ def load_frame_meshes(library_root):
                           sign * (p.x - origin.x), p.z - origin.z)
 
     with _machine_document(path) as doc:
-        assembly = doc.getObject(mount["assembly_object"])
+        bodies, ram = _frame_bodies(doc, mount)
         bed = doc.getObject(mount["bed_object"])
-        bodies = [body for body in assembly.Group
-                  if body.TypeId == "PartDesign::Body" and not body.Shape.isNull()]
-        ram = _moving_body(doc, bodies, mount)
         if bed not in bodies or bed == ram:
             raise ValueError("bed or moving layer is missing in the registered CAD assembly")
         shapes = {body.Name: _global_shape(body) for body in bodies}
@@ -278,8 +305,6 @@ class CoinMachineScene:
         self.clamps.whichChild.setValue(self.coin.SO_SWITCH_NONE)
 
     def update_clamps(self, library_root, *, project_config=None):
-        from dataclasses import replace
-
         from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValidatorError, load_clamp_config
         from freecad.bendseq.core.kinematics2d.tooling_assembly import clamp_spans_for_centres
 
@@ -300,12 +325,7 @@ class CoinMachineScene:
                 self.clamp_config_error = ""
                 config = (project_config if project_config is not None
                           else load_clamp_config(library_root))
-                if not config.centres_mm and self.ram_mount_width > 0:
-                    # Unconfigured library: fill the CAD ram with a centred
-                    # nominal row for display, independently of the tools.
-                    count = int((self.ram_mount_width + config.gap_between_mm)
-                                / (config.width_mm + config.gap_between_mm))
-                    config = replace(config, clamp_count=count)
+                config = clamps_on_ram(config, self.ram_mount_width)
                 self.clamp_height, self.clamp_depth = config.height_mm, config.depth_mm
                 self._position_ram()
                 self.clamp_spans = clamp_spans_for_centres(config.centres_mm, config.width_mm)

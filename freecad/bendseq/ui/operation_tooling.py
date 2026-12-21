@@ -45,6 +45,22 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
                    station_xm_mm=station, virtual_segments=parts, die_length_override_mm=die_length)
 
 
+def horn_option(panel, punch, length):
+    from ..core.kinematics2d.horn_punch import paired_candidate
+    from .mesh_preferences import shortfall_limits
+    try:
+        candidate = paired_candidate(punch, length, shortfall_limits()[0], panel._virtual_clamps())
+        if candidate and round(candidate[0], 2) == candidate[0]:
+            return candidate
+    except (ValueError, RuntimeError, TypeError, OSError, ImportError):
+        return None
+
+
+def horn_label(parts):
+    sizes = " + ".join(f"{n:g}" for n, _, _ in parts)
+    return f"{tr('horn_cut')} · {tr('left')} + {tr('right')} · {sizes} {tr('unit_mm')}"
+
+
 def show_editor(panel, step, core, gui, qt, embed):
     session = panel.session
     op = step.operation_id
@@ -149,6 +165,12 @@ def show_editor(panel, step, core, gui, qt, embed):
         lengths.addWidget(field, 1, column)
         lengths.setColumnStretch(column, 1)
     box.addLayout(lengths)
+    horns = qt.QPushButton()
+    horns.setObjectName("SMBS_OperationHornPair")
+    horns.setToolTip(tr("horn_hint"))
+    box.addWidget(horns)
+    spin.setKeyboardTracking(False)
+    die_spin.setKeyboardTracking(False)
     feedback = qt.QLabel()
     feedback.setWordWrap(True)
     box.addWidget(feedback)
@@ -161,11 +183,67 @@ def show_editor(panel, step, core, gui, qt, embed):
         buttons.addWidget(button)
     box.addLayout(buttons)
 
+    from ..commands.auto_tooling import segment_summary
+    suggestion = requested = None
+
+    def build():
+        punch, die = (tools[view.currentRow()] for view, tools in pickers)
+        setup = operation_setup(panel.tooling_setup, oriented_punch(punch, reverse.isChecked()), die, length,
+                                None if follow.isChecked() else spin.value(), panel._virtual_clamps(),
+                                die_length=die_spin.value() or None)
+        if requested and (setup.active_bend_length_mm, setup.station_xm_mm, setup.virtual_segments[0]) != requested:
+            raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
+        return setup
+
     def update(*_):
         ready = all(view.currentRow() >= 0 for view, _ in pickers)
-        apply.setEnabled(ready)
-        feedback.setText(tr("run_mesh_again_for_the_current_part_and_tooling") if ready
-                         else tr("select_a_punch_and_die_first"))
+        apply.setEnabled(False)
+        if not ready:
+            feedback.setText(tr("select_a_punch_and_die_first"))
+            return
+        try:
+            setup = build()
+        except (ValueError, RuntimeError, TypeError, OSError) as exc:
+            feedback.setText(tr_message(exc))
+            return
+        apply.setEnabled(True)
+        summary = segment_summary(setup)
+        if setup.station_xm_mm:
+            summary += f" · X = {setup.station_xm_mm:+g} " + tr("unit_mm")
+        notes = [summary]
+        if min(setup.active_bend_length_mm, setup.die_length_override_mm or length) < length-1e-6:
+            notes.append(tr("shortfall_warning"))
+        notes.append(tr("run_mesh_again_for_the_current_part_and_tooling"))
+        feedback.setText("\n".join(filter(None, notes)))
+
+    def refresh_horns(*_):
+        nonlocal suggestion, requested
+        suggestion = requested = None
+        row = punch_view.currentRow()
+        if row >= 0:
+            suggestion = horn_option(panel, punches[row], length)
+        horns.setVisible(bool(suggestion))
+        if suggestion:
+            horns.setText(horn_label(suggestion[2]))
+        update()
+
+    def change_length(*_):
+        nonlocal requested
+        requested = None
+        update()
+
+    def choose_horns():
+        nonlocal requested
+        if not suggestion:
+            return
+        # The zero setting links both lengths. Keep the original die when
+        # only the punch is shortened, including a manually fixed length.
+        if not die_spin.value() and spin.value() != suggestion[0]:
+            die_spin.setValue(spin.value())
+        follow.setChecked(False)
+        spin.setValue(suggestion[0])
+        requested = suggestion
+        update()
 
     def commit(clear):
         if (panel.session is not session or panel.timer.isActive() or panel._task_progress_busy
@@ -173,13 +251,7 @@ def show_editor(panel, step, core, gui, qt, embed):
             feedback.setText(tr("part_sequence_or_tooling_has_changed"))
             return
         try:
-            setup = None
-            if not clear:
-                punch, die = (tools[view.currentRow()] for view, tools in pickers)
-                punch = oriented_punch(punch, reverse.isChecked())
-                setup = operation_setup(panel.tooling_setup, punch, die, length,
-                                        None if follow.isChecked() else spin.value(), panel._virtual_clamps(),
-                                        die_length=die_spin.value() or None)
+            setup = None if clear else build()
             panel._set_operation_tooling(op, setup)
             if setup and setup.preview_clamp_minimum:
                 panel.status.setText(op + " · " + tr("single_clamp_preview", count=setup.preview_clamp_minimum))
@@ -188,9 +260,13 @@ def show_editor(panel, step, core, gui, qt, embed):
             return
         dialog.accept()
 
-    for view, _ in pickers:
-        view.currentRowChanged.connect(update)
-    update()
+    punch_view.currentRowChanged.connect(refresh_horns)
+    pickers[1][0].currentRowChanged.connect(update)
+    spin.valueChanged.connect(change_length)
+    follow.toggled.connect(change_length)
+    die_spin.valueChanged.connect(update)
+    horns.clicked.connect(choose_horns)
+    refresh_horns()
     apply.clicked.connect(lambda: commit(False))
     reset.clicked.connect(lambda: commit(True))
     cancel.clicked.connect(dialog.reject)

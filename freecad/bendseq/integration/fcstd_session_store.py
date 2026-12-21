@@ -569,6 +569,22 @@ def decode_snapshot(raw):
         if length is not None and (type(length) not in (float, int)
                                    or not math.isfinite(length) or length <= 0):
             raise EmbeddedSessionError("Invalid operation length")
+        if "punch_layout" in row:
+            upper = row["punch_layout"]
+            if (not row["virtual"] or row["punch"] is None or row["die"] is None
+                    or not isinstance(upper, dict) or set(upper) != {"segments", "station_xm_mm"}
+                    or type(upper["station_xm_mm"]) not in (int, float)
+                    or not math.isfinite(upper["station_xm_mm"])
+                    or not isinstance(upper["segments"], list) or not 1 <= len(upper["segments"]) <= 512):
+                raise EmbeddedSessionError("Invalid punch layout")
+            for i, part in enumerate(upper["segments"]):
+                if (not isinstance(part, list) or len(part) != 3
+                        or any(type(n) not in (int, float) or not math.isfinite(n) for n in (part[0], part[2]))
+                        or not 0 <= part[2] < part[0] or part[1] not in ("", "left", "right")
+                        or bool(part[1]) != bool(part[2])
+                        or part[1] == "left" and i != 0
+                        or part[1] == "right" and i != len(upper["segments"])-1):
+                    raise EmbeddedSessionError("Invalid punch segment")
         if "supported_stock" in row:
             stock = row["supported_stock"]
             keys = ("punch_spans_xm", "die_spans_xm")

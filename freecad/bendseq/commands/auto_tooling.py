@@ -337,8 +337,13 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
         combos, limited = _segment_combinations(stock, length, 0, shortfall_mm=2*limit)
         if limited:
             debug_event("AUTO_TOOLING_SHORT_SEARCH_LIMIT", tool=tool.tool_id)
-            continue
-        for size in sorted({size for size, _ in combos}, reverse=True):
+            if index:
+                continue
+            from ..core.kinematics2d.horn_punch import paired_sizes
+            sizes_to_check = paired_sizes(tool, length, limit)
+        else:
+            sizes_to_check = sorted({size for size, _ in combos}, reverse=True)
+        for size in sizes_to_check:
             if not 0 < size < length - 1e-6 or (length-size)/2 > limit:
                 continue
             from ..core.kinematics2d.virtual_segments import stationed_punch
@@ -1058,6 +1063,12 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
                 notes.append(shortfall_warning())
             if any(hit.get("conditional") for hit in hits):
                 notes.append(tr("horn_hint"))
+            # Suggest a pair for manual review without changing a locked setup.
+            if op in panel._operation_overrides and any(h.get("tool") == "punch" for h in hits):
+                from ..ui.operation_tooling import horn_label, horn_option
+                suggestion = horn_option(panel, shown.punch, size)
+                if suggestion and (not shown.virtual_segments or shown.virtual_segments[0] != suggestion[2]):
+                    notes.append(tr("manual") + " · " + horn_label(suggestion[2]))
         if shown and getattr(getattr(panel, "backgauge_model", None), "cad_geometry_enabled", False) is True:
             stop = panel._backgauge_preview_position(index, shown)
             if stop and stop[1]:

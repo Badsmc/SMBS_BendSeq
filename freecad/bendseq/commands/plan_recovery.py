@@ -61,7 +61,8 @@ def edit_key(panel):
         return (id(tool), id(getattr(tool, "punch", None)), id(getattr(tool, "die", None)),
                 getattr(tool, "match_active_bend_length", None),
                 getattr(tool, "length_override_mm", None), getattr(tool, "die_length_override_mm", None),
-                getattr(tool, "station_xm_mm", None), id(getattr(tool, "tool_assembly", None)))
+                getattr(tool, "station_xm_mm", None), getattr(tool, "virtual_segments", ()),
+                id(getattr(tool, "tool_assembly", None)))
 
     return sha256(repr((panel.session.controller.operation_snapshot(), panel.session.bend_order,
                  panel._manual_sequence_prefix, panel._manual_orientation_overrides,

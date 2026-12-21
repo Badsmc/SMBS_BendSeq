@@ -370,10 +370,8 @@ class _PreviewPanel:
                     raise ValueError(str(exc)) from exc
                 machine = getattr(getattr(self, "_preview_3d", None), "_machine", None)
                 width = getattr(machine, "ram_mount_width", 0.0)
-                if not config.centres_mm and width:
-                    count = int((width + config.gap_between_mm) / (config.width_mm + config.gap_between_mm))
-                    config = replace(config, clamp_count=count)
-                return config
+                from ..ui.coin3d_machine import clamps_on_ram
+                return clamps_on_ram(config, width)
 
             def _current_clamp_config(self):
                 """Use per-document clamps, otherwise current library defaults."""
