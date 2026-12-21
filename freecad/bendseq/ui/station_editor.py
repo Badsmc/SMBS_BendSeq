@@ -114,7 +114,9 @@ def build(page, panel, C, G, W):
         catalog.clear()
         profiles, available = stock(panel.tool_library)
         for p,count in available.items():
-            hand = f" · {tr(p.side)} {p.cut:g}" if p.side else ""
+            # Stock hands describe the negative/positive machine ends.
+            side = "right" if p.side == "left" else "left"
+            hand = f" · {tr(side)} {p.cut:g}" if p.side else ""
             catalog.addItem(f"{tr(p.kind)} · {p.tool} · {p.length:g} mm{hand} × {count}",p)
         load()
         if not profiles:
@@ -208,7 +210,7 @@ def build(page, panel, C, G, W):
     button(W,controls,tr("remove"),remove)
     controls.addWidget(W.QLabel("X"))
     controls.addWidget(position)
-    hint = W.QLabel(tr("multi_assign"))
+    hint = W.QLabel(tr("program_front")+" · ← +X   −X →\n"+tr("multi_assign"))
     hint.setWordWrap(True)
     footer.addWidget(hint,1)
     button(W,footer,tr("refresh"),lambda:page.guard(refresh))

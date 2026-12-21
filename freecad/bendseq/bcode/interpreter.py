@@ -98,6 +98,10 @@ def apply(panel, program):
     panel._stop_timer()
     session.fold_state, session.controller, session.active_bend_index = state, controller, 0
     panel._program_meta, panel.backgauge_model = meta, model
+    panel._tooling_sections_preview = None
+    panel._station_key = None
+    if hasattr(panel, "_backgauge_preview_cache"):
+        panel._backgauge_preview_cache.clear()
     panel._operation_overrides, panel.press_cycle = manual, None
     panel._manual_orientation_overrides = {op.id:bool(op.rotate) for op in ops if op.lock_rotation and op.id==op.bend}
     panel._manual_operation_orientation_overrides = {op.id:bool(op.rotate) for op in ops if op.lock_rotation and op.id!=op.bend}

@@ -98,12 +98,8 @@ class ProgramCommand:
         panel = _loaded_workspace()
         if panel is None or panel._task_progress_busy:
             return
-        window = panel._mdi_window
-        window.show()
-        window.mdiArea().setActiveSubWindow(window)
-        show_workspace_controls(panel, tab=1)
-        if panel._viewer_tabs.currentWidget() not in panel._program_pages:
-            panel._viewer_tabs.setCurrentWidget(panel._flat_view)
+        from ..ui.program_window import open_program
+        open_program(panel, *_qt())
 
 
 class LoadPartCommand:

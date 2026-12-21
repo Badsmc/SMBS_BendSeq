@@ -12,6 +12,9 @@ def centered(layout, config, width, *, fixed_origin=False):
         indices = [i for i, p in enumerate(pieces) if p.kind == kind]
         if len({(pieces[i].tool, pieces[i].reverse) for i in indices}) > 1:
             return layout  # Separate working profiles require explicit positioning.
+        # Hands are encoded along machine X, opposite the operator's screen.
+        # Keep plain stock in insertion order, with reliefs at the outer ends.
+        indices.sort(key=lambda i: {"left":-1, "right":1}.get(pieces[i].side,0))
         cursor = -sum(pieces[i].length for i in indices) / 2
         for i in indices:
             p = pieces[i]

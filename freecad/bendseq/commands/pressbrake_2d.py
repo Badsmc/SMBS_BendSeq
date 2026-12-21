@@ -399,6 +399,8 @@ class _PreviewPanel:
                     _hide_closed_workspace(self)
                     event.accept()
                     return
+                if getattr(self, "_program_window", None) is not None:
+                    self._program_window.close()
                 _desktop_debug_event("WORKSPACE_CLOSE_STARTED", qt_state=self._qt_debug_state())
                 if self._playback_alive():
                     self.timer.stop()

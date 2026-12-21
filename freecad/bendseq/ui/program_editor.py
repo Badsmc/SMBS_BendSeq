@@ -1,0 +1,220 @@
+"""One draft shared by the operation form, code view and file exports."""
+from pathlib import Path
+
+from ..bcode import dumps, loads, to_json
+from ..bcode.editing import invalidate, move, update
+from ..bcode.generator import generate
+from ..bcode.interpreter import apply
+from ..bcode.parser import LIMIT
+from .localization import tr
+from .program_fields import Fields
+from .program_tabs import button
+
+
+def build(page, panel, C, G, W):
+    layout = W.QVBoxLayout(page.editor)
+    bar = W.QHBoxLayout()
+    layout.addLayout(bar)
+    stack = W.QStackedWidget()
+    layout.addWidget(stack,1)
+    form = W.QSplitter(C.Qt.Horizontal)
+    stack.addWidget(form)
+    left = W.QWidget()
+    sidebar = W.QVBoxLayout(left)
+    sidebar.setContentsMargins(0,0,0,0)
+    rows = W.QListWidget()
+    rows.setObjectName("BCode_operations")
+    sidebar.addWidget(rows)
+    arrows = W.QHBoxLayout()
+    sidebar.addLayout(arrows)
+    form.addWidget(left)
+    raw = W.QPlainTextEdit()
+    raw.setLineWrapMode(W.QPlainTextEdit.NoWrap)
+    raw.setFont(G.QFontDatabase.systemFont(G.QFontDatabase.FixedFont))
+    stack.addWidget(raw)
+    program, index, layouts, catalog = None, 0, {}, {}
+
+    def dirty():
+        page.dirty = True
+        page.status.setText(tr("draft_program"))
+
+    fields = Fields(W, dirty)
+    form.addWidget(fields.widget)
+    form.setStretchFactor(1,1)
+    form.setSizes([205,790])
+    raw.textChanged.connect(dirty)
+
+    def revision():
+        return (id(panel.session.controller),tuple(panel.session.controller.operation_steps),
+                frozenset(panel._fast_advisory_orientation_keys), panel._virtual_clamps(),
+                tuple(sorted((op,id(row)) for op,row in panel._operation_tools().items())),
+                tuple(sorted(panel._effective_operation_orientation_map().items())),
+                panel.backgauge_model, getattr(panel,"_program_meta",{}))
+
+    def title(i):
+        op = program.operations[i]
+        suffix = " · "+op.station if op.station else ""
+        return f"{i+1:02}   {op.id}   {op.angle:+g}°"+suffix
+
+    def show_rows(target):
+        nonlocal index
+        index = min(max(0,target),len(program.operations)-1)
+        rows.blockSignals(True)
+        try:
+            rows.clear()
+            for i,op in enumerate(program.operations):
+                rows.addItem(title(i))
+                rows.item(i).setToolTip(f"{op.stage} · {op.punch} / {op.die}")
+            rows.setCurrentRow(index)
+        finally:
+            rows.blockSignals(False)
+        fields.load(program,program.operations[index],layouts,catalog)
+
+    def display(value, target, imported=False):
+        nonlocal program, layouts, catalog
+        program = value
+        layouts = {s.name:s for s in value.stations}
+        catalog = {key:set() for key in ("punch","die")}
+        for tool in panel.tool_library.list_tools():
+            key = tool.kind.value.lower()
+            if key in catalog:
+                catalog[key].add(tool.tool_id)
+        for layout in layouts.values():
+            for piece in layout.pieces:
+                catalog[piece.kind].add(piece.tool)
+        raw.setPlainText(dumps(program))
+        show_rows(target)
+        save_part_button.setEnabled(bool(getattr(panel,"_smbs_allow_auto_embed",False))
+                                    and not getattr(getattr(panel.session,"unfold_data",None),"dxf_manual",False))
+        page.revision = revision()
+        page.dirty = imported
+        page.status.setText(tr("draft_program" if imported else "offline_program"))
+
+    def refresh():
+        display(generate(panel),panel.session.controller.active_index)
+
+    def collect():
+        nonlocal program, layouts
+        if stack.currentWidget() is raw:
+            value = loads(raw.toPlainText())
+            if value != program:
+                program = invalidate(value)
+                layouts = {s.name:s for s in program.stations}
+        else:
+            program = update(program,index,*fields.values())
+            rows.item(index).setText(title(index))
+        return program
+
+    def select(target):
+        nonlocal index
+        if target < 0 or target == index:
+            return
+        try:
+            collect()
+        except Exception as exc:
+            rows.blockSignals(True)
+            rows.setCurrentRow(index)
+            rows.blockSignals(False)
+            page.status.setText("⚠ "+str(exc)[:700])
+            return
+        index = target
+        fields.load(program,program.operations[index],layouts,catalog)
+        if page.dirty:
+            page.status.setText(tr("draft_program"))
+
+    def reorder(delta):
+        nonlocal program
+        program = move(collect(),index,delta)
+        show_rows(index+delta)
+        dirty()
+
+    def toggle():
+        collect()
+        if stack.currentWidget() is raw:
+            show_rows(index)
+            stack.setCurrentWidget(form)
+            switch.setText("B-Code")
+        else:
+            raw.blockSignals(True)
+            raw.setPlainText(dumps(program))
+            raw.blockSignals(False)
+            block = raw.document().findBlockByNumber(
+                [i for i,line in enumerate(raw.toPlainText().splitlines()) if line.startswith("BEND ")][index])
+            raw.setTextCursor(G.QTextCursor(block))
+            stack.setCurrentWidget(raw)
+            raw.centerCursor()
+            switch.setText(tr("program_data"))
+        page.status.setText(tr("draft_program" if page.dirty else "offline_program"))
+
+    def discard():
+        return not page.dirty or W.QMessageBox.question(
+            page,"B-Code",tr("program_replace"),W.QMessageBox.Yes | W.QMessageBox.No,
+            W.QMessageBox.No) == W.QMessageBox.Yes
+
+    def read():
+        path = W.QFileDialog.getOpenFileName(page,"B-Code","","B-Code (*.bcode *.json *.txt)")[0]
+        if path and discard():
+            with Path(path).open("rb") as stream:
+                display(loads(stream.read(LIMIT+1)),0,True)
+
+    def save(ext):
+        value = collect()
+        chooser = W.QFileDialog(page,tr("save"))
+        chooser.setAcceptMode(W.QFileDialog.AcceptSave)
+        chooser.setNameFilter("B-Code (*."+ext+")")
+        chooser.setDefaultSuffix(ext)
+        chooser.selectFile("BendSeq."+ext)
+        try:
+            if not (getattr(chooser,"exec",None) or chooser.exec_)():
+                return
+            path = chooser.selectedFiles()[0]
+        finally:
+            chooser.deleteLater()
+        data = (to_json if ext=="json" else dumps)(value).encode("utf-8")
+        dest = C.QSaveFile(path)
+        if not dest.open(C.QIODevice.WriteOnly) or dest.write(data)!=len(data) or not dest.commit():
+            raise OSError(dest.errorString())
+        page.status.setText(tr("saved")+" · "+path)
+
+    def commit(save_part=False):
+        if page.revision != revision():
+            raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
+        if save_part:
+            panel._bound_smbs_document()
+            if not getattr(panel,"_smbs_allow_auto_embed",False):
+                raise ValueError(tr("smbs_json_was_not_embedded_in_the_fcstd",
+                                    error=getattr(panel,"_smbs_auto_embed_error","FCStd")))
+            if not page.dirty:
+                page.status.setText("✓ "+panel._persist_manual_check_to_fcstd())
+                return
+        value = collect()
+        for op in value.operations:
+            if (op.stage != "PREBEND" and op.bend in panel.session.fold_state.bends
+                    and abs(op.angle-panel.session.controller.target_for(op.bend))>1e-6):
+                raise ValueError(op.id+" · "+tr("program_final"))
+        apply(panel,value)
+        if 0 < index < len(value.operations) and hasattr(panel,"operations"):
+            from .station_assignment import preview_target
+            preview_target(panel,{value.operations[index].id})
+        display(generate(panel),index)
+        message = tr("run_mesh_again_for_the_current_part_and_tooling")
+        if save_part:
+            message = panel._persist_manual_check_to_fcstd()+" · "+message
+        page.status.setText("✓ "+message)
+
+    page.refresh = refresh
+    rows.currentRowChanged.connect(select)
+    for symbol,key,delta in (("↑","move_up",-1),("↓","move_down",1)):
+        button(W,arrows,symbol,lambda d=delta:page.guard(lambda:reorder(d))).setToolTip(tr(key))
+    switch = button(W,bar,"B-Code",lambda:page.guard(toggle))
+    switch.setObjectName("BCode_switch")
+    bar.addStretch()
+    for label, fn in ((tr("refresh"),lambda: discard() and refresh()),(tr("import"),read),("↓ .bcode",lambda:save("bcode")),
+                      ("↓ .json",lambda:save("json")),(tr("apply"),commit)):
+        button(W,bar,label,lambda f=fn:page.guard(f))
+    save_part_button = button(W,bar,tr("save_to_fcstd"),lambda:page.guard(lambda:commit(True)))
+    shortcut = getattr(G,"QShortcut",None) or W.QShortcut
+    quick_save = shortcut(G.QKeySequence(G.QKeySequence.Save),page.editor)
+    quick_save.setContext(C.Qt.WidgetWithChildrenShortcut)
+    quick_save.activated.connect(lambda:page.guard(
+        lambda:commit(True) if save_part_button.isEnabled() else save("bcode")))

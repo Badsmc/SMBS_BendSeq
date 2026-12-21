@@ -451,6 +451,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             strip.addWidget(edit_controls)
             strip.addStretch()
             root.addWidget(sequence)
+            self._sequence_strip, self._program_root = sequence, root
             edit_controls.hide()
             playback_buttons = (self.reset_btn, self.prev_step_btn,
                                 self.play_btn, self.next_step_btn)
@@ -608,6 +609,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self._viewer_tabs = views
             from ..ui.program_tabs import install_pages
             self._program_pages = install_pages(self, views, QtCore, QtGui, QtWidgets)
+            from ..ui.program_window import hide_editors
+            hide_editors(self)
             def sync_strip(*_):
                 sequence.setVisible(views.currentWidget() is self._flat_view)
             views.currentChanged.connect(sync_strip)

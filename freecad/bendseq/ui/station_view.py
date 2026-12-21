@@ -8,6 +8,11 @@ def create_view(C, G, W, selected, changed):
     Item = W.QGraphicsItem
     colors = {"clamp":"#97a9be", "punch":"#efac45", "die":"#61b9aa"}
 
+    def readable(label):
+        # The operator sees positive machine X on the left. Reflect text
+        # around its own centre so it stays legible in the reflected view.
+        label.setTransform(G.QTransform(-1,0,0,1,label.boundingRect().width(),0))
+
     class Block(W.QGraphicsRectItem):
         def __init__(self, view, kind, x, width, piece=None):
             top, height = {"clamp":(-160,54), "punch":(-106,94), "die":(20,66)}[kind]
@@ -40,6 +45,7 @@ def create_view(C, G, W, selected, changed):
                 title.setScale(1.)
                 title.setPos(-title.boundingRect().width()/2, 4)
             title.setVisible(scale > .45 or bool(piece and piece.side and width > 50))
+            readable(title)
             self.title = title
 
         def describe(self):
@@ -56,7 +62,7 @@ def create_view(C, G, W, selected, changed):
             if what == Item.ItemPositionChange and self.scene():
                 x = value.x()
                 if self.view.snap and self.piece:
-                    radius = 7/max(.001,self.view.transform().m11())
+                    radius = 7/max(.001,abs(self.view.transform().m11()))
                     targets = [self.view.origin]
                     for item in self.view.blocks:
                         if item is not self and item.kind == self.kind:
@@ -71,6 +77,8 @@ def create_view(C, G, W, selected, changed):
                 self.describe()
                 if not self.piece:
                     self.title.setText(str(round(self.x(),2)))
+                    readable(self.title)
+                    self.title.setX(-self.title.boundingRect().width()*self.title.scale()/2)
                 selected(self)
                 changed(self)
             return super().itemChange(what,value)
@@ -79,6 +87,7 @@ def create_view(C, G, W, selected, changed):
         def __init__(self):
             super().__init__()
             self.setScene(W.QGraphicsScene(self))
+            self.scale(-1.,1.)
             self.setRenderHint(G.QPainter.Antialiasing)
             self.setTransformationAnchor(W.QGraphicsView.AnchorUnderMouse)
             self.setDragMode(W.QGraphicsView.ScrollHandDrag)
@@ -107,6 +116,7 @@ def create_view(C, G, W, selected, changed):
                 x = n*100
                 scene.addLine(x,181,x,196,G.QPen(G.QColor("#526882"),2))
                 label = scene.addSimpleText(str(x))
+                readable(label)
                 label.setScale(1.35)
                 label.setPos(x-label.boundingRect().width()*.675,196)
             for x in layout.clamps:
@@ -142,7 +152,7 @@ def create_view(C, G, W, selected, changed):
 
         def wheelEvent(self,event):
             factor = 1.2 if event.angleDelta().y()>0 else 1/1.2
-            if .015 < self.transform().m11()*factor < 32:
+            if .015 < abs(self.transform().m11())*factor < 32:
                 self.scale(factor,factor)
             event.accept()
 

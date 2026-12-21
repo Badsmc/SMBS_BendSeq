@@ -1,5 +1,4 @@
-"""Lazy pages share the existing MDI window and its single live session."""
-from pathlib import Path
+"""Lazy pages share a single live session with the detached program window."""
 from .localization import tr
 
 
@@ -22,7 +21,7 @@ def install_pages(panel, tabs, C, G, W):
             self.status.setTextFormat(C.Qt.PlainText)
             self.body.addWidget(self.status)
             self.editor, self.session, self.dirty = None, None, False
-            tabs.addTab(self,tr(key) if key != "B-Code" else key)
+            tabs.addTab(self,tr(key) if key != "B-Code" else tr("program_data")+" · B-Code")
             tabs.currentChanged.connect(self.enter)
 
         def reset_session(self):
@@ -59,7 +58,8 @@ def install_pages(panel, tabs, C, G, W):
                 self.editor = W.QWidget(self)
                 self.body.insertWidget(0,self.editor,1)
                 if self.kind == "B-Code":
-                    code_editor(self,panel,W,G)
+                    from .program_editor import build
+                    build(self,panel,C,G,W)
                 else:
                     from .station_editor import build
                     build(self,panel,C,G,W)
@@ -69,59 +69,3 @@ def install_pages(panel, tabs, C, G, W):
                 self.status.setText(tr("draft_program"))
 
     return Page("tool_stations"), Page("B-Code")
-
-
-def code_editor(page,panel,W,G):
-    from ..bcode import dumps, loads, to_json
-    from ..bcode.generator import generate
-    from ..bcode.interpreter import apply
-    from ..bcode.parser import LIMIT
-    layout = W.QVBoxLayout(page.editor)
-    bar = W.QHBoxLayout()
-    layout.addLayout(bar)
-    text = W.QPlainTextEdit()
-    text.setLineWrapMode(W.QPlainTextEdit.NoWrap)
-    text.setFont(G.QFontDatabase.systemFont(G.QFontDatabase.FixedFont))
-    layout.addWidget(text)
-    text.textChanged.connect(lambda:setattr(page,"dirty",True))
-
-    def revision():
-        return (tuple(panel.session.controller.operation_steps),
-                tuple(sorted((op,id(row)) for op,row in panel._operation_tools().items())),
-                tuple(sorted(panel._effective_operation_orientation_map().items())),
-                panel.backgauge_model, getattr(panel,"_program_meta",{}))
-
-    def refresh():
-        text.setPlainText(dumps(generate(panel)))
-        page.revision = revision()
-        page.dirty = False
-        page.status.setText(tr("offline_program"))
-
-    def read():
-        path = W.QFileDialog.getOpenFileName(page,"B-Code","","B-Code (*.bcode *.json *.txt)")[0]
-        if path:
-            with Path(path).open("rb") as stream:
-                text.setPlainText(dumps(loads(stream.read(LIMIT+1))))
-            page.revision = revision()
-            page.status.setText(tr("draft_program"))
-
-    def save(ext):
-        program = loads(text.toPlainText())
-        path = W.QFileDialog.getSaveFileName(page,"B-Code","BendSeq."+ext,"B-Code (*."+ext+")")[0]
-        if path:
-            if not path.lower().endswith("."+ext):
-                path += "."+ext
-            Path(path).write_text((to_json if ext=="json" else dumps)(program), encoding="utf-8")
-            page.status.setText(path)
-
-    def commit():
-        if getattr(page,"revision",None) != revision():
-            raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
-        apply(panel,loads(text.toPlainText()))
-        refresh()
-        page.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
-
-    page.refresh = refresh
-    for label, fn in ((tr("refresh"),refresh),(tr("import"),read),("↓ .bcode",lambda:save("bcode")),
-                      ("↓ .json",lambda:save("json")),(tr("apply"),commit)):
-        button(W,bar,label,lambda f=fn:page.guard(f))

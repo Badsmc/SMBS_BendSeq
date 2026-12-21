@@ -11,6 +11,8 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
     class PartLoading:
         def _release_part_results(self):
             """Drop CAD evidence and preview caches before binding another part."""
+            if getattr(self, "_program_window", None) is not None:
+                self._program_window.close()
             self._sequence_backup = None
             self._operation_checks = {}
             self._check_gauge = None
