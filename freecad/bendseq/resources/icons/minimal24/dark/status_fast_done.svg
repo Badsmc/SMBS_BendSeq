@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>status_fast_done</title><path d="M4 12 L9 17 L20 6" fill="none" stroke="#6bd6b1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>apply</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#6288AA" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#16B477" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#6288AA" stroke="#0D2137" stroke-width="3"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#16B477" stroke="#0D2137" stroke-width="3"/>
+<path d="M18 29L28 39 46 19" fill="none" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>trash</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M11 19L53 13 48 53 17 59Z" fill="#B1B1B1" stroke="#696969" stroke-width="3"/>
+<path d="M7 15L57 8V17L7 24Z" fill="#969696" stroke="#696969" stroke-width="3"/>
+<path d="M23 11V7L40 5V10M24 32L25 47M38 30L37 45" fill="none" stroke="#696969" stroke-width="4"/>
+</g>
+</svg>

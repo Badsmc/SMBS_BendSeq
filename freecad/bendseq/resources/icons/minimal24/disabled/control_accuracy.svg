@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>search</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M39,39 55,55" fill="none" stroke="#696969" stroke-width="12"/>
+<path d="M39,39 55,55" fill="none" stroke="#BABABA" stroke-width="6"/>
+<ellipse cx="25" cy="25" rx="20" ry="20" fill="#CBCBCB" stroke="#696969" stroke-width="4"/>
+<path d="M15 25Q15 16 25 15" fill="none" stroke="#E1E1E1" stroke-width="4"/>
+</g>
+</svg>

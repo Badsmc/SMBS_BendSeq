@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>flip</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M10,29.89 37,14.3 32,11.41 5,27Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M10,42.89 37,27.3 37,14.3 10,29.89Z" fill="#8B8B8B" stroke="#696969" stroke-width="2.5"/>
+<path d="M29,53.86 56,38.27 37,27.3 10,42.89Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M29,58.86 56,43.27 56,38.27 29,53.86Z" fill="#8B8B8B" stroke="#696969" stroke-width="2.5"/>
+<path d="M5,45 29,58.86 29,53.86 10,42.89 10,29.89 5,27Z" fill="#ABABAB" stroke="#696969" stroke-width="2.5"/>
+<path d="M16 19Q42 -8 52 24L59 18 58 38 38 31 43 27Q39 10 16 19Z" fill="#BABABA" stroke="#696969" stroke-width="2.6"/>
+</g>
+</svg>

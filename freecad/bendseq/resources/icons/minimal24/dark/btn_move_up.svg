@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>move_up</title><path d="M12 21 L12 4 M5 11 L12 4 L19 11" fill="none" stroke="#e7edf5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>up</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#6288AA" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#4497DB" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#6288AA" stroke="#0D2137" stroke-width="3"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#4497DB" stroke="#0D2137" stroke-width="3"/>
+<path d="M32 42V16M20 28L32 16 44 28" fill="none" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+</svg>

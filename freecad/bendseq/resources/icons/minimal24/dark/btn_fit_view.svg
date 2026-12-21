@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>fit_view</title><path d="M3 9 L3 3 L9 3 M15 3 L21 3 L21 9 M21 15 L21 21 L15 21 M9 21 L3 21 L3 15 M9 9 L9 15 L15 15 L15 9 Z" fill="none" stroke="#e7edf5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>fit</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M31,36.39 50,25.42 32,15.03 13,26Z" fill="#B1E5FF" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M31,47.39 50,36.42 50,25.42 31,36.39Z" fill="#4497DB" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M13,37 31,47.39 31,36.39 13,26Z" fill="#58B4F3" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M31,36.39 50,25.42 32,15.03 13,26Z" fill="#B1E5FF" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M31,47.39 50,36.42 50,25.42 31,36.39Z" fill="#4497DB" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M13,37 31,47.39 31,36.39 13,26Z" fill="#58B4F3" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M6 19V6H19M45 6H58V19M6 45V58H19M45 58H58V45" fill="none" stroke="#ECF5FB" stroke-width="5"/>
+</g>
+</svg>

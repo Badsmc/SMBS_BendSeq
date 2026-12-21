@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>prebend_restore_single</title><path d="M4 6 L20 6 M9 6 L9 3 L15 3 L15 6 M6 6 L7 21 L17 21 L18 6 M10 10 L10 17 M14 10 L14 17" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>single</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M10,29.89 37,14.3 32,11.41 5,27Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M10,42.89 37,27.3 37,14.3 10,29.89Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M29,53.86 56,38.27 37,27.3 10,42.89Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M29,58.86 56,43.27 56,38.27 29,53.86Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M5,45 29,58.86 29,53.86 10,42.89 10,29.89 5,27Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+</g>
+</svg>

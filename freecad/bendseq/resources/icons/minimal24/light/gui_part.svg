@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>part</title><path d="M3 5H13L21 13V20H3Z M13 5V13H21" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Активация детали</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M10,23.89 40,6.57 35,3.68 5,21Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M10,40.89 40,23.57 40,6.57 10,23.89Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M28,51.28 58,33.96 40,23.57 10,40.89Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M28,56.28 58,38.96 58,33.96 28,51.28Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M5,43 28,56.28 28,51.28 10,40.89 10,23.89 5,21Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<ellipse cx="24" cy="25" rx="3.2" ry="3.8" fill="#16324A" stroke="#16324A" stroke-width="1"/>
+<ellipse cx="47" cy="45" rx="13.4" ry="13.4" fill="#16B477" stroke="#16324A" stroke-width="2.7"/>
+<path d="M40,45 45,50 54,40" fill="none" stroke="#FFFFFF" stroke-width="4.4"/>
+</g>
+</svg>

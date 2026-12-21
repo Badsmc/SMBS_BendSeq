@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Симуляция</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M29,50.86 53,37 29,23.14 5,37Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M29,59.86 53,46 53,37 29,50.86Z" fill="#868686" stroke="#696969" stroke-width="2.5"/>
+<path d="M5,46 29,59.86 29,50.86 5,37Z" fill="#A6A6A6" stroke="#696969" stroke-width="2.5"/>
+<path d="M29,45.86 53,32 29,18.14 5,32Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M29,49.86 53,36 53,32 29,45.86Z" fill="#8B8B8B" stroke="#696969" stroke-width="2.5"/>
+<path d="M5,36 29,49.86 29,45.86 5,32Z" fill="#ABABAB" stroke="#696969" stroke-width="2.5"/>
+<path d="M24,29.08 48,15.23 34,7.14 10,21Z" fill="#D2D2D2" stroke="#696969" stroke-width="2.5"/>
+<path d="M24,33.28 48,19.43 48,15.23 24,29.08Z" fill="#A1A1A1" stroke="#696969" stroke-width="2.5"/>
+<path d="M10,25.2 17,35.04 24,33.28 24,29.08 10,21Z" fill="#BABABA" stroke="#696969" stroke-width="2.5"/>
+<path d="M26,27.39 50,13.54 32,3.14 8,17Z" fill="#DBDBDB" stroke="#696969" stroke-width="2.5"/>
+<path d="M26,30.39 50,16.54 50,13.54 26,27.39Z" fill="#9A9A9A" stroke="#696969" stroke-width="2.5"/>
+<path d="M8,20 26,30.39 26,27.39 8,17Z" fill="#BFBFBF" stroke="#696969" stroke-width="2.5"/>
+<ellipse cx="47" cy="45" rx="14" ry="14" fill="#989898" stroke="#696969" stroke-width="2.7"/>
+<path d="M43 37L55 45 43 53Z" fill="#E1E1E1" stroke="#E1E1E1" stroke-width="1.6"/>
+</g>
+</svg>

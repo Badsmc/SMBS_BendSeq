@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>gauge_inspect</title><path d="M2 12 C8.6667 3.3333 15.3333 3.3333 22 12 C15.3333 20.6666 8.6667 20.6666 2 12 Z M12 9 C10.3432 9 9 10.3431 9 12 C9 13.6568 10.3432 15 12 15 C13.6568 15 15 13.6568 15 12 C15 10.3431 13.6568 9 12 9 Z" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>search</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M39,39 55,55" fill="none" stroke="#16324A" stroke-width="12"/>
+<path d="M39,39 55,55" fill="none" stroke="#FFAF38" stroke-width="6"/>
+<ellipse cx="25" cy="25" rx="20" ry="20" fill="#B1E5FF" stroke="#16324A" stroke-width="4"/>
+<path d="M15 25Q15 16 25 15" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+</g>
+</svg>

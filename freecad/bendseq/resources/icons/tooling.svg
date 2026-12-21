@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>library</title><path d="M3 5H21V20H3Z M3 12H21 M7 5V12 M12 5V12 M17 5V12 M8 16H16" fill="none" stroke="#808b99" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Оснастка</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M9.2,36 38.2,19.26 33,16.26 4,33Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M17,46.51 46,29.76 38.2,19.26 9.2,36Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M24.8,45.01 53.8,28.27 46,29.76 17,46.51Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M30,48.01 59,31.27 53.8,28.27 24.8,45.01Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M30,60.01 59,43.27 59,31.27 30,48.01Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M4,45 30,60.01 30,48.01 24.8,45.01 17,46.51 9.2,36 4,33Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M24,26.08 49,11.65 35,3.57 10,18Z" fill="#FFE2A1" stroke="#16324A" stroke-width="2.5"/>
+<path d="M24,32.28 49,17.85 49,11.65 24,26.08Z" fill="#E17A1F" stroke="#16324A" stroke-width="2.5"/>
+<path d="M10,24.2 17,34.04 24,32.28 24,26.08 10,18Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.5"/>
+</g>
+</svg>

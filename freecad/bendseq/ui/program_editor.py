@@ -204,15 +204,23 @@ def build(page, panel, C, G, W):
 
     page.refresh = refresh
     rows.currentRowChanged.connect(select)
-    for symbol,key,delta in (("↑","move_up",-1),("↓","move_down",1)):
-        button(W,arrows,symbol,lambda d=delta:page.guard(lambda:reorder(d))).setToolTip(tr(key))
-    switch = button(W,bar,"B-Code",lambda:page.guard(toggle))
+    for key, delta in (("move_up", -1), ("move_down", 1)):
+        arrow = button(W, arrows, "", lambda d=delta:page.guard(lambda:reorder(d)), f"btn_{key}.svg")
+        arrow.setToolTip(tr(key))
+        arrow.setAccessibleName(tr(key))
+    switch = button(W, bar, "B-Code", lambda:page.guard(toggle), "btn_program.svg")
     switch.setObjectName("BCode_switch")
     bar.addStretch()
-    for label, fn in ((tr("refresh"),lambda: discard() and refresh()),(tr("import"),read),("↓ .bcode",lambda:save("bcode")),
-                      ("↓ .json",lambda:save("json")),(tr("apply"),commit)):
-        button(W,bar,label,lambda f=fn:page.guard(f))
-    save_part_button = button(W,bar,tr("save_to_fcstd"),lambda:page.guard(lambda:commit(True)))
+    for label, fn, icon in (
+        (tr("refresh"), lambda: discard() and refresh(), "btn_catalog_refresh.svg"),
+        (tr("import"), read, "btn_catalog_json_load.svg"),
+        (".bcode", lambda:save("bcode"), "btn_save_bend_template.svg"),
+        (".json", lambda:save("json"), "btn_save_bend_template.svg"),
+        (tr("apply"), commit, "btn_apply.svg"),
+    ):
+        button(W, bar, label, lambda f=fn:page.guard(f), icon)
+    save_part_button = button(W, bar, tr("save_to_fcstd"), lambda:page.guard(lambda:commit(True)),
+                              "btn_save_fcstd.svg")
     shortcut = getattr(G,"QShortcut",None) or W.QShortcut
     quick_save = shortcut(G.QKeySequence(G.QKeySequence.Save),page.editor)
     quick_save.setContext(C.Qt.WidgetWithChildrenShortcut)

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>stationx</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M47,17.61 58,11.26 46,4.33 35,10.68Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M47,33.61 58,27.26 58,11.26 47,17.61Z" fill="#868686" stroke="#696969" stroke-width="2.5"/>
+<path d="M35,26.68 47,33.61 47,17.61 35,10.68Z" fill="#A6A6A6" stroke="#696969" stroke-width="2.5"/>
+<path d="M32,26.27 43,19.92 31,12.99 20,19.34Z" fill="#DBDBDB" stroke="#696969" stroke-width="2.5"/>
+<path d="M32,42.27 43,35.92 43,19.92 32,26.27Z" fill="#9A9A9A" stroke="#696969" stroke-width="2.5"/>
+<path d="M20,35.34 32,42.27 32,26.27 20,19.34Z" fill="#BFBFBF" stroke="#696969" stroke-width="2.5"/>
+<path d="M17,34.93 28,28.58 16,21.65 5,28Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M17,50.93 28,44.58 28,28.58 17,34.93Z" fill="#8B8B8B" stroke="#696969" stroke-width="2.5"/>
+<path d="M5,44 17,50.93 17,34.93 5,28Z" fill="#ABABAB" stroke="#696969" stroke-width="2.5"/>
+<path d="M19 54L58 31M19 49L19 59M58 26L58 36" fill="none" stroke="#696969" stroke-width="3.4"/>
+<ellipse cx="46" cy="45" rx="14.4" ry="14.4" fill="#969696" stroke="#696969" stroke-width="2.7"/>
+<path d="M40 39L52 51M40 51L52 39" fill="none" stroke="#E1E1E1" stroke-width="4.2"/>
+</g>
+</svg>

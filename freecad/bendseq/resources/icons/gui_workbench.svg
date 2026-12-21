@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32" role="img"><title>BendSeq — press brake</title><path d="M4 4H28V8H4Z" fill="#718096"/><path d="M11 8H21V12L16 19L11 12Z" fill="#718096" stroke="#34465a" stroke-width="0.7" stroke-linejoin="round"/><path d="M4 20H10L16 26L22 20H28V29H4Z" fill="#247da8" stroke="#145b81" stroke-width="0.8" stroke-linejoin="round"/><path d="M4 15L16 22L28 15" fill="none" stroke="#e79b37" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<title>press</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M8.8,36.77 39.8,18.87 35,16.1 4,34Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M16,46.93 47,29.03 39.8,18.87 8.8,36.77Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M23.2,45.09 54.2,27.19 47,29.03 16,46.93Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M28,47.86 59,29.96 54.2,27.19 23.2,45.09Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M28,59.86 59,41.96 59,29.96 28,47.86Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M4,46 28,59.86 28,47.86 23.2,45.09 16,46.93 8.8,36.77 4,34Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M23,30.08 54,12.19 40,4.1 9,22Z" fill="#FFE2A1" stroke="#16324A" stroke-width="2.5"/>
+<path d="M23,33.28 54,15.39 54,12.19 23,30.08Z" fill="#E17A1F" stroke="#16324A" stroke-width="2.5"/>
+<path d="M9,25.2 16,35.04 23,33.28 23,30.08 9,22Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.5"/>
+<path d="M25,27.97 48,14.69 29,3.72 6,17Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M25,30.97 48,17.69 48,14.69 25,27.97Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M6,20 25,30.97 25,27.97 6,17Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.5"/>
+</g>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>punches</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M51,20.03 60,14.83 47,7.33 38,12.52Z" fill="#C9C9C9" stroke="#696969" stroke-width="2.5"/>
+<path d="M51,34.23 60,29.03 60,14.83 51,20.03Z" fill="#8C8C8C" stroke="#696969" stroke-width="2.5"/>
+<path d="M38,26.72 44.5,36.28 51,34.23 51,20.03 38,12.52Z" fill="#ABABAB" stroke="#696969" stroke-width="2.5"/>
+<path d="M35,29.27 44,24.07 31,16.57 22,21.76Z" fill="#D2D2D2" stroke="#696969" stroke-width="2.5"/>
+<path d="M35,43.47 44,38.27 44,24.07 35,29.27Z" fill="#A1A1A1" stroke="#696969" stroke-width="2.5"/>
+<path d="M22,35.96 28.5,45.52 35,43.47 35,29.27 22,21.76Z" fill="#BABABA" stroke="#696969" stroke-width="2.5"/>
+<path d="M19,38.51 28,33.31 15,25.8 6,31Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M19,52.71 28,47.51 28,33.31 19,38.51Z" fill="#8B8B8B" stroke="#696969" stroke-width="2.5"/>
+<path d="M6,45.2 12.5,54.75 19,52.71 19,38.51 6,31Z" fill="#ABABAB" stroke="#696969" stroke-width="2.5"/>
+</g>
+</svg>

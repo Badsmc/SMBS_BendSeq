@@ -204,11 +204,11 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                     labels.setToolTip(col, labels.text(col))
             for col, title in ((0, "№"), (5, "F"), (6, "S")):
                 labels.setText(col, title)
-            from ..icon_theme import icon_path
-            for col, name in ((9, "btn_prebend_add.svg"), (10, "btn_tool_layout.svg")):
+            from ..icon_theme import action_icon
+            for col, name in ((9, "btn_prebend_add.svg"), (10, "btn_tooling.svg")):
                 labels.setData(col, QtCore.Qt.AccessibleTextRole, labels.text(col))
                 labels.setText(col, "")
-                labels.setIcon(col, QtGui.QIcon(str(icon_path(name))))
+                labels.setIcon(col, action_icon(name))
             self._fit_columns()
 
         def resizeEvent(self, event):

@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>generator_dxf_export</title><path d="M3 4 L12 4 M3 4 L3 20 L21 20 L21 11 M16 14 L16 3 M11 8 L16 3 L21 8" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>sheetout</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M31,48.59 59,32.42 32,16.83 4,33Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M31,53.59 59,37.42 59,32.42 31,48.59Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M4,38 31,53.59 31,48.59 4,33Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M19,25 24,28" fill="none" stroke="#16324A" stroke-width="2.8"/>
+<path d="M29,31 34,34" fill="none" stroke="#16324A" stroke-width="2.8"/>
+<path d="M39,37 43,39.3" fill="none" stroke="#16324A" stroke-width="2.8"/>
+<ellipse cx="18" cy="33" rx="3.8" ry="2.1" fill="#16324A" stroke="#16324A" stroke-width="1"/>
+<ellipse cx="46" cy="45" rx="14.4" ry="14.4" fill="#2878BF" stroke="#16324A" stroke-width="2.7"/>
+<path d="M46 53V37M39 44L46 37 53 44" fill="none" stroke="#FFFFFF" stroke-width="4.2"/>
+</g>
+</svg>

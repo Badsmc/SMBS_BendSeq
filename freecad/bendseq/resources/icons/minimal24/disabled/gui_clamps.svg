@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Зажимы</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M20,35.51 32,28.58 19,21.07 7,28Z" fill="#DBDBDB" stroke="#696969" stroke-width="2.5"/>
+<path d="M20,57.51 32,50.58 32,28.58 20,35.51Z" fill="#9A9A9A" stroke="#696969" stroke-width="2.5"/>
+<path d="M7,50 20,57.51 20,35.51 7,28Z" fill="#BFBFBF" stroke="#696969" stroke-width="2.5"/>
+<path d="M20,51.51 32,44.58 19,37.07 7,44Z" fill="#D2D2D2" stroke="#696969" stroke-width="2.2"/>
+<path d="M20,57.51 32,50.58 32,44.58 20,51.51Z" fill="#A1A1A1" stroke="#696969" stroke-width="2.2"/>
+<path d="M7,50 20,57.51 20,51.51 7,44Z" fill="#BABABA" stroke="#696969" stroke-width="2.2"/>
+<ellipse cx="13.5" cy="40" rx="2.5" ry="3" fill="#696969" stroke="#696969" stroke-width="1"/>
+<path d="M45,21.07 57,14.14 44,6.64 32,13.57Z" fill="#DBDBDB" stroke="#696969" stroke-width="2.5"/>
+<path d="M45,43.07 57,36.14 57,14.14 45,21.07Z" fill="#9A9A9A" stroke="#696969" stroke-width="2.5"/>
+<path d="M32,35.57 45,43.07 45,21.07 32,13.57Z" fill="#BFBFBF" stroke="#696969" stroke-width="2.5"/>
+<path d="M45,37.07 57,30.14 44,22.64 32,29.57Z" fill="#D2D2D2" stroke="#696969" stroke-width="2.2"/>
+<path d="M45,43.07 57,36.14 57,30.14 45,37.07Z" fill="#A1A1A1" stroke="#696969" stroke-width="2.2"/>
+<path d="M32,35.57 45,43.07 45,37.07 32,29.57Z" fill="#BABABA" stroke="#696969" stroke-width="2.2"/>
+<ellipse cx="38.5" cy="25.57" rx="2.5" ry="3" fill="#696969" stroke="#696969" stroke-width="1"/>
+<path d="M21,33.24 57,12.45 41,3.22 5,24Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M21,40.24 57,19.45 57,12.45 21,33.24Z" fill="#868686" stroke="#696969" stroke-width="2.5"/>
+<path d="M5,31 21,40.24 21,33.24 5,24Z" fill="#A6A6A6" stroke="#696969" stroke-width="2.5"/>
+</g>
+</svg>

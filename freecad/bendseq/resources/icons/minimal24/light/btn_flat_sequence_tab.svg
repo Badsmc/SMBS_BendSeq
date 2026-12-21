@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>flat_sequence_tab</title><path d="M8 5 L21 5 M8 12 L21 12 M8 19 L21 19 M3 5 L4 5 M3 12 L4 12 M3 19 L4 19" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Порядок гибов</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M30,46.01 60,28.69 34,13.68 4,31Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M30,51.01 60,33.69 60,28.69 30,46.01Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M4,36 30,51.01 30,46.01 4,31Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M14,25.23 40,40.24" fill="none" stroke="#276EA4" stroke-width="3"/>
+<path d="M25,18.88 51,33.89" fill="none" stroke="#16324A" stroke-width="3"/>
+<path d="M33 25L60 39 48 42 57 54 49 59 41 46 34 56Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.7"/>
+</g>
+</svg>

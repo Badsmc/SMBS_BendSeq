@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>sequence_checks</title><path d="M4 12 L9 17 L20 6" fill="none" stroke="#e7edf5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>verified</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M30,46.01 60,28.69 34,13.68 4,31Z" fill="#B1E5FF" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M30,51.01 60,33.69 60,28.69 30,46.01Z" fill="#4497DB" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M4,36 30,51.01 30,46.01 4,31Z" fill="#58B4F3" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="47" cy="45" rx="13.4" ry="13.4" fill="#16B477" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M30,46.01 60,28.69 34,13.68 4,31Z" fill="#B1E5FF" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M30,51.01 60,33.69 60,28.69 30,46.01Z" fill="#4497DB" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M4,36 30,51.01 30,46.01 4,31Z" fill="#58B4F3" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M14,25.23 40,40.24" fill="none" stroke="#276EA4" stroke-width="3"/>
+<path d="M25,18.88 51,33.89" fill="none" stroke="#0D2137" stroke-width="3"/>
+<ellipse cx="47" cy="45" rx="13.4" ry="13.4" fill="#16B477" stroke="#0D2137" stroke-width="2.7"/>
+<path d="M40,45 45,50 54,40" fill="none" stroke="#FFFFFF" stroke-width="4.4"/>
+</g>
+</svg>

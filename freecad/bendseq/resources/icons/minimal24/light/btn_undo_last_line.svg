@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>undo_last_line</title><path d="M4 10 L15 10 C18.3137 10 21 12.6863 21 16 C21 19.3137 18.3137 22 15 22 M4 10 L10 4 M4 10 L10 16" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>back</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#476584" stroke="#16324A" stroke-width="3"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#2878BF" stroke="#16324A" stroke-width="3"/>
+<path d="M41 39V26H20M29 17L20 26 29 35" fill="none" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+</svg>

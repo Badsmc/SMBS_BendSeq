@@ -113,7 +113,7 @@ class VirtualClampsCommand(ToolingSettingsCommand):
 
 class ToolLayoutCommand(ToolingSettingsCommand):
     label = "calculate_tool_layout"
-    icon = "btn_tool_layout.svg"
+    icon = "btn_station_layout.svg"
     action = "layout"
 
     def IsActive(self):

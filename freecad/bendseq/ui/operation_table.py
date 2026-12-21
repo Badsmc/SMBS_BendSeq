@@ -246,7 +246,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     if tool_btn is None:
                         tool_btn = ToolingButton(self.operations)
                         tool_btn.setObjectName("SMBS_OperationTooling")
-                        set_action_icon(tool_btn, "btn_tool_layout.svg", compact=True)
+                        set_action_icon(tool_btn, "btn_tooling.svg", compact=True)
                         tool_btn.clicked.connect(self._operation_tool_button_clicked)
                         self.operations.setItemWidget(item, 10, tool_btn)
                     tool_btn.setProperty("operationId", op.operation_id)

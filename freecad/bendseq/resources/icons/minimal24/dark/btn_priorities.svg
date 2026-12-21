@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <title>Tooling priorities</title>
-  <path fill="none" stroke="#e7edf5" stroke-width="1.9" stroke-linecap="round"
-        d="M3 5h3m5 0h10M3 12h10m5 0h3M3 19h5m5 0h8M6 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M13 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 19a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Приоритеты</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M32,45.74 61,29 32,12.26 3,29Z" fill="#ECF5FB" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M32,52.74 61,36 61,29 32,45.74Z" fill="#82A4C3" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M3,36 32,52.74 32,45.74 3,29Z" fill="#AEC7DD" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="18" cy="26.11" rx="5.6" ry="4.7" fill="#58B4F3" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="39.5" cy="24.67" rx="5.6" ry="4.7" fill="#FFAF38" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="35" cy="38.24" rx="5.6" ry="4.7" fill="#39CEBC" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M32,45.74 61,29 32,12.26 3,29Z" fill="#ECF5FB" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M32,52.74 61,36 61,29 32,45.74Z" fill="#82A4C3" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M3,36 32,52.74 32,45.74 3,29Z" fill="#AEC7DD" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M12,29.58 33,17.45" fill="none" stroke="#0D2137" stroke-width="3.8"/>
+<ellipse cx="18" cy="26.11" rx="5.6" ry="4.7" fill="#58B4F3" stroke="#0D2137" stroke-width="2.4"/>
+<path d="M21.5,35.06 42.5,22.94" fill="none" stroke="#0D2137" stroke-width="3.8"/>
+<ellipse cx="39.5" cy="24.67" rx="5.6" ry="4.7" fill="#FFAF38" stroke="#0D2137" stroke-width="2.4"/>
+<path d="M31,40.55 52,28.42" fill="none" stroke="#0D2137" stroke-width="3.8"/>
+<ellipse cx="35" cy="38.24" rx="5.6" ry="4.7" fill="#39CEBC" stroke="#0D2137" stroke-width="2.4"/>
+</g>
 </svg>

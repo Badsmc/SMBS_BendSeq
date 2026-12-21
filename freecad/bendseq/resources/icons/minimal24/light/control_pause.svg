@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>pause</title><path d="M7 4H10V20H7Z M14 4H17V20H14Z" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>pause</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#476584" stroke="#16324A" stroke-width="3"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#FFAF38" stroke="#16324A" stroke-width="3"/>
+<path d="M25 18V40M39 18V40" fill="none" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+</svg>

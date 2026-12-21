@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>tool_generate</title><path d="M3 4 L21 4 M6 4 L6 8 M18 4 L18 8 M9 7 L15 7 L12 13 L9 7 Z M3 17 L8 17 L12 21 L16 17 L21 17" fill="none" stroke="#e7edf5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>die+</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M10.2,28 37.2,12.41 32,9.41 5,25Z" fill="#B1E5FF" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M18,42.01 45,26.42 37.2,12.41 10.2,28Z" fill="#B1E5FF" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M31,40.01 58,24.42 52.8,21.42 25.8,37.01Z" fill="#B1E5FF" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M31,59.01 58,43.42 58,24.42 31,40.01Z" fill="#4497DB" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M5,44 31,59.01 31,40.01 25.8,37.01 18,42.01 10.2,28 5,25Z" fill="#58B4F3" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="46" cy="45" rx="14.4" ry="14.4" fill="#16B477" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M10.2,28 37.2,12.41 32,9.41 5,25Z" fill="#B1E5FF" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M18,42.01 45,26.42 37.2,12.41 10.2,28Z" fill="#B1E5FF" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M31,40.01 58,24.42 52.8,21.42 25.8,37.01Z" fill="#B1E5FF" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M31,59.01 58,43.42 58,24.42 31,40.01Z" fill="#4497DB" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M5,44 31,59.01 31,40.01 25.8,37.01 18,42.01 10.2,28 5,25Z" fill="#58B4F3" stroke="#0D2137" stroke-width="2.5"/>
+<ellipse cx="46" cy="45" rx="14.4" ry="14.4" fill="#16B477" stroke="#0D2137" stroke-width="2.7"/>
+<path d="M39 45H53M46 38V52" fill="none" stroke="#FFFFFF" stroke-width="4.2"/>
+</g>
+</svg>

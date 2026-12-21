@@ -1,5 +1,6 @@
 """A modeless top-level window borrowing the live views and sequence controls."""
 from .localization import tr
+from ..icon_theme import action_icon, set_action_icon
 
 
 def hide_editors(panel):
@@ -27,6 +28,7 @@ def _make_window(panel, C, W):
     tabs, strip, root = panel._viewer_tabs, panel._sequence_strip, panel._program_root
     index = root.indexOf(strip)
     reopen = W.QPushButton(tr("bend_program")+" ↗", panel)
+    set_action_icon(reopen, "btn_program.svg")
     root.insertWidget(index, reopen)
     reopen.hide()
 
@@ -34,6 +36,7 @@ def _make_window(panel, C, W):
         def __init__(self):
             super().__init__(panel, C.Qt.Window)
             self.setObjectName("BendSeq_ProgramWindow")
+            self.setWindowIcon(action_icon("btn_program.svg"))
             self.body = W.QVBoxLayout(self)
             self.body.setContentsMargins(8,8,8,8)
             self.resize(1140,740)
@@ -44,7 +47,7 @@ def _make_window(panel, C, W):
             self.body.addWidget(tabs,1)
             for page in panel._program_pages:
                 if tabs.indexOf(page) < 0:
-                    tabs.addTab(page,page.tab_title)
+                    tabs.addTab(page, page.tab_icon, page.tab_title)
             target = getattr(self,"previous",None)
             tabs.setCurrentWidget(target if target is not None and target.session is panel.session
                                   else panel._flat_view)

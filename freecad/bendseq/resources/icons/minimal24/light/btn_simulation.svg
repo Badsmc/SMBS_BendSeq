@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>simulation</title><path d="M8 4 L20 12 L8 20 L8 4 Z" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Симуляция</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M29,50.86 53,37 29,23.14 5,37Z" fill="#CBDCEB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M29,59.86 53,46 53,37 29,50.86Z" fill="#476584" stroke="#16324A" stroke-width="2.5"/>
+<path d="M5,46 29,59.86 29,50.86 5,37Z" fill="#7F9DB6" stroke="#16324A" stroke-width="2.5"/>
+<path d="M29,45.86 53,32 29,18.14 5,32Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M29,49.86 53,36 53,32 29,45.86Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M5,36 29,49.86 29,45.86 5,32Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M24,29.08 48,15.23 34,7.14 10,21Z" fill="#FFE2A1" stroke="#16324A" stroke-width="2.5"/>
+<path d="M24,33.28 48,19.43 48,15.23 24,29.08Z" fill="#E17A1F" stroke="#16324A" stroke-width="2.5"/>
+<path d="M10,25.2 17,35.04 24,33.28 24,29.08 10,21Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.5"/>
+<path d="M26,27.39 50,13.54 32,3.14 8,17Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M26,30.39 50,16.54 50,13.54 26,27.39Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M8,20 26,30.39 26,27.39 8,17Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.5"/>
+<ellipse cx="47" cy="45" rx="14" ry="14" fill="#16B477" stroke="#16324A" stroke-width="2.7"/>
+<path d="M43 37L55 45 43 53Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.6"/>
+</g>
+</svg>

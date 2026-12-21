@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>FAST</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M10,26.89 41,8.99 36,6.1 5,24Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M10,41.89 41,23.99 41,8.99 10,26.89Z" fill="#8B8B8B" stroke="#696969" stroke-width="2.5"/>
+<path d="M25,50.55 56,32.65 41,23.99 10,41.89Z" fill="#CBCBCB" stroke="#696969" stroke-width="2.5"/>
+<path d="M25,56.55 56,38.65 56,32.65 25,50.55Z" fill="#8B8B8B" stroke="#696969" stroke-width="2.5"/>
+<path d="M5,45 25,56.55 25,50.55 10,41.89 10,26.89 5,24Z" fill="#ABABAB" stroke="#696969" stroke-width="2.5"/>
+<path d="M40 5L20 35H34L29 59 57 23H42L51 5Z" fill="#C5C5C5" stroke="#696969" stroke-width="2.8"/>
+</g>
+</svg>

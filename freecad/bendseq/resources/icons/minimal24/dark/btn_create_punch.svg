@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>tool_generate</title><path d="M3 4 L21 4 M6 4 L6 8 M18 4 L18 8 M9 7 L15 7 L12 13 L9 7 Z M3 17 L8 17 L12 21 L16 17 L21 17" fill="none" stroke="#e7edf5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>punch+</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M27,34.55 56,17.8 36,6.26 7,23Z" fill="#FFE2A1" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M27,48.75 56,32 56,17.8 27,34.55Z" fill="#ED9130" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M7,37.2 17,48.77 27,48.75 27,34.55 7,23Z" fill="#FFAF38" stroke="#A6BAD0" stroke-width="4.1"/>
+<ellipse cx="46" cy="45" rx="14.4" ry="14.4" fill="#16B477" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M27,34.55 56,17.8 36,6.26 7,23Z" fill="#FFE2A1" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M27,48.75 56,32 56,17.8 27,34.55Z" fill="#ED9130" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M7,37.2 17,48.77 27,48.75 27,34.55 7,23Z" fill="#FFAF38" stroke="#0D2137" stroke-width="2.5"/>
+<ellipse cx="46" cy="45" rx="14.4" ry="14.4" fill="#16B477" stroke="#0D2137" stroke-width="2.7"/>
+<path d="M39 45H53M46 38V52" fill="none" stroke="#FFFFFF" stroke-width="4.2"/>
+</g>
+</svg>

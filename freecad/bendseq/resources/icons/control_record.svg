@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>record</title><path d="M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4" fill="none" stroke="#808b99" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>idle</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#476584" stroke="#16324A" stroke-width="3"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#7F9DB6" stroke="#16324A" stroke-width="3"/>
+<ellipse cx="20" cy="29" rx="3.8" ry="3.8" fill="#FFFFFF" stroke="none" stroke-width="2.6"/>
+<ellipse cx="32" cy="29" rx="3.8" ry="3.8" fill="#FFFFFF" stroke="none" stroke-width="2.6"/>
+<ellipse cx="44" cy="29" rx="3.8" ry="3.8" fill="#FFFFFF" stroke="none" stroke-width="2.6"/>
+</g>
+</svg>

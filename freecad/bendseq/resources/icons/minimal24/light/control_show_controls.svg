@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>show_controls</title><path d="M2 12 C8.6667 3.3333 15.3333 3.3333 22 12 C15.3333 20.6666 8.6667 20.6666 2 12 Z M12 9 C10.3432 9 9 10.3431 9 12 C9 13.6568 10.3432 15 12 15 C13.6568 15 15 13.6568 15 12 C15 10.3431 13.6568 9 12 9 Z" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Приоритеты</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M32,45.74 61,29 32,12.26 3,29Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M32,52.74 61,36 61,29 32,45.74Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M3,36 32,52.74 32,45.74 3,29Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.5"/>
+<path d="M12,29.58 33,17.45" fill="none" stroke="#16324A" stroke-width="3.8"/>
+<ellipse cx="18" cy="26.11" rx="5.6" ry="4.7" fill="#58B4F3" stroke="#16324A" stroke-width="2.4"/>
+<path d="M21.5,35.06 42.5,22.94" fill="none" stroke="#16324A" stroke-width="3.8"/>
+<ellipse cx="39.5" cy="24.67" rx="5.6" ry="4.7" fill="#FFAF38" stroke="#16324A" stroke-width="2.4"/>
+<path d="M31,40.55 52,28.42" fill="none" stroke="#16324A" stroke-width="3.8"/>
+<ellipse cx="35" cy="38.24" rx="5.6" ry="4.7" fill="#39CEBC" stroke="#16324A" stroke-width="2.4"/>
+</g>
+</svg>

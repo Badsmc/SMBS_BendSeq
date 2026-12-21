@@ -1,4 +1,4 @@
-"""Minimal 24px icons, with the original FreeCAD resources as fallback.
+"""Isometric SVG icons, with the original FreeCAD resources as fallback.
 
 This module has no mandatory Qt import; paths work during Workbench discovery.
 """
@@ -47,17 +47,29 @@ def _svg_path(minimal, original, theme, name):
     return selected if selected.is_file() else original / name
 
 
+def action_icon(filename):
+    """Give Qt both SVG modes. Changing enabled state needs no signal or timer."""
+    from PySide import QtCore, QtGui
+    asset = icon_path(filename)
+    if not asset.is_file():
+        raise FileNotFoundError("BendSeq icon missing: " + str(asset))
+    icon = QtGui.QIcon(str(asset))
+    disabled = _MINIMAL / "disabled" / asset.name
+    if disabled.is_file():
+        # Both bindings accept positional mode and state, including checked buttons.
+        for state in (QtGui.QIcon.Off, QtGui.QIcon.On):
+            icon.addFile(str(disabled), QtCore.QSize(), QtGui.QIcon.Disabled, state)
+    return icon
+
+
 def set_action_icon(action, filename, *, compact=False):
     """Bind an editable SVG to an existing Qt action or button.
 
     Do not change signal connections, enablement or widget ownership.
     Qt's native style determines icon dimensions.
     """
-    from PySide import QtCore, QtGui
-    asset = icon_path(filename)
-    if not asset.is_file():
-        raise FileNotFoundError("BendSeq icon missing: " + str(asset))
-    action.setIcon(QtGui.QIcon(str(asset)))
+    action.setIcon(action_icon(filename))
     if compact and hasattr(action, "setToolButtonStyle"):
+        from PySide import QtCore
         action.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
     return action

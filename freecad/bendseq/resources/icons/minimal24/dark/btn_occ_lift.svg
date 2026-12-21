@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>occ_lift</title><path d="M3 18 L21 18 M6 14 L18 14 M12 12 L12 3 M7 8 L12 3 L17 8" fill="none" stroke="#e7edf5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>lift</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M10,29.89 37,14.3 32,11.41 5,27Z" fill="#B1E5FF" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M10,42.89 37,27.3 37,14.3 10,29.89Z" fill="#4497DB" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M29,53.86 56,38.27 37,27.3 10,42.89Z" fill="#B1E5FF" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M29,58.86 56,43.27 56,38.27 29,53.86Z" fill="#4497DB" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M5,45 29,58.86 29,53.86 10,42.89 10,29.89 5,27Z" fill="#58B4F3" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M32 20L46 5 60 20H52V38H40V20Z" fill="#16B477" stroke="#A6BAD0" stroke-width="4.1"/>
+<path d="M10,29.89 37,14.3 32,11.41 5,27Z" fill="#B1E5FF" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M10,42.89 37,27.3 37,14.3 10,29.89Z" fill="#4497DB" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M29,53.86 56,38.27 37,27.3 10,42.89Z" fill="#B1E5FF" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M29,58.86 56,43.27 56,38.27 29,53.86Z" fill="#4497DB" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M5,45 29,58.86 29,53.86 10,42.89 10,29.89 5,27Z" fill="#58B4F3" stroke="#0D2137" stroke-width="2.5"/>
+<path d="M32 20L46 5 60 20H52V38H40V20Z" fill="#16B477" stroke="#0D2137" stroke-width="2.6"/>
+</g>
+</svg>

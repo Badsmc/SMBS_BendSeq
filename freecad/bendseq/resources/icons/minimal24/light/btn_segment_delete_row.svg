@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>segment_delete_row</title><path d="M4 6 L20 6 M9 6 L9 3 L15 3 L15 6 M6 6 L7 21 L17 21 L18 6 M10 10 L10 17 M14 10 L14 17" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>trash</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M11 19L53 13 48 53 17 59Z" fill="#FF8878" stroke="#16324A" stroke-width="3"/>
+<path d="M7 15L57 8V17L7 24Z" fill="#F34845" stroke="#16324A" stroke-width="3"/>
+<path d="M23 11V7L40 5V10M24 32L25 47M38 30L37 45" fill="none" stroke="#16324A" stroke-width="4"/>
+</g>
+</svg>

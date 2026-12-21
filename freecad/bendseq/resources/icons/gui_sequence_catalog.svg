@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>list</title><path d="M8 5H21 M8 12H21 M8 19H21 M3 5H4 M3 12H4 M3 19H4" fill="none" stroke="#808b99" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>order</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M8,9 38,3 53,14 53,53 8,61Z" fill="#F5FBFF" stroke="#16324A" stroke-width="3"/>
+<path d="M38,3 38,17 53,14Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.4"/>
+<ellipse cx="18" cy="21" rx="4" ry="4" fill="#58B4F3" stroke="#16324A" stroke-width="2"/>
+<path d="M28,19 44,16" fill="none" stroke="#16324A" stroke-width="3.5"/>
+<ellipse cx="18" cy="33" rx="4" ry="4" fill="#FFAF38" stroke="#16324A" stroke-width="2"/>
+<path d="M28,31 44,28" fill="none" stroke="#16324A" stroke-width="3.5"/>
+<ellipse cx="18" cy="45" rx="4" ry="4" fill="#39CEBC" stroke="#16324A" stroke-width="2"/>
+<path d="M28,43 44,40" fill="none" stroke="#16324A" stroke-width="3.5"/>
+</g>
+</svg>

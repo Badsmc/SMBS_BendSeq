@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>simulation_tool_library</title><path d="M3 5 L3 20 L21 20 L21 5 Z M3 12 L21 12 M7 5 L7 12 M12 5 L12 12 M17 5 L17 12 M8 16 L16 16" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>toolbox</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M50,22.27 59,17.07 38,4.95 29,10.14Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M50,44.27 59,39.07 59,17.07 50,22.27Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M29,32.14 50,44.27 50,22.27 29,10.14Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.5"/>
+<path d="M34,18.14 44,24.14" fill="none" stroke="#16324A" stroke-width="3.5"/>
+<path d="M38,29.2 47,24 26,11.88 17,17.07Z" fill="#FFE2A1" stroke="#16324A" stroke-width="2.5"/>
+<path d="M38,51.2 47,46 47,24 38,29.2Z" fill="#E17A1F" stroke="#16324A" stroke-width="2.5"/>
+<path d="M17,39.07 38,51.2 38,29.2 17,17.07Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.5"/>
+<path d="M22,25.07 32,31.07" fill="none" stroke="#16324A" stroke-width="3.5"/>
+<path d="M26,36.12 35,30.93 14,18.8 5,24Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M26,58.12 35,52.93 35,30.93 26,36.12Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M5,46 26,58.12 26,36.12 5,24Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M10,32 20,38" fill="none" stroke="#16324A" stroke-width="3.5"/>
+</g>
+</svg>

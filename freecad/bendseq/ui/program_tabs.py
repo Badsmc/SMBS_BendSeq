@@ -1,9 +1,11 @@
 """Lazy pages share a single live session with the detached program window."""
 from .localization import tr
+from ..icon_theme import action_icon, set_action_icon
 
 
-def button(W, layout, title, action):
+def button(W, layout, title, action, icon):
     widget = W.QPushButton(title)
+    set_action_icon(widget, icon)
     widget.clicked.connect(lambda *_:action())
     layout.addWidget(widget)
     return widget
@@ -21,7 +23,9 @@ def install_pages(panel, tabs, C, G, W):
             self.status.setTextFormat(C.Qt.PlainText)
             self.body.addWidget(self.status)
             self.editor, self.session, self.dirty = None, None, False
-            tabs.addTab(self,tr(key) if key != "B-Code" else tr("program_data")+" · B-Code")
+            self.tab_icon = action_icon("btn_program.svg" if key == "B-Code" else "btn_station_layout.svg")
+            title = tr(key) if key != "B-Code" else tr("program_data")+" · B-Code"
+            tabs.addTab(self, self.tab_icon, title)
             tabs.currentChanged.connect(self.enter)
 
         def reset_session(self):

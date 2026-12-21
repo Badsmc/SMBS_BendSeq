@@ -87,7 +87,7 @@ _COMMAND_RESOURCES = {
     "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
     "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
     "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
-    "SMBS_ToolLayout": ("btn_tool_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
+    "SMBS_ToolLayout": ("btn_station_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
 }
 
 
@@ -265,6 +265,26 @@ def _sync_nxt_fast():
             continue
 
 
+def _sync_command_icons():
+    """FreeCAD's Pixmap descriptor accepts one path. Bind both modes on its QActions."""
+    from freecad.bendseq.icon_theme import set_action_icon
+    lookup = getattr(getattr(FreeCADGui, "Command", None), "get", None)
+    if not callable(lookup):
+        return
+    for name in _REGISTERED_COMMANDS:
+        try:
+            for action in lookup(name).getAction():
+                set_action_icon(action, _COMMAND_RESOURCES[name][0])
+        except (AttributeError, KeyError, TypeError, RuntimeError, ReferenceError, OSError):
+            # A restored or unavailable command can still use its native Pixmap.
+            continue
+
+
+def _restore_actions():
+    _sync_fast_actions()
+    _sync_command_icons()
+
+
 def _sync_fast_actions():
     """FreeCAD can restore QAction instances after building the workbench."""
     if FreeCADGui is None or not hasattr(FreeCADGui, "getMainWindow"):
@@ -349,7 +369,7 @@ class SMBSWorkbench(Workbench):
             return
         from PySide import QtCore
         _sync_fast_actions()
-        QtCore.QTimer.singleShot(0, _sync_fast_actions)
+        QtCore.QTimer.singleShot(0, _restore_actions)
         # Opening a document or switching workbenches must not choose an
         # unfold. Only the explicit Activate command restores a SheetMetal plan.
         _refresh_part_actions()

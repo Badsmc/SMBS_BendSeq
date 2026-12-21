@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>export</title><path d="M3 4H12 M3 4V20H21V11 M16 14V3 M11 8L16 3L21 8" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>hitexport</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M9,27.89 38,11.14 33,8.26 4,25Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M9,40.89 38,24.14 38,11.14 9,27.89Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M28,51.86 57,35.11 38,24.14 9,40.89Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M28,56.86 57,40.11 57,35.11 28,51.86Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M4,43 28,56.86 28,51.86 9,40.89 9,27.89 4,25Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M27,26.08 52,11.65 38,3.57 13,18Z" fill="#FFE2A1" stroke="#16324A" stroke-width="2.5"/>
+<path d="M27,33.28 52,18.85 52,11.65 27,26.08Z" fill="#E17A1F" stroke="#16324A" stroke-width="2.5"/>
+<path d="M13,25.2 20,35.04 27,33.28 27,26.08 13,18Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.5"/>
+<ellipse cx="46" cy="45" rx="14.4" ry="14.4" fill="#2878BF" stroke="#16324A" stroke-width="2.7"/>
+<path d="M46 53V37M39 44L46 37 53 44" fill="none" stroke="#FFFFFF" stroke-width="4.2"/>
+</g>
+</svg>

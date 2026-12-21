@@ -1,10 +1,14 @@
 # BendSeq — editable SVG action icons
 
-The approved 24px transparent icon catalog is installed in this directory.
-The workbench logo uses a 64px SVG with a 32×32 viewBox.
+Isometric icons use a transparent 64×64 viewBox and default to 24px.
+The workbench logo is 64px. FreeCAD controls the toolbar size.
 
 - `minimal24/light/btn_*.svg`: independent action assets for light FreeCAD themes.
 - `minimal24/dark/btn_*.svg`: corresponding dark-theme variants.
+- `minimal24/disabled/*.svg` stores a neutral grey copy for each icon.
+  Keep its silhouette identical to the light version when editing an asset.
+  Qt selects it for disabled actions, including checked buttons. Availability
+  still comes from FreeCAD or the widget. No custom timer or click handler is needed.
 - `minimal24/{light,dark}/status_{fast,mesh}_{running,done,warning,error}.svg`:
   separately replaceable state symbols, with distinct semantic colors.
 - `gui_workbench.svg`: FreeCAD workbench and Addon Manager logo.
@@ -21,6 +25,9 @@ Actions are bound explicitly in the command and task source. For example:
 | Action | SVG filename |
 | --- | --- |
 | DXF flat pattern | btn_dxf_flat_pattern.svg |
+| B-Code | btn_program.svg |
+| Automatic tooling | btn_tool_layout.svg |
+| Station layout | btn_station_layout.svg |
 | Simulation | btn_simulation.svg |
 | FAST | btn_fast.svg |
 | PDF | btn_bend_plan_pdf.svg |

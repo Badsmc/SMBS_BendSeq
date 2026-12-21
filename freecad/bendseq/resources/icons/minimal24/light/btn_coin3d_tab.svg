@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>coin3d_tab</title><path d="M3 5 L13 5 L21 13 L21 20 L3 20 L3 5 Z M13 5 L13 13 L21 13" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>cube</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M32,33.43 57,19 32,4.57 7,19Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M32,56.43 57,42 57,19 32,33.43Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M7,42 32,56.43 32,33.43 7,19Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+</g>
+</svg>

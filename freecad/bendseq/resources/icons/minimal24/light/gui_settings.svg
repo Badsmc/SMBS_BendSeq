@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>gear</title><path d="M10 3H14L15 6L18 5L21 8L19 11L21 14L18 18L15 17L14 21H10L9 17L6 18L3 14L5 11L3 8L6 5L9 6Z M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>settings</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M60,32 59.46,37.46 51.4,40.04 49.46,43.67 51.8,51.8 47.56,55.28 40.04,51.4 36.1,52.6 32,60 26.54,59.46 23.96,51.4 20.33,49.46 12.2,51.8 8.72,47.56 12.6,40.04 11.4,36.1 4,32 4.54,26.54 12.6,23.96 14.54,20.33 12.2,12.2 16.44,8.72 23.96,12.6 27.9,11.4 32,4 37.46,4.54 40.04,12.6 43.67,14.54 51.8,12.2 55.28,16.44 51.4,23.96 52.6,27.9Z" fill="#AEC7DD" stroke="#16324A" stroke-width="3"/>
+<ellipse cx="32" cy="32" rx="12" ry="12" fill="#58B4F3" stroke="#16324A" stroke-width="3"/>
+</g>
+</svg>

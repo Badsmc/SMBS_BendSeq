@@ -1,1 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>gauge</title><path d="M4 19H20 M15 5V13H20V19 M5 10H12 M9 7L12 10L9 13" fill="none" stroke="#808b99" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Задний упор</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M31,32.35 59,16.19 48,9.83 20,26Z" fill="#CBDCEB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M31,43.35 59,27.19 59,16.19 31,32.35Z" fill="#476584" stroke="#16324A" stroke-width="2.5"/>
+<path d="M20,37 31,43.35 31,32.35 20,26Z" fill="#7F9DB6" stroke="#16324A" stroke-width="2.5"/>
+<path d="M34,23.65 42,19.03 33,13.83 25,18.45Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M34,29.65 42,25.03 42,19.03 34,23.65Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M42,34.27 50,29.65 42,25.03 34,29.65Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M42,43.27 50,38.65 50,29.65 42,34.27Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M25,33.45 42,43.27 42,34.27 34,29.65 34,23.65 25,18.45Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.5"/>
+<path d="M30,21.34 38,16.72 33,13.83 25,18.45Z" fill="#FFE2A1" stroke="#16324A" stroke-width="2.1"/>
+<path d="M30,36.34 38,31.72 38,16.72 30,21.34Z" fill="#E17A1F" stroke="#16324A" stroke-width="2.1"/>
+<path d="M25,33.45 30,36.34 30,21.34 25,18.45Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.1"/>
+<path d="M14,35.2 22,30.58 13,25.38 5,30Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M14,41.2 22,36.58 22,30.58 14,35.2Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M22,45.81 30,41.2 22,36.58 14,41.2Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M22,54.81 30,50.2 30,41.2 22,45.81Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M5,45 22,54.81 22,45.81 14,41.2 14,35.2 5,30Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.5"/>
+<path d="M10,32.89 18,28.27 13,25.38 5,30Z" fill="#FFE2A1" stroke="#16324A" stroke-width="2.1"/>
+<path d="M10,47.89 18,43.27 18,28.27 10,32.89Z" fill="#E17A1F" stroke="#16324A" stroke-width="2.1"/>
+<path d="M5,45 10,47.89 10,32.89 5,30Z" fill="#FFAF38" stroke="#16324A" stroke-width="2.1"/>
+<path d="M4 14L9 5 19 11 22 5 27 21 10 22 14 18Z" fill="#39CEBC" stroke="#16324A" stroke-width="2.6"/>
+</g>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>Раскладка</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M47,17.61 58,11.26 46,4.33 35,10.68Z" fill="#CBDCEB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M47,33.61 58,27.26 58,11.26 47,17.61Z" fill="#476584" stroke="#16324A" stroke-width="2.5"/>
+<path d="M35,26.68 47,33.61 47,17.61 35,10.68Z" fill="#7F9DB6" stroke="#16324A" stroke-width="2.5"/>
+<path d="M32,26.27 43,19.92 31,12.99 20,19.34Z" fill="#ECF5FB" stroke="#16324A" stroke-width="2.5"/>
+<path d="M32,42.27 43,35.92 43,19.92 32,26.27Z" fill="#6789A9" stroke="#16324A" stroke-width="2.5"/>
+<path d="M20,35.34 32,42.27 32,26.27 20,19.34Z" fill="#AEC7DD" stroke="#16324A" stroke-width="2.5"/>
+<path d="M17,34.93 28,28.58 16,21.65 5,28Z" fill="#B1E5FF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M17,50.93 28,44.58 28,28.58 17,34.93Z" fill="#2878BF" stroke="#16324A" stroke-width="2.5"/>
+<path d="M5,44 17,50.93 17,34.93 5,28Z" fill="#58B4F3" stroke="#16324A" stroke-width="2.5"/>
+<path d="M19 54L58 31M19 49L19 59M58 26L58 36" fill="none" stroke="#16324A" stroke-width="3.4"/>
+</g>
+</svg>

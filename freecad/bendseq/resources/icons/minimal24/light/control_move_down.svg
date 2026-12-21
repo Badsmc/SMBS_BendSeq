@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>move_down</title><path d="M12 3 L12 20 M5 13 L12 20 L19 13" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>down</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="32" cy="34" rx="25" ry="25" fill="#476584" stroke="#16324A" stroke-width="3"/>
+<ellipse cx="32" cy="29" rx="25" ry="25" fill="#2878BF" stroke="#16324A" stroke-width="3"/>
+<path d="M32 16V42M20 30L32 42 44 30" fill="none" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+</svg>

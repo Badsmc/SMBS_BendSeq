@@ -4,8 +4,7 @@ from __future__ import annotations
 from freecad.bendseq.feature_flags import is_fast_search_enabled
 from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr
-from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
-from freecad.bendseq.icon_theme import set_action_icon
+from freecad.bendseq.icon_theme import action_icon, set_action_icon
 from freecad.bendseq.core.kinematics2d.developer_debug_log import is_debug_log_enabled
 
 
@@ -74,9 +73,6 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 button = QtWidgets.QToolButton(self._task_result_icons)
                 button.setObjectName("SMBS_Result" + key)
                 button.setAutoRaise(True)
-                button.setIcon(QtGui.QIcon(str(_smbs_icon_path(
-                    "btn_fast_result_status.svg" if key == "FAST" else "btn_mesh_result_status.svg"
-                ))))
                 button.clicked.connect(
                     lambda _checked=False, name=key: self._show_task_result(name)
                 )
@@ -101,15 +97,11 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             if self._preview_3d._native:
                 self._preview_3d.hide()
             else:
-                views.addTab(self._preview_3d, QtGui.QIcon(str(
-                    _smbs_icon_path("btn_coin3d_tab.svg")
-                )), "Coin3D")
+                views.addTab(self._preview_3d, action_icon("btn_coin3d_tab.svg"), "Coin3D")
             self._flat_view = Canvas(bend_click_callback=self._select_flat_bend)
             self._flat_view.setObjectName("SMBS_FlatPattern_ManualOrder")
             self._create_flat_scene()
-            views.addTab(self._flat_view, QtGui.QIcon(str(
-                _smbs_icon_path("btn_flat_sequence_tab.svg")
-            )), tr("flat_pattern_sequence"))
+            views.addTab(self._flat_view, action_icon("btn_flat_sequence_tab.svg"), tr("flat_pattern_sequence"))
             views.currentChanged.connect(self._on_view_changed)
 
             class CurrentTaskStack(QtWidgets.QStackedWidget):

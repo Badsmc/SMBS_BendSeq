@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><title>accuracy</title><path d="M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3 M12 7A5 5 0 1 0 12 17A5 5 0 1 0 12 7 M12 10V14 M10 12H14" fill="none" stroke="#34465a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<title>search</title>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M39,39 55,55" fill="none" stroke="#16324A" stroke-width="12"/>
+<path d="M39,39 55,55" fill="none" stroke="#FFAF38" stroke-width="6"/>
+<ellipse cx="25" cy="25" rx="20" ry="20" fill="#B1E5FF" stroke="#16324A" stroke-width="4"/>
+<path d="M15 25Q15 16 25 15" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+</g>
+</svg>
