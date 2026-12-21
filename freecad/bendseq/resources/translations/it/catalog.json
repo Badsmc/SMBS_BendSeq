@@ -1,4 +1,6 @@
 {
+  "horn_cut": "Scarico",
+  "horn_hint": "X indica la larghezza dello scarico laterale. Misurare Z min e Z max dalla punta del punzone ai bordi inferiore e superiore. Se mancano le quote, verificare le interferenze alle estremità.",
   "tooling_priorities": "Priorità di selezione utensili",
   "tooling_priorities_tip": "Spostare a destra per evitare maggiormente l’azione. Il livello 3 è predefinito. Le modifiche valgono dalla prossima selezione per questo pezzo.",
   "priorities_applied": "Priorità salvate per la prossima selezione utensili.",

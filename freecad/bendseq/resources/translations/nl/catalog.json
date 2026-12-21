@@ -1,4 +1,6 @@
 {
+  "horn_cut": "Uitsparing",
+  "horn_hint": "X is de breedte van de uitsparing. Meet Z min en Z max vanaf de stempelpunt tot de onder- en bovenrand. Controleer overlappingen aan de uiteinden als beide hoogten niet bekend zijn.",
   "tooling_priorities": "Prioriteiten voor gereedschapskeuze",
   "tooling_priorities_tip": "Schuif naar rechts om deze handeling sterker te vermijden. Niveau 3 is standaard. Geldt vanaf de volgende keuze voor dit onderdeel.",
   "priorities_applied": "Prioriteiten voor de volgende gereedschapskeuze opgeslagen.",

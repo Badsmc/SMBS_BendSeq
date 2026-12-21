@@ -1,4 +1,6 @@
 {
+  "horn_cut": "Výřez",
+  "horn_hint": "X je šířka bočního výřezu. Z min a Z max změřte od špičky razníku k dolní a horní hraně výřezu. Bez obou výšek je nutné ověřit přesahy na koncích.",
   "tooling_priorities": "Priority výběru nástrojů",
   "tooling_priorities_tip": "Čím dále vpravo, tím více se program této akci vyhýbá. Výchozí úroveň je 3. Změny platí od dalšího výběru pro tento díl.",
   "priorities_applied": "Priority pro další výběr nástrojů byly uloženy.",

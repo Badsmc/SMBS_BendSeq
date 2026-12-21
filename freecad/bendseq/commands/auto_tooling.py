@@ -316,6 +316,7 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
     from ..user_data_migration import relocated_path
 
     options = []
+    stations = {setup.length_override_mm or length: setup.station_xm_mm}
     original = (setup.length_override_mm or length, setup.die_length_override_mm or length)
     for index, (tool, limit) in enumerate(zip((setup.punch, setup.die), limits)):
         sizes = [(original[index], setup.virtual_segments[index])]
@@ -341,7 +342,13 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
             if not 0 < size < length - 1e-6 or (length-size)/2 > limit:
                 continue
             from ..core.kinematics2d.virtual_segments import stationed_punch
-            parts = stationed_punch(tool, size, clamps)[1] if index == 0 else layout(tool, size, punch=False)
+            if index == 0:
+                station, parts, valid = stationed_punch(tool, size, clamps)
+                if not valid:
+                    continue
+                stations[size] = station
+            else:
+                parts = layout(tool, size, punch=False)
             if size != original[index] and parts and abs(sum(part[0] for part in parts)-size) <= 1e-6:
                 sizes.append((size, parts))
         log_sizes("AVAILABLE" if len(sizes) > 1 else "NO_SUPPORTED_STOCK_IN_RANGE")
@@ -350,14 +357,23 @@ def _shorter_setups(setup, length, limits, clamps, targets=None):
         target = (targets or {}).get(kind)
         if target:
             sizes.sort(key=lambda item: (item[0] >= target, -item[0]))
+    # Try a real pair of horns before sacrificing more working length.
+    from ..core.kinematics2d.virtual_segments import cutouts
+    options[0].sort(key=lambda entry: not all(cutouts(entry[1]) or (0, 0)))
     for punch, upper in options[0]:
         for die, lower in options[1]:
             if (punch, die) == original:
                 continue
-            from ..core.kinematics2d.virtual_segments import punch_station
-            yield replace(setup, active_bend_length_mm=punch, station_xm_mm=punch_station(punch, clamps),
+            yield replace(setup, active_bend_length_mm=punch, station_xm_mm=stations[punch],
                           length_override_mm=punch if punch != length else None,
                           die_length_override_mm=die, virtual_segments=(upper, lower))
+
+
+def _relief_rank(setup, length):
+    from ..core.kinematics2d.virtual_segments import cutouts
+    parts = setup.virtual_segments
+    ends = cutouts(parts[0]) if parts else None
+    return (not all(ends or (0, 0)), abs((setup.length_override_mm or length)-length))
 
 
 def _shortfalls(setup, length):
@@ -514,13 +530,14 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             if cache_key not in die_cache:
                 die_cache[cache_key] = _die_layouts(dies, die_stock, length, limits[1])
             ordered_dies, lower_by_id = die_cache[cache_key]
-        # Test regular pairs for every die before attempting shifted stock
-        # and reduced lengths. A later full-length pair can avoid both retries.
+        # Try normal pairs across all dies first. Exhaust the approved short
+        # stock window before enumerating much longer shifted assemblies.
         neighbours = [bend_lengths[i] for i in (index-1, index+1)
                       if 0 <= i < len(steps) and bend_lengths[i] > length + 1e-6]
         pending_stock = {}
         eligible = (fixed.die,) if fixed else ordered_dies
-        for retrying, die in ((r, d) for r in (False, True) for d in eligible):
+        for phase, die in ((r, d) for r in ("normal", "short", "shift") for d in eligible):
+            retrying = phase != "normal"
             if retrying and die.tool_id not in pending_stock:
                 continue
             if die_stock and not fixed and die.tool_id not in lower_by_id:
@@ -540,7 +557,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         reasons.setdefault(op, {})[msg] = None
                     continue
             if retrying:
-                supported_stock, shorter = pending_stock.pop(die.tool_id)
+                supported_stock, shorter = pending_stock[die.tool_id]
+                retry_queue = shorter if phase == "short" else supported_stock
                 queue = deque()
             else:
                 # Manual assignments always have exactly one trial.
@@ -548,7 +566,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     (tool, None, hasattr(tool, "punch_reversed"), initial) for tool in candidates)
                 supported_stock, shorter = deque(), deque()
                 pending_stock[die.tool_id] = supported_stock, shorter
-            while queue or (retrying and (supported_stock or shorter)):
+                retry_queue = ()
+            while queue or retry_queue:
                 from_fallback = not queue
                 if not queue:
                     if op in chosen:
@@ -556,12 +575,22 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                             # Native narrow bends have no regular centred setup.
                             if any(t.setup.die.tool_id == die.tool_id for t in choices[op]):
                                 break
-                        elif not supported_stock or mounting_rank(chosen[op], length) == (0, 0., 0):
+                        elif mounting_rank(chosen[op], length) == (0, 0., 0):
                             break
-                    retry_queue = supported_stock or shorter
+                        elif phase == "short" and (not any(_shortfalls(chosen[op], length))
+                                                   or selected_orientations is None):
+                            break
+                        elif phase == "shift" and _shortfalls(chosen[op], length)[0] > 0:
+                            # A tested, supported stock punch within tolerance
+                            # takes precedence over an oversized fallback.
+                            break
                     tool, variants, retry = retry_queue[0]
                     try:
-                        queue.append((tool, next(variants), retry, initial))
+                        variant = next(variants)
+                        if (op in chosen and phase == "short" and
+                                mounting_rank(variant, length) > mounting_rank(chosen[op], length)):
+                            continue
+                        queue.append((tool, variant, retry, initial))
                     except StopIteration:
                         retry_queue.popleft()
                         continue
@@ -719,12 +748,16 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     record(punch, die, "INCOMPLETE", error)
                     continue
                 if report["findings"] or report["conditional_findings"]:
-                    if (reverse == initial and not report["findings"] and rejected is not None
-                            and conditional_example is None):
-                        conditional_example = (setup, hits)
+                    if (reverse == initial and not report["findings"]
+                            and (rejected is not None or (previews is not None and
+                                 setup.virtual_segments and any(row[1] for row in setup.virtual_segments[0])))):
+                        if (conditional_example is None or _relief_rank(setup, length)
+                                < _relief_rank(conditional_example[0], length)):
+                            conditional_example = (setup, hits)
                     if (not fixed and prepared is None and setup.match_active_bend_length
                             and any(limits) and op not in chosen):
-                        targets = _end_targets(report["findings"], length, setup.station_xm_mm)
+                        targets = _end_targets(list(report["findings"]) + list(report["conditional_findings"]),
+                                               length, setup.station_xm_mm)
                         debug_event("AUTO_TOOLING_LENGTH_RETRY", operation=op, punch=punch.tool_id,
                                     die=die.tool_id, target_span_mm=targets)
                         shorter.append((punch, _shorter_setups(setup, length, limits, clamps, targets), can_reverse))
@@ -804,7 +837,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     die_mm=(selected.effective_die_length_mm() if selected.die_section_spans_xm
                             else getattr(selected.die, "length_mm", None) if selected.tool_assembly
                             else selected.die_length_override_mm or selected.active_bend_length_mm),
-                    station_xm_mm=selected.station_xm_mm,
+                    station_xm_mm=selected.station_xm_mm, segments=selected.virtual_segments,
+                    shortfall_per_side_mm=_shortfalls(selected, lengths[op]),
                     punch_spans_xm=selected.punch_section_spans_xm,
                     die_spans_xm=selected.die_section_spans_xm)
     if totals:
@@ -980,6 +1014,12 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
                 notes.append(warning)
         # A gauge warning describes only the displayed setup, never all rejected candidates.
         shown = selected or (previews[op][0] if op in previews else None)
+        if shown and shown.match_active_bend_length and shown.punch:
+            size = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
+            if any(_shortfalls(shown, size)):
+                notes.append(shortfall_warning())
+            if any(hit.get("conditional") for hit in hits):
+                notes.append(tr("horn_hint"))
         if shown and getattr(getattr(panel, "backgauge_model", None), "cad_geometry_enabled", False) is True:
             stop = panel._backgauge_preview_position(index, shown)
             if stop and stop[1]:

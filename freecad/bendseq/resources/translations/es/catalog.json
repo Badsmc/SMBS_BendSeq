@@ -1,4 +1,6 @@
 {
+  "horn_cut": "Escotadura",
+  "horn_hint": "X indica el ancho de la escotadura lateral. Mida Z min y Z max desde la punta del punzón hasta los bordes inferior y superior. Sin ambas alturas, revise las interferencias en los extremos.",
   "tooling_priorities": "Prioridades de selección de herramientas",
   "tooling_priorities_tip": "Deslice a la derecha para evitar más esa acción. El nivel 3 es el predeterminado. Se aplica a la próxima selección para esta pieza.",
   "priorities_applied": "Prioridades guardadas para la próxima selección de herramientas.",

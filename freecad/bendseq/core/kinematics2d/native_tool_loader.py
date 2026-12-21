@@ -70,6 +70,7 @@ class LoadedTool:
     punch_reversed: bool = False
     # Only loader clones share a generation. Reloads get a fresh identity.
     mesh_generation: object = field(default_factory=object, repr=False, compare=False)
+    relief_windows: tuple = ()
 
 
 def _build_virtual_length_cad_prism(
@@ -443,6 +444,7 @@ def _clone_loaded_tool(tool: LoadedTool) -> LoadedTool:
         tool_length_mode=tool.tool_length_mode,
         validity_proof=proof,
         mesh_generation=tool.mesh_generation,
+        relief_windows=tool.relief_windows,
         ram_z_mm=tool.ram_z_mm,
         punch_reversed=tool.punch_reversed,
     )
@@ -673,6 +675,7 @@ def load_native_punch(
     tool_length_mode: Optional[str] = None,
     section_spans_xm: SectionSpans = (),
     reverse_punch: bool | None = None,
+    relief_windows: tuple = (),
 ) -> LoadedTool:
     """Load native FreeCAD punch CAD model and transform into Machine Space (tip at ram_z_mm).
 
@@ -695,6 +698,8 @@ def load_native_punch(
     tool_lib = ToolLibrary25D(library_root or p.parents[1])
     cache_key = _tool_key(tool_lib, ToolKind.PUNCH, p, section_offsets_xm,
                           section_spans_xm, v_len_key, resolved_mode, reverse_punch)
+    if relief_windows:
+        cache_key = (cache_key, relief_windows)
     cached = _cached_tool(cache_key)
     if cached is not None:
         # _cached_tool already cloned both solids. Only move this private copy.
@@ -749,6 +754,10 @@ def load_native_punch(
             lambda length: _matrix_for_punch(origin_cad, length, ram_z_mm, reverse_punch=reverse_punch),
         )
 
+        if relief_windows:
+            from .horn_punch import cut_windows
+            machine_shape = cut_windows(machine_shape, span_xm, ram_z_mm, relief_windows)
+
         tip_r = _to_float(profile.tip_radius_mm, getattr(datums, "tip_radius_mm", 0.0))
 
         from freecad.bendseq.core.kinematics2d.native_collision_3d import check_solid_validity
@@ -776,6 +785,7 @@ def load_native_punch(
             validity_proof=(machine_shape, punch_valid),
             ram_z_mm=float(ram_z_mm),
             punch_reversed=reverse_punch,
+            relief_windows=relief_windows,
         )
         _remember_tool(cache_key, loaded_punch)
         return loaded_punch

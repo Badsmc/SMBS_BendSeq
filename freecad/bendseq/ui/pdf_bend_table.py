@@ -137,7 +137,8 @@ def _segment_rows(session, operations, manual, assigned, options, *, combine=Tru
         key = []
         for kind in kinds:
             parts = _stock_parts(setup, kind, axis)
-            text = " + ".join(f"{size:g}" for size, _, _ in parts)
+            text = " + ".join(f"{size:g}" + (f" ({tr(side)} {width:g})" if side and not combine else "")
+                              for size, side, width in parts)
             values[kind].append(text or "—")
             tool = getattr(setup, kind, None)
             key.append((getattr(tool, "tool_id", getattr(tool, "name", "")), tuple(parts)))

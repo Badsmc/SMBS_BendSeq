@@ -286,10 +286,11 @@ def coin_preview_mixin(_warn):
                     if getattr(self, "_mark_key", None) != mark_key:
                         self._marks = punch_marks(tooling, tool_length,
                                                   parts[0] if parts else None)
+                        self._mark_label = mark_label(self._marks, tr, tooling) if self._marks else ""
                         self._mark_key = mark_key
                     marks = self._marks
                     if marks:
-                        message += " · " + mark_label(marks, tr)
+                        message += " · " + self._mark_label
                 viewer.update_tools(
                     tooling, ram_z, active_bend_length_mm=tool_length,
                     section_preview=section_preview, virtual_spans=virtual_spans, marks=marks,

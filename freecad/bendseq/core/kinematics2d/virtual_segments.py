@@ -23,6 +23,8 @@ def inventory(profile):
 
 
 def clear_cache():
+    from .horn_punch import _pair
+    _pair.cache_clear()
     _plan.cache_clear()
 
 
@@ -176,6 +178,10 @@ def stationed_punch(profile, length, clamps):
     """Plan in station coordinates, keeping the press and all clamp blocks fixed."""
     from dataclasses import replace
     from ..geometry_backend.io.clamp_validator import PunchSegment, validate_punch_chain
+    from .horn_punch import paired_layout
+    pair = paired_layout(profile, length, clamps)
+    if pair:
+        return pair
     x = punch_station(length, clamps)
     local = clamps
     if x:

@@ -187,6 +187,7 @@ def _mesh_faces(mesh, kind, offset):
 def _cached_meshes(cache, tooling, length):
     virtual = length if tooling.match_active_bend_length else None
     key = (id(tooling.punch), id(tooling.die), getattr(tooling, "station_xm_mm", 0.), tooling.punch_section_spans_xm,
+           getattr(tooling, "virtual_segments", ()),
            tooling.die_section_spans_xm, virtual, getattr(tooling, "die_length_override_mm", None),
            tuple(tooling.punch_section_offsets_xm or ()),
            tuple(tooling.die_section_offsets_xm or ()),
@@ -249,7 +250,8 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     selected = getattr(setup, "virtual_segments", ())
     if selected:
         parts = selected[0 if kind == "punch" else 1]
-        segments = " + ".join(f"{size:g} {tr('unit_mm')}" for size, _, _ in parts) or tr("virtual")
+        segments = " + ".join(f"{size:g} {tr('unit_mm')}" + (f" ({tr(side)} {width:g})" if side else "")
+                              for size, side, width in parts) or tr("virtual")
     status = tr("applied_layout") if spans else tr("suggested_segments")
     return f"{title} · {status} — {tr(segments)}"
 
@@ -600,7 +602,7 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
                                    _extent(sheet,axis),axis,sheet_faces=sheet,active_bend=bid,options=options,section=section)))
     marks = punch_marks(tooling, tooling.length_override_mm or dist(*session.fold_state.bends[bid].axis_xyz)) if options.shows("punch") else None
     if marks:
-        overlap_label += " · " + mark_label(marks, tr)
+        overlap_label += " · " + mark_label(marks, tr, tooling)
     if hit["operation"] in getattr(workspace, "_collision_preview_tools", {}):
         overlap_label += " · " + tr("pdf_rejected")
     status = tr("pdf_conditional") if hit.get("conditional") else tr("pdf_confirmed")
@@ -1010,7 +1012,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         x, y, width, height = slots[index-start]
         wide = width > height and options.includes("before") and options.includes("after")
         html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, card_options,
-                               conditional=mark_label(marks, tr) if marks else "", hits=operation_hits,
+                               conditional=mark_label(marks, tr, tooling) if marks else "", hits=operation_hits,
                                rejected_tool=operation.operation_id in rejected,
                                section_note=section_note, warnings=card_warnings, wide=wide,
                                dimension_name=dimension_name)

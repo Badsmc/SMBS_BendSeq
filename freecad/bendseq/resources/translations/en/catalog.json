@@ -1,4 +1,6 @@
 {
+  "horn_cut": "Side cut",
+  "horn_hint": "X is the width of the side cut. Measure Z min and Z max from the punch tip to the lower and upper edges of the cut. Without both heights, end overlaps require review.",
   "tooling_priorities": "Auto tooling priorities",
   "tooling_priorities_tip": "Move right to avoid an action more strongly. Level 3 is the default. Changes apply to the next search for this part.",
   "priorities_applied": "Priorities saved for the next tooling search.",

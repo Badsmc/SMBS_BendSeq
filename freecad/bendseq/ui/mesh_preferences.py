@@ -78,7 +78,8 @@ SHORT_KEYS = ("PunchShortfallPerSideMM", "DieShortfallPerSideMM")
 
 
 def shortfall_limits():
-    values = [_group().GetFloat(key, 0.) for key in SHORT_KEYS]
+    # Total punch shortfall up to 15 mm. Preserve an explicit zero and all die settings.
+    values = [_group().GetFloat(key, default) for key, default in zip(SHORT_KEYS, (7.5, 0.))]
     return tuple(x if math.isfinite(x) and x >= 0 else 0. for x in values)
 
 

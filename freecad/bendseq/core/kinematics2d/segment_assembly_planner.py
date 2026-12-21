@@ -73,6 +73,12 @@ def _position_rows(rows):
                     or not 0 < width < entry["length_mm"]):
                 raise AssemblyPlanningError("Invalid punch cutout size or side")
             entry.update(cutout_side=side, cutout_mm=float(width))
+            if "cutout_bottom_mm" in row or "cutout_top_mm" in row:
+                low, high = row.get("cutout_bottom_mm"), row.get("cutout_top_mm")
+                if (any(type(n) not in (int, float) or not math.isfinite(n) for n in (low, high))
+                        or not 0 < low < high <= 10000):
+                    raise AssemblyPlanningError("Invalid punch cutout size or side")
+                entry.update(cutout_bottom_mm=float(low), cutout_top_mm=float(high))
         result.append(entry)
     return sorted(result, key=lambda item: -item["length_mm"])
 

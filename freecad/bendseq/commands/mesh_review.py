@@ -40,7 +40,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             """Add temporary station placements without saving them as user overrides."""
             from dataclasses import replace
             from math import dist
-            from ..core.kinematics2d.virtual_segments import fixed_station, layout, punch_station, stationed_punch
+            from ..core.kinematics2d.virtual_segments import fixed_station, layout, stationed_punch
             assigned = self._operation_tools(playback=playback)
             base = self.tooling_setup
             if not (base.punch and base.die and self.session):
@@ -63,9 +63,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                             defaults[step.operation_id] = native
                         continue
                     length = base.length_override_mm or dist(*self.session.fold_state.bends[step.bend_id].axis_xyz)
-                    if not punch_station(length, clamps):
-                        continue
                     x, upper, valid = stationed_punch(base.punch, length, clamps)
+                    if not x and not any(hand for _, hand, _ in upper):
+                        continue
                     lower = layout(base.die, base.die_length_override_mm or length, punch=False)
                     defaults[step.operation_id] = replace(
                         base, station_xm_mm=x, active_bend_length_mm=length,

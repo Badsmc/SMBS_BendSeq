@@ -568,6 +568,13 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 cutouts = selected_cutouts(parts)
             else:
                 cutouts = punch_cutouts(tooling)
+            if cutouts:
+                # Any metal still intersecting after a measured cut is a hit.
+                measured = {window[0] for window in getattr(tools["punch"][0], "relief_windows", ())}
+                cutouts = tuple(0. if side in measured else width
+                                for side, width in zip(("left", "right"), cutouts))
+                if not any(cutouts):
+                    cutouts = None
             start_angle = cycle.current_angle_deg
             target = cycle.target_angle_deg
             fractions = (0., .25, .5, .75, 1.)

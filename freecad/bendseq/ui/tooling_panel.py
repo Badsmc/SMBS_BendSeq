@@ -861,20 +861,24 @@ class ToolingPanel:
                     dialog = QtWidgets.QDialog(self)
                     dialog.setWindowTitle(tr("segments_49b4ad52") + desc.tool_id)
                     punch = desc.kind == "punch"
-                    dialog.resize(780 if punch else 470, 400)
+                    dialog.resize(950 if punch else 470, 400)
                     layout = QtWidgets.QVBoxLayout(dialog)
                     explanation = QtWidgets.QLabel(
                         tr("available_stock_for_the_selected_tool_specify_segment_length")
+                        + ("\n" + tr("horn_hint") if punch else "")
                     )
                     explanation.setWordWrap(True)
                     layout.addWidget(explanation)
-                    table = click_only_rows(QtWidgets.QTableWidget(0, 5 if punch else 2, dialog), QtCore)
+                    table = click_only_rows(QtWidgets.QTableWidget(0, 7 if punch else 2, dialog), QtCore)
                     table.setObjectName("SMBS_SegmentStock")
                     table.setHorizontalHeaderLabels(
                         [tr("segment_length_mm"), tr("quantity")] + (
-                            [tr("conditional"), "← / →", tr("punch_end_zone_mm")] if punch else [])
+                            [tr("horn_cut"), "← / →", "X (mm)", "Z min (mm)", "Z max (mm)"] if punch else [])
                     )
-                    table.horizontalHeader().setStretchLastSection(True)
+                    header = table.horizontalHeader()
+                    header.setStretchLastSection(True)
+                    for column in range(table.columnCount()-1):
+                        table.setColumnWidth(column, max(header.sectionSizeHint(column), 92))
                     layout.addWidget(table)
 
                     def add_row(length=100.0, count=1, segment=None):
@@ -901,10 +905,18 @@ class ToolingPanel:
                             size.setRange(0.001, 9999.999)
                             size.setValue(segment.get("cutout_mm", min(10., length / 2)))
                             enabled.setChecked("cutout_side" in segment)
-                            for control in (side, size):
+                            bottom = QtWidgets.QDoubleSpinBox(table)
+                            top = QtWidgets.QDoubleSpinBox(table)
+                            for control, key in ((bottom, "cutout_bottom_mm"), (top, "cutout_top_mm")):
+                                control.setDecimals(3)
+                                control.setRange(0., 10000.)
+                                control.setSpecialValueText("—")
+                                control.setValue(segment.get(key, 0.))
+                                control.setToolTip(tr("horn_hint"))
+                            for control in (side, size, bottom, top):
                                 control.setEnabled(enabled.isChecked())
                                 enabled.toggled.connect(control.setEnabled)
-                            for column, control in enumerate((enabled, side, size), 2):
+                            for column, control in enumerate((enabled, side, size, bottom, top), 2):
                                 table.setCellWidget(row, column, control)
 
                     for segment in existing:
@@ -946,6 +958,14 @@ class ToolingPanel:
                                 size.interpretText()
                                 item.update(cutout_side=table.cellWidget(i, 3).currentData(),
                                             cutout_mm=size.value())
+                                low, high = (table.cellWidget(i, col) for col in (5, 6))
+                                low.interpretText()
+                                high.interpretText()
+                                if low.value() or high.value():
+                                    if not 0 < low.value() < high.value():
+                                        error.setText(tr("horn_hint"))
+                                        return
+                                    item.update(cutout_bottom_mm=low.value(), cutout_top_mm=high.value())
                             rows.append(item)
                         try:
                             saved = write_inventory(desc.fcstd_path, rows)

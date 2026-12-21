@@ -133,7 +133,7 @@ def virtual_display_sections(triangles, spans):
 
 
 def punch_marks(tooling, length, parts=None):
-    """Match Mesh's machine-X convention. These are allowances, not CAD cuts."""
+    """Label the installed ends using the same machine-X convention as Mesh."""
     if tooling.punch is None:
         return None
     if tooling.match_active_bend_length:
@@ -152,10 +152,17 @@ def punch_marks(tooling, length, parts=None):
     return None
 
 
-def mark_label(widths, translate):
-    return " · ".join([translate("conditional")] + [
-        f"{translate(side)} {size:g} {translate('unit_mm')}"
-        for side, size in zip(("left", "right"), widths) if size])
+def mark_label(widths, translate, tooling=None):
+    from ..core.kinematics2d.horn_punch import relief_windows
+    measured = {side: (low, high) for side, _, low, high in relief_windows(tooling)}
+    labels = [translate("horn_cut")]
+    for side, size in zip(("left", "right"), widths):
+        if not size:
+            continue
+        limits = measured.get(side)
+        height = f"Z {limits[0]:g}–{limits[1]:g}" if limits else translate("conditional")
+        labels.append(f"{translate(side)} {size:g} {translate('unit_mm')} · {height}")
+    return " · ".join(labels)
 
 
 def marked_sections(tool, triangles, spans, widths):

@@ -116,7 +116,11 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
             from ..core.kinematics2d.virtual_segments import clear_cache
             clear_cache()
             self._virtual_stock_key = None
+            self._station_key = None
             self._mark_key = None
+            viewer = getattr(self, "_preview_3d", None)
+            if viewer is not None:
+                viewer._tool_key = None
             # A changed stock list must not leave pinned layouts pointing at removed pieces.
             from ..ui.operation_tooling import operation_setup
             from .operation_storage import UnavailablePair, assignment_row

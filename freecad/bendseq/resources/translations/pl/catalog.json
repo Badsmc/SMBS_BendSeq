@@ -1,4 +1,6 @@
 {
+  "horn_cut": "Wycięcie",
+  "horn_hint": "X to szerokość wycięcia bocznego. Z min i Z max mierzy się od czubka stempla do dolnej i górnej krawędzi wycięcia. Bez obu wysokości sprawdź kolizje na końcach.",
   "tooling_priorities": "Priorytety doboru narzędzi",
   "tooling_priorities_tip": "Im dalej w prawo, tym bardziej program unika tej czynności. Domyślny poziom to 3. Zmiany dotyczą następnego doboru dla tej części.",
   "priorities_applied": "Zapisano priorytety następnego doboru narzędzi.",

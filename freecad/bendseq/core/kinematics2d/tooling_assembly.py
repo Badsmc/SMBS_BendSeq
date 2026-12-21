@@ -86,6 +86,10 @@ def native_section_options(tooling, kind: str) -> dict:
     punch = getattr(tooling, "punch", None)
     if kind == "punch" and punch is not None:
         options["reverse_punch"] = bool(getattr(punch, "punch_reversed", False))
+        from .horn_punch import relief_windows
+        windows = relief_windows(tooling)
+        if windows:
+            options["relief_windows"] = windows
     return options
 
 
