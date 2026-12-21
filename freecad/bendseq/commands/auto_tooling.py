@@ -382,6 +382,25 @@ def _shortfalls(setup, length):
     return tuple(max(0., (length-size)/2) for size in (punch, die))
 
 
+def _approach_die_key(setup, length, reverse):
+    """Same mounted lower CAD and sheet origin within one unloaded operation."""
+    virtual = setup.match_active_bend_length
+    size = (setup.die_length_override_mm or setup.length_override_mm or length) if virtual else None
+    return (reverse, setup.die.tool_id, getattr(setup.die, "source_file", None),
+            setup.station_xm_mm, size, setup.die_section_spans_xm, setup.die_section_offsets_xm)
+
+
+def _initial_die_hit(report, op, bend, threshold):
+    # Only the unformed loading pose is independent of punch kinematics.
+    # Never infer clearance, or extrapolate a conditional or later hit.
+    return any(hit.get("operation") == op and hit.get("bend") == bend
+               and hit.get("tool") == "die" and hit.get("phase") == "APPROACH"
+               and hit.get("fraction") == 0 and hit.get("angle_deg") == 0
+               and hit.get("sampled_machine_pose") and not hit.get("conditional")
+               and hit.get("occ_overlap_volume_mm3", 0.) > threshold
+               for hit in report["findings"])
+
+
 def select_tools(*args, **kwargs):
     return run_inline(_selection_steps(*args, **kwargs))
 
@@ -418,6 +437,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                     dies=[d.tool_id for d in dies])
     steps = tuple(steps)
+    simple_sequence = (not getattr(getattr(session, "controller", None), "has_stages", False)
+                       and len({step.bend_id for step in steps}) == len(steps))
     bend_lengths = [dist(*session.fold_state.bends[s.bend_id].axis_xyz) for s in steps]
     from ..core.kinematics2d.virtual_segments import inventory
     die_stock = {}
@@ -434,6 +455,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         preview_minimum = 0
         op = step.operation_id
         sheet_samples = SheetSamples()
+        blocked_dies = set()
+        pruned = 0
         length = bend_lengths[index]
         if base.match_active_bend_length:
             from ..core.kinematics2d.native_tool_loader import prioritize_native_lengths
@@ -599,6 +622,14 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         retry_queue.popleft()
                         continue
                 punch, prepared, can_reverse, reverse = queue.popleft()
+                # Primary trials seed other lengths and stations. Skip only
+                # prepared retries, preserving both sheet orientations.
+                if (prepared is not None and blocked_dies and
+                        _approach_die_key(prepared, length, reverse) in blocked_dies):
+                    if from_fallback and explore and reverse == initial:
+                        queue.appendleft((punch, prepared, can_reverse, not initial))
+                    pruned += 1
+                    continue
                 profile = ScreenProfile() if is_debug_log_enabled() else None
                 setup_seconds = 0.
                 started = perf_counter()
@@ -701,6 +732,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     screen = mesh_steps if background else screen_mesh_sequence
                     previous_hits = sheet_samples.hits
                     previous_skips = sheet_samples.skips.copy()
+                    previous_crossings = sheet_samples.crossing_hits
                     previous_occ = sheet_samples.occ_calls, sheet_samples.occ_hits.copy(), sheet_samples.occ_seconds
                     report = screen(
                         session, cycles[reverse], (op,), start_index=index, operation_tools={op: setup},
@@ -721,6 +753,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                 rejected_early=rejected_early,
                                 model_span_mm=report.get("model_span_mm", {}),
                                 shortfall_per_side_mm=_shortfalls(setup, length),
+                                reused_mesh_crossings=sheet_samples.crossing_hits - previous_crossings,
                                 reused_sheet_poses=sheet_samples.hits - previous_hits,
                                 reused_clear_die_samples=sheet_samples.skips["die"] - previous_skips["die"],
                                 reused_clear_punch_samples=sheet_samples.skips["punch"] - previous_skips["punch"],
@@ -747,6 +780,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                              else tr_message(unresolved or report["reason"]) or tr("the_check_is_incomplete"))
                     record(punch, die, "INCOMPLETE", error)
                     continue
+                if rejected_early and simple_sequence and _initial_die_hit(report, op, step.bend_id, overlap):
+                    blocked_dies.add(_approach_die_key(setup, length, reverse))
                 if report["findings"] or report["conditional_findings"]:
                     if (reverse == initial and not report["findings"]
                             and (rejected is not None or (previews is not None and
@@ -787,6 +822,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 choices.setdefault(op, []).append(trial)
                 if op not in chosen or mounting_rank(setup, length) < mounting_rank(chosen[op], length):
                     chosen[op] = preferred = setup
+        if pruned:
+            debug_event("AUTO_TOOLING_PRUNED", operation=op, reason="CONFIRMED_DIE_AT_LOADING",
+                        unique_setups=len(blocked_dies), skipped=pruned)
         if op not in chosen and conditional_example is not None:
             example = conditional_example
         if example is not None and rejected is not None:

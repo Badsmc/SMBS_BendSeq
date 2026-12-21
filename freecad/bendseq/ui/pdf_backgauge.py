@@ -4,7 +4,7 @@ from math import isfinite
 
 from ..core.kinematics2d.backgauge_2d import BackgaugePosition2D
 from ..core.kinematics2d.gauge_preview import (
-    finger_limits, centered_gauge_stations, gauge_rear_envelope_from_faces, visual_gauge_target,
+    finger_limits, fingers_overlap, centered_gauge_stations, gauge_rear_envelope_from_faces, visual_gauge_target,
 )
 from .localization import tr, tr_message
 
@@ -64,7 +64,7 @@ def _contact_at_stations(workspace, index, stop, stations, faces):
         return False
     try:
         bounds, (low, high) = workspace._gauge_limit_geometry(index)[:2]
-        if len(stations) == 2 and bounds and abs(stations[1]-stations[0]) < bounds[3]-bounds[2]-1e-5:
+        if fingers_overlap(stations, bounds):
             return False  # Overlapping finger bodies cannot establish a two-point setup.
     except (AttributeError, OSError, ValueError, RuntimeError, TypeError, IndexError, KeyError):
         return False
@@ -81,7 +81,7 @@ def gauge_for_pdf(workspace, index, operation, faces, station_xm, *, bend_length
     machine = getattr(getattr(workspace, "_preview_3d", None), "_machine", None)
     width = ram_width or getattr(machine, "ram_mount_width", 0.)
     bounds = ()
-    if width and getattr(workspace.backgauge_model, "cad_geometry_enabled", False):
+    if getattr(workspace.backgauge_model, "cad_geometry_enabled", False):
         try:
             bounds = workspace._gauge_limit_geometry(index)[0]
         except (AttributeError, OSError, TypeError, KeyError, ValueError, RuntimeError):
@@ -91,13 +91,13 @@ def gauge_for_pdf(workspace, index, operation, faces, station_xm, *, bend_length
     if bend_length:
         a, b = station_xm-bend_length/2, station_xm+bend_length/2
         window = (max(a, limits[0]), min(b, limits[1])) if limits else (a,b)
-    result = _gauge_for_pdf(workspace, index, operation, faces, station_xm, window)
+    result = _gauge_for_pdf(workspace, index, operation, faces, station_xm, window, bounds)
     if limits and any(not limits[0] <= x <= limits[1] for x in result.stations):
         return PdfGauge(note=tr("workpiece_edge_is_outside_the_backgauge_x_stations"))
     return result
 
 
-def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
+def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window, bounds=()):
     """Keep legitimate manual settings; otherwise calculate from the loaded pose.
 
     The CAD toggle controls rendering, not the presence of the dimension. A
@@ -160,7 +160,7 @@ def _gauge_for_pdf(workspace, index, operation, faces, station_xm, window):
 
     count = 2 if model is not None and model.cad_second_station_xm_mm is not None else 1
     spacing = model.fixed_spacing_mm if model is not None else 0.
-    stations = centered_gauge_stations(faces, count, spacing, window=window, min_depth=min_depth)
+    stations = centered_gauge_stations(faces, count, spacing, window=window, min_depth=min_depth, gauge_bounds=bounds)
     envelopes = tuple(gauge_rear_envelope_from_faces(faces, x) for x in stations)
     if not any(edge is not None for edge in envelopes):
         stations = _fallback_stations(faces, station_xm, count, spacing, window, min_depth)

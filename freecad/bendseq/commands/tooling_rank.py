@@ -151,7 +151,7 @@ class _Node:
 
 
 def best_path(steps, choices, *, totals=None, weights=None):
-    """Minimise joint handling and tooling cost across each screened run."""
+    """Retain tooling continuity across gaps without inventing sheet transfers."""
     weights = weights or OperationWeights()
     plan = {}
     frontier = []
@@ -168,11 +168,11 @@ def best_path(steps, choices, *, totals=None, weights=None):
                 plan[node.op] = node.trial
                 node = node.previous
 
+    gap = False
     for step in steps:
         op = step.operation_id
         if not choices.get(op):
-            finish()
-            frontier = []
+            gap = True
             continue
         row = []
         handling = lru_cache(maxsize=256)(_handling)
@@ -181,23 +181,28 @@ def best_path(steps, choices, *, totals=None, weights=None):
         for trial in choices[op]:
             slots, motion = trial.slots(), trial.motion(op)
             unavailable, warned, reach, height = trial.gauge
+            # Equal setups should not be decided by sub-micron CAD noise.
+            excess = sum(max(0., n-trial.bend_length)
+                         for n in (motion.punch_length_mm, motion.die_length_mm)
+                         if n and trial.bend_length)
             best = None
             for node in frontier or (None,):
-                prior = node.score if node else (0,)*10
-                lost, notes, points, swaps, segments, flips, turns, s, z, defaults = prior
+                prior = node.score if node else (0,)*11
+                lost, notes, points, swaps, segments, flips, turns, s, z, overhang, defaults = prior
                 change, actions, tools = changes(node.slots if node else None, slots, weights)
                 cost = points + sum(tools.values())
                 # Only prune on a non-negative lower bound of the weighted score.
-                if best and (lost+unavailable, notes+warned, cost) > best.score[:3]:
+                if best and (lost+unavailable, notes+warned, round(cost, 6)) > best.score[:3]:
                     continue
                 transfer = None
-                if node and node.trial.rotations and trial.rotations:
+                if node and not gap and node.trial.rotations and trial.rotations:
                     transfer = handling(node.trial.rotations[-1], trial.rotations[0])
-                move = motions(node.motion if node else None, motion, weights, transfer=transfer)
-                score = (lost+unavailable, notes+warned, cost+move.total,
+                move = motions(node.motion if node and not gap else None, motion, weights, transfer=transfer)
+                score = (lost+unavailable, notes+warned, round(cost+move.total, 6),
                          swaps+change, segments+actions, flips+move.is_flipped,
                          turns+(move.turn_deg > weights.rotation_deadband_deg),
-                         s+abs(reach), z+abs(height), defaults+trial.changed_default)
+                         round(s+abs(reach), 6), round(z+abs(height), 6),
+                         round(overhang+excess, 6), defaults+trial.changed_default)
                 if best is None or score < best.score:
                     detail = {**tools, "turn": move.turn_cost, "flip": move.flip_cost,
                               "shift": move.shift_cost, "length": move.length_change_cost,
@@ -208,5 +213,6 @@ def best_path(steps, choices, *, totals=None, weights=None):
                                  {key: value for key, value in detail.items() if value})
             row.append(best)
         frontier = row
+        gap = False
     finish()
     return plan

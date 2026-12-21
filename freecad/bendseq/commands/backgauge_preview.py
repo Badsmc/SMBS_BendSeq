@@ -124,7 +124,10 @@ def backgauge_preview_mixin(_warn):
             )
             if result.z_mm is None:
                 return None, tr("gauge_no_safe_z")
+            from ..core.kinematics2d.gauge_preview import fingers_overlap
             note = tr("gauge_z_contact_unreachable") if not result.contact_possible else ""
+            if fingers_overlap(stations, bounds):
+                note = " · ".join(filter(None, (note, tr("pdf_contact_unconfirmed"))))
             from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugePosition2D
             return BackgaugePosition2D(position.s_mm, result.z_mm), note
 

@@ -44,7 +44,8 @@ def lower_planes(faces, stations, edges, min_depth, bounds):
     if not stations or not all(edges) or not bounds or len(stations) != len(edges):
         return ()
     front, _, left, right, bottom, top = bounds
-    if front < -_EPS or len(stations) == 2 and abs(stations[1]-stations[0]) < right-left-_EPS:
+    from .gauge_preview import fingers_overlap
+    if front < -_EPS or fingers_overlap(stations, bounds):
         return ()
     far = min(s for s, z in edges)
     high = min(z for s, z in edges)

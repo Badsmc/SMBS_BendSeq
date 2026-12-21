@@ -273,6 +273,8 @@ class SheetSamples:
         self.poses = {}
         self.remaining = 24000
         self.hits = 0
+        self.crossings = {"punch": {}, "die": {}}
+        self.crossing_hits = 0
         self.clear_tools = {"punch": set(), "die": set()}
         self.volumes = {"punch": {}, "die": {}}
         self.skips = {"punch": 0, "die": 0}
@@ -385,7 +387,7 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
     )
 
 
-def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled):
+def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled, *, indexed=False):
     """Numeric data only. Keep the first crossing per pair in traversal order."""
     def check():
         if cancelled() or perf_counter() >= deadline:
@@ -393,7 +395,7 @@ def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled):
 
     pairs = []
     tested = set(reported)
-    for component, triangle in triangles:
+    for index, (component, triangle) in enumerate(triangles):
         check()
         for kind, tree in trees:
             pair = kind, component
@@ -402,8 +404,45 @@ def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled):
             ram_z = stroke if kind == "punch" else 0.0
             if _crosses_tool(triangle, tree, ram_z, check):
                 tested.add(pair)
-                pairs.append(pair)
+                pairs.append((index, pair) if indexed else pair)
     return pairs
+
+
+def _sample_pairs(samples, keys, triangles, trees, reported, stroke, deadline):
+    """Reuse complete mesh scans, never a clearance verdict from a filtered scan.
+
+    A component crossing must still go through OCC and the phase-specific
+    contact rules. Merge by triangle and native tool order so an early exit
+    reports the same first obstacle as a fresh two-tool traversal.
+    """
+    if not keys:
+        return (yield partial(_crossing_pairs, triangles, trees, frozenset(reported), stroke, deadline))
+    pending, hits = [], []
+    for kind, tree in trees:
+        key = keys.get(kind)
+        if key in samples.clear_tools[kind]:
+            samples.skips[kind] += 1
+        elif key in samples.crossings[kind]:
+            samples.crossing_hits += 1
+            hits.extend(row for row in samples.crossings[kind][key] if row[1] not in reported)
+        else:
+            pending.append((kind, tree))
+    if pending:
+        found = yield partial(_crossing_pairs, triangles, tuple(pending), frozenset(reported),
+                              stroke, deadline, indexed=True)
+        for kind, _ in pending:
+            if kind not in keys or any(k == kind for k, _ in reported):
+                continue
+            rows = tuple(row for row in found if row[1][0] == kind)
+            if not rows and len(samples.clear_tools[kind]) < 128:
+                samples.clear_tools[kind].add(keys[kind])
+            elif 0 < len(rows) <= 32 and len(samples.crossings[kind]) < 128:
+                samples.crossings[kind][keys[kind]] = rows
+        hits.extend(found)
+    if hits:
+        order = {kind: i for i, (kind, _) in enumerate(trees)}
+        hits.sort(key=lambda row: (row[0], order[row[1][0]]))
+    return [pair for _, pair in hits]
 
 
 def run_inline(steps):
@@ -647,26 +686,13 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                     # Never pass live OCC shapes, Qt callbacks or the session to a worker.
                     keys = {kind: (generation, pose, cycle.ram_z_mm if kind == "punch" else 0.)
                             for kind, generation in generations.items()}
-                    skip = {kind for kind, key in keys.items() if key in sheet_samples.clear_tools[kind]}
-                    for kind in skip:
-                        sheet_samples.skips[kind] += 1
-                    trees = tuple(t for t in all_trees if t[0] not in skip) if skip else all_trees
-                    if skip and not trees:
-                        # Both tools were already screened at this exact pose.
+                    pairs = yield from _sample_pairs(
+                        sheet_samples, keys, last_triangles, all_trees, reported, cycle.ram_z_mm,
+                        start + budget_seconds)
+                    check_budget()
+                    if not pairs:
                         samples += 1
                         continue
-                    pairs = yield partial(
-                        _crossing_pairs, last_triangles, trees, frozenset(reported),
-                        cycle.ram_z_mm, start + budget_seconds,
-                    )
-                    check_budget()
-                    # A filtered scan cannot establish that the entire tool is clear.
-                    for kind, key in keys.items():
-                        clear = sheet_samples.clear_tools[kind]
-                        if (kind not in skip and len(clear) < 128
-                                and not any(k == kind for k, _ in reported)
-                                and not any(k == kind for k, _ in pairs)):
-                            clear.add(key)
                     if profile:
                         profile.switch("confirmation")
                     tool_shapes = {}

@@ -124,7 +124,13 @@ def finger_limits(width, bounds=()):
     return -width/2 - min(left, 0.), width/2 - max(right, 0.)
 
 
-def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_depth=0.):
+def fingers_overlap(stations, bounds):
+    return bool(bounds and len(stations) == 2 and
+                abs(stations[1]-stations[0]) < bounds[3]-bounds[2]-1e-5)
+
+
+def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_depth=0.,
+                            gauge_bounds=()):
     """Widest continuous contact over the active bend, shorter reach on ties.
 
     Sweep the outermost material at each X, then verify every finger against
@@ -180,6 +186,10 @@ def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_de
                     pairs.append((depth, max(left, a-spacing_mm), min(right+spacing_mm, b)))
                 index += 1
         spans = pairs
+    # Automatic spacing normally uses the quarter points. On narrow lands
+    # keep the contact centres on the same material and separate the bodies.
+    width = gauge_bounds[3]-gauge_bounds[2] if count == 2 and gauge_bounds and not spacing_mm else 0.
+    fallback = ()
     for depth, left, right in sorted(spans, key=lambda span: (
             round(span[1]-span[2], 5), round(span[0], 5), abs((span[1]+span[2])/2-center))):
         if count == 2 and spacing_mm > 0:
@@ -189,10 +199,24 @@ def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_de
             stations = (mid-spacing_mm/2, mid+spacing_mm/2)
         else:
             stations = tuple(left+(i+.5)*(right-left)/count for i in range(count))
+        if width and right-left >= width and stations[1]-stations[0] < width:
+            mid = (left+right)/2
+            # Leave up to 1 mm between the bodies without forcing an edge contact.
+            pitch = width + min(1., (right-left-width)/2)
+            stations = (mid-pitch/2, mid+pitch/2)
         if all((edge := gauge_rear_envelope_from_faces(faces, x)) is not None
                and abs(edge[0]-depth) <= 1e-5 for x in stations):
+            if width and fingers_overlap(stations, gauge_bounds):
+                fallback = fallback or stations
+                continue
             return stations
-    return ()
+    if width:
+        # A slot can split one bearing surface into two tabs.
+        for pitch in (width+1., width):
+            pair = centered_gauge_stations(faces, count, pitch, window=window, min_depth=min_depth)
+            if pair:
+                return pair
+    return fallback
 
 
 def sequenced_gauge_envelopes(session, *, finger_count,
@@ -245,7 +269,7 @@ def sequenced_gauge_envelopes(session, *, finger_count,
             if x_limits:
                 window = max(-half, x_limits[0]), min(half, x_limits[1])
             stations = centered_gauge_stations(faces, finger_count, spacing_mm, window=window,
-                                               min_depth=zone.half_width_mm)
+                                               min_depth=zone.half_width_mm, gauge_bounds=gauge_bounds)
             targets[op_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))
