@@ -149,14 +149,18 @@ def restore_clamps(config, library_root):
     """A session may be restored before Coin has loaded the moving beam."""
     if config is None or config.centres_mm or not library_root:
         return config
-    path = resolve_machine_frame_fcstd(Path(library_root))
+    return clamps_on_ram(config, mount_width(library_root))
+
+
+def mount_width(library_root):
+    path = resolve_machine_frame_fcstd(Path(library_root)) if library_root else None
     if path is None:
-        return config
+        return 0.
     mount = json.loads(path.with_suffix(".tooling.json").read_text(encoding="utf-8"))["visual_mount"]
     with _machine_document(path) as doc:
         _, ram = _frame_bodies(doc, mount)
         face = _moving_mount_face(_global_shape(ram), mount.get("moving_face", "Face1"))
-        return clamps_on_ram(config, face.BoundBox.XLength)
+        return face.BoundBox.XLength
 
 
 def load_frame_meshes(library_root):

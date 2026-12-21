@@ -1,4 +1,12 @@
 {
+  "bend_program": "Program gięcia",
+  "bend_program_tip": "Kolejność, stacje i B-Code",
+  "tool_stations": "Stacje",
+  "multi_assign": "Ctrl / Shift · wybierz gięcia po prawej. X₀ to środek gięcia",
+  "offline_program": "Offline. Brak połączenia z maszyną.",
+  "finish_edit": "Najpierw zakończ edycję, obliczenia lub symulację.",
+  "draft_program": "Szkic. Kliknij Zastosuj, aby przypisać.",
+  "no_station_stock": "Brak zweryfikowanych segmentów. Sprawdź FCStd i zapasy.",
   "horn_cut": "Wycięcie",
   "horn_hint": "X to szerokość wycięcia bocznego. Z min i Z max mierzy się od czubka stempla do dolnej i górnej krawędzi wycięcia. Bez obu wysokości sprawdź kolizje na końcach.",
   "tooling_priorities": "Priorytety doboru narzędzi",

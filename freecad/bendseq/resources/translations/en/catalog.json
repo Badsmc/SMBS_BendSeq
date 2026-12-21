@@ -1,4 +1,12 @@
 {
+  "bend_program": "Bending program",
+  "bend_program_tip": "Sequence, stations and B-Code",
+  "tool_stations": "Stations",
+  "multi_assign": "Ctrl / Shift · select bends on the right. X₀ is the bend centre",
+  "offline_program": "Offline only. No machine connection.",
+  "finish_edit": "Finish editing the sequence, calculation or playback first.",
+  "draft_program": "Draft. Click Apply to assign.",
+  "no_station_stock": "No verified sections. Check FCStd and segment stock.",
   "horn_cut": "Side cut",
   "horn_hint": "X is the width of the side cut. Measure Z min and Z max from the punch tip to the lower and upper edges of the cut. Without both heights, end overlaps require review.",
   "tooling_priorities": "Auto tooling priorities",

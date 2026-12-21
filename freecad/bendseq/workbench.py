@@ -34,6 +34,7 @@ CMD_TOOLING_TAB = "SMBS_ToolingTab"
 CMD_SEQUENCE_CATALOG = "SMBS_SequenceCatalog"
 CMD_BACKGAUGE = "SMBS_Backgauge"
 CMD_MANUAL = "SMBS_Manual"
+CMD_PROGRAM = CMD_MANUAL  # Retain saved FreeCAD shortcuts.
 CMD_SETTINGS = "SMBS_Settings"
 CMD_FAST = "SMBS_FastSearch"
 CMD_INFORMATION = "SMBS_BendInformation"
@@ -46,11 +47,11 @@ CMD_MESH = "SMBS_MeshCheck"
 COMMANDS_MAP = {
     CMD_PRESSBRAKE_2D: ("commands.pressbrake_2d", "PressBrake2DCommand"),
     CMD_DXF_MANUAL: ("integration.dxf_manual", "DxfManualCommand"),
+    CMD_PROGRAM: ("commands.workspace_commands", "ProgramCommand"),
     CMD_LOAD_PART: ("commands.pressbrake_2d", "LoadPartCommand"),
     CMD_TOOLING_TAB: ("commands.pressbrake_2d", "ToolingTabCommand"),
     CMD_SEQUENCE_CATALOG: ("commands.pressbrake_2d", "SequenceCatalogCommand"),
     CMD_BACKGAUGE: ("commands.pressbrake_2d", "BackgaugeCommand"),
-    CMD_MANUAL: ("commands.pressbrake_2d", "ManualCommand"),
     CMD_SETTINGS: ("commands.pressbrake_2d", "SettingsCommand"),
     CMD_FAST: ("commands.pressbrake_2d", "FastSearchCommand"),
     CMD_INFORMATION: ("commands.pressbrake_2d", "BendInformationCommand"),
@@ -70,11 +71,11 @@ COMMANDS_MAP = {
 _COMMAND_RESOURCES = {
     "SMBS_PressBrake2D": ("btn_simulation.svg", "simulation", "open_the_coin3d_simulation_and_freecad_tasks_panel"),
     "SMBS_DxfManual": ("btn_dxf_flat_pattern.svg", "dxf_flat_pattern", "assign_angles_to_bend_lines_in_a_dxf_flat"),
+    CMD_PROGRAM: ("btn_program.svg", "bend_program", "bend_program_tip"),
     CMD_LOAD_PART: ("btn_part.svg", "activate_unfold", "activate_unfold_tip"),
     "SMBS_ToolingTab": ("btn_tooling.svg", "tooling_ab652d22", "open_simulator_tooling"),
     "SMBS_SequenceCatalog": ("btn_sequences.svg", "sequences", "open_bend_sequences_saved_as_json"),
     "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "preview_the_fcstd_backgauge_position_against_the_flat_outline"),
-    "SMBS_Manual": ("btn_sequence_checks.svg", "sequence_and_checks", "set_the_bend_order_manually_simulate_or_check_collisions"),
     "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
     "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
     "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
@@ -92,7 +93,7 @@ _COMMAND_RESOURCES = {
 
 # The toolbar and menu share FreeCAD commands. Use the same gate before
 # and after their implementations have been imported.
-_PART_ACTIONS = (CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH,
+_PART_ACTIONS = (CMD_PROGRAM, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH,
                  CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST)
 _PART_COMMANDS = frozenset((*_PART_ACTIONS, CMD_SEQUENCE_CATALOG, CMD_BACKGAUGE,
                             CMD_MANUAL, CMD_SETTINGS, CMD_INFORMATION))
@@ -322,7 +323,7 @@ class SMBSWorkbench(Workbench):
         # Use the same command IDs on both surfaces, including optional FAST.
         # Menu users get the same workflow without needing the toolbar.
         toolbar = [
-            CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, "Separator",
+            CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, CMD_PROGRAM, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
         ]

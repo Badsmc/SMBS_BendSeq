@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4 — 2026-12-21 (development)
+
+- Open Sequence, Stations and offline B-Code from the Bending program toolbar action.
+- Place clamps and verified library sections along machine X. Assign a layout to one or more passes.
+- Share the station model across playback, collision sampling, PDF, FCStd and recovery.
+- Validate machine travel where known, supports, joints, available stock, handed cutouts and working spans.
+- Report formed-bend overlap height on die approach. Recheck all imported operations locally.
+
 ## 0.2.3 — 2026-12-20
 
 - Activate a SheetMetal unfold separately from simulation. Edit pre-bends and finishing passes in the sequence.

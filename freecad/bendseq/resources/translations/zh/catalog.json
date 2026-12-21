@@ -1,4 +1,12 @@
 {
+  "bend_program": "折弯程序",
+  "bend_program_tip": "顺序、工位和 B-Code",
+  "tool_stations": "工位",
+  "multi_assign": "Ctrl / Shift · 在右侧选择折弯。X₀ 为折弯中心",
+  "offline_program": "仅供离线使用。不连接机床。",
+  "finish_edit": "请先完成顺序编辑、计算或模拟。",
+  "draft_program": "草稿。点击应用以分配。",
+  "no_station_stock": "没有已验证的分段。请检查 FCStd 和库存。",
   "horn_cut": "侧切口",
   "horn_hint": "X 为侧切口宽度。Z min 和 Z max 分别为从上模尖端到切口下边和上边的距离。未提供两项高度时，需核查端部干涉。",
   "tooling_priorities": "自动选模优先级",

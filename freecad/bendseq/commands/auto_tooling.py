@@ -916,6 +916,12 @@ def playback_plan(plan, previews):
 
 
 def segment_summary(setup):
+    stack = getattr(setup, "station_layout", None)
+    if stack:
+        layout = stack.layout
+        parts = [f"{p.tool} × {p.length:g} @ {p.x:+g}" + (" ↻180°" if p.reverse else "")
+                 + (f" {tr(p.side)} {p.cut:g}" if p.side else "") for p in layout.pieces]
+        return f"{layout.name} · X={layout.origin:+g} · " + " / ".join(parts)
     assembly = getattr(setup, "tool_assembly", None)
     if getattr(assembly, "punch_cutouts_mm", None) is not None:
         def describe_spans(spans):

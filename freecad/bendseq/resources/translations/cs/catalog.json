@@ -1,4 +1,12 @@
 {
+  "bend_program": "Ohýbací program",
+  "bend_program_tip": "Pořadí, stanice a B-Code",
+  "tool_stations": "Stanice",
+  "multi_assign": "Ctrl / Shift · vyberte ohyby vpravo. X₀ je střed ohybu",
+  "offline_program": "Offline. Bez připojení ke stroji.",
+  "finish_edit": "Nejprve dokončete pořadí, výpočet nebo simulaci.",
+  "draft_program": "Koncept. Klikněte na Použít pro přiřazení.",
+  "no_station_stock": "Žádné ověřené segmenty. Zkontrolujte FCStd a sklad.",
   "horn_cut": "Výřez",
   "horn_hint": "X je šířka bočního výřezu. Z min a Z max změřte od špičky razníku k dolní a horní hraně výřezu. Bez obou výšek je nutné ověřit přesahy na koncích.",
   "tooling_priorities": "Priority výběru nástrojů",

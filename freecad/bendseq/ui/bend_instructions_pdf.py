@@ -39,7 +39,7 @@ def _stage_name(operation):
 
 
 def _tool_name(value):
-    return tr(value) if value in ("punch", "die") else str(value)
+    return tr(value) if value in ("punch", "die", "clamps") else str(value)
 
 
 def _counts(confirmed, total):
@@ -186,7 +186,7 @@ def _mesh_faces(mesh, kind, offset):
 
 def _cached_meshes(cache, tooling, length):
     virtual = length if tooling.match_active_bend_length else None
-    key = (id(tooling.punch), id(tooling.die), getattr(tooling, "station_xm_mm", 0.), tooling.punch_section_spans_xm,
+    key = (id(tooling.punch), id(tooling.die), getattr(tooling, "station_layout", None), getattr(tooling, "station_xm_mm", 0.), tooling.punch_section_spans_xm,
            getattr(tooling, "virtual_segments", ()),
            tooling.die_section_spans_xm, virtual, getattr(tooling, "die_length_override_mm", None),
            tuple(tooling.punch_section_offsets_xm or ()),
@@ -198,7 +198,12 @@ def _cached_meshes(cache, tooling, length):
             try:
                 cache[key] = tuple(native_tool_meshes(tooling, virtual))
             except _CAD_ERRORS:
-                pass
+                if getattr(tooling, "station_layout", None):
+                    del cache[key]
+                    raise
+        elif getattr(tooling, "station_layout", None):
+            del cache[key]
+            raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
     return cache[key]
 
 
@@ -234,6 +239,12 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     tool = getattr(setup, kind)
     if tool is None:
         return "—"
+    stack = getattr(setup, "station_layout", None)
+    if stack:
+        layout = stack.layout
+        parts = [f"{p.tool} × {p.length:g} @ {p.x:+g}" + (" ↻180°" if p.reverse else "")
+                 + (f" {tr(p.side)} {p.cut:g}" if p.side else "") for p in layout.row(kind)]
+        return f"{layout.name} · X={layout.origin:+g} · " + " / ".join(parts)
     title = tool.name if tool.name == tool.tool_id else f"{tool.name} ({tool.tool_id})"
     if getattr(setup, "die_length_override_mm", None) is not None and kind == "die":
         title += f" · {setup.die_length_override_mm:g} {tr('unit_mm')}"
@@ -473,6 +484,14 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
     return html + f'<p class="muted">{escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))}</p>'
 
 
+def _operation_clamps(tooling, spans, height, depth, beam_z):
+    stack = getattr(tooling, "station_layout", None)
+    if stack:
+        spans = tooling.tool_assembly.clamp_spans_xm
+        height, depth = stack.config.height_mm, stack.config.depth_mm
+    return _clamp_faces(spans, height, depth, beam_z)
+
+
 def _clamp_faces(spans, height, depth, beam_z):
     faces = []
     for left,right in spans:
@@ -543,7 +562,7 @@ def _collision_sample_scene(workspace, hit, tooling, options,
     tools = _tools_for_diagram(tooling,length,ram_z,meshes)
     beam_z = ram_z+punch_top+clamp_height if punch_outline else bed_z+rest_z
     mounts = _mesh_faces(beam,"frame",(0,0,beam_z)) if beam else ()
-    clamps = _clamp_faces(clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
+    clamps = _operation_clamps(tooling,clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
     box = collision_box_faces(hit.get("overlap_bbox_xyz_mm"))
     # Use the actual confirmed intersection solid when it is retained for
     # this exact sample. Other findings retain only the reported AABB.
@@ -933,7 +952,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             for sheet, ram_z in ((before, upper_z), (after, bottom_z)):
                 beam_z = ram_z + punch_top + clamp_height if punch_outline else bed_z + rest_z
                 mounts = beam_at(beam_z)
-                clamps = _clamp_faces(clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
+                clamps = _operation_clamps(tooling,clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
                 tools = (build_tool_preview_faces(
                     tooling, active_bend_length_mm=length, punch_ram_z_mm=ram_z,
                     section_preview=section_preview,
@@ -963,6 +982,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 section_note = f"{tr('section_unavailable')}: {tr_message(exc)}. {tr('pdf_evidence')}"
         card_options = options
         card_warnings = warnings
+        stack = getattr(tooling, "station_layout", None)
+        if stack and max(stack.shortfall) > 1e-6:
+            card_warnings = [*warnings, tr("shortfall_warning")]
         if paired and tooling.match_active_bend_length:
             axis_length = dist(*state.bends[operation.bend_id].axis_xyz)
             die_size = getattr(tooling, "die_length_override_mm", None) or length

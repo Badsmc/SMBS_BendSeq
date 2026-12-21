@@ -71,6 +71,7 @@ class LoadedTool:
     # Only loader clones share a generation. Reloads get a fresh identity.
     mesh_generation: object = field(default_factory=object, repr=False, compare=False)
     relief_windows: tuple = ()
+    working_sections: tuple = ()
 
 
 def _build_virtual_length_cad_prism(
@@ -202,6 +203,14 @@ class ToolCoverageResult:
     gap_count: int
     max_gap_mm: float
     reason: str
+
+
+def working_coverage(span, tool):
+    """Gaps outside the active run do not interrupt a station bend."""
+    sections = getattr(tool, "working_sections", ())
+    if sections:
+        return check_tool_coverage(span, (sections[0].span_xm[0], sections[-1].span_xm[1]), sections)
+    return check_tool_coverage(span, tool.span_xm, tool.sections)
 
 
 def check_tool_coverage(
@@ -445,6 +454,7 @@ def _clone_loaded_tool(tool: LoadedTool) -> LoadedTool:
         validity_proof=proof,
         mesh_generation=tool.mesh_generation,
         relief_windows=tool.relief_windows,
+        working_sections=tool.working_sections,
         ram_z_mm=tool.ram_z_mm,
         punch_reversed=tool.punch_reversed,
     )
@@ -543,6 +553,7 @@ def load_native_die(
     virtual_length_mm: Optional[float] = None,
     tool_length_mode: Optional[str] = None,
     section_spans_xm: SectionSpans = (),
+    station_stack=None,
 ) -> LoadedTool:
     """Load native FreeCAD die CAD model and transform into Machine Space (Z_top = 0.0).
 
@@ -552,6 +563,9 @@ def load_native_die(
     `virtual_length_mm` while strictly preserving the 2D cross-section and leaving the
     source .FCStd file untouched.
     """
+    if station_stack is not None:
+        from .station_cad import load_row
+        return load_row(station_stack, "die", library_root, 0.)
     p = Path(file_path).expanduser().resolve()
     if not p.is_file():
         raise FileNotFoundError(f"Die CAD file not found: {p}")
@@ -676,6 +690,7 @@ def load_native_punch(
     section_spans_xm: SectionSpans = (),
     reverse_punch: bool | None = None,
     relief_windows: tuple = (),
+    station_stack=None,
 ) -> LoadedTool:
     """Load native FreeCAD punch CAD model and transform into Machine Space (tip at ram_z_mm).
 
@@ -685,6 +700,9 @@ def load_native_punch(
     `virtual_length_mm` while strictly preserving the 2D cross-section and leaving the
     source .FCStd file untouched.
     """
+    if station_stack is not None:
+        from .station_cad import load_row
+        return load_row(station_stack, "punch", library_root, ram_z_mm)
     p = Path(file_path).expanduser().resolve()
     if not p.is_file():
         raise FileNotFoundError(f"Punch CAD file not found: {p}")

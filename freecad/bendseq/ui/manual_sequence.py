@@ -40,7 +40,7 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
                 dict(self._manual_operation_orientation_overrides),
                 set(self._fast_advisory_orientation_keys),
                 self._manual_orientation_order, dict(self._manual_orientation_by_bend),
-                dict(getattr(self, "_automatic_loading", {})),
+                dict(getattr(self, "_automatic_loading", {})), getattr(self, "_program_meta", {}),
             )
             session.reset_all_bends()
             ctrl.restore_operation_snapshot([
@@ -82,7 +82,7 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
             (session, order, steps, prefix, automatic, self.backgauge_model,
              self._operation_overrides, self._manual_orientation_overrides,
              self._manual_operation_orientation_overrides, self._fast_advisory_orientation_keys,
-             orientation_order, orientation_map, self._automatic_loading) = backup
+             orientation_order, orientation_map, self._automatic_loading, self._program_meta) = backup
             self._stop_timer()
             session.reset_all_bends()
             session.set_bend_order(order)

@@ -415,10 +415,13 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
             set_action_icon(select_lines, "btn_select_bend_lines.svg")
             select_lines.setToolTip(tr("select_bend_lines_edit_order"))
-            fit_layout = self._playback_button_grid
-            index = fit_layout.indexOf(self.fit_btn)
-            row, column, _rs, _cs = fit_layout.getItemPosition(index)
-            fit_layout.addWidget(select_lines, row, column + 1)
+            sequence = QtWidgets.QWidget()
+            strip = QtWidgets.QHBoxLayout(sequence)
+            strip.setContentsMargins(0, 0, 0, 0)
+            strip.addWidget(select_lines)
+            select_lines.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+            select_lines.setText(tr("sequence"))
+            select_lines.setMaximumWidth(360)
             edit_controls = QtWidgets.QWidget()
             edit_layout = QtWidgets.QHBoxLayout(edit_controls)
             edit_layout.setContentsMargins(0, 0, 0, 0)
@@ -445,7 +448,9 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 button.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
                                      QtWidgets.QSizePolicy.Fixed)
                 edit_layout.setStretch(edit_layout.indexOf(button), 1)
-            playback_layout.insertWidget(0, edit_controls)
+            strip.addWidget(edit_controls)
+            strip.addStretch()
+            root.addWidget(sequence)
             edit_controls.hide()
             playback_buttons = (self.reset_btn, self.prev_step_btn,
                                 self.play_btn, self.next_step_btn)
@@ -455,6 +460,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 # Only lightweight widget state, safe during FAST commit.
                 self._manual_selection_enabled = False
                 edit_controls.hide()
+                select_lines.setText(tr("sequence"))
                 select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
                 set_action_icon(select_lines, "btn_select_bend_lines.svg")
                 select_lines.setToolTip(tr("select_bend_lines_edit_order"))
@@ -473,6 +479,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
 
             def open_sequence_edit_controls():
                 edit_controls.show()
+                select_lines.setText(tr("apply"))
                 select_lines.setAccessibleName(tr("apply_bend_sequence"))
                 set_action_icon(select_lines, "btn_apply.svg")
                 select_lines.setToolTip(tr("apply_bend_sequence"))
@@ -593,6 +600,12 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 self._task_page_titles[page] = name
             root.addWidget(views, 1)
             self._viewer_tabs = views
+            from ..ui.program_tabs import install_pages
+            self._program_pages = install_pages(self, views, QtCore, QtGui, QtWidgets)
+            def sync_strip(*_):
+                sequence.setVisible(views.currentWidget() is self._flat_view)
+            views.currentChanged.connect(sync_strip)
+            sync_strip()
             self._task_stack = controls
             self._native_task_panel = None
             self.show_task_panel_btn = QtWidgets.QPushButton(tr("show_controls"))

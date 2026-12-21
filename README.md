@@ -1,8 +1,10 @@
-# SMBS BendSeq · PressBrakeSim V 0.2.3
+# SMBS BendSeq · PressBrakeSim V 0.3.4 · development
 
 **SMBS BendSeq** is a FreeCAD workbench for planning press-brake operations. Start from a SheetMetal unfold or an ASCII DXF flat pattern, set the bend order and select tooling for each operation, and preview the part and tooling in 3D. Use **Collision check** to check the selected sequence for sampled tool collisions.
 
-**Version 0.2.3 — public preview.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
+**Dev-V0.3.4** · Activate an unfold and open **Bending program** to edit the sequence, place sections in **Stations**, and inspect or transfer the plan in **B-Code**. Select multiple passes with Ctrl or Shift. Apply the layout, then rerun Collision check. See the [offline format and station guide](docs/PROGRAM.md).
+
+**Version 0.2.3 — public preview on main.** [Изменения на русском](README_RU.md). Full cross-platform acceptance and manufacturing validation remain pending.
 
 > **Intended use — preliminary assessment only.** This addon helps users explore bend sequences and assess a part before production. Calculated sequences, workpiece orientations, backgauge values and collision results may be incorrect or incomplete. A sequence shown as clear is not a guarantee that the part can be manufactured or that the machine setup is safe. Verify the proposed sequence, tooling, clearances and machine settings independently with a qualified operator before using them on a press brake.
 

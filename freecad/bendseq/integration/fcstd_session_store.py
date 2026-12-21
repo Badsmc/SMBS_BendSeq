@@ -552,6 +552,12 @@ def decode_snapshot(raw):
         raise EmbeddedSessionError("Invalid segmented tooling setting")
     rows = tooling.get("operations", {})
     valid_ids = seen_ids if operation_steps else set(order)
+    if "program_meta" in tooling:
+        from ..bcode.machine_profiles import metadata
+        try:
+            metadata(tooling["program_meta"], valid_ids)
+        except ValueError as exc:
+            raise EmbeddedSessionError(str(exc)) from exc
     if not isinstance(rows, dict) or not set(rows).issubset(valid_ids):
         raise EmbeddedSessionError("Unknown tooling operation")
     for row in rows.values():
@@ -569,6 +575,14 @@ def decode_snapshot(raw):
         if length is not None and (type(length) not in (float, int)
                                    or not math.isfinite(length) or length <= 0):
             raise EmbeddedSessionError("Invalid operation length")
+        if "station" in row:
+            from ..bcode import Station
+            try:
+                Station.from_dict(row["station"])
+                if not row["pinned"] or row["virtual"] or "supported_stock" in row or "punch_layout" in row:
+                    raise ValueError("Ambiguous station")
+            except ValueError as exc:
+                raise EmbeddedSessionError(str(exc)) from exc
         if "punch_layout" in row:
             upper = row["punch_layout"]
             if (not row["virtual"] or row["punch"] is None or row["die"] is None

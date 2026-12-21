@@ -32,6 +32,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._automatic_loading = {}
             self._backgauge_preview_cache.clear()
             self._operation_overrides.clear()
+            self._program_meta = {}
 
         def load_part(self, selection=None, document=None, *, prepared_session=None):
             """Load selected SheetMetal object captured before viewer focus."""
@@ -209,6 +210,10 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 self._smbs_allow_auto_embed = False
                 self._restore_warning = restore_message
             self._sync_manual_order_input()
+            if hasattr(self, "_program_pages"):
+                self._viewer_tabs.setCurrentWidget(self._flat_view)
+                for page in self._program_pages:
+                    page.reset_session()
             try:
                 self._register_embedded_smbs_observer()
             except Exception as exc:

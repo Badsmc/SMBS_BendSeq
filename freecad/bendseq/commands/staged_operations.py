@@ -62,6 +62,8 @@ def _remap_passes(panel, before, bend_id, removed=None, automatic=None):
         automatic.update(retained)
     panel._automatic_loading = move(getattr(panel, "_automatic_loading", {}))
     panel._operation_overrides = move(panel._operation_overrides)
+    if getattr(panel, "_program_meta", {}).get("axes"):
+        panel._program_meta = dict(panel._program_meta, axes=move(panel._program_meta["axes"]))
     if len(old) == 1 and new[0] in panel._operation_overrides:
         panel._operation_overrides[new[0]] = copy(panel._operation_overrides[new[0]])
     model = panel.backgauge_model

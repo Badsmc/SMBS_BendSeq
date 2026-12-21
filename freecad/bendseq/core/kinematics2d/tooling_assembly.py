@@ -76,6 +76,9 @@ def normalize_section_spans(spans) -> SectionSpans:
 
 
 def native_section_options(tooling, kind: str) -> dict:
+    stack = getattr(tooling, "station_layout", None)
+    if stack is not None:
+        return {"station_stack": stack}
     spans = getattr(tooling, f"{kind}_section_spans_xm", ())
     options = (
         {"section_spans_xm": spans} if spans

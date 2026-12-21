@@ -1,4 +1,12 @@
 {
+  "bend_program": "Programme de pliage",
+  "bend_program_tip": "Séquence, postes et B-Code",
+  "tool_stations": "Postes",
+  "multi_assign": "Ctrl / Maj · choisir les plis à droite. X₀ est le centre du pli",
+  "offline_program": "Hors ligne. Aucune connexion machine.",
+  "finish_edit": "Terminez la séquence, le calcul ou la simulation.",
+  "draft_program": "Brouillon. Cliquez sur Appliquer pour affecter.",
+  "no_station_stock": "Aucun segment vérifié. Vérifiez le FCStd et le stock.",
   "horn_cut": "Évidement",
   "horn_hint": "X indique la largeur de l’évidement latéral. Mesurer Z min et Z max depuis la pointe du poinçon jusqu’aux bords inférieur et supérieur. Sans ces deux hauteurs, vérifier les interférences aux extrémités.",
   "tooling_priorities": "Priorités de sélection des outils",

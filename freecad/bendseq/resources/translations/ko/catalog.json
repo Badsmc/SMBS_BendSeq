@@ -1,4 +1,12 @@
 {
+  "bend_program": "절곡 프로그램",
+  "bend_program_tip": "순서, 스테이션 및 B-Code",
+  "tool_stations": "스테이션",
+  "multi_assign": "Ctrl / Shift · 오른쪽에서 절곡 선택. X₀는 절곡 중심",
+  "offline_program": "오프라인 전용. 기계 연결 없음.",
+  "finish_edit": "순서 편집, 계산 또는 시뮬레이션을 완료하세요.",
+  "draft_program": "초안입니다. 적용을 눌러 지정하세요.",
+  "no_station_stock": "검증된 세그먼트가 없습니다. FCStd 및 재고를 확인하세요.",
   "horn_cut": "측면 홈",
   "horn_hint": "X는 측면 홈의 너비입니다. Z min과 Z max는 펀치 끝에서 홈의 아래쪽과 위쪽 가장자리까지의 거리입니다. 두 높이가 모두 없으면 끝부분의 간섭을 확인하세요.",
   "tooling_priorities": "금형 자동 선택 우선순위",

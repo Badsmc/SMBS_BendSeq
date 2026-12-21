@@ -86,6 +86,26 @@ class PressBrake2DCommand:
             _restore_active_window(mdi, active)
 
 
+class ProgramCommand:
+    def GetResources(self):
+        return dict(Pixmap=str(_smbs_icon_path("btn_program.svg")),
+                    MenuText=tr("bend_program"), ToolTip=tr("bend_program_tip"))
+
+    def IsActive(self):
+        return _has_loaded_part()
+
+    def Activated(self):
+        panel = _loaded_workspace()
+        if panel is None or panel._task_progress_busy:
+            return
+        window = panel._mdi_window
+        window.show()
+        window.mdiArea().setActiveSubWindow(window)
+        show_workspace_controls(panel, tab=1)
+        if panel._viewer_tabs.currentWidget() not in panel._program_pages:
+            panel._viewer_tabs.setCurrentWidget(panel._flat_view)
+
+
 class LoadPartCommand:
     """Activate one explicit SheetMetal unfold and restore its saved plan."""
 
@@ -313,24 +333,7 @@ class SequenceCatalogCommand:
             workspace.open_sequence_catalog_dialog()
 
 
-class ManualCommand:
-    """Enable manual bend-line ordering only after SheetMetal loading."""
-
-    def GetResources(self):
-        return {
-            "Pixmap": str(_smbs_icon_path("btn_sequence_checks.svg")),
-            "MenuText": tr("sequence_and_checks"),
-            "ToolTip": tr("set_the_bend_order_manually_simulate_or_check_collisions"),
-        }
-
-    def IsActive(self):
-        return _has_loaded_part()
-
-    def Activated(self):
-        workspace = _loaded_workspace()
-        if workspace is None:
-            return
-        workspace.activate_manual_mode()
+ManualCommand = ProgramCommand
 
 
 class _WorkspaceActionCommand:

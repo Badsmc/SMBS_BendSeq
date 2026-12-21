@@ -1,0 +1,68 @@
+"""Project the live, checked operation list onto the portable program model."""
+import json
+from hashlib import sha256
+from dataclasses import replace
+
+from .model import Program, Operation
+from .validator import validate, require
+
+
+def signature(session):
+    bends = session.fold_state.bends
+    contour = {k: [[float(x), float(y)] for x,y in vs] for k,vs in session.panel_vertices_xy.items()}
+    lines = {k: (b.axis_xyz, b.bend_zone.inner_radius_mm, session.controller.target_for(k))
+             for k,b in bends.items()}
+    data = json.dumps([contour, lines], sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return sha256(data.encode()).hexdigest()
+
+
+def _observed(panel,index):
+    # A sampled setup is evidence, never an implicit override of automatic positioning.
+    if not getattr(panel.backgauge_model, "cad_geometry_enabled", False):
+        return {}
+    result = panel._backgauge_preview_position(index)
+    if not result or result[0] is None:
+        return {}
+    stop = result[0]
+    stations = panel._gauge_stations_for_index(index)
+    return dict(X=stop.s_mm, R=stop.z_mm, **dict(zip(("Z1","Z2"),stations)))
+
+
+def generate(panel):
+    from ..commands.operation_storage import assignment_row, UnavailablePair
+    session = panel.session
+    table = panel._operation_tools()
+    rotations = panel._effective_operation_orientation_map()
+    extra = getattr(panel, "_program_meta", {})
+    steps, layouts = [], {}
+    for index,step in enumerate(session.controller.operation_steps):
+        op, bid = step.operation_id, step.bend_id
+        setup = table.get(op, panel.tooling_setup)
+        require(not isinstance(setup, UnavailablePair), op+" · missing stock")
+        row = assignment_row(setup, op in panel._operation_overrides)
+        station = ""
+        if getattr(setup, "station_layout", None):
+            layout = setup.station_layout.layout
+            station = layout.name
+            if station in layouts and layouts[station] != layout:
+                station += " · " + op
+                require(station not in layouts, "Duplicate STATION")
+                layout = replace(layout, name=station)
+            layouts[station] = layout
+        checks = getattr(panel, "_operation_checks", {}).get(op)
+        lock = op in panel._manual_operation_orientation_overrides or bid in panel._manual_orientation_overrides
+        steps.append(Operation(
+            id=op, bend=bid, angle=step.target_angle_deg, stage=step.kind,
+            rotate=180 if rotations.get(op, rotations.get(bid)) else 0, lock_rotation=lock,
+            rear_frame=op in panel._fast_advisory_orientation_keys,
+            punch=(row["punch"] or {}).get("id",""), die=(row["die"] or {}).get("id",""),
+            reverse=row["punch_reversed"], station=station, pinned=row["pinned"],
+            length=row["length_mm"], die_length=row["die_length_mm"], virtual=row["virtual"],
+            segments={k:row[k] for k in ("punch_layout","supported_stock") if k in row},
+            gauge_sample=_observed(panel,index),
+            axes=dict(extra.get("axes",{}).get(op,{})), collision=str(checks[0]) if checks else "UNCHECKED"))
+    zone = next(iter(session.fold_state.bends.values())).bend_zone
+    return validate(Program(tuple(steps), tuple(layouts.values()), thickness=zone.thickness_mm,
+                            kfactor=zone.k_factor_ansi, material=extra.get("material",""),
+                            geometry=signature(session), machine=extra.get("machine","OFFLINE"),
+                            gauge=panel.backgauge_model.to_dict() if panel.backgauge_model else {}))

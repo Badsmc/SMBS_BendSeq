@@ -38,7 +38,7 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
         if not valid or inventory(punch)[0] in ("LOADED", "INVALID"):
             raise ValueError(tr("no_punch_supported_by_the_specified_clamps"))
     return replace(base, punch=punch, die=die, visible=True, aligned=False,
-                   aligned_bend_id=None, tool_assembly=None, punch_section_offsets_xm=(),
+                   aligned_bend_id=None, tool_assembly=None, station_layout=None, punch_section_offsets_xm=(),
                    die_section_offsets_xm=(), match_active_bend_length=True,
                    active_bend_length_mm=length, length_override_mm=manual_length,
                    station_unsupported=bool(minimum), preview_clamp_minimum=minimum,

@@ -1,4 +1,12 @@
 {
+  "bend_program": "Programa de dobragem",
+  "bend_program_tip": "Sequência, estações e B-Code",
+  "tool_stations": "Estações",
+  "multi_assign": "Ctrl / Shift · selecione as dobras à direita. X₀ é o centro da dobra",
+  "offline_program": "Sem ligação à máquina.",
+  "finish_edit": "Termine a sequência, cálculo ou simulação.",
+  "draft_program": "Rascunho. Clique em Aplicar para atribuir.",
+  "no_station_stock": "Sem segmentos verificados. Verifique FCStd e o stock.",
   "horn_cut": "Recorte",
   "horn_hint": "X indica a largura do recorte lateral. Meça Z min e Z max a partir da ponta do punção até às bordas inferior e superior. Sem ambas as alturas, verifique as interferências nas extremidades.",
   "tooling_priorities": "Prioridades de seleção de ferramentas",

@@ -72,7 +72,7 @@ def edit_key(panel):
                  id(getattr(panel, "_auto_plan", None)), [(k, assignment(v)) for k, v in panel._operation_overrides.items()],
                  id(setup.punch), id(setup.die), id(setup.tool_assembly),
                  setup.match_active_bend_length, setup.length_override_mm, setup.die_length_override_mm,
-                 panel.backgauge_model, panel._project_clamp_config, panel.cycle_config,
+                 getattr(panel, "_program_meta", {}), panel.backgauge_model, panel._project_clamp_config, panel.cycle_config,
                  panel.execution_mode, panel._operation_weights, panel.retract_warning_checkbox.isChecked(),
                  panel._saved_full_sequences)).encode()).digest()
 

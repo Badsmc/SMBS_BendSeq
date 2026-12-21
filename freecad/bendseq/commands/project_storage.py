@@ -165,6 +165,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             )
             from .operation_storage import capture
             snapshot["tooling"]["operations"] = capture(self)
+            if getattr(self, "_program_meta", None):
+                snapshot["tooling"]["program_meta"] = self._program_meta
             return snapshot
 
         def _restore_embedded_smbs_json(self, document):
@@ -396,6 +398,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
 
             self._refresh_tooling_combos()
             from .operation_storage import restore
+            self._program_meta = opts.get("program_meta", {})
             restore(self, opts.get("operations", {}), warnings)
             self._ensure_press_cycle_controller()
             try:

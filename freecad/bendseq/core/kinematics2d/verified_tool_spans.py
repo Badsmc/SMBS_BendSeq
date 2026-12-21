@@ -71,6 +71,15 @@ def _verified_sections(tool: Any, name: str, options: dict):
     sections = tuple(getattr(tool, "sections", ()))
     requested_offsets = options.get("section_offsets_xm") or ()
     requested_spans = options.get("section_spans_xm") or ()
+    stack = options.get("station_stack")
+    if stack:
+        requested = tuple(p.span for p in stack.layout.row(name.lower()))
+        if len(sections) != len(requested) or any(
+                abs(x-y) > 1e-6 for sec, pair in zip(sections, requested) for x,y in zip(sec.span_xm, pair)):
+            raise ValueError(f"{name} · station CAD spans")
+        # Neighbouring groups can be separated by air. Only the working
+        # run may contribute to coverage of the selected bend.
+        return tuple(p.span for p in stack.layout.active(name.lower()))
     expected_count = len(requested_spans or requested_offsets) or 1
     if len(sections) != expected_count:
         raise ValueError(f"{name}: expected {expected_count} native sections, got {len(sections)}")

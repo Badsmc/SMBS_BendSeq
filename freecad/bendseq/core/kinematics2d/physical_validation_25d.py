@@ -278,7 +278,7 @@ def check_current_25d_pose(
         import FreeCAD as App
         from .native_bend_solid_3d import build_multi_bend_sheet_solid
         from .native_tool_loader import (
-            load_native_punch, load_native_die, check_tool_coverage, set_punch_ram_z,
+            load_native_punch, load_native_die, working_coverage, set_punch_ram_z,
         )
         from .native_collision_3d import (
             validate_workpiece_tooling_pose, CollisionClass, EndZoneCollisionPolicy,
@@ -308,8 +308,8 @@ def check_current_25d_pose(
             tool_len_info = _build_tool_length_info(
                 session.active_bend_id, length, span, desired_midpoint_xm, punch, die,
             )
-            pcov = check_tool_coverage(span, punch.span_xm, punch.sections)
-            dcov = check_tool_coverage(span, die.span_xm, die.sections)
+            pcov = working_coverage(span, punch)
+            dcov = working_coverage(span, die)
             if not pcov.is_covered or not dcov.is_covered:
                 return CurrentPosePhysicalReport(
                     PhysicalEvidence.UNVERIFIED, sec, "INSUFFICIENT_TOOL_COVERAGE",

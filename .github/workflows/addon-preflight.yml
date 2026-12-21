@@ -1,9 +1,9 @@
 name: Addon preflight
 on:
   push:
-    branches: [main, develop, 'Dev-0.2.4']
+    branches: [main, develop, 'Dev-0.2.4', 'Dev-V0.3.4']
   pull_request:
-    branches: [main, develop, 'Dev-0.2.4']
+    branches: [main, develop, 'Dev-0.2.4', 'Dev-V0.3.4']
   workflow_dispatch:
 
 permissions:

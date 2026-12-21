@@ -204,6 +204,11 @@ def _native_tool_trees(tooling, virtual_length, check_budget, deadline):
         yield None
         _, tree = yield from _mesh_preparation(kind, tool, check_budget, True, deadline)
         tools[kind] = (tool, tree)
+    if getattr(tooling, "station_layout", None):
+        from .station_cad import clamp_obstacle
+        clamps = clamp_obstacle(tooling, tools["punch"][0])
+        _, tree = yield from _mesh_preparation("clamps", clamps, check_budget, True, deadline)
+        tools["clamps"] = (clamps, tree)
     return tools
 
 
@@ -401,7 +406,7 @@ def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled, *, 
             pair = kind, component
             if pair in tested:
                 continue
-            ram_z = stroke if kind == "punch" else 0.0
+            ram_z = stroke if kind in ("punch", "clamps") else 0.0
             if _crosses_tool(triangle, tree, ram_z, check):
                 tested.add(pair)
                 pairs.append((index, pair) if indexed else pair)
@@ -420,7 +425,9 @@ def _sample_pairs(samples, keys, triangles, trees, reported, stroke, deadline):
     pending, hits = [], []
     for kind, tree in trees:
         key = keys.get(kind)
-        if key in samples.clear_tools[kind]:
+        if kind not in keys:
+            pending.append((kind, tree))
+        elif key in samples.clear_tools[kind]:
             samples.skips[kind] += 1
         elif key in samples.crossings[kind]:
             samples.crossing_hits += 1
@@ -560,7 +567,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     reason = ""
     try:
         cycle = PressCycleController(sequence, tooling, config=preview_cycle.config)
-        cycle.loading_orientation_by_bend = preview_cycle.loading_orientation_by_bend
+        cycle.loading_orientation_by_bend = getattr(preview_cycle, "loading_orientation_by_bend", {})
         cycle.loading_rear_frame_for_step = getattr(preview_cycle, "loading_rear_frame_for_step", None)
         cycle.assisted_retract_preview_bends = set(preview_cycle.assisted_retract_preview_bends)
         panel_meshes, panel_prisms = yield from panel_geometry.prepare_steps(session, sequence.fold_state, check_budget)
@@ -588,10 +595,13 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
             length = sum((a-b)**2 for a,b in zip(*points))**0.5
             length = getattr(tooling, "length_override_mm", None) or length
             virtual_length = length if tooling.match_active_bend_length else None
-            cache_key = (id(source), virtual_length)
+            stack = getattr(source, "station_layout", None)
+            cache_key = (stack if stack else id(source), virtual_length)
             if profile:
                 profile.switch("tools")
             if cache_key not in tool_cache:
+                if len(tool_cache) >= 12:
+                    tool_cache.pop(next(iter(tool_cache)))
                 tool_cache[cache_key] = yield from _native_tool_trees(
                     tooling, virtual_length, check_budget, start + budget_seconds)
             tools = tool_cache[cache_key]
@@ -614,6 +624,8 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                                 for side, width in zip(("left", "right"), cutouts))
                 if not any(cutouts):
                     cutouts = None
+            checked_heights = set()
+            stack_hit = False
             start_angle = cycle.current_angle_deg
             target = cycle.target_angle_deg
             fractions = (0., .25, .5, .75, 1.)
@@ -649,6 +661,23 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         sequence.fold_state.set_angle(bend_id, angle)
                         cycle.ram_z_mm = cycle.contact_z_mm - cycle.coupled_kinematics.stroke_for_angle(abs(angle))
                     placement = cycle.current_workpiece_placement_3d()
+                    if stack and not stack_hit and cycle.ram_z_mm not in checked_heights:
+                        from .station_cad import stack_contact
+                        checked_heights.add(cycle.ram_z_mm)
+                        contact = stack_contact(tools, cycle.ram_z_mm, min_overlap_mm3)
+                        if contact:
+                            kind, volume, bounds, die, moved, common = contact
+                            result = dict(operation=operation_id, bend=bend_id, phase=phase.value,
+                                          fraction=fraction, tool=kind, component="DIE",
+                                          ram_z_mm=cycle.ram_z_mm, angle_deg=cycle.current_angle_deg,
+                                          occ_overlap_volume_mm3=volume, overlap_bbox_xyz_mm=bounds,
+                                          sampled_machine_pose=dict(angles_deg=dict(sequence.fold_state.angles),
+                                                                    rotation=placement.rotation,
+                                                                    translation=placement.translation))
+                            findings.append(result)
+                            if on_collision is not None:
+                                on_collision(result, die, moved, common)
+                            stack_hit = True
                     if sheet_samples is not None and phase in (CyclePhase.APPROACH, CyclePhase.RETRACT):
                         rotation = getattr(placement, "rotation", None)
                         if rotation is not None:
@@ -701,7 +730,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         check_budget()
                         pair = kind, component
                         tool = tools[kind][0]
-                        ram_z = cycle.ram_z_mm if kind == "punch" else 0.0
+                        ram_z = cycle.ram_z_mm if kind in ("punch", "clamps") else 0.0
                         key = pair, pose, ram_z
                         hit = {
                             "operation": operation_id, "bend": bend_id,
@@ -724,7 +753,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
 
                                     tool_shapes[kind] = (
                                         set_punch_ram_z(tool, ram_z).machine_shape
-                                        if kind == "punch" else tool.machine_shape
+                                        if kind in ("punch", "clamps") else tool.machine_shape
                                     )
                                 occ_start = perf_counter()
                                 crossing = _confirm_crossing(
@@ -768,6 +797,11 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                                     "translation": placement.translation,
                                 },
                             }
+                            if (kind == "die" and phase is CyclePhase.APPROACH and component != bend_id
+                                    and sequence.fold_state.angles.get(component) and bounds
+                                    and "zmin" in bounds and "zmax" in bounds):
+                                result.update(formed_bend_depth_mm=bounds["zmax"]-bounds["zmin"],
+                                              formed_bend_angle_deg=sequence.fold_state.angles[component])
                             if conditional:
                                 if pair not in conditional_reported:
                                     conditional_findings.append(result)

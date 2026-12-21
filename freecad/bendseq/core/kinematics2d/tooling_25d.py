@@ -2391,6 +2391,7 @@ class ToolingSetup2D:
     station_xm_mm: float = 0.0
     station_unsupported: bool = False
     preview_clamp_minimum: int = 0
+    station_layout: object = None
 
     @property
     def punch_section_spans_xm(self) -> SectionSpans:

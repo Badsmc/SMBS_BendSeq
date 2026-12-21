@@ -88,10 +88,18 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             show_editor(self, step, QtCore, QtGui, QtWidgets, embed_task_dialog)
 
         def _set_operation_tooling(self, op, setup):
-            if setup is None:
-                self._operation_overrides.pop(op, None)
-            else:
-                self._operation_overrides[op] = setup
+            self._set_operation_setups({op: setup})
+
+        def _set_operation_setups(self, updates):
+            for op, setup in updates.items():
+                if setup is None:
+                    self._operation_overrides.pop(op, None)
+                else:
+                    self._operation_overrides[op] = setup
+            self._machine_gauge_envelope_cache = None
+            self._station_key = None
+            self._latest_native_collision = None
+            self._collision_inspection = None
             self._manual_3d_verdicts.clear()
             self._manual_retract_verdicts.clear()
             self._clear_manual_check_feedback()

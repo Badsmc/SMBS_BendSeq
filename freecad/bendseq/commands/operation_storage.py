@@ -39,6 +39,9 @@ def assignment_row(setup, pinned):
                 punch=tool_reference(setup.punch), die=tool_reference(setup.die),
                 virtual=bool(setup.match_active_bend_length),
                 length_mm=setup.length_override_mm, die_length_mm=setup.die_length_override_mm)
+    if getattr(setup, "station_layout", None):
+        row["station"] = setup.station_layout.layout.to_dict()
+        return row
     upper = punch_layout(setup)
     if upper and setup.punch is not None and setup.die is not None:
         row["punch_layout"] = upper
@@ -114,7 +117,16 @@ def restore(panel, rows, warnings):
             punch = load(row["punch"], ToolKind.PUNCH, row.get("punch_reversed"))
             die = load(row["die"], ToolKind.DIE)
             length = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
-            if "supported_stock" in row:
+            if "station" in row:
+                from ..bcode.stations import compile_station, Station, stock, machine
+                if "station_resources" not in layout_cache:
+                    layout_cache["station_resources"] = machine(panel), stock(panel.tool_library)
+                setup = compile_station(panel, step, Station.from_dict(row["station"]),
+                                        resources=layout_cache["station_resources"])
+                if (setup.punch.tool_id != punch.tool_id or setup.die.tool_id != die.tool_id or
+                        setup.punch.punch_reversed != punch.punch_reversed):
+                    raise ValueError("Station profile changed")
+            elif "supported_stock" in row:
                 saved = row["supported_stock"]
                 p_spans, d_spans = (tuple(map(tuple, saved[kind + "_spans_xm"])) for kind in ("punch", "die"))
                 setup = next((candidate for candidate in _supported_stock_setups(
@@ -146,7 +158,7 @@ def restore(panel, rows, warnings):
                 if setup is None:
                     raise ValueError("Tool assembly unavailable")
             (manual if row["pinned"] else automatic)[op] = setup
-        except (ToolingError, OSError, ValueError, TypeError, KeyError) as exc:
+        except (ToolingError, OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
             warnings.append(f"{op}: {exc}")
             if row["pinned"]:
                 manual[op] = UnavailablePair(saved_row=row, match_active_bend_length=row["virtual"])

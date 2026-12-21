@@ -1,4 +1,12 @@
 {
+  "bend_program": "曲げプログラム",
+  "bend_program_tip": "順序、ステーション、B-Code",
+  "tool_stations": "ステーション",
+  "multi_assign": "Ctrl / Shift · 右側の曲げを選択。X₀ は曲げ中心",
+  "offline_program": "オフライン専用。機械には接続しません。",
+  "finish_edit": "順序編集、計算またはシミュレーションを終了してください。",
+  "draft_program": "下書きです。適用で割り当てます。",
+  "no_station_stock": "確認済みのセグメントがありません。FCStd と在庫を確認してください。",
   "horn_cut": "切り欠き",
   "horn_hint": "X は側面の切り欠き幅です。Z min と Z max はパンチ先端から切り欠き下端・上端までの距離です。両方の高さがない場合、端部の干渉を確認してください。",
   "tooling_priorities": "工具自動選択の優先度",

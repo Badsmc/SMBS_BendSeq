@@ -127,6 +127,14 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
             for op, setup in list(self._operation_overrides.items()):
                 if isinstance(setup, UnavailablePair):
                     continue
+                if getattr(setup, "station_layout", None):
+                    from ..bcode.stations import compile_station
+                    try:
+                        step = next(s for s in self.session.controller.operation_steps if s.operation_id == op)
+                        self._operation_overrides[op] = compile_station(self, step, setup.station_layout.layout)
+                    except (OSError, RuntimeError, ValueError, TypeError, StopIteration):
+                        self._operation_overrides[op] = UnavailablePair(saved_row=assignment_row(setup, True))
+                    continue
                 if kind is not None:
                     changed = getattr(setup, str(getattr(kind, "value", kind)).lower(), None)
                     if changed is not None and changed.tool_id != tool_id:

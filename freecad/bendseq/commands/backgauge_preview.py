@@ -102,6 +102,9 @@ def backgauge_preview_mixin(_warn):
             length = math.dist(*self.session.fold_state.bends[bid].axis_xyz)
             effective = tooling.effective_die_length_mm(length)
             spans = tooling.die_section_spans_xm
+            if getattr(tooling, "station_layout", None):
+                spans = tuple(p.span for p in tooling.station_layout.layout.row("die"))
+                outline = tooling.station_layout.die_envelope or outline
             if not spans and effective is not None:
                 x = getattr(tooling, "station_xm_mm", 0.)
                 spans = ((x - effective / 2.0, x + effective / 2.0),)
@@ -186,6 +189,14 @@ def backgauge_preview_mixin(_warn):
                 return self._backgauge_preview_cache[key]
             step = order[index]
             bend_id = step.bend_id
+            axes = getattr(self, "_program_meta", {}).get("axes", {}).get(step.operation_id, {})
+            if "X" in axes:
+                from ..core.kinematics2d.backgauge_2d import BackgaugePosition2D
+                target = BackgaugePosition2D(axes["X"], axes["R"])
+                actual, note = self._limit_gauge_height(index, target, target.z_mm, tooling=tooling)
+                if actual != target:
+                    return None, note or tr("gauge_no_safe_z")
+                return self._remember_stop(key, (actual, note))
             try:
                 from freecad.bendseq.core.kinematics2d.gauge_preview import (
                     visual_gauge_target,
@@ -287,6 +298,11 @@ def backgauge_preview_mixin(_warn):
             return stations, (s,z), note
 
         def _gauge_stations_for_index(self, index, tooling=None):
+            if getattr(self, "_program_meta", {}).get("axes"):
+                from ..bcode.machine_profiles import gauge_axes
+                axes = gauge_axes(self, index)
+                if "Z1" in axes:
+                    return tuple(axes[k] for k in ("Z1", "Z2") if k in axes)
             if not self.backgauge_model.automatic:
                 stations = self._backgauge_stations()
             else:
@@ -308,6 +324,7 @@ class SelectionGauge(backgauge_preview_mixin(lambda message: None)):
         self.session = panel.session
         self.backgauge_model = panel.backgauge_model
         self.tool_library = panel.tool_library
+        self._program_meta = getattr(panel, "_program_meta", {})
         self._preview_3d = getattr(panel, "_preview_3d", None)
         self._fast_advisory_orientation_keys = panel._fast_advisory_orientation_keys
         self._trial_operation = None

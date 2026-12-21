@@ -82,7 +82,7 @@ from freecad.bendseq.core.kinematics2d.native_collision_3d import (
 )
 from freecad.bendseq.core.kinematics2d.native_tool_loader import (
     LoadedTool,
-    check_tool_coverage,
+    working_coverage,
     set_punch_ram_z,
 )
 from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import (
@@ -1787,8 +1787,8 @@ class AdaptiveTrajectoryValidator3D:
                 bend_span_xm[0] + self.desired_midpoint_xm,
                 bend_span_xm[1] + self.desired_midpoint_xm,
             )
-            punch_cov = check_tool_coverage(effective_bend_span_xm, self.punch_base.span_xm, self.punch_base.sections)
-            die_cov = check_tool_coverage(effective_bend_span_xm, self.die.span_xm, self.die.sections)
+            punch_cov = working_coverage(effective_bend_span_xm, self.punch_base)
+            die_cov = working_coverage(effective_bend_span_xm, self.die)
             tool_ok, tool_status, tool_diags = qualify_tool_setup(punch_cov, die_cov)
             diags.extend(tool_diags)
 

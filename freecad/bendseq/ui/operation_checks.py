@@ -26,7 +26,9 @@ def verdict(hits=(), *, complete=False, notes=()):
     for hit in hits:
         kind = hit.get("tool")
         label = tr("conditional" if hit.get("conditional") else "collision_951bdd0b")
-        tool = tr(kind) if kind in ("punch", "die") else kind
+        tool = tr(kind) if kind in ("punch", "die", "clamps") else kind
+        if hit.get("formed_bend_depth_mm") is not None:
+            tool += f" · {hit['formed_bend_angle_deg']:+g}° · ΔZ = {hit['formed_bend_depth_mm']:.4f} mm"
         lines.append(" · ".join(str(x) for x in (label, tool, hit.get("component"), phase_label(hit.get("phase", ""))) if x))
     if not hits and complete:
         lines.append(tr("no_collisions_found_at_the_checked_positions"))
@@ -49,6 +51,9 @@ def mesh_verdicts(report, tools):
         notes[op] = [tr("no_punch_supported_by_the_specified_clamps" if unsupported else "select_a_punch_and_die_first")]
     done = set(report["completed"])
     for op in done:
+        stack = getattr(tools.get(op), "station_layout", None)
+        if stack and max(stack.shortfall)>1e-6:
+            notes.setdefault(op, []).append(tr("shortfall_warning"))
         minimum = getattr(tools.get(op), "preview_clamp_minimum", 0)
         if minimum:
             notes.setdefault(op, []).append(tr("single_clamp_preview", count=minimum))

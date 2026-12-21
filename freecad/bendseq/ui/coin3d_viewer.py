@@ -467,7 +467,7 @@ def create_coin_viewer(parent=None):
             punch_transform = tooling.punch_machine_transform
             die_transform = tooling.die_machine_transform
             key = (
-                id(punch), id(die), getattr(tooling, "station_xm_mm", 0.), getattr(tooling, "die_length_override_mm", None), bool(tooling.visible), float(transparency),
+                id(punch), id(die), getattr(tooling, "station_layout", None), getattr(tooling, "station_xm_mm", 0.), getattr(tooling, "die_length_override_mm", None), bool(tooling.visible), float(transparency),
                 bool(tooling.match_active_bend_length),
                 round(float((tooling.active_bend_length_mm if active_bend_length_mm is None
                              else active_bend_length_mm) or 0.0), 5)
@@ -495,6 +495,8 @@ def create_coin_viewer(parent=None):
                     virtual_length = float(length) if tooling.match_active_bend_length else None
                     native_meshes = tuple(native_tool_meshes(tooling, virtual_length))
                     base_ram_z = 0.0
+                elif tooling.visible and getattr(tooling, "station_layout", None):
+                    raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
                 elif tooling.visible:
                     tool_faces = profile_faces(tooling, active_bend_length_mm, marks,
                                                section_preview or virtual_spans)
@@ -574,6 +576,8 @@ def create_coin_viewer(parent=None):
         def update_machine(self, library_root, tooling, ram_z, *, frame_visible,
                            gauge_stations, gauge_contact, project_clamp_config=None):
             frame_error = self._machine.update_frame(library_root, tooling, ram_z, frame_visible)
+            if getattr(tooling, "station_layout", None):
+                project_clamp_config = tooling.station_layout.config
             clamp_error = self._machine.update_clamps(library_root, project_config=project_clamp_config)
             gauge_error = self._machine.update_gauges(library_root, gauge_stations, gauge_contact)
             return tuple(error for error in (frame_error, clamp_error, gauge_error) if error)

@@ -1,4 +1,12 @@
 {
+  "bend_program": "Programa de plegado",
+  "bend_program_tip": "Secuencia, estaciones y B-Code",
+  "tool_stations": "Estaciones",
+  "multi_assign": "Ctrl / Mayús · elija pliegues a la derecha. X₀ es el centro del pliegue",
+  "offline_program": "Sin conexión a la máquina.",
+  "finish_edit": "Termine la secuencia, el cálculo o la simulación.",
+  "draft_program": "Borrador. Pulse Aplicar para asignar.",
+  "no_station_stock": "Sin segmentos verificados. Compruebe FCStd y existencias.",
   "horn_cut": "Escotadura",
   "horn_hint": "X indica el ancho de la escotadura lateral. Mida Z min y Z max desde la punta del punzón hasta los bordes inferior y superior. Sin ambas alturas, revise las interferencias en los extremos.",
   "tooling_priorities": "Prioridades de selección de herramientas",
