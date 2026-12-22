@@ -1,4 +1,8 @@
 {
+  "flat_source": "来源",
+  "flat_exclude": "单击排除或恢复",
+  "flat_manual": "检查厚度、半径、K 和角度。",
+  "flat_profile": "来自 Unfold 的各折弯参数",
   "program_rear": "以固定面为基准",
   "program_finish": "最终折弯",
   "program_data": "数据",

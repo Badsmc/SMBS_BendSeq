@@ -12,7 +12,14 @@ def signature(session):
     contour = {k: [[float(x), float(y)] for x,y in vs] for k,vs in session.panel_vertices_xy.items()}
     lines = {k: (b.axis_xyz, b.bend_zone.inner_radius_mm, session.controller.target_for(k))
              for k,b in bends.items()}
-    data = json.dumps([contour, lines], sort_keys=True, separators=(",", ":"), allow_nan=False)
+    geometry = [contour, lines]
+    meshes = getattr(getattr(session,"unfold_data",None),"panel_meshes",{})
+    if meshes:
+        # Distinguish manual imports with identical outlines but different cutouts.
+        holes = {key:rings[1:] for key,(_,rings) in meshes.items() if len(rings)>1}
+        if holes:
+            geometry.append(holes)
+    data = json.dumps(geometry, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return sha256(data.encode()).hexdigest()
 
 

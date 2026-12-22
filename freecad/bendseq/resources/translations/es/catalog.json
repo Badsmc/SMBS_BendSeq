@@ -1,4 +1,8 @@
 {
+  "flat_source": "Origen",
+  "flat_exclude": "Excluir / restaurar al pulsar",
+  "flat_manual": "Revise espesor, radio, K y ángulos.",
+  "flat_profile": "Por pliegue desde Unfold",
   "program_rear": "Orientar según el ala fija",
   "program_finish": "Pliegue final",
   "program_data": "Datos",

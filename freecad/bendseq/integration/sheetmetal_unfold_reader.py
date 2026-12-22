@@ -49,6 +49,7 @@ class UnfoldData2D:
     root_centroid_xy: Tuple[float, float] = (0.0, 0.0)
     sketch_outline: object = None
     original_axes: tuple = ()
+    internal_wires: tuple = ()
     slots: tuple = ()
     probes: object = None
     sketch_bend_lines_xy: Tuple[Tuple[Tuple[float, float], Tuple[float, float]], ...] = ()
@@ -258,7 +259,7 @@ def read_unfold(unfold_name="Body_Unfold", document=None):
     original_axes = tuple((b.start_xyz[:2], b.end_xyz[:2]) for b in bends)
     bends, slots, probes = resolve(unfold, doc, bends, internal_wires)
     return UnfoldData2D(
-        slots=slots, probes=probes, original_axes=original_axes if slots else (),
+        internal_wires=internal_wires, slots=slots, probes=probes, original_axes=original_axes if slots else (),
         source_object=source.Name,
         source_face=face_name,
         unfold_object=unfold.Name,

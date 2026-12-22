@@ -1,4 +1,8 @@
 {
+  "flat_source": "Bron",
+  "flat_exclude": "Met klik uitsluiten / herstellen",
+  "flat_manual": "Controleer dikte, straal, K en hoeken.",
+  "flat_profile": "Uit Unfold per buiging",
   "program_rear": "Oriëntatie volgens vast vlak",
   "program_finish": "Eindbuiging",
   "program_data": "Gegevens",

@@ -1,4 +1,8 @@
 {
+  "flat_source": "Origem",
+  "flat_exclude": "Excluir / restaurar com clique",
+  "flat_manual": "Verifique espessura, raio, K e ângulos.",
+  "flat_profile": "Por dobra do Unfold",
   "program_rear": "Orientação pelo lado fixo",
   "program_finish": "Dobra final",
   "program_data": "Dados",

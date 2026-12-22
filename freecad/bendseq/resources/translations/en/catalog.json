@@ -1,4 +1,8 @@
 {
+  "flat_source": "Source",
+  "flat_exclude": "Exclude / restore by click",
+  "flat_manual": "Check thickness, radius, K and angles.",
+  "flat_profile": "Per bend from Unfold",
   "program_rear": "Use fixed panel orientation",
   "program_finish": "Finish bend",
   "program_data": "Data",

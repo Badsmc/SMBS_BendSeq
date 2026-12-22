@@ -1,4 +1,8 @@
 {
+  "flat_source": "入力元",
+  "flat_exclude": "クリックで除外・復元",
+  "flat_manual": "板厚、半径、K、角度を確認してください。",
+  "flat_profile": "Unfold の曲げごとの値",
   "program_rear": "固定面を基準にする",
   "program_finish": "仕上げ曲げ",
   "program_data": "データ",

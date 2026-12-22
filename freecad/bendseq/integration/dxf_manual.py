@@ -5,7 +5,7 @@ from freecad.bendseq.ui.item_views import click_only_rows
 from freecad.bendseq.ui.localization import tr, tr_message
 from freecad.bendseq.icon_theme import icon_path as _smbs_icon_path
 from itertools import combinations, groupby
-from math import copysign, dist, floor, isfinite, tau
+from math import dist, floor, isfinite, tau
 from pathlib import Path
 from time import perf_counter
 from traceback import format_exc
@@ -340,7 +340,7 @@ def _outline_face(wire, number, tolerance):
 
 
 def build_session(path, lines, angles, thickness, radius, k_factor, *,
-                  outline_tolerance=DEFAULT_OUTLINE_TOLERANCE_MM, trace=None):
+                  outline_tolerance=DEFAULT_OUTLINE_TOLERANCE_MM, trace=None, profiles=None):
     import FreeCAD as App
     import Part
 
@@ -379,19 +379,15 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
     outer = max(faces, key=lambda face: face.Area)
     holes = tuple(face for face in faces if face is not outer)
     wire = outer.OuterWire
-    axes = tuple(lines[index] for index in angles)
-    bends = [
-        SimpleNamespace(bend_id=f"B{step:02d}", fold_angle_deg=angle,
-                        source_angle_deg=copysign(180 - abs(angle), angle),
-                        radius_mm=radius if angle > 0 else radius + thickness,
-                        thickness_mm=thickness, k_factor_ansi=k_factor)
-        for step, angle in enumerate(angles.values(), 1)
-    ]
+    from .flat_input import prepare_axes
+    axes,bends,slots,probes = prepare_axes(lines,angles,thickness,radius,k_factor,profiles or {},holes)
+    remaining = tuple(h for h in holes if not any(h is slot for slot in slots))
+    options = dict(hole_faces=remaining, slots=slots, probes=probes)
     if trace:
         trace("partition_panels", outer_area_mm2=outer.Area,
               hole_areas_mm2=[hole.Area for hole in holes])
     try:
-        panels = partition_flat_pattern(wire, axes, axes, bends, hole_faces=holes)
+        panels = partition_flat_pattern(wire, axes, axes, bends, **options)
     except BendZoneOverlapError as exc:
         if trace:
             trace("partition_retry", error=str(exc), zone_extension_mm=0.0)
@@ -402,7 +398,7 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
                 trace("discard_panel_slivers", panel_id=panel_id, areas_mm2=areas)
 
         panels = partition_flat_pattern(
-            wire, axes, axes, bends, hole_faces=holes, zone_extension_mm=0.0,
+            wire, axes, axes, bends, **options, zone_extension_mm=0.0,
             # Bound total discarded corner residue on each rigid panel.
             max_panel_sliver_area_mm2=1e-4, on_panel_slivers=report_slivers,
         )
@@ -529,22 +525,23 @@ class DxfManualCommand:
             _active_dxf_dialog.raise_()
             _active_dxf_dialog.activateWindow()
             return
-        path, _ = qt.QFileDialog.getOpenFileName(parent, tr("dxf_flat_pattern"), "", "DXF (*.dxf)")
-        if not path:
-            return
+        from .flat_input import choose_input, active_input
+        from ..ui.flat_table import build_table
         import_id = uuid4().hex
 
         def log(event, **fields):
             debug_event(event, dxf_import_id=import_id, **fields)
 
-        log("DXF_READ_STARTED", path=path, qt_version=core.qVersion(),
-            freecad_version=list(App.Version()))
-        layers, unsupported = [], {}
+        unsupported = {}
         try:
-            lines = read_lines(path, layers=layers, unsupported=unsupported)
+            source = choose_input(Gui,qt,parent,read_lines,unsupported)
+            if source is None:
+                return
+            path,drawing = source
+            lines,layers = drawing.lines,drawing.layers
         except Exception as exc:
             log("DXF_READ_ERROR", error=str(exc), traceback=format_exc())
-            qt.QMessageBox.warning(parent, tr("dxf_flat_pattern"), tr_message(exc))
+            qt.QMessageBox.warning(parent, "DXF / Unfold", tr_message(exc))
             return
 
         log("DXF_READ_COMPLETED", unsupported=unsupported, geometry=[
@@ -566,11 +563,11 @@ class DxfManualCommand:
 
         dialog = DxfEditor(parent)
         dialog.setObjectName("SMBS_DxfEditor")
-        dialog.setWindowTitle(tr("dxf_bend_lines"))
+        dialog.setWindowTitle("DXF / Unfold · "+Path(path).name)
         screen = parent.screen()
         bounds = screen.availableGeometry() if screen else None
-        dialog.resize(min(780, bounds.width() - 40) if bounds else 780,
-                      min(620, bounds.height() - 60) if bounds else 620)
+        dialog.resize(min(1120, bounds.width() - 40) if bounds else 780,
+                      min(800, bounds.height() - 60) if bounds else 620)
         layout = qt.QVBoxLayout(dialog)
         layout.addWidget(qt.QLabel(tr("click_a_line_and_enter_its_angle_zero_clears")))
         class DxfView(qt.QGraphicsView):
@@ -654,7 +651,13 @@ class DxfManualCommand:
         drawing_actions.addWidget(undo_button)
         drawing_actions.addStretch()
         layout.addLayout(drawing_actions)
-        layout.addWidget(view, 1)
+        exclude_mode = qt.QCheckBox(tr("flat_exclude"))
+        drawing_actions.addWidget(exclude_mode)
+        program = qt.QCheckBox("B-Code ↗")
+        drawing_actions.addWidget(program)
+        split = qt.QSplitter(core.Qt.Horizontal)
+        split.addWidget(view)
+        layout.addWidget(split, 1)
         layers_box = click_only_rows(qt.QListWidget(), core)
         layers_box.setMaximumHeight(120)
         layer_entries = {}
@@ -670,15 +673,27 @@ class DxfManualCommand:
             layer_entries[layer] = item
         layout.addWidget(qt.QLabel(tr("layers_to_calculate")))
         layout.addWidget(layers_box)
-        angles = {}
+        angles = drawing.angles
+        excluded = set()
         angle_history = []
         geometry_items = []
         feedback = qt.QLabel(tr("select_bend_lines"))
         feedback.setWordWrap(True)
 
+        def remember():
+            angle_history.append((angles.copy(),excluded.copy()))
+
         def assign(point):
             area = core.QRect(point.x() - 4, point.y() - 4, 9, 9)
-            item = next((item for item in view.items(area) if item.data(0) is not None), None)
+            if exclude_mode.isChecked():
+                hit = next((i.data(1) for i in view.items(area) if i.data(1) is not None),None)
+                if hit is not None:
+                    remember()
+                    excluded.symmetric_difference_update({hit})
+                    refresh_assignments()
+                return
+            item = next((item for item in view.items(area)
+                         if item.data(0) is not None and item.data(0) not in excluded), None)
             if item is None:
                 point_xy = view.mapToScene(point)
                 log("DXF_BEND_PICK_MISSED", xy=[point_xy.x(), -point_xy.y()])
@@ -686,7 +701,7 @@ class DxfManualCommand:
             index = item.data(0)
             value, ok = qt.QInputDialog.getDouble(
                 dialog, tr("bend_angle"), tr("angle_from_sheet_plane"),
-                angles.get(index, 90.0), -179.9, 179.9, 2,
+                angles.get(index) or 90.0, -179.999999, 179.999999, 6,
             )
             if not ok:
                 log("DXF_BEND_ANGLE_CANCELLED", index=index, layer=layers[index])
@@ -694,7 +709,7 @@ class DxfManualCommand:
             previous_angle = angles.get(index)
             if previous_angle == (value or None):
                 return
-            angle_history.append(angles.copy())
+            remember()
             if value:
                 angles[index] = value
             else:
@@ -704,7 +719,10 @@ class DxfManualCommand:
             refresh_assignments()
 
         def refresh_assignments():
-            feedback.setText(tr("assigned_bends").format(len(angles)))
+            count = sum(i not in excluded and layer_enabled(layers[i]) for i in angles)
+            feedback.setText(tr("assigned_bends").format(count) + f" · × {len(excluded)}")
+            for i,item in enumerate(geometry_items):
+                item.setOpacity(.18 if i in excluded else 1.)
             undo_button.setEnabled(bool(angle_history))
             positions = {index: step for step, index in enumerate(angles, 1)}
             for i, line in enumerate(geometry_items):
@@ -714,13 +732,17 @@ class DxfManualCommand:
                 pen.setWidth(3 if i in angles else 2)
                 pen.setCosmetic(True)
                 line.setPen(pen)
-                line.setToolTip(f"{positions[i]}. {angles[i]:+g}°" if i in angles else "")
+                line.setToolTip(f"{positions[i]}. {angles[i]:+g}°" if angles.get(i) else "")
+            sync_table()
 
         def undo_assignment():
             if not angle_history:
                 return
             angles.clear()
-            angles.update(angle_history.pop())
+            previous, hidden = angle_history.pop()
+            angles.update(previous)
+            excluded.clear()
+            excluded.update(hidden)
             refresh_assignments()
             log("DXF_BEND_ASSIGNMENT_UNDONE", assignments=list(angles.items()))
 
@@ -764,8 +786,18 @@ class DxfManualCommand:
         def layer_changed():
             for layer, item in zip(layers, geometry_items):
                 item.setVisible(layer_enabled(layer))
+            refresh_assignments()
             log("DXF_LAYERS_CHANGED", enabled_layers=enabled_layers())
 
+        for i,item in enumerate(geometry_items):
+            item.setData(1,i)
+        table,sync_table = build_table(core,gui,qt,drawing,geometry_items,excluded,
+                                       remember,refresh_assignments,layer_enabled)
+        split.addWidget(table)
+        split.setStretchFactor(0,1)
+        refresh_assignments()
+        if drawing.warning:
+            qt.QMessageBox.warning(dialog,"Unfold",drawing.warning+"\n"+tr("flat_manual"))
         layers_box.itemChanged.connect(layer_changed)
         form = qt.QFormLayout()
         layout.addLayout(form)
@@ -778,9 +810,15 @@ class DxfManualCommand:
             form.addRow(label, spin)
             return spin
 
-        thickness = number(tr("thickness_mm"), 1.5, 0.01, 100)
+        thickness = number(tr("thickness_mm"), drawing.thickness, 0.01, 100)
         radius = number(tr("inside_radius_mm"), 1.5, 0.01, 100)
         k_factor = number(tr("k_factor"), 0.4, 0, 1)
+        if drawing.profiles:
+            radius.setValue(next(iter(drawing.profiles.values()))[0])
+            k_factor.setValue(next(iter(drawing.profiles.values()))[1])
+            for widget in (thickness,radius,k_factor):
+                widget.setEnabled(False)
+                widget.setToolTip(tr("flat_profile"))
         outline_tolerance = number(tr("outline_joining_tolerance_mm"),
                                    DEFAULT_OUTLINE_TOLERANCE_MM, 0.001, 0.5)
         outline_tolerance.setSingleStep(0.01)
@@ -827,13 +865,10 @@ class DxfManualCommand:
                            for layer, types in unsupported.items() if layer_enabled(layer)]
                 if blocked:
                     raise ValueError(tr("disable_layers_with_unsupported_geometry") + "; ".join(blocked))
-                visible = [i for i, layer in enumerate(layers) if layer_enabled(layer)]
-                index_map = {old: new for new, old in enumerate(visible)}
-                active_angles = {index_map[i]: angle for i, angle in angles.items() if i in index_map}
-                if not active_angles:
-                    raise ValueError(tr("assign_a_bend_on_an_enabled_layer"))
-                session = build_session(path, [lines[i] for i in visible], active_angles,
-                                        thickness.value(), radius.value(), k_factor.value(),
+                geometry,active_angles,profiles = active_input(drawing,enabled_layers(),excluded)
+                session = build_session(path, geometry, active_angles,
+                                        drawing.thickness if drawing.profiles else thickness.value(),
+                                        radius.value(), k_factor.value(), profiles=profiles,
                                         outline_tolerance=outline_tolerance.value(), trace=trace)
                 trace("build_folded_solid", bend_order=session.bend_order,
                       fixed_panel=session.fixed_panel)
@@ -860,6 +895,8 @@ class DxfManualCommand:
                 doc.recompute()
                 trace("load_simulation", document=doc.Name)
                 workspace.load_part(document=doc, selection=[], prepared_session=session)
+                if workspace.session is not session:
+                    raise RuntimeError(workspace.status.text() or tr("could_not_open_pressbrakesim"))
                 workspace.set_cycle_mode("BEND_ONLY")
                 show_workspace_controls(workspace, tab=1)
                 App.setActiveDocument(doc.Name)
@@ -887,7 +924,13 @@ class DxfManualCommand:
                 button.setEnabled(True)
             log("DXF_CALCULATION_COMPLETED", attempt=attempt, document=doc.Name,
                 elapsed_ms=round((perf_counter() - started) * 1000, 2))
+            open_data = program.isChecked()
             dialog.accept()
+            if open_data:
+                from ..ui.program_window import open_program
+                open_program(workspace,core,gui,qt)
+                workspace._viewer_tabs.setCurrentWidget(next(
+                    page for page in workspace._program_pages if page.kind=="B-Code"))
 
         def start_calculation():
             nonlocal pending

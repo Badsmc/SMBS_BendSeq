@@ -1,4 +1,8 @@
 {
+  "flat_source": "원본",
+  "flat_exclude": "클릭하여 제외 / 복원",
+  "flat_manual": "두께, 반경, K 및 각도를 확인하세요.",
+  "flat_profile": "Unfold의 굽힘별 값",
   "program_rear": "고정면 기준 방향",
   "program_finish": "최종 절곡",
   "program_data": "데이터",

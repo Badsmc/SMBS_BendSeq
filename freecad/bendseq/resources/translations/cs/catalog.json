@@ -1,4 +1,8 @@
 {
+  "flat_source": "Zdroj",
+  "flat_exclude": "Kliknutím vyřadit / vrátit",
+  "flat_manual": "Zkontrolujte tloušťku, poloměr, K a úhly.",
+  "flat_profile": "Z Unfold pro každý ohyb",
   "program_rear": "Orientace podle pevné části",
   "program_finish": "Konečný ohyb",
   "program_data": "Údaje",

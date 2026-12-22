@@ -1,4 +1,8 @@
 {
+  "flat_source": "Quelle",
+  "flat_exclude": "Per Klick ausschließen / wiederherstellen",
+  "flat_manual": "Dicke, Radius, K und Winkel prüfen.",
+  "flat_profile": "Je Biegung aus Unfold",
   "program_rear": "Ausrichtung am festen Schenkel",
   "program_finish": "Fertigbiegen",
   "program_data": "Daten",

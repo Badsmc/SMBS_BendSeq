@@ -1,4 +1,8 @@
 {
+  "flat_source": "Origine",
+  "flat_exclude": "Escludi / ripristina con clic",
+  "flat_manual": "Controlla spessore, raggio, K e angoli.",
+  "flat_profile": "Da Unfold per piega",
   "program_rear": "Orientamento sul lato fisso",
   "program_finish": "Piega finale",
   "program_data": "Dati",

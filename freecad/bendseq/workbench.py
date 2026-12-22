@@ -138,8 +138,8 @@ class _DeferredCommand:
         icon, name, tooltip = _COMMAND_RESOURCES[self._command]
         return {
             "Pixmap": str(icon_path(icon)),
-            "MenuText": tr(name),
-            "ToolTip": tr(tooltip),
+            "MenuText": "DXF / Unfold" if self._command == CMD_DXF_MANUAL else tr(name),
+            "ToolTip": "DXF / Unfold · "+tr("bend_lines") if self._command == CMD_DXF_MANUAL else tr(tooltip),
         }
 
     def IsActive(self):

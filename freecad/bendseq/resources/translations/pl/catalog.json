@@ -1,4 +1,8 @@
 {
+  "flat_source": "Źródło",
+  "flat_exclude": "Kliknij, aby wykluczyć / przywrócić",
+  "flat_manual": "Sprawdź grubość, promień, K i kąty.",
+  "flat_profile": "Z Unfold dla każdego gięcia",
   "program_rear": "Orientacja według stałego ramienia",
   "program_finish": "Gięcie końcowe",
   "program_data": "Dane",

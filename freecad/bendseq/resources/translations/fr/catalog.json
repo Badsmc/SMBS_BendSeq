@@ -1,4 +1,8 @@
 {
+  "flat_source": "Source",
+  "flat_exclude": "Exclure / rétablir par clic",
+  "flat_manual": "Vérifiez épaisseur, rayon, K et angles.",
+  "flat_profile": "Par pli depuis Unfold",
   "program_rear": "Orientation sur le côté fixe",
   "program_finish": "Pli final",
   "program_data": "Données",

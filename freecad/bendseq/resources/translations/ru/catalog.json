@@ -1,4 +1,8 @@
 {
+  "flat_source": "Источник",
+  "flat_exclude": "Исключить / вернуть щелчком",
+  "flat_manual": "Проверьте толщину, радиус, K и углы.",
+  "flat_profile": "Из Unfold для каждого гиба",
   "program_rear": "Ориентация по неподвижной полке",
   "program_finish": "Догиб",
   "program_data": "Данные",
