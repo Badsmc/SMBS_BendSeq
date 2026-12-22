@@ -74,6 +74,5 @@ def open_station(parent, panel, step, setup, C, G, W):
     for button in page.findChildren(W.QPushButton):
         button.setAutoDefault(False)
     page.guard(page.refresh)
-    page.accepted.connect(parent.accept)
     page.open()
     return page

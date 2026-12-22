@@ -187,6 +187,10 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
             arrange()
 
     def unassign():
+        if operation is not None:
+            panel._set_operation_setups({operation.operation_id: None})
+            page.accept()
+            return
         selected = [step.operation_id for step in selected_steps(panel, page.timeline, targets)]
         updates = {op:None for op in selected if getattr(panel._operation_overrides.get(op),"station_layout",None)}
         if updates:
@@ -264,9 +268,9 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
     hint.setWordWrap(True)
     footer.addWidget(hint,1)
     button(W,footer,tr("refresh"),lambda:page.guard(refresh), "btn_catalog_refresh.svg")
-    if operation is None:
-        button(W,footer,tr("reset"),lambda:page.guard(unassign), "btn_clamp_reset.svg")
-    else:
+    reset = button(W,footer,tr("reset"),lambda:page.guard(unassign), "btn_clamp_reset.svg")
+    if operation is not None:
+        reset.setEnabled(operation.operation_id in panel._operation_overrides)
         button(W,footer,tr("cancel"),page.reject, "btn_dialog_cancel.svg")
     apply_button = button(W,footer,tr("apply"),lambda:page.guard(commit), "btn_layout_apply.svg")
     apply_button.setObjectName("SMBS_ApplyStation")

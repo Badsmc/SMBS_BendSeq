@@ -227,3 +227,34 @@ class NewStation(TestCase):
             self.panel._set_operation_setups.assert_called_once()
             page.reject()
         parent.deleteLater()
+
+    def test_row_opens_station_directly_and_reset_only_clears_that_pass(self):
+        try:
+            import FreeCAD
+            import FreeCADGui
+        except ImportError:
+            self.skipTest("FreeCAD GUI")
+        from freecad.bendseq.commands.workspace_runtime import _qt
+        from freecad.bendseq.commands.mesh_review import mesh_review_mixin
+        from freecad.bendseq.ui.localization import tr
+        C,G,W = _qt()
+        app = W.QApplication.instance() or W.QApplication([])
+        parent = W.QWidget()
+        self.addCleanup(parent.deleteLater)
+        self.panel.operations = W.QTreeWidget(parent)
+        self.panel.timer = NS(isActive=lambda:False)
+        step = self.steps[1]
+        setup = assignment.prepare(self.panel,[step],self.layout)[step.operation_id]
+        self.panel._operation_overrides = {"B01.1":setup, "B01.2":setup}
+        self.panel._station_tools = lambda:self.panel._operation_overrides
+        embed = Mock()
+        review = mesh_review_mixin(C,G,W,Mock(),Mock(),embed)
+        with patch("freecad.bendseq.bcode.stations.machine",return_value=self.machine), \
+             patch("freecad.bendseq.bcode.stations.stock",return_value=self.stock):
+            review._edit_operation_tooling(self.panel, "B01.2")
+            editor = parent.findChild(W.QDialog, "SMBS_OperationStation")
+            self.assertTrue(editor.isVisible())
+            self.assertIn("B01.2",editor.windowTitle())
+            embed.assert_not_called()
+            next(b for b in editor.findChildren(W.QPushButton) if b.text()==tr("reset")).click()
+            self.panel._set_operation_setups.assert_called_once_with({"B01.2":None})

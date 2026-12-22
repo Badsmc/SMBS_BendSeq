@@ -99,14 +99,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             step = next((s for s in self.session.controller.operation_steps if s.operation_id == op), None)
             if step is None:
                 return
-            previous = getattr(self, "_task_dialogs", {}).get("operation_tooling")
-            if previous is not None:
-                previous.reject()
-            from ..ui.operation_tooling import show_editor
-            show_editor(self, step, QtCore, QtGui, QtWidgets, embed_task_dialog)
-
-        def _set_operation_tooling(self, op, setup):
-            self._set_operation_setups({op: setup})
+            from ..ui.operation_station import open_station
+            setup = self._station_tools().get(op, self.tooling_setup)
+            open_station(self.operations.window(), self, step, setup, QtCore, QtGui, QtWidgets)
 
         def _set_operation_setups(self, updates):
             for op, setup in updates.items():
