@@ -123,6 +123,8 @@ class _SMBSFCStdSaveObserver:
                 from .plan_recovery import edit_key
                 panel._pending_embed = (document.Name, str(filename), edit_key(panel))
         except Exception as exc:
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
+            debug_event("PLAN_EMBED_FAILED", error=str(exc))
             panel._recovery_error = str(exc)
             # Never corrupt or abort the user's CAD document save.
             message = tr("smbs_json_was_not_embedded_in_the_fcstd", error=exc)
@@ -135,6 +137,8 @@ class _SMBSFCStdSaveObserver:
         if pending and pending[:2] == (document.Name, str(filename)):
             panel._pending_embed = None
             panel._recovery_key = pending[2]
+            from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
+            debug_event("PLAN_EMBED_SAVED", document=document.Name)
             panel._plan_origin = "plan_file"
             panel._recovery_error = None
 

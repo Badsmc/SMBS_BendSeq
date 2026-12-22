@@ -177,7 +177,9 @@ def build(page, panel, C, G, W):
         page.status.setText(tr("saved")+" · "+path)
 
     def commit(save_part=False):
-        if page.revision != revision():
+        # A clean form saves the live panel, never its older display copy.
+        if (page.revision[0] != id(panel.session.controller) or
+                ((page.dirty or not save_part) and page.revision != revision())):
             raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
         if save_part:
             panel._bound_smbs_document()

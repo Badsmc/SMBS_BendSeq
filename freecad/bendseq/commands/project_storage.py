@@ -60,7 +60,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             if filename:
                 # FreeCAD itself writes PropertyFileIncluded into the
                 # native FCStd archive, preserving all other objects.
-                document.save()
+                if document.save() is False:
+                    raise RuntimeError(tr("smbs_json_was_not_embedded_in_the_fcstd", error=filename))
                 _desktop_debug_event(
                     "FCSTD_MANUAL_DIAGNOSTICS_SAVED",
                     document_name=getattr(document, "Name", None),
@@ -92,6 +93,11 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             if (not getattr(self, "_recovery_enabled", True)
                     or not getattr(self, "_recovery_ready", False) or self.session is None
                     or self._task_progress_busy or self._staged_dnd_in_progress):
+                _desktop_debug_event("PLAN_AUTOSAVE_SKIPPED",
+                    enabled=getattr(self,"_recovery_enabled",True),
+                    ready=getattr(self,"_recovery_ready",False),
+                    busy=getattr(self,"_task_progress_busy",False),
+                    dragging=getattr(self,"_staged_dnd_in_progress",False))
                 return
             from . import plan_recovery as recovery
             try:
@@ -101,9 +107,10 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                     return
                 doc = closing_document if closing_document is not None else self._bound_smbs_document()
                 if self._activated_unfold.Document != doc:
-                    return
+                    raise RuntimeError(tr("wrong_document_for_smbs_data"))
                 path = recovery.location(doc, self._activated_unfold.Name)
                 if path is None:
+                    _desktop_debug_event("PLAN_AUTOSAVE_SKIPPED", reason="NO_FCSTD_PATH")
                     return
                 snapshot = self._plan_snapshot(doc)
                 recovery.save(path, snapshot, recovery.revision(doc, self._activated_unfold.Name))

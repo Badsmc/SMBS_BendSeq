@@ -62,6 +62,8 @@ def edit_key(panel):
                 getattr(tool, "match_active_bend_length", None),
                 getattr(tool, "length_override_mm", None), getattr(tool, "die_length_override_mm", None),
                 getattr(tool, "station_xm_mm", None), getattr(tool, "virtual_segments", ()),
+                getattr(getattr(tool, "punch", None), "punch_reversed", False),
+                getattr(getattr(tool, "station_layout", None), "layout", None),
                 id(getattr(tool, "tool_assembly", None)))
 
     return sha256(repr((panel.session.controller.operation_snapshot(), panel.session.bend_order,
@@ -70,7 +72,7 @@ def edit_key(panel):
                  panel._manual_operation_orientation_overrides, panel._manual_orientation_by_bend,
                  panel._manual_orientation_order, sorted(panel._fast_advisory_orientation_keys),
                  id(getattr(panel, "_auto_plan", None)), [(k, assignment(v)) for k, v in panel._operation_overrides.items()],
-                 id(setup.punch), id(setup.die), id(setup.tool_assembly),
+                 assignment(setup),
                  setup.match_active_bend_length, setup.length_override_mm, setup.die_length_override_mm,
                  getattr(panel, "_program_meta", {}), panel.backgauge_model, panel._project_clamp_config, panel.cycle_config,
                  panel.execution_mode, panel._operation_weights, panel.retract_warning_checkbox.isChecked(),

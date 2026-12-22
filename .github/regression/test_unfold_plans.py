@@ -11,6 +11,19 @@ from freecad.bendseq.integration import fcstd_session_store as store
 
 
 class Recovery(TestCase):
+    def test_mount_and_clamps_change_recovery_key_in_place(self):
+        from unittest.mock import MagicMock
+        panel = MagicMock()
+        setup = NS(punch=NS(punch_reversed=False), station_layout=NS(layout=(100,300)))
+        panel._operation_overrides = {"B01":setup}
+        original = recovery.edit_key(panel)
+        self.assertEqual(original, recovery.edit_key(panel))
+        setup.punch.punch_reversed = True
+        turned = recovery.edit_key(panel)
+        self.assertNotEqual(original, turned)
+        setup.station_layout.layout = (60,300)
+        self.assertNotEqual(turned, recovery.edit_key(panel))
+
     def test_interrupted_write_retains_last_valid_copy(self):
         with TemporaryDirectory() as folder, patch.object(recovery, "decode_snapshot", return_value={}):
             path = Path(folder) / "backup"

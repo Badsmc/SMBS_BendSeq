@@ -127,6 +127,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             self._update_3d_preview(force=True)
             self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
 
+            # A committed edit can outlive the station window or the next timer tick.
+            if getattr(self, "_recovery_ready", False):
+                self._autosave_plan()
+
         def _mesh_preview_identity(self):
             return (
                 self._current_native_tooling_identity(),

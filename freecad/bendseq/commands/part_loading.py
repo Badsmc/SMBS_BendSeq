@@ -210,6 +210,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 restore_message = (tr("could_not_read_json", error=exc)
                                    + tr("automatic_json_saving_is_unavailable", error=exc))
                 self._smbs_allow_auto_embed = False
+                _desktop_debug_event("PLAN_RESTORE_FAILED", error=str(exc))
                 self._restore_warning = restore_message
             self._sync_manual_order_input()
             if hasattr(self, "_program_pages"):
@@ -234,7 +235,10 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 self._recovery_key = edit_key(self)
                 self._recovery_ready = True
                 from ..ui.workbench_preferences import recovery_settings
-                self.apply_recovery_settings(*recovery_settings())
+                settings = recovery_settings()
+                self.apply_recovery_settings(*settings)
+                _desktop_debug_event("PLAN_RECOVERY_READY", enabled=settings[0],
+                                     timed=settings[1], seconds=settings[2], origin=self._plan_origin)
             # Refresh native FreeCAD command availability once a real
             # SheetMetal part is committed, not on mere selection.
             Gui.updateGui()
