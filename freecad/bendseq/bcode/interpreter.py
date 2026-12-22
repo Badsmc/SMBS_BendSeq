@@ -7,7 +7,7 @@ from .machine_profiles import metadata
 from .validator import validate, require
 
 
-def _assignments(panel, session, program):
+def _assignments(panel, session, program, clamps=None):
     from ..commands.operation_storage import restore
     from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
     from ..core.kinematics2d.tooling_25d import ToolKind
@@ -44,8 +44,8 @@ def _assignments(panel, session, program):
         row.update(punch=ref(ToolKind.PUNCH,upper,row["punch_reversed"]), die=ref(ToolKind.DIE,lower))
         rows[op.id] = row
     temp = SimpleNamespace(session=session, tool_library=library, tooling_setup=panel.tooling_setup,
-                           _virtual_clamps=panel._virtual_clamps, _preview_3d=getattr(panel,"_preview_3d",None),
-                           _current_clamp_config=panel._current_clamp_config, _tool_plan_key=lambda:None)
+                           _virtual_clamps=(lambda:clamps) if clamps else panel._virtual_clamps, _preview_3d=getattr(panel,"_preview_3d",None),
+                           _current_clamp_config=(lambda:clamps) if clamps else panel._current_clamp_config, _tool_plan_key=lambda:None)
     warnings = []
     restore(temp, rows, warnings)
     require(not warnings, "\n".join(warnings))
@@ -92,10 +92,17 @@ def apply(panel, program):
                 require("Z2" in op.axes and
                         abs(op.axes["Z2"]-op.axes["Z1"]-model.fixed_spacing_mm) < 1e-6,
                         op.id+" · Z1 / Z2")
-    manual, automatic = _assignments(panel, temp, program)
+    from .runtime import resolve_settings
+    clamps,mode,config = resolve_settings(program)
+    manual, automatic = _assignments(panel, temp, program, clamps)
     require(panel.session is session and not panel._task_progress_busy, "B-Code · busy")
     # Commit only after the complete program and all references have resolved.
     panel._stop_timer()
+    if clamps is not None:
+        panel._project_clamp_config = clamps
+    if config is not None:
+        panel.cycle_config, panel.execution_mode = config, mode
+        controller.speed_deg_per_sec = config.bend_rate_deg_s
     session.fold_state, session.controller, session.active_bend_index = state, controller, 0
     panel._program_meta, panel.backgauge_model = meta, model
     panel._tooling_sections_preview = None

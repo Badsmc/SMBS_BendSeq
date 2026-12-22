@@ -144,6 +144,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 self._collision_display_active = False
             self._mesh_collision_index = None
             self._operation_checks = {}
+            self._bcode_motion = {}
             self._check_order = tuple(self.session.bend_order)
             self._check_gauge = getattr(self, "backgauge_model", None)
             self._mesh_collision_hits = tuple(hits)
@@ -264,9 +265,12 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             )
             from ..ui.operation_checks import mesh_verdicts
             self._operation_checks = mesh_verdicts(report, tools)
+            self._bcode_motion = report.get("motion_samples",{})
             for op in report.get("unassigned", ()):
                 if op in previous and previous[op][0] != "clear":
                     self._operation_checks[op] = previous[op]
+            from ..bcode.checkpoint import checkpoint
+            checkpoint(self)
             self._update_operations_visual_state()
             if self._mesh_collision_hits:
                 self._collision_display_active = False

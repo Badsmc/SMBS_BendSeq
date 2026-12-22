@@ -80,6 +80,8 @@ class Operation:
     lock_rotation: bool = False
     rear_frame: bool = False
 
+    setup: dict = field(default_factory=dict)
+
     def step(self):
         return dict(operation_id=self.id, bend_id=self.bend, target_angle_deg=self.angle, kind=self.stage)
 
@@ -96,6 +98,8 @@ class Program:
     machine: str = "OFFLINE"
     version: str = "1.0"
     units: str = "MM"
+    clamps: dict = field(default_factory=dict)
+    cycle: dict = field(default_factory=dict)
 
     def to_dict(self):
         return asdict(self)

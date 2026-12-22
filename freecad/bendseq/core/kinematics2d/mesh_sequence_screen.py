@@ -557,6 +557,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     tool_cache = {}
     model_spans = {}
     transfer_rotations, loading_reach = {}, {}
+    motion = {}
     finished, findings, unresolved = [], [], []
     unassigned = []
     unconfirmed_crossings = 0
@@ -686,6 +687,14 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         if rotation is not None:
                             frames = transfer_rotations.setdefault(operation_id, [rotation, rotation])
                             frames[1] = rotation
+                    if on_collision is not None:
+                        # Keep only numeric machine poses from the full review.
+                        motion.setdefault(operation_id, []).append({
+                            "phase":phase.value, "fraction":fraction,
+                            "angle_deg":cycle.current_angle_deg, "ram_z_mm":cycle.ram_z_mm,
+                            "rotation":getattr(placement,"rotation",None),
+                            "translation_mm":getattr(placement,"translation",None),
+                        })
                     pose = (cycle.current_angle_deg, placement)
                     if sheet_samples is not None:
                         pose = (operation_id, bend_id, tuple(sequence.fold_state.angles.items()), pose)
@@ -829,6 +838,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     except Exception as exc:
         reason = f"{type(exc).__name__}: {exc}"
     return {
+        "motion_samples": motion,
         "model_span_mm": model_spans,
         "transfer_rotations": transfer_rotations,
         "loading_reach": loading_reach,

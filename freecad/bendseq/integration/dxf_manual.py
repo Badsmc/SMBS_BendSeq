@@ -432,7 +432,7 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
                       for triangle in triangles), tuple(rings),
             )
     session = LoadedPartSession(Path(path).stem, SimpleNamespace(
-        thickness_mm=thickness, dxf_manual=True, panel_meshes=meshes,
+        thickness_mm=thickness, dxf_manual=True, panel_meshes=meshes, drawing_path=str(path),
         flat_contours=Part.Compound([wire, *(hole.OuterWire for hole in holes)]),
     ), panels, graph, vertices, fixed, state)
     session.set_bend_order(tuple(bend.bend_id for bend in bends))

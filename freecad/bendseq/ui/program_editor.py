@@ -152,13 +152,16 @@ def build(page, panel, C, G, W):
             W.QMessageBox.No) == W.QMessageBox.Yes
 
     def read():
-        path = W.QFileDialog.getOpenFileName(page,"B-Code","","B-Code (*.bcode *.json *.txt)")[0]
+        from ..paths import user_data
+        folder = user_data() / "programs"
+        path = W.QFileDialog.getOpenFileName(page,"B-Code",str(folder) if folder.is_dir() else "",
+                                             "B-Code (*.bcode *.json *.txt)")[0]
         if path and discard():
             with Path(path).open("rb") as stream:
                 display(loads(stream.read(LIMIT+1)),0,True)
 
     def save(ext):
-        value = collect()
+        value = collect() if page.dirty else generate(panel)
         chooser = W.QFileDialog(page,tr("save"))
         chooser.setAcceptMode(W.QFileDialog.AcceptSave)
         chooser.setNameFilter("B-Code (*."+ext+")")
@@ -198,11 +201,22 @@ def build(page, panel, C, G, W):
         if 0 < index < len(value.operations) and hasattr(panel,"operations"):
             from .station_assignment import preview_target
             preview_target(panel,{value.operations[index].id})
-        display(generate(panel),index)
+        current = generate(panel)
+        display(current,index)
+        from ..bcode.checkpoint import checkpoint
+        checkpoint(panel,current)
         message = tr("run_mesh_again_for_the_current_part_and_tooling")
         if save_part:
             message = panel._persist_manual_check_to_fcstd()+" · "+message
         page.status.setText("✓ "+message)
+
+    def play_program():
+        if page.dirty:
+            commit()
+        else:
+            # Play binds a fresh snapshot. Keep valid Mesh results on a clean page.
+            refresh()
+        panel.play_all()
 
     page.refresh = refresh
     rows.currentRowChanged.connect(select)
@@ -221,6 +235,7 @@ def build(page, panel, C, G, W):
         (tr("apply"), commit, "btn_apply.svg"),
     ):
         button(W, bar, label, lambda f=fn:page.guard(f), icon)
+    button(W, bar, "▶ B-Code", lambda:page.guard(play_program), "control_play.svg")
     save_part_button = button(W, bar, tr("save_to_fcstd"), lambda:page.guard(lambda:commit(True)),
                               "btn_save_fcstd.svg")
     shortcut = getattr(G,"QShortcut",None) or W.QShortcut

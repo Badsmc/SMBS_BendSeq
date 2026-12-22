@@ -81,6 +81,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             from ..integration.fcstd_session_store import write_included_json
             snapshot = self._plan_snapshot(document)
             write_included_json(document, snapshot)
+            from ..bcode.checkpoint import checkpoint
+            checkpoint(self)
             return snapshot
 
         def apply_recovery_settings(self, enabled, timed, seconds):
@@ -114,6 +116,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                     return
                 snapshot = self._plan_snapshot(doc)
                 recovery.save(path, snapshot, recovery.revision(doc, self._activated_unfold.Name))
+                from ..bcode.checkpoint import checkpoint
+                checkpoint(self)
                 self._recovery_key = key
                 self._plan_origin = "plan_backup"
                 self._recovery_error = None

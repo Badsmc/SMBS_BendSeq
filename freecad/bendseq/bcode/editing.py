@@ -18,7 +18,7 @@ def decimal(text, name):
 def invalidate(program):
     # A changed operation may also change downstream poses and gauge samples.
     return replace(program, operations=tuple(
-        replace(op, collision="UNCHECKED", gauge_sample={}) for op in program.operations))
+        replace(op, collision="UNCHECKED", gauge_sample={}, setup={}) for op in program.operations))
 
 
 def update(program, index, fields, layouts, material, machine):

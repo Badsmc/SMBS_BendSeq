@@ -3,11 +3,11 @@ import json
 from .validator import validate
 
 HEADER = {"VERSION":"version","UNITS":"units","MACHINE":"machine","MATERIAL":"material",
-          "THICKNESS":"thickness","KFACTOR":"kfactor","GEOMETRY":"geometry","BACKGAUGE":"gauge"}
+          "THICKNESS":"thickness","KFACTOR":"kfactor","GEOMETRY":"geometry","BACKGAUGE":"gauge","CLAMPS":"clamps","CYCLE":"cycle"}
 FIELDS = {"LINE":"bend","STAGE":"stage","ANGLE":"angle","ROTATE":"rotate","PUNCH":"punch",
           "DIE":"die","REVERSE":"reverse","STATION":"station","TOOL_LENGTH":"length",
           "DIE_LENGTH":"die_length","PINNED":"pinned","VIRTUAL":"virtual","SEGMENTS":"segments",
-          "GAUGE_SAMPLE":"gauge_sample", "LOCK_ROTATION":"lock_rotation","REAR_FRAME":"rear_frame","COLLISION":"collision"}
+          "GAUGE_SAMPLE":"gauge_sample", "LOCK_ROTATION":"lock_rotation","REAR_FRAME":"rear_frame","COLLISION":"collision","SETUP_SAMPLE":"setup"}
 
 
 def to_json(program):

@@ -260,24 +260,27 @@ def backgauge_preview_mixin(_warn):
             if (model is None or session is None or
                     not model.cad_geometry_enabled):
                 return (), None, ""
-            start = self._backgauge_preview_position(index, tooling)
+            from ..bcode.runtime import playback_gauge
+            recorded = None if at_collision else playback_gauge(self,index)
+            start = recorded[0] if recorded else self._backgauge_preview_position(index, tooling)
             if start is None:
                 return (), None, ""
             pos, note = start
             if pos is None:
                 return (), None, note
-            stations = self._gauge_stations_for_index(index, tooling)
+            stations = recorded[1] if recorded else self._gauge_stations_for_index(index, tooling)
             s, z = pos.s_mm, pos.z_mm
             controller = self.press_cycle
             phase = getattr(getattr(controller, "phase", None), "value", "")
             if (not at_collision and phase == "TRANSFER"
                     and self.execution_mode == CycleExecutionMode.FULL_CYCLE
                     and index + 1 < session.controller.total_steps):
-                target = self._backgauge_preview_position(index + 1)
+                following = playback_gauge(self,index+1)
+                target = following[0] if following else self._backgauge_preview_position(index + 1)
                 if target is not None and target[0] is not None:
                     from freecad.bendseq.core.kinematics2d.gauge_motion_limits import gauge_transfer
                     bounds, face_span, outline, spans = self._gauge_limit_geometry(index)
-                    next_stations = self._gauge_stations_for_index(index + 1)
+                    next_stations = following[1] if following else self._gauge_stations_for_index(index + 1)
                     transfer = gauge_transfer(
                         (s, z), (target[0].s_mm, target[0].z_mm), stations, next_stations,
                         controller.transfer_progress, model.z_min_mm, model.z_max_mm,

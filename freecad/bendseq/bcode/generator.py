@@ -26,19 +26,29 @@ def signature(session):
 def _observed(panel,index):
     # A sampled setup is evidence, never an implicit override of automatic positioning.
     if not getattr(panel.backgauge_model, "cad_geometry_enabled", False):
-        return {}
+        return {}, ""
     result = panel._backgauge_preview_position(index)
     if not result or result[0] is None:
-        return {}
+        return {}, str(result[1] or "") if result else ""
     stop = result[0]
     stations = panel._gauge_stations_for_index(index)
-    return dict(X=stop.s_mm, R=stop.z_mm, **dict(zip(("Z1","Z2"),stations)))
+    return dict(X=stop.s_mm, R=stop.z_mm, **dict(zip(("Z1","Z2"),stations))), str(result[1] or "")
 
 
-def generate(panel):
+def generate(panel, *, resolved=None):
+    from .runtime import machine_settings
+    from .setup_snapshot import snapshot, collision_rows
     from ..commands.operation_storage import assignment_row, UnavailablePair
     session = panel.session
-    table = panel._operation_tools()
+    table = resolved if resolved is not None else getattr(panel,"_station_tools",panel._operation_tools)()
+    cycle, clamps = machine_settings(panel)
+    contacts = collision_rows(panel)
+    checked = getattr(panel,"_operation_checks",{})
+    if getattr(panel,"_collision_preview_tools",None) or (
+            checked and getattr(panel,"_mesh_collision_identity",None) is not None
+            and panel._mesh_collision_identity != panel._mesh_preview_identity()):
+        checked = {}
+    previous = {}
     row_cache = {}
     rotations = panel._effective_operation_orientation_map()
     extra = getattr(panel, "_program_meta", {})
@@ -60,8 +70,17 @@ def generate(panel):
                 require(station not in layouts, "Duplicate STATION")
                 layout = replace(layout, name=station)
             layouts[station] = layout
-        checks = getattr(panel, "_operation_checks", {}).get(op)
+        checks = checked.get(op)
         lock = op in panel._manual_operation_orientation_overrides or bid in panel._manual_orientation_overrides
+        gauge,note = _observed(panel,index)
+        details = snapshot(session.fold_state.bends[bid],setup,clamps,previous.get(bid,0.),
+                           step.target_angle_deg,gauge,contacts.get(op,[]) if checks else [])
+        if checks:
+            details["check_note"] = str(checks[1])
+            details["motion"] = getattr(panel,"_bcode_motion",{}).get(op,[])
+        details["gauge_note"] = note
+        details["flip_transition"] = bool(steps and (steps[-1].angle<0)!=(step.target_angle_deg<0))
+        previous[bid] = step.target_angle_deg
         steps.append(Operation(
             id=op, bend=bid, angle=step.target_angle_deg, stage=step.kind,
             rotate=180 if rotations.get(op, rotations.get(bid)) else 0, lock_rotation=lock,
@@ -70,10 +89,11 @@ def generate(panel):
             reverse=row["punch_reversed"], station=station, pinned=row["pinned"],
             length=row["length_mm"], die_length=row["die_length_mm"], virtual=row["virtual"],
             segments={k:row[k] for k in ("punch_layout","supported_stock") if k in row},
-            gauge_sample=_observed(panel,index),
+            gauge_sample=gauge, setup=details,
             axes=dict(extra.get("axes",{}).get(op,{})), collision=str(checks[0]) if checks else "UNCHECKED"))
     zone = next(iter(session.fold_state.bends.values())).bend_zone
     return validate(Program(tuple(steps), tuple(layouts.values()), thickness=zone.thickness_mm,
                             kfactor=zone.k_factor_ansi, material=extra.get("material",""),
+                            cycle=cycle, clamps=clamps.to_dict() if clamps else {},
                             geometry=signature(session), machine=extra.get("machine","OFFLINE"),
                             gauge=panel.backgauge_model.to_dict() if panel.backgauge_model else {}))

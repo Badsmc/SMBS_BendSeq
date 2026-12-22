@@ -47,6 +47,7 @@ def validate(program):
     require(program.thickness is None or number(program.thickness) and program.thickness > 0, "THICKNESS")
     require(program.kfactor is None or number(program.kfactor) and 0 <= program.kfactor <= 1, "KFACTOR")
     require(isinstance(program.gauge,dict) and len(program.stations) <= 512, "BACKGAUGE / STATION")
+    require(isinstance(program.clamps,dict) and isinstance(program.cycle,dict), "CLAMPS / CYCLE")
     names = set()
     for layout in program.stations:
         station(layout)
@@ -76,6 +77,7 @@ def validate(program):
         require(isinstance(op.segments,dict) and set(op.segments)<= {"punch_layout","supported_stock"}
                 and isinstance(op.axes,dict), "SEGMENTS")
         require(len(op.segments)<=1 and all(isinstance(s,dict) for s in op.segments.values()), "SEGMENTS")
+        require(isinstance(op.setup,dict), "SETUP_SAMPLE")
         require(isinstance(op.gauge_sample, dict) and
                 all(k in ("X","R","Z1","Z2") and number(v) for k,v in op.gauge_sample.items()), "GAUGE_SAMPLE")
         for key,v in op.axes.items():

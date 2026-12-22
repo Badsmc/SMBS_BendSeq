@@ -10,7 +10,7 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import (
 )
 from freecad.bendseq.core.kinematics2d.fold_sequence import PlaybackStatus, SequenceError
 from freecad.bendseq.core.kinematics2d.press_cycle import (
-    CycleExecutionMode, CyclePhase, PressCycleError,
+    CycleExecutionMode, CyclePhase, PressCycleError, PressCycleController,
 )
 
 
@@ -267,6 +267,10 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 return
             try:
                 pc = self._ensure_press_cycle_controller()
+                if isinstance(pc, PressCycleController):
+                    from ..bcode.runtime import prepare_playback
+                    if not prepare_playback(self,pc):
+                        return
                 if pc is not None and self.execution_mode == CycleExecutionMode.FULL_CYCLE:
                     pc.play_all()
                     self.session.active_bend_index = self.session.controller.active_index
@@ -341,6 +345,10 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             self._trace_event("USER_RESUME")
             try:
                 pc = self._ensure_press_cycle_controller()
+                if isinstance(pc, PressCycleController):
+                    from ..bcode.runtime import prepare_playback
+                    if not prepare_playback(self,pc):
+                        return
                 if pc is not None and self.execution_mode == CycleExecutionMode.FULL_CYCLE:
                     pc.resume()
                     self.session.active_bend_index = self.session.controller.active_index
