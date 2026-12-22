@@ -170,8 +170,12 @@ def write_inventory(fcstd_path, rows):
     return rows
 
 
-def _segment_combinations(rows, required, allowance, max_states=120000, *, shortfall_mm=0.0):
-    """Find combinations throughout the allowed length window."""
+def _segment_combinations(rows, required, allowance, max_states=120000, *, shortfall_mm=0.0,
+                          best_die_only=False, max_segments=None):
+    """Keep the original DFS budget, retaining just one result for die callers.
+
+    Punch callers need every combination to test joints, cutouts and clamps.
+    """
     rows = validate_inventory(rows)
     if not rows:
         return [], False
@@ -189,8 +193,10 @@ def _segment_combinations(rows, required, allowance, max_states=120000, *, short
         item = rows[index]
         stock_remaining[index] = stock_remaining[index + 1] + item["length_mm"] * item["quantity"]
 
-    def search(index, total, selected):
-        nonlocal visited, limited
+    best_rank = None
+
+    def search(index, total, selected, count):
+        nonlocal visited, limited, best_rank
         if visited == max_states:
             limited = True
             return
@@ -199,16 +205,28 @@ def _segment_combinations(rows, required, allowance, max_states=120000, *, short
             return
         if index == len(rows):
             if selected and lower - 1e-6 <= total <= upper + 1e-6:
-                solutions.append((round(total, 6), tuple(selected)))
+                size = round(total, 6)
+                if not best_die_only:
+                    solutions.append((size, tuple(selected)))
+                elif max_segments is None or (size > 0 and count <= max_segments):
+                    # Prefer coverage, then nearest size. Preserve the previous
+                    # sorted order for ties, including fractional millimetres.
+                    delta = size - required
+                    rank = ((delta, count, selected) if max_segments is None else
+                            (size < required-1e-6, abs(delta), count, delta, selected))
+                    if best_rank is None or rank < best_rank:
+                        best_rank = rank
+                        solutions[:] = [(size, tuple(selected))]
             return
         item = rows[index]
         max_count = min(item["quantity"], int((upper + 1e-6 - total) / item["length_mm"]))
         for n in range(max_count, -1, -1):
             search(index + 1, total + n * item["length_mm"],
-                   selected + [(item["length_mm"], n)] if n else selected)
+                   selected + [(item["length_mm"], n)] if n else selected, count + n)
             if limited:
                 break
-    search(0, 0., [])
+    search(0, 0., [], 0)
+    del search  # Release the recursive closure and its inventory immediately.
     solutions.sort(key=lambda item: (item[0] - required,
                                     sum(n for _, n in item[1]), item[1]))
     return solutions, limited
@@ -520,7 +538,8 @@ def plan_punch_for_bend(punch_inventory, bend_length_mm,
 def plan_pair_for_bend(punch_inventory, die_inventory, bend_length_mm,
                        clamps: ClampConfig, allowance_mm=15.0, *, full_coverage=False):
     """Find a supported punch chain and a die covering the centred line."""
-    d_solutions, d_limited = _segment_combinations(die_inventory, bend_length_mm, allowance_mm)
+    d_solutions, d_limited = _segment_combinations(
+        die_inventory, bend_length_mm, allowance_mm, best_die_only=True)
     punch = plan_punch_for_bend(punch_inventory, bend_length_mm, clamps, allowance_mm,
                                 full_coverage=full_coverage)
     return _combine_pair(punch, d_solutions, d_limited, bend_length_mm)
@@ -563,8 +582,7 @@ def selection_planner(clamps):
 
     @lru_cache(maxsize=64)
     def die_plan(stock, length):
-        solutions, limited = _segment_combinations(inventory(stock), length, 15.0)
-        return solutions[:1], limited
+        return _segment_combinations(inventory(stock), length, 15.0, best_die_only=True)
 
     def plan(punch, die, length):
         solutions, limited = die_plan(stock_key(die), length)

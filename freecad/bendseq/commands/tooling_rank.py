@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from math import degrees, atan2
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from ..core.kinematics2d.operation_cost import OperationWeights, WorkpieceMachineSetup, transition_penalty
 
@@ -168,17 +168,25 @@ def best_path(steps, choices, *, totals=None, weights=None):
                 plan[node.op] = node.trial
                 node = node.previous
 
+    # Cache only within this search. Tool changes depend on slots and fixed
+    # weights, not on operation IDs or the sheet's pose.
+    changes = lru_cache(maxsize=2048)(partial(_changeover, weights=weights))
+    handling = lru_cache(maxsize=256)(_handling)
     gap = False
     for step in steps:
         op = step.operation_id
-        if not choices.get(op):
+        trials = tuple(choices.get(op) or ())
+        if not trials:
             gap = True
             continue
         row = []
-        handling = lru_cache(maxsize=256)(_handling)
-        changes = lru_cache(maxsize=1024)(_changeover)
-        motions = lru_cache(maxsize=1024)(transition_penalty)
-        for trial in choices[op]:
+        motions = lru_cache(maxsize=1024)(partial(transition_penalty, weights=weights))
+        # Every screened trial can follow every predecessor. The first two
+        # lexicographic criteria are additive and independent of transitions.
+        gauge_rank = min(t.gauge[:2] for t in trials)
+        for trial in trials:
+            if trial.gauge[:2] != gauge_rank:
+                continue
             slots, motion = trial.slots(), trial.motion(op)
             unavailable, warned, reach, height = trial.gauge
             # Equal setups should not be decided by sub-micron CAD noise.
@@ -189,16 +197,19 @@ def best_path(steps, choices, *, totals=None, weights=None):
             for node in frontier or (None,):
                 prior = node.score if node else (0,)*11
                 lost, notes, points, swaps, segments, flips, turns, s, z, overhang, defaults = prior
-                change, actions, tools = changes(node.slots if node else None, slots, weights)
+                change, actions, tools = changes(node.slots if node else None, slots)
                 cost = points + sum(tools.values())
-                # Only prune on a non-negative lower bound of the weighted score.
-                if best and (lost+unavailable, notes+warned, round(cost, 6)) > best.score[:3]:
+                # All surviving paths share the gauge rank. Motion costs are nonnegative.
+                if best and round(cost, 6) > best.score[2]:
                     continue
                 transfer = None
                 if node and not gap and node.trial.rotations and trial.rotations:
                     transfer = handling(node.trial.rotations[-1], trial.rotations[0])
-                move = motions(node.motion if node and not gap else None, motion, weights, transfer=transfer)
-                score = (lost+unavailable, notes+warned, round(cost+move.total, 6),
+                move = motions(node.motion if node and not gap else None, motion, transfer=transfer)
+                penalty = round(cost+move.total, 6)
+                if best and penalty > best.score[2]:
+                    continue
+                score = (lost+unavailable, notes+warned, penalty,
                          swaps+change, segments+actions, flips+move.is_flipped,
                          turns+(move.turn_deg > weights.rotation_deadband_deg),
                          round(s+abs(reach), 6), round(z+abs(height), 6),

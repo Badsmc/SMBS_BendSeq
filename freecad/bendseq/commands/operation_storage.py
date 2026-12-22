@@ -31,16 +31,25 @@ def verify_punch_layout(setup, saved):
         raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
 
 
-def assignment_row(setup, pinned):
+def assignment_row(setup, pinned, *, reference=None):
     if isinstance(setup, UnavailablePair) and setup.saved_row is not None:
         return dict(setup.saved_row)
+    if reference is None:
+        reference = tool_reference
+    row = assignment_settings(setup, pinned)
+    row.update(punch=reference(setup.punch), die=reference(setup.die))
+    if getattr(setup, "station_layout", None):
+        row["station"] = setup.station_layout.layout.to_dict()
+    return row
+
+
+def assignment_settings(setup, pinned):
+    """Portable operation fields. Only native storage needs CAD fingerprints."""
     row = dict(pinned=pinned,
                 punch_reversed=bool(getattr(setup.punch, "punch_reversed", False)),
-                punch=tool_reference(setup.punch), die=tool_reference(setup.die),
                 virtual=bool(setup.match_active_bend_length),
                 length_mm=setup.length_override_mm, die_length_mm=setup.die_length_override_mm)
     if getattr(setup, "station_layout", None):
-        row["station"] = setup.station_layout.layout.to_dict()
         return row
     upper = punch_layout(setup)
     if upper and setup.punch is not None and setup.die is not None:
@@ -57,11 +66,23 @@ def assignment_row(setup, pinned):
 
 def capture(panel):
     tools = panel._operation_tools()  # Never persist rejected preview geometry.
+    references = {}
+
+    def reference(profile):
+        if profile is None:
+            return None
+        # The table owns each profile throughout this capture. Never reuse
+        # a fingerprint across saves, even if the tool ID is unchanged.
+        key = id(profile)
+        if key not in references:
+            references[key] = tool_reference(profile)
+        return references[key].copy()
+
     rows = {}
     for step in panel.session.controller.operation_steps:
         op = step.operation_id
         if op in tools:
-            rows[op] = assignment_row(tools[op], op in panel._operation_overrides)
+            rows[op] = assignment_row(tools[op], op in panel._operation_overrides, reference=reference)
             if op in getattr(panel, "_automatic_loading", {}):
                 rows[op]["automatic_loading"] = panel._automatic_loading[op]
     return rows

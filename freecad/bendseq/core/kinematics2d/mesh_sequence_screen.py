@@ -30,11 +30,11 @@ def _overlaps(a, b):
 
 
 def _sub(a, b):
-    return tuple(x - y for x, y in zip(a, b))
+    return a[0]-b[0], a[1]-b[1], a[2]-b[2]
 
 
 def _dot(a, b):
-    return sum(x * y for x, y in zip(a, b))
+    return sum((a[0]*b[0], a[1]*b[1], a[2]*b[2]))
 
 
 def _cross(a, b):
@@ -54,11 +54,14 @@ def _pierces(start, end, triangle):
         return False
     offset = _sub(start, a)
     u = _dot(offset, h) / det
+    eps = 1e-7
+    if u <= eps or u >= 1-eps:
+        return False
     q = _cross(offset, ab)
     v = _dot(direction, q) / det
-    t = _dot(ac, q) / det
-    eps = 1e-7
-    return eps < t < 1-eps and u > eps and v > eps and u+v < 1-eps
+    if not (v > eps and u+v < 1-eps):
+        return False
+    return eps < _dot(ac, q) / det < 1-eps
 
 
 @dataclass(frozen=True)
@@ -111,7 +114,9 @@ def _crosses_tool(triangle, tree, ram_z, check_budget):
             if not _overlaps(bounds, other_bounds):
                 continue
             for edges, target in ((triangle, other), (other, triangle)):
-                if any(_pierces(edges[i-1], point, target) for i, point in enumerate(edges)):
+                a, b, c = edges
+                if (_pierces(c, a, target) or _pierces(a, b, target)
+                        or _pierces(b, c, target)):
                     return True
     return False
 

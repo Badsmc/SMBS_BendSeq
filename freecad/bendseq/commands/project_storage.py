@@ -192,7 +192,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             """Only apply validated geometry/order; saved passes are history."""
             from freecad.bendseq.integration.fcstd_session_store import (
                 EmbeddedSessionError, read_included_json,
-                validate_restore, tool_reference, matches_tool_reference,
+                validate_restore, matches_tool_reference,
             )
 
             unfold = getattr(getattr(self, "_activated_unfold", None), "Name", None)

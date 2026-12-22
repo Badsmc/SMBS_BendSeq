@@ -29,6 +29,7 @@ def _die_layouts(dies, inventory_by_id, length, limit):
     """Rank actual stock by coverage, then excess and number of joints."""
     from ..core.kinematics2d.segment_assembly_planner import _segment_combinations
     result = {}
+    layouts = {}
     for die in dies:
         rows = inventory_by_id.get(die.tool_id)
         if not rows:
@@ -37,15 +38,16 @@ def _die_layouts(dies, inventory_by_id, length, limit):
         for row in rows:
             size = row["length_mm"]
             quantities[size] = quantities.get(size, 0) + row["quantity"]
-        stock = [dict(length_mm=size, quantity=count) for size, count in quantities.items()]
-        combinations, _ = _segment_combinations(
-            stock, length, max(row["length_mm"] for row in rows), shortfall_mm=2*limit)
-        combinations = [pair for pair in combinations if 0 < pair[0] and sum(q for _, q in pair[1]) <= 512]
-        if not combinations:
-            continue
-        total, counts = min(combinations, key=lambda pair: (
-            pair[0] < length-1e-6, abs(pair[0]-length), sum(q for _, q in pair[1])))
-        result[die.tool_id] = tuple((size, "", 0) for size, qty in counts for _ in range(qty))
+        key = tuple(sorted(quantities.items(), reverse=True))
+        if key not in layouts:
+            stock = [dict(length_mm=size, quantity=count) for size, count in key]
+            combinations, _ = _segment_combinations(
+                stock, length, key[0][0], shortfall_mm=2*limit,
+                best_die_only=True, max_segments=512)
+            counts = combinations[0][1] if combinations else ()
+            layouts[key] = tuple((size, "", 0) for size, qty in counts for _ in range(qty))
+        if layouts[key]:
+            result[die.tool_id] = layouts[key]
 
     def rank(die):
         parts = result.get(die.tool_id, ())
@@ -466,11 +468,11 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         if base.match_active_bend_length:
             from ..core.kinematics2d.native_tool_loader import prioritize_native_lengths
             upcoming = []
-            for future in steps[index:index + 12]:
+            for i, future in enumerate(steps[index:index + 12], index):
                 assigned = (pinned or {}).get(future.operation_id, base)
                 if assigned.match_active_bend_length:
                     upcoming.append(getattr(assigned, "length_override_mm", None) or
-                                    dist(*session.fold_state.bends[future.bend_id].axis_xyz))
+                                    bend_lengths[i])
             prioritize_native_lengths(upcoming)
         # Keep the die if possible, then prefer the last successful punch.
         dies.sort(key=lambda d: d.tool_id != getattr(preferred.die, "tool_id", None))

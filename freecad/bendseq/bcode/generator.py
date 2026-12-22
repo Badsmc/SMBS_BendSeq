@@ -38,7 +38,7 @@ def _observed(panel,index):
 def generate(panel, *, resolved=None):
     from .runtime import machine_settings
     from .setup_snapshot import snapshot, collision_rows
-    from ..commands.operation_storage import assignment_row, UnavailablePair
+    from ..commands.operation_storage import assignment_settings, UnavailablePair
     session = panel.session
     table = resolved if resolved is not None else getattr(panel,"_station_tools",panel._operation_tools)()
     cycle, clamps = machine_settings(panel)
@@ -59,7 +59,7 @@ def generate(panel, *, resolved=None):
         require(not isinstance(setup, UnavailablePair), op+" · missing stock")
         key = (id(setup), op in panel._operation_overrides)
         if key not in row_cache:
-            row_cache[key] = assignment_row(setup, key[1])
+            row_cache[key] = assignment_settings(setup, key[1])
         row = row_cache[key]
         station = ""
         if getattr(setup, "station_layout", None):
@@ -85,7 +85,8 @@ def generate(panel, *, resolved=None):
             id=op, bend=bid, angle=step.target_angle_deg, stage=step.kind,
             rotate=180 if rotations.get(op, rotations.get(bid)) else 0, lock_rotation=lock,
             rear_frame=op in panel._fast_advisory_orientation_keys,
-            punch=(row["punch"] or {}).get("id",""), die=(row["die"] or {}).get("id",""),
+            punch=str(setup.punch.tool_id) if setup.punch is not None else "",
+            die=str(setup.die.tool_id) if setup.die is not None else "",
             reverse=row["punch_reversed"], station=station, pinned=row["pinned"],
             length=row["length_mm"], die_length=row["die_length_mm"], virtual=row["virtual"],
             segments={k:row[k] for k in ("punch_layout","supported_stock") if k in row},
