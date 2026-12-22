@@ -763,7 +763,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     text_options.setWrapMode(gui.QTextOption.WrapAtWordBoundaryOrAnywhere)
     document.setDefaultTextOption(text_options)
     manual = replace(workspace.tooling_setup, visible=True)
-    assigned = dict(getattr(workspace, "_station_tools", getattr(workspace, "_operation_tools", lambda: {}))())
+    from ..bcode.workspace import assignments
+    assigned = dict(assignments(workspace))
     rejected = getattr(workspace, "_collision_preview_tools", {})
     warnings = []
     frame = beam = None

@@ -56,3 +56,64 @@ class FlatInput(TestCase):
                    _fast_advisory_orientation_keys=set())
         program = loads(dumps(generate(panel)))
         self.assertEqual([(o.bend,o.angle) for o in program.operations],[("B01",-55)])
+
+        import tempfile
+        from pathlib import Path
+        from freecad.bendseq.integration.dxf_manual import add_flat_pattern
+        from freecad.bendseq.integration import fcstd_session_store as store
+        from freecad.bendseq.commands.part_session import build_part_session
+        from freecad.bendseq.bcode.embedded import project
+        from freecad.bendseq.core.kinematics2d.press_cycle import CycleConfig
+        with tempfile.TemporaryDirectory() as folder:
+            doc = FreeCAD.newDocument()
+            try:
+                group = add_flat_pattern(doc, session)
+                doc.recompute()
+                from freecad.bendseq.commands.project_storage import project_storage_mixin
+                from freecad.bendseq.core.kinematics2d.press_cycle import CycleExecutionMode
+                from freecad.bendseq.bcode.workspace import sync_views, current
+                from unittest.mock import Mock
+                panel.__dict__.update(
+                    _recovery_ready=True, playing=False, _smbs_document_name=doc.Name,
+                    _selected_operation_weights=lambda: NS(to_dict=dict), _operation_weights={},
+                    _manual_sequence_prefix=list(session.bend_order), _manual_orientation_selection=lambda _: {},
+                    _manual_orientation_by_bend={}, _manual_orientation_order=(),
+                    _last_manual_sequence_report=None, _embedded_diagnostics_history=None,
+                    _current_clamp_config=lambda: None, _virtual_clamps=lambda: None,
+                    _project_clamp_config=None, retract_warning_checkbox=NS(isChecked=lambda: False),
+                    _saved_full_sequences=[], cycle_config=CycleConfig(),
+                    execution_mode=CycleExecutionMode.FULL_CYCLE)
+                page = NS(editor=True, session=session, dirty=False, isVisible=lambda: True,
+                          revision=None, guard=lambda f: f(), refresh=Mock(), kind="B-Code")
+                panel._program_pages = [page]
+                sync_views(panel)
+                first = current(panel)
+                sync_views(panel)
+                page.refresh.assert_called_once()
+                self.assertIs(current(panel), first)
+                page.dirty = True
+                panel._operation_weights["flip"] = 17.5
+                panel._program_meta = {"material": "DC01"}
+                sync_views(panel)
+                page.refresh.assert_called_once()
+                self.assertNotEqual(first, current(panel))
+                snapshot = project_storage_mixin(None)._plan_snapshot(panel, doc)
+                self.assertEqual(loads(snapshot["bcode"]), current(panel))
+                snapshot["tooling"]["program_meta"] = {"material":"stale"}
+                store.write_included_json(doc, snapshot)
+                name = group.Name
+                path = str(Path(folder) / "manual.FCStd")
+                doc.saveAs(path)
+                FreeCAD.closeDocument(doc.Name)
+                doc = FreeCAD.openDocument(path)
+                restored = build_part_session(doc, [doc.getObject(name)])
+                saved = store.read_included_json(doc, name)
+                result = store.decode_snapshot(store._json_bytes(project(saved, restored)))
+                store.validate_restore(result, restored, doc)
+                self.assertEqual(result["simulation"]["operation_weights"]["flip"], 17.5)
+                self.assertEqual(result["tooling"]["program_meta"]["material"], "DC01")
+                self.assertEqual(result["order"]["operation_steps"], [program.operations[0].step()])
+                with self.assertRaises(ValueError):
+                    project(dict(saved, bcode="BROKEN"), restored)
+            finally:
+                FreeCAD.closeDocument(doc.Name)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from ..bcode import dumps, loads, to_json
 from ..bcode.editing import invalidate, move, update
-from ..bcode.generator import generate
+from ..bcode.workspace import current as generate
 from ..bcode.interpreter import apply
 from ..bcode.parser import LIMIT
 from .localization import tr
@@ -45,11 +45,8 @@ def build(page, panel, C, G, W):
     raw.textChanged.connect(dirty)
 
     def revision():
-        return (id(panel.session.controller),tuple(panel.session.controller.operation_steps),
-                frozenset(panel._fast_advisory_orientation_keys), panel._virtual_clamps(),
-                tuple(sorted((op,id(row)) for op,row in panel._operation_tools().items())),
-                tuple(sorted(panel._effective_operation_orientation_map().items())),
-                panel.backgauge_model, getattr(panel,"_program_meta",{}))
+        from ..bcode.workspace import revision as version
+        return version(panel)
 
     def title(i):
         op = program.operations[i]
@@ -84,8 +81,9 @@ def build(page, panel, C, G, W):
                 catalog[piece.kind].add(piece.tool)
         raw.setPlainText(dumps(program))
         show_rows(target)
-        save_part_button.setEnabled(bool(getattr(panel,"_smbs_allow_auto_embed",False))
-                                    and not getattr(getattr(panel.session,"unfold_data",None),"dxf_manual",False))
+        save_part_button.setEnabled(bool(getattr(panel,"_smbs_allow_auto_embed",False)))
+        from ..bcode.workspace import evidence
+        page.evidence = evidence(panel)
         page.revision = revision()
         page.dirty = imported
         page.status.setText(tr("draft_program" if imported else "offline_program"))

@@ -3,7 +3,8 @@ import json
 from .validator import validate
 
 HEADER = {"VERSION":"version","UNITS":"units","MACHINE":"machine","MATERIAL":"material",
-          "THICKNESS":"thickness","KFACTOR":"kfactor","GEOMETRY":"geometry","BACKGAUGE":"gauge","CLAMPS":"clamps","CYCLE":"cycle"}
+          "THICKNESS":"thickness","KFACTOR":"kfactor","GEOMETRY":"geometry","BACKGAUGE":"gauge","CLAMPS":"clamps","CYCLE":"cycle",
+          "OPTIONS":"options"}
 FIELDS = {"LINE":"bend","STAGE":"stage","ANGLE":"angle","ROTATE":"rotate","PUNCH":"punch",
           "DIE":"die","REVERSE":"reverse","STATION":"station","TOOL_LENGTH":"length",
           "DIE_LENGTH":"die_length","PINNED":"pinned","VIRTUAL":"virtual","SEGMENTS":"segments",

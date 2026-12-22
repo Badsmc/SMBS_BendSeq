@@ -178,6 +178,14 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             snapshot["tooling"]["operations"] = capture(self)
             if getattr(self, "_program_meta", None):
                 snapshot["tooling"]["program_meta"] = self._program_meta
+            if callable(getattr(self, "_effective_operation_orientation_map", None)):
+                from ..bcode.workspace import current
+                from ..bcode.serializer import dumps
+                try:
+                    snapshot["bcode"] = dumps(current(self))
+                except ValueError as exc:
+                    # Incomplete stock must remain recoverable in the native draft.
+                    _desktop_debug_event("BCODE_INCOMPLETE_DRAFT", reason=str(exc))
             return snapshot
 
         def _restore_embedded_smbs_json(self, document):
@@ -231,6 +239,13 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 order, prefix = validate_restore(payload, self.session, document,
                                                  accept_brep_change=True)
                 _desktop_debug_event("PLAN_BREP_CHANGE_ACCEPTED", document=document.Name)
+            if "bcode" in payload:
+                from ..bcode.embedded import project
+                from ..integration.fcstd_session_store import decode_snapshot, _json_bytes
+                payload = decode_snapshot(_json_bytes(project(payload, self.session)))
+                order, prefix = validate_restore(payload, self.session, document,
+                                                 accept_brep_change=True)
+            self._compiled_bcode = None
             self._smbs_allow_auto_embed = True
             if self.timer.isActive() or self.playing:
                 self._stop_timer()
@@ -411,6 +426,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             from .operation_storage import restore
             self._program_meta = opts.get("program_meta", {})
             restore(self, opts.get("operations", {}), warnings)
+            if "bcode" in payload:
+                self._automatic_loading.update(payload.get("bcode_loading", {}))
             self._ensure_press_cycle_controller()
             try:
                 self._sync_tooling_to_active_bend()

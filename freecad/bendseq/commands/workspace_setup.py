@@ -149,6 +149,10 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._closing = False
     self._qt_is_valid = _qt_validity_check(QtCore)
     self._recovery_ready = False
+    from ..bcode.workspace import sync_views
+    self._program_sync = QtCore.QTimer(self)
+    self._program_sync.timeout.connect(lambda: sync_views(self))
+    self._program_sync.start(400)
     self._recovery_timer = QtCore.QTimer(self)
     self._recovery_timer.timeout.connect(self._autosave_plan)
     self.timer = QtCore.QTimer(self)

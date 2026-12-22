@@ -38,6 +38,15 @@ class Playback(TestCase):
                    _mesh_collision_hits=[dict(operation="B01.2",tool="clamps",component="P02",
                                               phase="BENDING",occ_overlap_volume_mm3=.014)])
         p = bind(panel,cycle)
+        from freecad.bendseq.bcode.embedded import project
+        original = dict(order=dict(bend_ids=["B01","B02"], manual_prefix=[]),
+                        simulation={}, tooling={}, bcode=dumps(p))
+        projected = project(original, session)
+        self.assertEqual(projected["order"]["operation_steps"], list(ctrl.operation_snapshot()))
+        self.assertEqual(projected["tooling"]["clamps"], p.clamps)
+        self.assertEqual(projected["simulation"]["execution_mode"], panel.execution_mode.value)
+        self.assertTrue(projected["bcode_loading"]["B01.1"])
+        self.assertNotIn("collision", projected["order"]["operation_steps"][-1])
         restored = loads(dumps(p))
         self.assertEqual(p,restored)
         self.assertEqual(resolve_settings(p),(cfg,panel.execution_mode,panel.cycle_config))

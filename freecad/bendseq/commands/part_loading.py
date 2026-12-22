@@ -13,6 +13,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             """Drop CAD evidence and preview caches before binding another part."""
             if getattr(self, "_program_window", None) is not None:
                 self._program_window.close()
+            self._compiled_bcode = self._bcode_seen = None
             self._sequence_backup = None
             self._operation_checks = {}
             self._check_gauge = None
@@ -106,8 +107,9 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 self._close_sequence_edit_controls()
             self._activated_unfold = None
             self._simulation_source = None
-            if prepared_session is None:
-                unfold = resolve_selected_unfold(doc, selection)
+            unfold = (resolve_selected_unfold(doc, selection) if prepared_session is None
+                      else getattr(new_session.unfold_data, "unfold_object", None))
+            if unfold:
                 self._simulation_source = (doc.Name, unfold)
                 self._activated_unfold = doc.getObject(unfold)
             self._release_part_results()

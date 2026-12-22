@@ -92,8 +92,13 @@ def generate(panel, *, resolved=None):
             gauge_sample=gauge, setup=details,
             axes=dict(extra.get("axes",{}).get(op,{})), collision=str(checks[0]) if checks else "UNCHECKED"))
     zone = next(iter(session.fold_state.bends.values())).bend_zone
+    options = {}
+    if isinstance(getattr(panel, "_operation_weights", None), dict):
+        options["operation_weights"] = dict(panel._operation_weights)
+    if hasattr(panel, "retract_warning_checkbox"):
+        options["retract_warning"] = panel.retract_warning_checkbox.isChecked()
     return validate(Program(tuple(steps), tuple(layouts.values()), thickness=zone.thickness_mm,
                             kfactor=zone.k_factor_ansi, material=extra.get("material",""),
-                            cycle=cycle, clamps=clamps.to_dict() if clamps else {},
+                            options=options, cycle=cycle, clamps=clamps.to_dict() if clamps else {},
                             geometry=signature(session), machine=extra.get("machine","OFFLINE"),
                             gauge=panel.backgauge_model.to_dict() if panel.backgauge_model else {}))

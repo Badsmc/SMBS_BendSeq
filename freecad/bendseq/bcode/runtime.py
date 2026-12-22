@@ -35,9 +35,8 @@ def resolve_settings(program):
 
 def bind(panel,cycle):
     """Compile once on Play, reuse native tooling instead of reopening CAD files per frame."""
-    from .generator import generate
-    tools = panel._station_tools()
-    program = generate(panel, resolved=tools)
+    from .workspace import bindings
+    program, tools = bindings(panel)
     ops = program.operations
     require([op.step() for op in ops] == list(panel.session.controller.operation_snapshot()),
             "B-Code · timeline")

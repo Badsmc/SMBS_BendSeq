@@ -131,7 +131,7 @@ def prepare_axes(lines, angles, thickness, radius, k, profiles, holes):
 def choose_input(gui,qt,parent,read_lines,unsupported):
     from ..commands.part_session import is_sheetmetal_unfold
     from ..ui.localization import tr
-    selected = [o for o in gui.Selection.getSelection() if is_sheetmetal_unfold(o)]
+    selected = [o for o in gui.Selection.getSelection() if is_sheetmetal_unfold(o) and not getattr(o, "BendSeqFlat", "")]
     if len(selected)==1:
         obj = selected[0]
         options = ["Unfold \xb7 "+obj.Label,"DXF"]

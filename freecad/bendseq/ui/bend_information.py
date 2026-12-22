@@ -32,7 +32,8 @@ def bend_rows(workspace, *, include_gauge=True):
     session = workspace.session
     controller = session.controller
     setup = workspace.tooling_setup
-    assigned = getattr(workspace, "_station_tools", getattr(workspace, "_operation_tools", lambda: {}))()
+    from ..bcode.workspace import assignments
+    assigned = assignments(workspace)
     applied = (setup.punch_section_spans_xm, setup.die_section_spans_xm)
     inputs = None
     error = "—"

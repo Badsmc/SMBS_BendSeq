@@ -124,7 +124,15 @@ class Application(TestCase):
             apply(panel,replace(p,operations=p.operations[:-1]+(replace(p.operations[-1],angle=88.),)))
         self.assertIs(session.controller,ctrl)
         panel._stop_timer.assert_not_called()
-        apply(panel,p)
+        panel._operation_weights = {"flip": 8.0}
+        panel.retract_warning_checkbox = Mock()
+        edited = replace(p, options={"operation_weights": {"flip": 14.5}, "retract_warning": True})
+        with self.assertRaises(ValueError):
+            apply(panel, replace(p, options={"operation_weights": {"unknown": 1}}))
+        self.assertEqual(panel._operation_weights, {"flip": 8.0})
+        apply(panel, loads(dumps(edited)))
+        self.assertEqual(panel._operation_weights, {"flip": 14.5})
+        panel.retract_warning_checkbox.setChecked.assert_called_once_with(True)
         self.assertEqual(session.controller.operation_snapshot(),ctrl.operation_snapshot())
         self.assertEqual(panel._manual_operation_orientation_overrides,{"B01.1":True})
         panel._on_staged_plan_changed.assert_called_once()

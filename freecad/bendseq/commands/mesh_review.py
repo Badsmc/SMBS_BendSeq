@@ -238,7 +238,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
 
             from ..ui.program_window import draft_notice
             notice = draft_notice(self)
-            tools = self._station_tools()
+            from ..bcode.workspace import assignments
+            tools = assignments(self)
             from ..core.kinematics2d.developer_debug_log import is_debug_log_enabled
             if is_debug_log_enabled():
                 _desktop_debug_event("MESH_STATIONS", operations=[s.operation_id for s in operations],

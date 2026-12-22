@@ -280,6 +280,8 @@ class LoadedPartSession:
 
 def is_sheetmetal_unfold(obj):
     """FreeCAD appends digits when the original internal name is taken."""
+    if getattr(obj, "BendSeqFlat", ""):
+        return True
     return (hasattr(obj, "baseObject")
             and re.search(r"_Unfold[0-9]*$", getattr(obj, "Name", "")) is not None)
 
@@ -312,7 +314,7 @@ def resolve_selected_unfold(doc, selection) -> str:
 
     owners = [u.Name for u in unfolds
               if any(getattr(link, "Name", link) == sel_name
-                     for link in getattr(u, "UnfoldSketches", ()) or ())]
+                     for link in (u.Group if getattr(u, "BendSeqFlat", "") else getattr(u, "UnfoldSketches", ()) or ()))]
     if len(owners) == 1:
         return owners[0]
 
@@ -352,6 +354,10 @@ def build_part_session(doc, selection, fixed_panel: str | None = None) -> Loaded
     from freecad.bendseq.integration.sheetmetal_unfold_reader import read_unfold
 
     unfold_name = resolve_selected_unfold(doc, selection)
+    obj = doc.getObject(unfold_name)
+    if getattr(obj, "BendSeqFlat", ""):
+        from ..integration.manual_project import reopen
+        return reopen(obj)
     unfold_data = read_unfold(unfold_name, doc)
     panel_build = build_panels(unfold_name=unfold_name, document=doc, unfold_data=unfold_data)
     graph = graph_from_panel_build(panel_build)

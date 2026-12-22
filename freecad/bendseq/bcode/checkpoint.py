@@ -44,7 +44,7 @@ def checkpoint(panel, program=None):
         return
     try:
         if program is None:
-            from .generator import generate
+            from .workspace import current as generate
             program = generate(panel)
         path = write(panel,program)
         panel._bcode_checkpoint = path

@@ -48,6 +48,13 @@ def validate(program):
     require(program.kfactor is None or number(program.kfactor) and 0 <= program.kfactor <= 1, "KFACTOR")
     require(isinstance(program.gauge,dict) and len(program.stations) <= 512, "BACKGAUGE / STATION")
     require(isinstance(program.clamps,dict) and isinstance(program.cycle,dict), "CLAMPS / CYCLE")
+    options = program.options
+    require(isinstance(options, dict) and set(options) <= {"operation_weights", "retract_warning"}
+            and type(options.get("retract_warning", False)) is bool, "OPTIONS")
+    weights = options.get("operation_weights", {})
+    require(isinstance(weights, dict) and
+            all(label(k) and number(v) and 0 <= v <= 100000 for k, v in weights.items())
+            and weights.get("rotation_deadband_deg", 0) < 180, "OPTIONS · operation_weights")
     names = set()
     for layout in program.stations:
         station(layout)

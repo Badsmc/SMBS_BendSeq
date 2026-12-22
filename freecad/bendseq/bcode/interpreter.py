@@ -58,15 +58,10 @@ def _assignments(panel, session, program, clamps=None):
     return temp._operation_overrides, temp._auto_plan[1] if temp._auto_plan else {}
 
 
-def apply(panel, program):
-    from ..core.kinematics2d.backgauge_2d import BackgaugeModel2D
+def prepare_timeline(session, program):
+    """Check the geometry and all cumulative targets before any live edits."""
     from ..core.kinematics2d.panel_kinematics import FoldState
     from ..core.kinematics2d.staged_bends import StagedBendSequenceController
-    from ..ui.localization import tr
-    validate(program)
-    session = panel.session
-    require(not panel._task_progress_busy and not panel.playing and not panel._manual_selection_enabled,
-            "B-Code · busy")
     require(not program.geometry or program.geometry == signature(session), "GEOMETRY")
     zone = next(iter(session.fold_state.bends.values())).bend_zone
     for name,value,actual in (("THICKNESS",program.thickness,zone.thickness_mm),
@@ -74,9 +69,21 @@ def apply(panel, program):
         require(value is None or abs(actual-value) < 1e-7, name)
     ops = program.operations
     order = tuple(dict.fromkeys(op.bend for op in ops))
-    state = FoldState(session.graph,session.fixed_panel)
+    state = FoldState(session.fold_state.graph, session.fold_state.fixed_panel)
     controller = StagedBendSequenceController(state,order=order)
     controller.restore_operation_snapshot([op.step() for op in ops])
+    return state, controller
+
+
+def apply(panel, program):
+    from ..core.kinematics2d.backgauge_2d import BackgaugeModel2D
+    from ..ui.localization import tr
+    validate(program)
+    session = panel.session
+    require(not panel._task_progress_busy and not panel.playing and not panel._manual_selection_enabled,
+            "B-Code · busy")
+    state, controller = prepare_timeline(session, program)
+    ops = program.operations
     temp = SimpleNamespace(fold_state=state,controller=controller)
     meta = metadata(dict(machine=program.machine, material=program.material,
                          axes={op.id:dict(op.axes) for op in ops if op.axes}), (op.id for op in ops))
@@ -94,10 +101,16 @@ def apply(panel, program):
                         op.id+" · Z1 / Z2")
     from .runtime import resolve_settings
     clamps,mode,config = resolve_settings(program)
+    weights = program.options.get("operation_weights", {})
+    require(set(weights) <= set(getattr(panel, "_operation_weights", {})), "OPTIONS · operation_weights")
     manual, automatic = _assignments(panel, temp, program, clamps)
     require(panel.session is session and not panel._task_progress_busy, "B-Code · busy")
     # Commit only after the complete program and all references have resolved.
     panel._stop_timer()
+    if weights:
+        panel._operation_weights.update(weights)
+    if "retract_warning" in program.options:
+        panel.retract_warning_checkbox.setChecked(program.options["retract_warning"])
     if clamps is not None:
         panel._project_clamp_config = clamps
     if config is not None:

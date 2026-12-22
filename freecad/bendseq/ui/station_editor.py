@@ -128,7 +128,14 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
         page.dirty = False
         page.status.clear()
 
+    from ..bcode.workspace import revision
+
+    def check_revision():
+        if page.revision != revision(panel):
+            raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
+
     def refresh():
+        page.revision = revision(panel)
         steps = (operation,) if operation is not None else panel.session.controller.operation_steps
         setups = panel._operation_tools()
         names.clear()
@@ -214,6 +221,7 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
             arrange()
 
     def unassign():
+        check_revision()
         if operation is not None:
             panel._set_operation_setups({operation.operation_id: None})
             page.accept()
@@ -226,6 +234,7 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
             page.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
 
     def commit():
+        check_revision()
         if names.currentIndex() != page.loaded_index:
             raise ValueError(tr("load")+" · "+names.currentText())
         selected = [operation] if operation is not None else selected_steps(panel, page.timeline, targets)

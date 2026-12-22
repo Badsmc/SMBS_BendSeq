@@ -100,6 +100,7 @@ class Program:
     units: str = "MM"
     clamps: dict = field(default_factory=dict)
     cycle: dict = field(default_factory=dict)
+    options: dict = field(default_factory=dict)
 
     def to_dict(self):
         return asdict(self)

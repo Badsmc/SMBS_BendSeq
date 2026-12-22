@@ -432,6 +432,9 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
                       for triangle in triangles), tuple(rings),
             )
     session = LoadedPartSession(Path(path).stem, SimpleNamespace(
+        bends=bends, source_face="Flat", k_factor_standard="ansi",
+        input_axes=[(lines[i], angle, (profiles or {}).get(i, (radius, k_factor, False)))
+                    for i, angle in angles.items()], tolerance=outline_tolerance,
         thickness_mm=thickness, dxf_manual=True, panel_meshes=meshes, drawing_path=str(path),
         flat_contours=Part.Compound([wire, *(hole.OuterWire for hole in holes)]),
     ), panels, graph, vertices, fixed, state)
@@ -458,6 +461,8 @@ def add_flat_pattern(document, session):
         for start, end in (bend.axis_xyz,)
     ])
     group.addObject(bends)
+    from .manual_project import attach
+    attach(group, outline, session)
     outline.Visibility = False
     bends.Visibility = False
     group_document_objects(document)
