@@ -253,9 +253,6 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
 
         def play_all(self):
             """Start or restart full bend-sequence playback across all bends."""
-            from ..ui.program_window import review_draft
-            if review_draft(self):
-                return
             if self.session is None:
                 return
             if self._limited_preview_complete():
@@ -303,10 +300,12 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             if self.session.playback_status == PlaybackStatus.PLAYING:
                 if not self.timer.isActive():
                     self.timer.start()
+                from ..ui.program_window import draft_notice
+                notice = draft_notice(self)
                 self.status.setText(tr("auto_play_bend_timer_ms",
                                        mode=phase_label(self.execution_mode.value),
                                        bend=self.session.active_bend_id,
-                                       timer=self.timer.interval()))
+                                       timer=self.timer.interval()) + (" · " + notice if notice else ""))
             else:
                 self.status.setText(tr("auto_play_did_not_start_status",
                                        status=phase_label(self.session.playback_status.value),
@@ -328,9 +327,6 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             _log("Playback paused at {:+.1f} deg".format(self.angle))
 
         def resume(self):
-            from ..ui.program_window import review_draft
-            if review_draft(self):
-                return
             if self.session is None:
                 return
             if self._machine_pose_fault and (

@@ -13,7 +13,7 @@ def draft_notice(panel):
 
 
 def review_draft(panel):
-    """Ask before playback, export or automatic selection uses committed data."""
+    """Ask before export or automatic selection uses committed data."""
     notice = draft_notice(panel)
     if not notice:
         return False

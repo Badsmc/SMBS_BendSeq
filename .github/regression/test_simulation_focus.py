@@ -68,3 +68,41 @@ class SimulationFocus(TestCase):
                 command().Activated()
                 self.assertEqual(len(panel.method_calls), 1)
                 getattr(panel, method).assert_called_once_with()
+
+    def test_play_and_resume_keep_dirty_editor_in_background(self):
+        from freecad.bendseq.commands.playback import (
+            playback_mixin, CycleExecutionMode, PlaybackStatus)
+        mixin = playback_mixin(100, Mock(), Mock(), Mock(), Mock())
+        class Panel(mixin):
+            def __getattr__(self, name):
+                value = Mock()
+                setattr(self, name, value)
+                return value
+        panel = Panel()
+        panel._configure_for_active_bend = Mock()
+        panel._start_motion_trace = Mock()
+        panel._trace_event = Mock()
+        panel.session = Mock(active_bend_id="B01")
+        panel._machine_pose_fault = None
+        panel.execution_mode = CycleExecutionMode.FULL_CYCLE
+        panel._limited_preview_complete = lambda: False
+        panel.timer.interval.return_value = 30
+        panel.timer.isActive.return_value = False
+        cycle = panel._ensure_press_cycle_controller.return_value
+        page = NS(session=panel.session, dirty=True)
+        panel._program_pages = [page]
+        def playing():
+            panel.session.playback_status = PlaybackStatus.PLAYING
+        cycle.play_all.side_effect = cycle.resume.side_effect = playing
+        with patch("freecad.bendseq.ui.program_window.review_draft") as review, \
+                patch("freecad.bendseq.ui.program_window.open_program") as editor:
+            panel.session.playback_status = None
+            panel._toggle_play_pause()
+            cycle.play_all.assert_called_once()
+            panel.session.playback_status = PlaybackStatus.PAUSED
+            panel._toggle_play_pause()
+            cycle.resume.assert_called_once()
+            self.assertEqual(panel._open_coin_preview.call_count, 2)
+            review.assert_not_called()
+            editor.assert_not_called()
+            self.assertTrue(page.dirty)
