@@ -3,19 +3,26 @@ from .localization import tr
 from ..icon_theme import action_icon, set_action_icon
 
 
-def review_draft(panel):
-    """Prevent simulating or checking the previous setup behind a dirty editor."""
+def draft_notice(panel):
+    """Report uncommitted changes without opening, closing or selecting a tab."""
     pages = getattr(panel, "_program_pages", ())
-    if not isinstance(pages, (tuple, list)):
+    if isinstance(pages, (tuple, list)) and any(
+            page.session is panel.session and page.dirty for page in pages):
+        return "⚠ B-Code · " + tr("draft_program")
+    return ""
+
+
+def review_draft(panel):
+    """Ask before playback, export or automatic selection uses committed data."""
+    notice = draft_notice(panel)
+    if not notice:
         return False
-    for page in pages:
-        if page.session is panel.session and page.dirty:
-            from ..commands.workspace_runtime import _qt
-            open_program(panel, *_qt())
-            panel._viewer_tabs.setCurrentWidget(page)
-            page.status.setText("⚠ " + tr("draft_program") + " · " + tr("apply") + " / " + tr("refresh"))
-            return True
-    return False
+    from ..commands.workspace_runtime import _qt
+    _, _, widgets = _qt()
+    box = widgets.QMessageBox
+    return box.question(panel, tr("bend_program"),
+                        notice + "\n" + tr("applied_layout") + "?",
+                        box.Yes | box.No, box.No) != box.Yes
 
 
 def hide_editors(panel):

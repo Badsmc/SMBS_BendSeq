@@ -126,18 +126,23 @@ class NewStation(TestCase):
         split = replace(draft,pieces=(pair[0],replace(pair[1],x=300.),pair[2]))
         self.assertIsNone(punch_origin(split))
 
-    def test_dirty_station_prevents_using_old_tools(self):
+    def test_dirty_station_prompts_without_opening_editor(self):
         from freecad.bendseq.ui import program_window
         page = NS(session=self.panel.session,dirty=True,status=Mock())
         self.panel._program_pages = [page]
         self.panel._viewer_tabs = Mock()
+        box = NS(Yes=1, No=2, question=Mock(return_value=2))
         with patch.object(program_window,"open_program") as show, patch(
-                "freecad.bendseq.commands.workspace_runtime._qt",return_value=(None,)*3):
+                "freecad.bendseq.commands.workspace_runtime._qt",
+                return_value=(None,None,NS(QMessageBox=box))):
             self.assertTrue(program_window.review_draft(self.panel))
-            self.panel._viewer_tabs.setCurrentWidget.assert_called_once_with(page)
+            box.question.return_value = box.Yes
+            self.assertFalse(program_window.review_draft(self.panel))
             page.dirty = False
             self.assertFalse(program_window.review_draft(self.panel))
-            show.assert_called_once()
+            self.assertEqual(box.question.call_count, 2)
+            self.panel._viewer_tabs.setCurrentWidget.assert_not_called()
+            show.assert_not_called()
 
     def test_drag_updates_marker_and_respects_locked_origin(self):
         try:

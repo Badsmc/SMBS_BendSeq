@@ -200,16 +200,20 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             embed_task_dialog(self, dialog, tr("collision_check"), "mesh")
 
         def _run_mesh_sequence_check(self):
-            from ..ui.program_window import review_draft
-            if review_draft(self):
-                return
+            from ..ui.program_window import draft_notice
             if self.session is None or self.timer.isActive():
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                 return
             if self._task_progress_busy:
                 return
             from .screen_job import start_screen_job
-            start_screen_job(self, QtCore, QtWidgets, tr("collision_check"), len(self.session.controller.operation_steps),
+            if self._native_task_panel is None:
+                show_workspace_controls(self, tab=1)
+            notice = draft_notice(self)
+            title = tr("collision_check")
+            if notice:
+                title += " · " + tr("applied_layout") + " · " + notice
+            start_screen_job(self, QtCore, QtWidgets, title, len(self.session.controller.operation_steps),
                              self._mesh_check_steps)
 
         def _mesh_check_steps(self, job):
@@ -232,6 +236,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 nonlocal latest_collision
                 latest_collision = (hit, component, tool, common)
 
+            from ..ui.program_window import draft_notice
+            notice = draft_notice(self)
             tools = self._station_tools()
             from ..core.kinematics2d.developer_debug_log import is_debug_log_enabled
             if is_debug_log_enabled():
@@ -302,6 +308,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             )
             for op in proposals:
                 details += "\n" + op + " · " + tr("single_clamp_preview", count=tools[op].preview_clamp_minimum)
+            if notice:
+                details += "\n" + tr("applied_layout") + " · " + notice
+                if state == "done":
+                    state = "warning"
             if report["pending"]:
                 details += "\n" + tr("remaining", order=", ".join(report["pending"]))
                 reason = report["reason"]
