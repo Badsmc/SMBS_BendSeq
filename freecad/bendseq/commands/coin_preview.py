@@ -201,12 +201,6 @@ def coin_preview_mixin(_warn):
                                        transparency=self._mesh_sheet_transparency/100 if mesh_hit else 0.0)
                 op = mesh_hit["operation"] if mesh_hit else self.session.controller.active_operation_id
                 selected = None if inspection or show_proposal else self._station_tools().get(op)
-                rejected_preview = False
-                if not mesh_hit and selected and selected.die is None:
-                    selected = self._operation_tools(playback=True).get(op, selected)
-                    rejected_preview = selected.die is not None
-                    if rejected_preview:
-                        message = f"⚠ {op} · " + tr("mesh_collisions") + " · " + tr("rejected")
                 if mesh_hit and op in self._collision_preview_tools:
                     selected = self._collision_preview_tools[op]
                     message = tr("auto_tooling") + " · " + tr("rejected") + " · " + message
@@ -294,7 +288,7 @@ def coin_preview_mixin(_warn):
                 viewer.update_tools(
                     tooling, ram_z, active_bend_length_mm=tool_length,
                     section_preview=section_preview, virtual_spans=virtual_spans, marks=marks,
-                    transparency=self._mesh_tool_transparency/100 if mesh_hit else (0.45 if rejected_preview else 0.0),
+                    transparency=self._mesh_tool_transparency/100 if mesh_hit else 0.0,
                 )
                 viewer.set_collision_boxes(bounds)
                 status = " · ".join(filter(None, (message, *messages, gauge_note, self._flange_die_warning(bend_id, tooling))))

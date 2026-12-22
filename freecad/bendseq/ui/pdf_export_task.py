@@ -231,6 +231,9 @@ def show_pdf_export_task(workspace, embed):
         if workspace.session is None or workspace._task_progress_busy or workspace.timer.isActive():
             feedback.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
             return
+        from .program_window import review_draft
+        if review_draft(workspace):
+            return
         if not workspace._apply_typed_manual_order():
             return
         options = pdf_options(prefs)

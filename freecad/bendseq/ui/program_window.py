@@ -3,6 +3,21 @@ from .localization import tr
 from ..icon_theme import action_icon, set_action_icon
 
 
+def review_draft(panel):
+    """Prevent simulating or checking the previous setup behind a dirty editor."""
+    pages = getattr(panel, "_program_pages", ())
+    if not isinstance(pages, (tuple, list)):
+        return False
+    for page in pages:
+        if page.session is panel.session and page.dirty:
+            from ..commands.workspace_runtime import _qt
+            open_program(panel, *_qt())
+            panel._viewer_tabs.setCurrentWidget(page)
+            page.status.setText("⚠ " + tr("draft_program") + " · " + tr("apply") + " / " + tr("refresh"))
+            return True
+    return False
+
+
 def hide_editors(panel):
     tabs = panel._viewer_tabs
     for page in panel._program_pages:
@@ -36,6 +51,12 @@ def _make_window(panel, C, W):
         def __init__(self):
             super().__init__(panel, C.Qt.Window)
             self.setObjectName("BendSeq_ProgramWindow")
+            self.setAutoFillBackground(True)
+            palette = self.palette()
+            background = palette.window().color()
+            if background.lightness() > 235:
+                palette.setColor(type(palette).Window, background.darker(107))
+                self.setPalette(palette)
             self.setWindowIcon(action_icon("btn_program.svg"))
             self.body = W.QVBoxLayout(self)
             self.body.setContentsMargins(8,8,8,8)

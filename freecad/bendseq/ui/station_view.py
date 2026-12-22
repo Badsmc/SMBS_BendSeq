@@ -6,6 +6,9 @@ from .localization import tr
 def create_view(C, G, W, selected, changed):
     Qt = C.Qt
     Item = W.QGraphicsItem
+    palette = W.QApplication.palette()
+    dark = palette.window().color().lightness() < 128
+    background = G.QColor("#273544" if dark else "#dde5ed")
     colors = {"clamp":"#97a9be", "punch":"#efac45", "die":"#61b9aa"}
 
     def readable(label):
@@ -29,7 +32,7 @@ def create_view(C, G, W, selected, changed):
             if piece and piece.side:
                 notch = W.QGraphicsRectItem(-width/2 if piece.side=="left" else width/2-piece.cut,
                                             height*.35,piece.cut,height*.48,self)
-                notch.setBrush(G.QBrush(G.QColor("#eef3f8")))
+                notch.setBrush(G.QBrush(background))
                 notch.setAcceptedMouseButtons(Qt.NoButton)
             title = W.QGraphicsSimpleTextItem((piece.tool + (" ↻" if piece.reverse else ""))
                                               if piece else str(round(x,2)),self)
@@ -92,7 +95,7 @@ def create_view(C, G, W, selected, changed):
             self.setTransformationAnchor(W.QGraphicsView.AnchorUnderMouse)
             self.setDragMode(W.QGraphicsView.ScrollHandDrag)
             self.setMinimumSize(250,220)
-            self.setBackgroundBrush(G.QBrush(G.QColor("#eef3f8")))
+            self.setBackgroundBrush(G.QBrush(background))
             self.scene().selectionChanged.connect(self._selection_changed)
             self.blocks, self.snap, self.origin = [], True, 0.
 
@@ -116,6 +119,7 @@ def create_view(C, G, W, selected, changed):
                 x = n*100
                 scene.addLine(x,181,x,196,G.QPen(G.QColor("#526882"),2))
                 label = scene.addSimpleText(str(x))
+                label.setBrush(G.QBrush(G.QColor("#e2ecf6" if dark else "#243447")))
                 readable(label)
                 label.setScale(1.35)
                 label.setPos(x-label.boundingRect().width()*.675,196)

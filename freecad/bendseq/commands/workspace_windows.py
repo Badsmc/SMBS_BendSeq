@@ -203,7 +203,7 @@ def get_workspace_widget():
     mdi = main.findChild(QtWidgets.QMdiArea)
     if mdi is None:
         return None
-    for subwindow in mdi.subWindowList():
+    for subwindow in main.findChildren(QtWidgets.QMdiSubWindow, "SMBS_PressBrake2D_Workspace"):
         if subwindow.objectName() == "SMBS_PressBrake2D_Workspace":
             try:
                 workspace = subwindow.widget()

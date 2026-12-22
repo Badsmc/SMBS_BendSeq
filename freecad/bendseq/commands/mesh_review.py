@@ -20,7 +20,25 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             embed_task_dialog(self, dialog, tr("tooling_priorities"), "tooling_priorities",
                               add_close_button=False)
 
+        def _open_search_menu(self):
+            if self.session is None or self._task_progress_busy or activate_task_dialog(self, "search"):
+                return
+            dialog = QtWidgets.QDialog(self)
+            layout = QtWidgets.QVBoxLayout(dialog)
+            for label, icon, callback in (
+                (tr("run_mesh"), "btn_run_mesh.svg", self._run_mesh_sequence_check),
+                (tr("auto_tooling")+" + "+tr("collision_check"), "btn_tool_layout.svg", self._run_auto_tooling),
+            ):
+                button = QtWidgets.QPushButton(label)
+                set_action_icon(button, icon)
+                button.clicked.connect(callback)
+                layout.addWidget(button)
+            embed_task_dialog(self, dialog, tr("auto_tooling"), "search")
+
         def _run_auto_tooling(self):
+            from ..ui.program_window import review_draft
+            if review_draft(self):
+                return
             from .auto_tooling import run
             if self._native_task_panel is None:
                 show_workspace_controls(self, tab=1)
@@ -182,6 +200,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             embed_task_dialog(self, dialog, tr("collision_check"), "mesh")
 
         def _run_mesh_sequence_check(self):
+            from ..ui.program_window import review_draft
+            if review_draft(self):
+                return
             if self.session is None or self.timer.isActive():
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                 return

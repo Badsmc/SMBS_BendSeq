@@ -9,7 +9,7 @@ from .station_view import create_view
 
 def build(page, panel, C, G, W):
     from ..bcode.stations import Station, machine, stock
-    from ..bcode.placement import centered
+    from ..bcode.placement import centered, punch_origin
     from .station_assignment import assign, selected_steps, preview_target
     root = W.QVBoxLayout(page.editor)
     header, controls, footer = (W.QHBoxLayout() for _ in range(3))
@@ -44,7 +44,17 @@ def build(page, panel, C, G, W):
         nonlocal automatic
         if item.piece:
             automatic = False
+            if item.kind == "punch" and not fixed_origin:
+                x = punch_origin(view.layout_data(name.text()))
+                if x is not None:
+                    show_origin(x)
         changed()
+
+    def show_origin(x):
+        origin.blockSignals(True)
+        origin.setValue(x)
+        origin.blockSignals(False)
+        view.mark(x)
 
     def set_origin(x):
         nonlocal fixed_origin
@@ -79,7 +89,8 @@ def build(page, panel, C, G, W):
 
     def load():
         nonlocal automatic, fixed_origin
-        automatic, fixed_origin = names.currentData() is None, False
+        automatic = names.currentData() is None
+        fixed_origin = not automatic
         cfg, width = machine(panel)
         layout = names.currentData() or Station("S01",0.,tuple(cfg.centres_mm),())
         width = width or 2*max(abs(v) for v in cfg.centres_mm)+cfg.width_mm
@@ -123,6 +134,18 @@ def build(page, panel, C, G, W):
             page.status.setText(tr("no_station_stock"))
         page.timeline = tuple(steps)
 
+    def align():
+        # Explicit re-centering is limited to one continuous tooling pair.
+        nonlocal automatic, fixed_origin
+        layout = view.layout_data(name.text())
+        if punch_origin(layout) is None or not layout.row("die"):
+            raise ValueError(tr("select_a_punch_and_die_first"))
+        row = layout.row("die")
+        if any(abs(a.span[1]-b.span[0]) > 1e-6 or a.tool != b.tool for a,b in zip(row,row[1:])):
+            raise ValueError(tr("multi_assign"))
+        automatic, fixed_origin = True, False
+        arrange()
+
     def arrange():
         if automatic:
             cfg, width = machine(panel)
@@ -134,10 +157,7 @@ def build(page, panel, C, G, W):
                     view.scene().removeItem(item)
             for p in layout.pieces:
                 view.block(p.kind,p.x,p.length,p)
-            origin.blockSignals(True)
-            origin.setValue(layout.origin)
-            origin.blockSignals(False)
-            view.mark(layout.origin)
+            show_origin(layout.origin)
         changed()
 
     def add():
@@ -173,7 +193,13 @@ def build(page, panel, C, G, W):
             raise ValueError(tr("load")+" · "+names.currentText())
         selected = selected_steps(panel, page.timeline, targets)
         layout = view.layout_data(name.text().strip())
-        updates = assign(panel, selected, layout)
+        page.dirty = True
+        try:
+            updates = assign(panel, selected, layout)
+        except ValueError as exc:
+            if "CLAMPS" in str(exc) or " · X=" in str(exc):
+                raise ValueError(f"{exc} → X₀ ↔ · "+tr("apply")) from exc
+            raise
         steps = panel.session.controller.operation_steps
         shortage = max(max(s.station_layout.shortfall) for s in updates.values())
         page.dirty = False
@@ -203,6 +229,8 @@ def build(page, panel, C, G, W):
     header.addWidget(name)
     header.addWidget(W.QLabel("X₀"))
     header.addWidget(origin)
+    align_btn = button(W,header,"X₀ ↔",lambda:page.guard(align), "btn_virtual_clamps.svg")
+    align_btn.setToolTip(tr("tool_layout")+" · X₀ ↔ "+tr("clamps"))
     button(W,header,tr("fit"),view.fit, "btn_fit_view.svg")
     controls.addWidget(catalog,1)
     controls.addWidget(reverse)

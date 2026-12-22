@@ -1030,7 +1030,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
                                      if op not in locked and op not in panel._operation_overrides})
     cycle.loading_orientation_by_bend = panel._effective_operation_orientation_map()
     panel._auto_plan = (panel._tool_plan_key(), plan, playback)
-    cycle.bind_operation_tools(getattr(panel, "_station_tools", panel._operation_tools)(playback=True))
+    cycle.bind_operation_tools(getattr(panel, "_station_tools", panel._operation_tools)())
     panel._backgauge_preview_cache.clear()
     panel._latest_mesh_collision = None
     panel._set_collision_views(

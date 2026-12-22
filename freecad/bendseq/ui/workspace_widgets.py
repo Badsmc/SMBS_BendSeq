@@ -37,6 +37,8 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
         def __init__(self, parent=None, bend_click_callback=None):
             super().__init__(parent)
             self._bend_click_callback = bend_click_callback
+            color = self.palette().window().color()
+            self.setBackgroundBrush(QtGui.QBrush(color.darker(108) if color.lightness() > 200 else color))
             self.setRenderHint(QtGui.QPainter.Antialiasing, True)
             self.setDragMode(QtWidgets.QGraphicsView.ScrollHandDrag)
             self.setTransformationAnchor(QtWidgets.QGraphicsView.AnchorUnderMouse)

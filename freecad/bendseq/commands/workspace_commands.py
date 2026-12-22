@@ -69,11 +69,14 @@ class PressBrake2DCommand:
         workspace = _loaded_workspace()
         if workspace is None:
             return
+        from ..ui.program_window import review_draft
+        if review_draft(workspace):
+            return
         window = workspace._mdi_window
-        mdi = window.mdiArea()
+        mdi = window.mdiArea() or window._owner_mdi
         active = mdi.activeSubWindow()
         try:
-            if window.isHidden():
+            if window.mdiArea() is not None and window.isHidden():
                 window.show()
             # Preserve a specialist form, e.g. an unfinished pre-bend edit.
             tab = None if workspace._task_stack.currentIndex() >= 2 else 1
@@ -191,10 +194,7 @@ class LoadPartCommand:
 
     def _open(self, mdi, main, QtCore, QtWidgets, doc, selected):
         name = "SMBS_PressBrake2D_Workspace"
-        existing = next(
-            (win for win in mdi.subWindowList() if win.objectName() == name),
-            None,
-        )
+        existing = main.findChild(QtWidgets.QMdiSubWindow, name)
         if existing is not None:
             try:
                 workspace = existing.widget()
@@ -208,7 +208,9 @@ class LoadPartCommand:
                     "WORKSPACE_STALE_REPLACED",
                     closing=getattr(workspace, "_closing", None),
                 )
-                mdi.removeSubWindow(existing)
+                if existing.mdiArea() is not None:
+                    mdi.removeSubWindow(existing)
+                existing.setObjectName("")
                 existing.hide()
                 existing.deleteLater()
                 existing = None
@@ -239,7 +241,8 @@ class LoadPartCommand:
                                          visible=self.isVisible())
 
             def _retire(self):
-                mdi.removeSubWindow(self)
+                if self.mdiArea() is not None:
+                    mdi.removeSubWindow(self)
                 self.hide()
                 self.deleteLater()
                 _desktop_debug_event("WORKSPACE_MDI_REMOVED")
@@ -265,13 +268,19 @@ class LoadPartCommand:
         widget.installEventFilter(widget._mdi_lifetime_guard)
         widget._mdi_window = window
         window.setWidget(widget)
-        mdi.addSubWindow(window)
+        native = getattr(getattr(widget, "_preview_3d", None), "_native", False)
+        if native:
+            # Retain the session owner without registering a third FreeCAD tab.
+            window._owner_mdi = mdi
+            window.setParent(main)
+            window.hide()
+        else:
+            mdi.addSubWindow(window)
         window.resize(1000, 720)
         if not self._load_selected(widget, doc, selected, main, QtWidgets):
             window.close()
             return None
-        if not selected:
-            # DXF and standalone tooling still need a visible workspace.
+        if not selected and not native:
             window.show()
         return widget
 
@@ -386,7 +395,7 @@ class ToolingPrioritiesCommand(_WorkspaceActionCommand):
 
 class AutoToolingCommand(_WorkspaceActionCommand):
     label = "auto_tooling"
-    method = "_run_auto_tooling"
+    method = "_open_search_menu"
     icon = "btn_tool_layout.svg"
 
 

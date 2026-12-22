@@ -11,12 +11,13 @@ def manual_sequence_mixin(QtWidgets, show_workspace_controls):
     class ManualSequence:
         def activate_manual_mode(self):
             """Focus the flat pattern, including from a native Coin document."""
-            window = self.parentWidget()
-            if isinstance(window, QtWidgets.QMdiSubWindow) and window.mdiArea() is not None:
-                window.mdiArea().setActiveSubWindow(window)
             if self.session is None:
                 self.status.setText(tr("load_a_sheetmetal_unfold_first"))
                 return
+            if getattr(getattr(self, "_preview_3d", None), "_native", False):
+                from .program_window import open_program
+                from ..commands.workspace_runtime import _qt
+                open_program(self, *_qt())
             if not self._manual_selection_enabled:
                 self._start_sequence_selection()
             else:

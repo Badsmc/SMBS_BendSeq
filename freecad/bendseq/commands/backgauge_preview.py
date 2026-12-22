@@ -55,7 +55,7 @@ def backgauge_preview_mixin(_warn):
             strokes = {}
             if session.controller.has_stages:
                 from ..core.kinematics2d.machine_pose_contract import operation_start_stroke
-                tools = getattr(self, "_station_tools", self._operation_tools)(playback=True)
+                tools = getattr(self, "_station_tools", self._operation_tools)()
                 previous = {}
                 for op in steps:
                     if op.bend_id in previous and (only is None or op.operation_id == only):
@@ -89,7 +89,7 @@ def backgauge_preview_mixin(_warn):
             if not steps:
                 return getattr(self, "tooling_setup", None)
             operation = steps[index]
-            tools = getattr(self, "_station_tools", self._operation_tools)(playback=True)
+            tools = getattr(self, "_station_tools", self._operation_tools)()
             return tools.get(operation.operation_id, self.tooling_setup)
 
         def _gauge_limit_geometry(self, index, tooling=None):

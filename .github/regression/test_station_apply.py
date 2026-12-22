@@ -103,3 +103,79 @@ class NewStation(TestCase):
             tabs.deleteLater()
             C.QCoreApplication.sendPostedEvents(None,C.QEvent.DeferredDelete)
             hook.assert_not_called()
+
+    def test_dragged_horn_pair_and_explicit_recenter(self):
+        from freecad.bendseq.bcode.placement import punch_origin
+        from freecad.bendseq.bcode.stations import _supports
+        pair = tuple(replace(p,x=x) for p,x in zip(self.raw.pieces,
+                    (48.743372800523275,148.74337280052328,-50.)))
+        draft = replace(self.raw,origin=-50.,pieces=pair)
+        with self.assertRaises(ValueError):
+            draft.active("punch")
+        x = punch_origin(draft)
+        self.assertAlmostEqual(x,98.74337280052328)
+        moved = replace(draft,origin=x)
+        self.assertEqual(moved.active("punch"),pair[:2])
+        with self.assertRaisesRegex(ValueError,"CLAMPS"):
+            _supports(moved,*self.machine)
+        aligned = centered(moved,*self.machine)
+        _supports(aligned,*self.machine)
+        self.assertEqual(aligned.origin,aligned.row("die")[0].x)
+        self.assertEqual([p.side for p in aligned.row("punch")],["left","right"])
+        self.assertEqual(len(assignment.prepare(self.panel,self.steps,aligned)),3)
+        split = replace(draft,pieces=(pair[0],replace(pair[1],x=300.),pair[2]))
+        self.assertIsNone(punch_origin(split))
+
+    def test_dirty_station_prevents_using_old_tools(self):
+        from freecad.bendseq.ui import program_window
+        page = NS(session=self.panel.session,dirty=True,status=Mock())
+        self.panel._program_pages = [page]
+        self.panel._viewer_tabs = Mock()
+        with patch.object(program_window,"open_program") as show, patch(
+                "freecad.bendseq.commands.workspace_runtime._qt",return_value=(None,)*3):
+            self.assertTrue(program_window.review_draft(self.panel))
+            self.panel._viewer_tabs.setCurrentWidget.assert_called_once_with(page)
+            page.dirty = False
+            self.assertFalse(program_window.review_draft(self.panel))
+            show.assert_called_once()
+
+    def test_drag_updates_marker_and_respects_locked_origin(self):
+        try:
+            import FreeCAD
+            import FreeCADGui
+        except ImportError:
+            self.skipTest("FreeCAD GUI")
+        from freecad.bendseq.commands.workspace_runtime import _qt
+        from freecad.bendseq.ui.program_tabs import install_pages
+        from freecad.bendseq.ui.localization import tr
+        C,G,W = _qt()
+        app = W.QApplication.instance() or W.QApplication([])
+        tabs = W.QTabWidget()
+        tabs.addTab(W.QWidget(),"Sequence")
+        page,_ = install_pages(self.panel,tabs,C,G,W)
+        with patch("freecad.bendseq.bcode.stations.machine",return_value=self.machine), \
+             patch("freecad.bendseq.bcode.stations.stock",return_value=self.stock):
+            tabs.setCurrentWidget(page)
+            catalog = next(b for b in page.findChildren(W.QComboBox) if b.count()==3)
+            buttons = {b.text():b for b in page.findChildren(W.QPushButton)}
+            for index in range(3):
+                catalog.setCurrentIndex(index)
+                buttons[tr("add")].click()
+            view = page.findChild(W.QGraphicsView)
+            view.snap = False
+            a,b = sorted((i for i in view.blocks if i.kind=="punch"),key=lambda i:i.x())
+            a.setX(48.7433728)
+            b.setX(148.7433728)
+            self.assertAlmostEqual(view.origin,98.7433728)
+            field = next(s for s in page.findChildren(W.QDoubleSpinBox) if abs(s.value()-view.origin)<.001)
+            field.setValue(-50.)
+            b.setX(149.)
+            b.setX(148.7433728)
+            self.assertEqual(view.origin,-50.)
+            buttons[tr("apply")].click()
+            self.panel._set_operation_setups.assert_not_called()
+            self.assertTrue(page.dirty)
+            buttons["X₀ ↔"].click()
+            buttons[tr("apply")].click()
+            self.panel._set_operation_setups.assert_called_once()
+            self.assertFalse(page.dirty)
