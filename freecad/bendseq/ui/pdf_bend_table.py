@@ -85,8 +85,9 @@ def _profile(setup, kind, number, diagrams, options, core, gui, colors, width, c
     code = codes.setdefault(identity, f"{prefix}{len(codes)+1:02d}")
     legend[code] = identity
     label = f"<b>{code}</b>"
-    if kind == "punch" and getattr(tool, "punch_reversed", False):
-        label += " · 180°"
+    if kind == "punch":
+        from ..core.kinematics2d.punch_orientation import punch_angle
+        label += f" · {punch_angle(tool)}°"
     assembly = getattr(setup, "tool_assembly", None)
     if kind == "punch" and getattr(assembly, "punch_cutouts_mm", None) is not None:
         label += f"<br>X = {assembly.punch_center_xm:+.2f} {escape(tr('unit_mm'))}"

@@ -28,13 +28,16 @@ def create_view(C, G, W, selected, changed):
             self.setPos(x,top)
             self.setFlags(Item.ItemIsMovable | Item.ItemIsSelectable | Item.ItemSendsGeometryChanges)
             self.setCursor(Qt.SizeHorCursor)
+            if kind == "punch":
+                self.angle = W.QGraphicsSimpleTextItem(self)
+                self.angle.setAcceptedMouseButtons(Qt.NoButton)
             self.describe()
             if piece and piece.side:
                 notch = W.QGraphicsRectItem(-width/2 if piece.side=="left" else width/2-piece.cut,
                                             height*.35,piece.cut,height*.48,self)
                 notch.setBrush(G.QBrush(background))
                 notch.setAcceptedMouseButtons(Qt.NoButton)
-            title = W.QGraphicsSimpleTextItem((piece.tool + (" ↻" if piece.reverse else ""))
+            title = W.QGraphicsSimpleTextItem((piece.tool)
                                               if piece else str(round(x,2)),self)
             title.setAcceptedMouseButtons(Qt.NoButton)
             font = title.font()
@@ -54,6 +57,15 @@ def create_view(C, G, W, selected, changed):
         def describe(self):
             name = self.piece.tool if self.piece else tr("clamps")
             info = f"{name} · {self.rect().width():g} mm · X = {self.x():+.3f}"
+            if self.kind == "punch":
+                angle = "180°" if self.piece.reverse else "0°"
+                info += " · " + angle
+                self.angle.setText(angle)
+                readable(self.angle)
+                w = self.angle.boundingRect().width()
+                scale = min(1.6, self.rect().width()*.88/max(w,1.))
+                self.angle.setScale(scale)
+                self.angle.setPos(-w*scale/2, 63)
             self.setToolTip(info)
 
         def mousePressEvent(self, event):

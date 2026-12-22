@@ -5,6 +5,7 @@ from math import dist
 from .localization import tr
 from .program_tabs import button
 from .station_view import create_view
+from .punch_mount import selector, apply_mount, connected
 
 
 def build(page, panel, C, G, W, *, operation=None, seed=None):
@@ -25,7 +26,8 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
     names, catalog = W.QComboBox(), W.QComboBox()
     name = W.QLineEdit()
     name.setMaximumWidth(145)
-    reverse = W.QCheckBox("↻ 180°")
+    reverse = selector(W)
+    reverse.setObjectName("StationPunchAngle")
     for combo in (names,catalog):
         combo.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         combo.setMinimumContentsLength(8)
@@ -74,6 +76,12 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
         page.status.setText(tr("draft_program"))
 
     def selected(item):
+        punch = item is not None and item.kind == "punch"
+        reverse.blockSignals(True)
+        reverse.setEnabled(punch)
+        mounts = {b.piece.reverse for b in connected(view.blocks,item)} if punch else set()
+        reverse.setCurrentIndex(int(mounts.pop()) if len(mounts)==1 else -1)
+        reverse.blockSignals(False)
         position.setEnabled(item is not None)
         if item:
             position.blockSignals(True)
@@ -108,6 +116,10 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
         layout = names.currentData() or Station("S01",0.,tuple(cfg.centres_mm),())
         width = width or 2*max(abs(v) for v in cfg.centres_mm)+cfg.width_mm
         view.render_layout(layout,width,cfg)
+        for block in view.blocks:
+            if block.kind == "punch" and abs(block.x()-layout.origin) <= block.piece.length/2:
+                block.setSelected(True)
+                break
         name.setText(layout.name)
         origin.blockSignals(True)
         origin.setValue(layout.origin)
@@ -145,6 +157,8 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
             # Stock hands describe the negative/positive machine ends.
             side = "right" if p.side == "left" else "left"
             hand = f" · {tr(side)} {p.cut:g}" if p.side else ""
+            if p.kind == "punch":
+                p = replace(p, reverse=bool(getattr(profiles[p], "punch_reversed", False)))
             catalog.addItem(f"{tr(p.kind)} · {p.tool} · {p.length:g} mm{hand} × {count}",p)
         load()
         if not profiles:
@@ -183,8 +197,10 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
             raise ValueError(tr("no_station_stock"))
         row = [i for i in view.blocks if i.kind == p.kind]
         x = origin.value() if not row else max(i.x()+i.rect().width()/2 for i in row)+p.length/2
-        if p.kind=="punch":
-            p = replace(p,reverse=reverse.isChecked())
+        if p.kind=="punch" and row:
+            neighbour = max(row, key=lambda i:i.x()+i.rect().width()/2)
+            if neighbour.piece.tool == p.tool:
+                p = replace(p,reverse=neighbour.piece.reverse)
         view.scene().clearSelection()
         view.block(p.kind,x,p.length,p)
         arrange()
@@ -260,16 +276,7 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
     button(W,header,tr("fit"),view.fit, "btn_fit_view.svg")
     controls.addWidget(catalog,1)
     controls.addWidget(reverse)
-    if operation is not None:
-        def flip():
-            item = view.current()
-            if item is None or item.kind != "punch":
-                raise ValueError(tr("punch"))
-            item.piece = replace(item.piece, reverse=not item.piece.reverse)
-            item.title.setText(item.title.text().removesuffix(" ↻") + (" ↻" if item.piece.reverse else ""))
-            manual_move(item)
-        button(W,controls,"180°",lambda:page.guard(flip),"control_rotate.svg")
-        reverse.setText(tr("add")+" ↻ 180°")
+    reverse.currentIndexChanged.connect(lambda *_: apply_mount(view, reverse, changed))
     button(W,controls,tr("add"),lambda:page.guard(add), "btn_segment_add_row.svg")
     button(W,controls,tr("remove"),remove, "btn_segment_delete_row.svg")
     controls.addWidget(W.QLabel("X"))

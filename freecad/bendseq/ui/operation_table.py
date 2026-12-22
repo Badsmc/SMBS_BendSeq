@@ -262,7 +262,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         label += f" · {punch_label(assigned.punch)} / {assigned.die.name}"
                         if assigned.active_bend_length_mm is not None:
                             label += f" · {assigned.active_bend_length_mm:g} mm"
-                        angle = "180°" if punch_angle(assigned.punch) else ""
+                        angle = f"{punch_angle(assigned.punch)}°"
                     hint = label
                     if assigned and assigned.punch and assigned.die:
                         from html import escape

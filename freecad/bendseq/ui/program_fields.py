@@ -15,7 +15,11 @@ class Fields:
         root = W.QVBoxLayout(body)
 
         def field(key, kind="number", caption=""):
-            if kind == "flag":
+            if key == "reverse":
+                from .punch_mount import selector
+                widget = selector(W)
+                signal = widget.currentIndexChanged
+            elif kind == "flag":
                 widget = W.QCheckBox(caption)
                 signal = widget.toggled
             elif kind == "list":
@@ -106,7 +110,7 @@ class Fields:
             for key in ("punch","die"):
                 p = layout.active(key)[0]
                 f[key].setCurrentIndex(f[key].findData(p.tool))
-            f["reverse"].setChecked(layout.active("punch")[0].reverse)
+            f["reverse"].setCurrentIndex(int(layout.active("punch")[0].reverse))
             f["virtual"].setChecked(False)
             for key in ("length","die_length"):
                 f[key].clear()
@@ -128,7 +132,8 @@ class Fields:
                         combo.addItem(name,name)
                 combo.setCurrentIndex(max(0,combo.findData(getattr(op,key))))
                 combo.setToolTip(combo.currentText())
-            for key in ("reverse","rotate","pinned","virtual","lock_rotation","rear_frame"):
+            f["reverse"].setCurrentIndex(int(op.reverse))
+            for key in ("rotate","pinned","virtual","lock_rotation","rear_frame"):
                 f[key].setChecked(bool(getattr(op,key)))
             for key in ("machine","material"):
                 f[key].setText(getattr(program,key))
@@ -143,7 +148,8 @@ class Fields:
 
     def values(self):
         f = self.inputs
-        values = {k:f[k].isChecked() for k in ("reverse","pinned","virtual","lock_rotation","rear_frame")}
+        values = {k:f[k].isChecked() for k in ("pinned","virtual","lock_rotation","rear_frame")}
+        values["reverse"] = bool(f["reverse"].currentData())
         values["rotate"] = 180 if f["rotate"].isChecked() else 0
         for key in ("station","punch","die"):
             values[key] = f[key].currentData() or ""

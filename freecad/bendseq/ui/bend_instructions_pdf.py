@@ -242,14 +242,15 @@ def _tool_line(setup, kind, segments, *, segment_text=True):
     stack = getattr(setup, "station_layout", None)
     if stack:
         layout = stack.layout
-        parts = [f"{p.tool} × {p.length:g} @ {p.x:+g}" + (" ↻180°" if p.reverse else "")
+        parts = [f"{p.tool} × {p.length:g} @ {p.x:+g}" + (f" · {180 if p.reverse else 0}°" if kind == "punch" else "")
                  + (f" {tr(p.side)} {p.cut:g}" if p.side else "") for p in layout.row(kind)]
         return f"{layout.name} · X={layout.origin:+g} · " + " / ".join(parts)
     title = tool.name if tool.name == tool.tool_id else f"{tool.name} ({tool.tool_id})"
     if getattr(setup, "die_length_override_mm", None) is not None and kind == "die":
         title += f" · {setup.die_length_override_mm:g} {tr('unit_mm')}"
-    if kind == "punch" and getattr(tool, "punch_reversed", False):
-        title += " · 180°"
+    if kind == "punch" and hasattr(tool, "punch_reversed"):
+        from ..core.kinematics2d.punch_orientation import punch_angle
+        title += f" · {punch_angle(tool)}°"
     assembly = getattr(setup, "tool_assembly", None)
     if kind == "punch" and getattr(assembly, "punch_cutouts_mm", None) is not None:
         title += f" · X = {assembly.punch_center_xm:+.2f} {tr('unit_mm')}"

@@ -160,13 +160,15 @@ class ToolingPanel:
                     self.punch_list = click_only_rows(QtWidgets.QListWidget(), QtCore)
                     self.punch_list.itemSelectionChanged.connect(self._on_selection_changed)
                     vbox.addWidget(self.punch_list)
-                    self.reverse_punch_checkbox = QtWidgets.QCheckBox(tr("rotate_punch_180"))
-                    self.reverse_punch_checkbox.setToolTip(
+                    from .punch_mount import selector
+                    self.punch_mount = selector(QtWidgets)
+                    self.punch_mount.setToolTip(
                         tr("saved_for_this_punch_and_used_in_simulation_and")
                     )
-                    self.reverse_punch_checkbox.setEnabled(False)
-                    self.reverse_punch_checkbox.toggled.connect(self._save_punch_orientation)
-                    vbox.addWidget(self.reverse_punch_checkbox)
+                    self.punch_mount.setEnabled(False)
+                    self.punch_mount.currentIndexChanged.connect(
+                        lambda *_: self._save_punch_orientation(bool(self.punch_mount.currentData())))
+                    vbox.addWidget(self.punch_mount)
                     return widget
 
                 def _build_die_tab(self) -> QtWidgets.QWidget:
@@ -630,7 +632,7 @@ class ToolingPanel:
                     return ToolLibrary25D(self.library_path)
 
                 def _refresh_punch_orientation(self, descriptor):
-                    checkbox = self.reverse_punch_checkbox
+                    mount = self.punch_mount
                     profile = None
                     if descriptor is not None:
                         try:
@@ -639,10 +641,10 @@ class ToolingPanel:
                             )
                         except (ValueError, RuntimeError, OSError) as exc:
                             self._set_status(str(exc), is_error=True)
-                    previous = checkbox.blockSignals(True)
-                    checkbox.setEnabled(profile is not None)
-                    checkbox.setChecked(bool(profile and profile.punch_reversed))
-                    checkbox.blockSignals(previous)
+                    previous = mount.blockSignals(True)
+                    mount.setEnabled(profile is not None)
+                    mount.setCurrentIndex(int(bool(profile.punch_reversed)) if profile else -1)
+                    mount.blockSignals(previous)
 
                 def _save_punch_orientation(self, checked):
                     from dataclasses import replace
@@ -663,7 +665,7 @@ class ToolingPanel:
                     if self._workspace is not None:
                         self._workspace._on_punch_orientation_changed(updated)
                     self._set_status(tr("rotation", tool=updated.name,
-                                        state=tr("enabled" if checked else "disabled")))
+                                        state="180°" if checked else "0°"))
 
                 def _on_selection_changed(self) -> None:
                     index = self.tabs.currentIndex()
@@ -710,7 +712,7 @@ class ToolingPanel:
                     self.segments_button.setEnabled(desc is not None)
                     self._show_picture(
                         self.tool_picture, desc.fcstd_path if desc else None,
-                        mirrored=index == 0 and self.reverse_punch_checkbox.isChecked(),
+                        mirrored=index == 0 and bool(self.punch_mount.currentData()),
                     )
                     if not desc:
                         self.lbl_selected_id.setText(tr("selected_none"))
