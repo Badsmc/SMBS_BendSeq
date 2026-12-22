@@ -69,9 +69,23 @@ class PressBrake2DCommand:
         workspace = _loaded_workspace()
         if workspace is None:
             return
-        from ..ui.program_window import review_draft
-        if review_draft(workspace):
+        # Opening a view never applies, discards or validates editor drafts.
+        # Playback and checks still validate them before starting work.
+        viewer = getattr(workspace, "_preview_3d", None)
+        native = getattr(viewer, "_native", None)
+        if isinstance(native, bool):
+            editor = getattr(workspace, "_program_window", None)
+            if editor is not None and editor.isVisible():
+                editor.close()  # Returns the borrowed tabs and retains both drafts.
+            if not native:
+                shell = workspace._mdi_window
+                shell.show()
+                shell.mdiArea().setActiveSubWindow(shell)
+            tab = None if workspace._task_stack.currentIndex() >= 2 else 1
+            show_workspace_controls(workspace, tab=tab)
+            workspace._open_coin_preview()
             return
+        # A workspace without a Coin viewer can only refresh its existing view.
         window = workspace._mdi_window
         mdi = window.mdiArea() or window._owner_mdi
         active = mdi.activeSubWindow()
