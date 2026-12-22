@@ -169,6 +169,9 @@ def show_editor(panel, step, core, gui, qt, embed):
     horns.setObjectName("SMBS_OperationHornPair")
     horns.setToolTip(tr("horn_hint"))
     box.addWidget(horns)
+    station_button = qt.QPushButton(tr("tool_layout")+" · "+op)
+    station_button.setObjectName("SMBS_EditOperationStation")
+    box.insertWidget(0, station_button)
     spin.setKeyboardTracking(False)
     die_spin.setKeyboardTracking(False)
     feedback = qt.QLabel()
@@ -186,7 +189,15 @@ def show_editor(panel, step, core, gui, qt, embed):
     from ..commands.auto_tooling import segment_summary
     suggestion = requested = None
 
+    def selection():
+        return (punch_view.currentRow(), pickers[1][0].currentRow(), reverse.isChecked(),
+                follow.isChecked(), spin.value(), die_spin.value(), requested)
+
+    original = selection()
+
     def build():
+        if getattr(current, "station_layout", None) and selection() == original:
+            return current
         punch, die = (tools[view.currentRow()] for view, tools in pickers)
         setup = operation_setup(panel.tooling_setup, oriented_punch(punch, reverse.isChecked()), die, length,
                                 None if follow.isChecked() else spin.value(), panel._virtual_clamps(),
@@ -245,6 +256,22 @@ def show_editor(panel, step, core, gui, qt, embed):
         requested = suggestion
         update()
 
+    def edit_station():
+        from .operation_station import open_station
+        if panel.session is not session or step not in session.controller.operation_steps:
+            feedback.setText(tr("part_sequence_or_tooling_has_changed"))
+            return
+        seed = current
+        if apply.isEnabled() and (selection() != original or current.punch is None or current.die is None):
+            try:
+                seed = build()
+            except (ValueError, RuntimeError, TypeError, OSError) as exc:
+                feedback.setText(tr_message(exc))
+                return
+        open_station(dialog, panel, step, seed, core, gui, qt)
+
+    station_button.clicked.connect(edit_station)
+
     def commit(clear):
         if (panel.session is not session or panel.timer.isActive() or panel._task_progress_busy
                 or step not in session.controller.operation_steps):
@@ -265,6 +292,7 @@ def show_editor(panel, step, core, gui, qt, embed):
     spin.valueChanged.connect(change_length)
     follow.toggled.connect(change_length)
     die_spin.valueChanged.connect(update)
+    reverse.toggled.connect(update)
     horns.clicked.connect(choose_horns)
     refresh_horns()
     apply.clicked.connect(lambda: commit(False))

@@ -184,3 +184,46 @@ class NewStation(TestCase):
             buttons[tr("apply")].click()
             self.panel._set_operation_setups.assert_called_once()
             self.assertFalse(page.dirty)
+
+    def test_single_operation_station_is_scoped_to_clicked_pass(self):
+        try:
+            import FreeCAD
+            import FreeCADGui
+        except ImportError:
+            self.skipTest("FreeCAD GUI")
+        from freecad.bendseq.commands.workspace_runtime import _qt
+        from freecad.bendseq.ui.operation_station import open_station
+        C,G,W = _qt()
+        app = W.QApplication.instance() or W.QApplication([])
+        parent = W.QDialog()
+        self.panel.timer = NS(isActive=lambda:False)
+        self.panel.status = Mock()
+        step = self.steps[1]
+        setup = assignment.prepare(self.panel,[step],self.layout)[step.operation_id]
+        self.panel._operation_overrides = {step.operation_id:setup}
+        self.panel._operation_tools = lambda:self.panel._operation_overrides
+        with patch("freecad.bendseq.bcode.stations.machine",return_value=self.machine), \
+             patch("freecad.bendseq.bcode.stations.stock",return_value=self.stock):
+            def start():
+                return open_station(parent,self.panel,step,setup,C,G,W)
+            page = start()
+            view = page.findChild(W.QGraphicsView)
+            self.assertEqual(view.layout_data(self.layout.name),self.layout)
+            page.reject()
+            self.panel._set_operation_setups.assert_not_called()
+            page = start()
+            view = page.findChild(W.QGraphicsView)
+            die = next(b for b in view.blocks if b.kind == "die")
+            die.setX(25.)
+            page.findChild(W.QPushButton,"SMBS_ApplyStation").click()
+            self.panel._set_operation_setups.assert_called_once()
+            updates = self.panel._set_operation_setups.call_args.args[0]
+            self.assertEqual(list(updates),["B01.2"])
+            self.assertEqual(updates["B01.2"].station_layout.layout.row("die")[0].x,25.)
+            self.assertEqual(setup.station_layout.layout,self.layout)
+            page = start()
+            self.steps.remove(step)
+            page.findChild(W.QPushButton,"SMBS_ApplyStation").click()
+            self.panel._set_operation_setups.assert_called_once()
+            page.reject()
+        parent.deleteLater()

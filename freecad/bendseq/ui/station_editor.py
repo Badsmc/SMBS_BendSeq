@@ -7,7 +7,7 @@ from .program_tabs import button
 from .station_view import create_view
 
 
-def build(page, panel, C, G, W):
+def build(page, panel, C, G, W, *, operation=None, seed=None):
     from ..bcode.stations import Station, machine, stock
     from ..bcode.placement import centered, punch_origin
     from .station_assignment import assign, selected_steps, preview_target
@@ -76,6 +76,8 @@ def build(page, panel, C, G, W):
     view = create_view(C,G,W,selected,manual_move)
     middle.addWidget(view,1)
     middle.addWidget(targets)
+    if operation is not None:
+        targets.hide()
     selected(None)
 
     def move(value):
@@ -104,26 +106,30 @@ def build(page, panel, C, G, W):
         page.status.clear()
 
     def refresh():
-        steps = panel.session.controller.operation_steps
+        steps = (operation,) if operation is not None else panel.session.controller.operation_steps
         setups = panel._operation_tools()
         names.clear()
         names.addItem("＋ "+tr("tool_layout"),None)
         targets.clear()
-        current = panel.session.controller.active_index
+        profiles, available = stock(panel.tool_library)
+        current = 0 if operation is not None else panel.session.controller.active_index
         for i,s in enumerate(steps):
             setup = setups.get(s.operation_id)
             station = getattr(setup,"station_layout",None)
             length = dist(*panel.session.fold_state.bends[s.bend_id].axis_xyz)
             label = f"{s.operation_id} · {length:.2f} mm"
-            if station:
-                label += " · "+station.layout.name
-                names.addItem(label,station.layout)
+            layout = station.layout if station and operation is None else None
+            if operation is not None:
+                from .operation_station import initial_layout
+                layout = initial_layout(operation, seed, machine(panel)[0], available)
+            if layout:
+                label += " · "+layout.name
+                names.addItem(label,layout)
                 if i == current:
                     names.setCurrentIndex(names.count()-1)
             targets.addItem(label)
         targets.setCurrentRow(max(0,current))
         catalog.clear()
-        profiles, available = stock(panel.tool_library)
         for p,count in available.items():
             # Stock hands describe the negative/positive machine ends.
             side = "right" if p.side == "left" else "left"
@@ -191,7 +197,7 @@ def build(page, panel, C, G, W):
     def commit():
         if names.currentIndex() != page.loaded_index:
             raise ValueError(tr("load")+" · "+names.currentText())
-        selected = selected_steps(panel, page.timeline, targets)
+        selected = [operation] if operation is not None else selected_steps(panel, page.timeline, targets)
         layout = view.layout_data(name.text().strip())
         page.dirty = True
         try:
@@ -203,7 +209,13 @@ def build(page, panel, C, G, W):
         steps = panel.session.controller.operation_steps
         shortage = max(max(s.station_layout.shortfall) for s in updates.values())
         page.dirty = False
+        prefix = f"⚠ −{shortage:g} mm · "+tr("shortfall_warning")+" " if shortage>1e-6 else ""
         preview_target(panel, updates)
+        if operation is not None:
+            panel.status.setText("✓ "+tr("applied_layout")+" · "+operation.operation_id+" · "+prefix+
+                                 tr("run_mesh_again_for_the_current_part_and_tooling"))
+            page.accept()
+            return
         refresh()
         for i in range(names.count()):
             if names.itemData(i) == layout:
@@ -212,7 +224,6 @@ def build(page, panel, C, G, W):
                 break
         for index,step in enumerate(steps):
             targets.item(index).setSelected(step.operation_id in updates)
-        prefix = f"⚠ −{shortage:g} mm · "+tr("shortfall_warning")+" " if shortage>1e-6 else ""
         page.status.setText("✓ "+tr("applied_layout")+" · "+layout.name+" · "+", ".join(updates)
                             +" · "+prefix+tr("run_mesh_again_for_the_current_part_and_tooling"))
 
@@ -234,18 +245,32 @@ def build(page, panel, C, G, W):
     button(W,header,tr("fit"),view.fit, "btn_fit_view.svg")
     controls.addWidget(catalog,1)
     controls.addWidget(reverse)
+    if operation is not None:
+        def flip():
+            item = view.current()
+            if item is None or item.kind != "punch":
+                raise ValueError(tr("punch"))
+            item.piece = replace(item.piece, reverse=not item.piece.reverse)
+            item.title.setText(item.title.text().removesuffix(" ↻") + (" ↻" if item.piece.reverse else ""))
+            manual_move(item)
+        button(W,controls,"180°",lambda:page.guard(flip),"control_rotate.svg")
+        reverse.setText(tr("add")+" ↻ 180°")
     button(W,controls,tr("add"),lambda:page.guard(add), "btn_segment_add_row.svg")
     button(W,controls,tr("remove"),remove, "btn_segment_delete_row.svg")
     controls.addWidget(W.QLabel("X"))
     controls.addWidget(position)
-    hint = W.QLabel(tr("program_front")+" · ← +X   −X →\n"+tr("multi_assign"))
+    scope = operation.operation_id if operation is not None else tr("multi_assign")
+    hint = W.QLabel(tr("program_front")+" · ← +X   −X →\n"+scope)
     hint.setWordWrap(True)
     footer.addWidget(hint,1)
     button(W,footer,tr("refresh"),lambda:page.guard(refresh), "btn_catalog_refresh.svg")
-    button(W,footer,tr("reset"),lambda:page.guard(unassign), "btn_clamp_reset.svg")
+    if operation is None:
+        button(W,footer,tr("reset"),lambda:page.guard(unassign), "btn_clamp_reset.svg")
+    else:
+        button(W,footer,tr("cancel"),page.reject, "btn_dialog_cancel.svg")
     apply_button = button(W,footer,tr("apply"),lambda:page.guard(commit), "btn_layout_apply.svg")
     apply_button.setObjectName("SMBS_ApplyStation")
-    apply_button.setToolTip(tr("tool_layout")+" · "+tr("multi_assign"))
+    apply_button.setToolTip(tr("tool_layout")+" · "+scope)
     position.valueChanged.connect(move)
     origin.valueChanged.connect(set_origin)
     name.textEdited.connect(changed)
