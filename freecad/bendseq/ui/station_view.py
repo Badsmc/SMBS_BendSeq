@@ -54,8 +54,6 @@ def create_view(C, G, W, selected, changed):
         def describe(self):
             name = self.piece.tool if self.piece else tr("clamps")
             info = f"{name} · {self.rect().width():g} mm · X = {self.x():+.3f}"
-            if self.kind == "clamp":
-                info += f" · ↔ ≥ {self.view.config.gap_between_mm:g} mm"
             self.setToolTip(info)
 
         def mousePressEvent(self, event):
@@ -68,7 +66,7 @@ def create_view(C, G, W, selected, changed):
             limit = max(0., (self.view.width_mm-self.rect().width())/2)
             lo, hi = -limit, limit
             if self.kind == "clamp":
-                pitch = self.rect().width()+self.view.config.gap_between_mm
+                pitch = self.rect().width()
                 for other in self.view.blocks:
                     if other is self or other.kind != "clamp":
                         continue

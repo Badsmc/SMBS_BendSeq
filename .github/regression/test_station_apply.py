@@ -49,6 +49,19 @@ class NewStation(TestCase):
         self.assertAlmostEqual(updates["B02"].station_layout.shortfall[0],2.3)
         self.assertEqual(updates["B01.2"].station_xm_mm,-50.)
 
+    def test_explicit_spacing_is_local_to_station(self):
+        cfg, width = self.machine
+        def moved(x):
+            return replace(self.layout, clamps=cfg.centres_mm[:5]+(x,)+cfg.centres_mm[6:])
+        for x in (60.74460839954622, 50.):
+            layout = moved(x)
+            bound = assignment.assign(self.panel,self.steps,layout)["B01.1"].station_layout
+            self.assertEqual(bound.config.centres_mm,layout.clamps)
+            self.assertEqual(bound.config.gap_between_mm,0.)
+            self.assertEqual(cfg.gap_between_mm,50.)
+        with self.assertRaisesRegex(ValueError,"CLAMPS"):
+            assignment.assign(self.panel,self.steps,moved(49.))
+
     def test_invalid_last_operation_does_not_change_any_row(self):
         self.panel.session.fold_state.bends["B02"].axis_xyz = ((0,0,0),(220,0,0))
         with self.assertRaisesRegex(ValueError,"B02"):
@@ -169,11 +182,14 @@ class NewStation(TestCase):
             view = page.findChild(W.QGraphicsView)
             clamps = sorted((i for i in view.blocks if i.kind=="clamp"), key=lambda i:i.x())
             clamps[5].setX(60.74460839954622)
-            self.assertAlmostEqual(clamps[5].x(), 100.)
+            self.assertAlmostEqual(clamps[5].x(), 60.74460839954622)
+            clamps[5].setX(-20.)
+            self.assertAlmostEqual(clamps[5].x(), 50.)
+            clamps[5].setX(100.)
             clamps[-1].setX(1100.)
             self.assertAlmostEqual(clamps[-1].x(), 907.5)
-            clamps[-2].setX(709.)
-            self.assertAlmostEqual(clamps[-2].x(), 707.5)
+            clamps[-2].setX(800.)
+            self.assertAlmostEqual(clamps[-2].x(), 757.5)
             view.snap = False
             a,b = sorted((i for i in view.blocks if i.kind=="punch"),key=lambda i:i.x())
             a.setX(48.7433728)

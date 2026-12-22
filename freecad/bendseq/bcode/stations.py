@@ -62,7 +62,8 @@ def machine(panel):
 def _supports(layout, config, width):
     require(len(layout.clamps) == len(config.centres_mm), "CLAMPS · count")
     try:
-        fixed = replace(config, positions_mm=layout.clamps, clamp_count=0, repositionable=False,
+        # Explicit stations may close the automatic spacing down to physical contact.
+        fixed = replace(config, gap_between_mm=0., positions_mm=layout.clamps, clamp_count=0, repositionable=False,
                         joints_must_be_on_clamps=True)
         centres = sorted(layout.clamps)
         for i, (left, right) in enumerate(zip(centres, centres[1:]), 1):
