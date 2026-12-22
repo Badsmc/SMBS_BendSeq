@@ -107,7 +107,7 @@ def _side_panel(faces, a, b, side, sample_mm, tol):
 
 
 def build_panels(unfold_name="Body_Unfold", outline_name=None, bends_name=None,
-                 document=None, strip_width_mm=0.02, extension_mm=0.2):
+                 document=None, strip_width_mm=0.02, extension_mm=0.2, *, unfold_data=None):
     """Split a planar closed outline using canonical matched bend sketch lines.
 
     Fails closed for ambiguous/non-partitioning bends, curved or multiple
@@ -123,7 +123,7 @@ def build_panels(unfold_name="Body_Unfold", outline_name=None, bends_name=None,
         raise PanelBuildError("No active document")
     if not all(isfinite(v) and v > 0 for v in (strip_width_mm, extension_mm)):
         raise PanelBuildError("Positive finite strip width and extension required")
-    data = read_unfold(unfold_name, doc)
+    data = unfold_data or read_unfold(unfold_name, doc)
     unfold = doc.getObject(unfold_name)
     use_extracted_geometry = False
     # First use the sketches owned by THIS unfold. FreeCAD may assign numeric
@@ -240,17 +240,21 @@ def build_panels(unfold_name="Body_Unfold", outline_name=None, bends_name=None,
             raise PanelBuildError("Unfold sketch object missing")
         outline_shape = outline.Shape
         lines = tuple(_segment(edge) for edge in bend_sketch.Shape.Edges)
-        if len(lines) != len(canonical) and data.sketch_outline is not None:
+        if getattr(data,"slots",()):
+            match_bend_axes(data.original_axes, lines)
+            lines = canonical
+        elif len(lines) != len(canonical) and data.sketch_outline is not None:
             outline_shape = data.sketch_outline
             lines = canonical
     return partition_flat_pattern(outline_shape, canonical, lines, data.bends,
-                                  strip_width_mm, extension_mm)
+                                  strip_width_mm, extension_mm, slots=getattr(data,"slots",()),
+                                  probes=getattr(data,"probes",None))
 
 
 def partition_flat_pattern(outline_shape, canonical, lines, bends,
                            strip_width_mm=0.02, extension_mm=0.2, *, hole_faces=(),
                            zone_extension_mm=None, max_panel_sliver_area_mm2=0.0,
-                           on_panel_slivers=None):
+                           on_panel_slivers=None, slots=(), probes=None):
     """Build rigid panels and finite-radius zones from planar geometry."""
     import FreeCAD as App
     import Part
@@ -296,7 +300,7 @@ def partition_flat_pattern(outline_shape, canonical, lines, bends,
     if abs(z) > 1e-5:
         raise PanelBuildError("Outline plane must be z=0")
     outer_wire = outline_shape.Wires[0]
-    for hole in hole_faces:
+    for hole in (*hole_faces, *slots):
         # OCC may return a Shell or Compound after cutting the first hole.
         # Keep using the original outer boundary for the remaining holes.
         if (abs(sheet.common(hole).Area - hole.Area) > 1e-5
@@ -324,8 +328,9 @@ def partition_flat_pattern(outline_shape, canonical, lines, bends,
     zone_faces = []
     for bend, match in zip(bends, axis_matches):
         a, b = lines[match.sketch_index]
-        left = _side_panel(faces, a, b, +1, sample, 1e-6)
-        right = _side_panel(faces, a, b, -1, sample, 1e-6)
+        pa,pb = (probes or {}).get(bend.bend_id,(a,b))
+        left = _side_panel(faces, pa, pb, +1, sample, 1e-6)
+        right = _side_panel(faces, pa, pb, -1, sample, 1e-6)
         if left == right:
             raise PanelBuildError("{} does not separate two panels".format(bend.bend_id))
         try:

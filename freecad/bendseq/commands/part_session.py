@@ -353,7 +353,7 @@ def build_part_session(doc, selection, fixed_panel: str | None = None) -> Loaded
 
     unfold_name = resolve_selected_unfold(doc, selection)
     unfold_data = read_unfold(unfold_name, doc)
-    panel_build = build_panels(unfold_name=unfold_name, document=doc)
+    panel_build = build_panels(unfold_name=unfold_name, document=doc, unfold_data=unfold_data)
     graph = graph_from_panel_build(panel_build)
 
     panel_vertices_xy = {}
