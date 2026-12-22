@@ -207,23 +207,17 @@ def read_unfold(unfold_name="Body_Unfold", document=None):
         raise UnfoldReadError("No bends found for {}.{}".format(source.Name, face_name))
     root_centroid_xy = (0.0, 0.0)
     sketch_outline = None
-    sketch_bend_lines_xy = ()
+    internal_wires = ()
     try:
-        sketch_profile, fold_lines, _ = SM.SketchExtraction.extract_manually(unbent, norm)
+        sketch_profile, inner, holes = SM.SketchExtraction.extract_manually(unbent, norm)
         tr_sketch = SM.SketchExtraction.move_to_origin(sketch_profile, rf)
         rf_sf = rf.transformed(tr_sketch)
         root_centroid_xy = (float(rf_sf.CenterOfMass.x), float(rf_sf.CenterOfMass.y))
         sketch_outline = sketch_profile.transformed(tr_sketch)
-        lines_xy = []
-        for fl in fold_lines:
-            fl_sf = fl.transformed(tr_sketch)
-            for edge in fl_sf.Edges:
-                if len(edge.Vertexes) == 2:
-                    p0, p1 = edge.Vertexes[0].Point, edge.Vertexes[1].Point
-                    lines_xy.append(((float(p0.x), float(p0.y)), (float(p1.x), float(p1.y))))
-        sketch_bend_lines_xy = tuple(lines_xy)
-    except Exception:
-        pass
+        internal_wires = tuple(w.transformed(tr_sketch) for w in (*inner, *holes))
+    except Exception as exc:
+        from ..core.kinematics2d.developer_debug_log import debug_event
+        debug_event("UNFOLD_OUTLINE_FAILED", error=str(exc))
     standard = bac.k_factor_standard.name.lower() if hasattr(bac, "k_factor_standard") else str(unfold.KFactorStandard)
     bends = []
     for i, item in enumerate(info, 1):
@@ -262,7 +256,7 @@ def read_unfold(unfold_name="Body_Unfold", document=None):
         ))
     from .interrupted_bends import resolve
     original_axes = tuple((b.start_xyz[:2], b.end_xyz[:2]) for b in bends)
-    bends, slots, probes = resolve(unfold, doc, bends)
+    bends, slots, probes = resolve(unfold, doc, bends, internal_wires)
     return UnfoldData2D(
         slots=slots, probes=probes, original_axes=original_axes if slots else (),
         source_object=source.Name,
@@ -273,7 +267,7 @@ def read_unfold(unfold_name="Body_Unfold", document=None):
         k_factor_standard=standard,
         root_centroid_xy=root_centroid_xy,
         sketch_outline=sketch_outline,
-        sketch_bend_lines_xy=sketch_bend_lines_xy,
+        sketch_bend_lines_xy=original_axes,
     )
 
 

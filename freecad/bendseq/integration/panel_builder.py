@@ -332,6 +332,10 @@ def partition_flat_pattern(outline_shape, canonical, lines, bends,
         left = _side_panel(faces, pa, pb, +1, sample, 1e-6)
         right = _side_panel(faces, pa, pb, -1, sample, 1e-6)
         if left == right:
+            from ..core.kinematics2d.developer_debug_log import debug_event
+            debug_event("UNFOLD_PANEL_CONNECTED", bend=bend.bend_id, axis=(a,b),
+                        probe=(pa,pb), panels=len(faces), slots=len(slots),
+                        axes=canonical[:100])
             raise PanelBuildError("{} does not separate two panels".format(bend.bend_id))
         try:
             params = bend_parameters(

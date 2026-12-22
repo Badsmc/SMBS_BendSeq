@@ -36,7 +36,7 @@ def join_slots(records, holes):
         for (_,a),(b,_) in zip(spans,spans[1:]):
             if key(b)-key(a)<1e-6:
                 break
-            gap = Part.makeLine(App.Vector(*a),App.Vector(*b))
+            gap = Part.makeLine(App.Vector(*a[:2],0), App.Vector(*b[:2],0))
             hits = [i for i,h in enumerate(holes) if h.BoundBox.intersect(gap.BoundBox)
                     and abs(h.common(gap).Length-gap.Length)<1e-5]
             if len(hits)!=1:
@@ -51,12 +51,24 @@ def join_slots(records, holes):
     return tuple(merged.get(r.bend_id,r) for r in records if r.bend_id not in removed), tuple(slots.values()), probes
 
 
-def resolve(unfold, doc, records):
+def resolve(unfold, doc, records, internal_wires=()):
+    """Prefer the same transformed sheet that produced the bend axes."""
     import Part
-    for entry in getattr(unfold, "UnfoldSketches", ()):
-        obj = doc.getObject(entry) if isinstance(entry,str) else entry
-        if obj and "_Sketch_Internal" in obj.Name:
-            holes = [Part.Face(w) for w in obj.Shape.Wires if w.isClosed()]
-            if holes:
-                return join_slots(records, holes)
-    return tuple(records), (), {}
+    from ..core.kinematics2d.developer_debug_log import debug_event
+    result = (tuple(records), (), {})
+    source = "unfold"
+    if internal_wires:
+        result = join_slots(records, [Part.Face(w) for w in internal_wires if w.isClosed()])
+    if not result[1]:
+        for entry in getattr(unfold, "UnfoldSketches", ()) or ():
+            if isinstance(entry, (tuple,list)) and entry:
+                entry = entry[0]
+            obj = doc.getObject(entry) if isinstance(entry,str) else entry
+            if obj and any("_Sketch_Internal" in getattr(obj,k,"") for k in ("Name","Label")):
+                source = "sketch"
+                result = join_slots(records, [Part.Face(w) for w in obj.Shape.Wires if w.isClosed()])
+                break
+    debug_event("UNFOLD_AXES", source=source, wires=len(internal_wires),
+                fragments=len(records), axes=len(result[0]), slots=len(result[1]),
+                grouped=list(result[2]))
+    return result
