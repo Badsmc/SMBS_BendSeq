@@ -70,7 +70,7 @@ def _point(vertex):
     return xyz
 
 
-def _calculator(unfold):
+def _calculator(unfold, doc, thickness):
     try:
         import SheetMetalNewUnfolder as SM
     except ImportError as exc:
@@ -79,29 +79,28 @@ def _calculator(unfold):
             "and restart FreeCAD. ASCII DXF input is independent of SheetMetal."
         ) from exc
 
-    for prop in ("KFactor", "KFactorStandard"):
-        if not hasattr(unfold, prop):
-            raise UnfoldReadError("Unfold object has no {} property; refusing to "
-                                  "assume a K-factor".format(prop))
     material = getattr(unfold, "MaterialSheet", "_manual")
-    standard = str(unfold.KFactorStandard)
-    if standard not in ("ansi", "din"):
-        raise UnfoldReadError("Unknown KFactorStandard: {!r}".format(standard))
-    if material in ("_manual", "_none", None):
-        k = float(unfold.KFactor)
+    manual = material in ("_manual", "_none", None)
+    try:
+        if not manual and not material.startswith("csv_"):
+            from .material_kfactor import spreadsheet
+            return SM.BendAllowanceCalculator.from_spreadsheet(spreadsheet(doc, material))
+        standard = str(unfold.KFactorStandard).lower()
+        if standard not in ("ansi", "din"):
+            raise ValueError(f"Unknown KFactorStandard: {standard}")
+        if manual:
+            k = float(unfold.KFactor)
+        else:
+            from .material_kfactor import csv_factor
+            k = csv_factor(material, thickness, standard)
         if not isfinite(k) or not 0 <= k <= (2.0 if standard == "din" else 1.0):
-            raise UnfoldReadError("Invalid K-factor: {!r}".format(k))
-        return SM.BendAllowanceCalculator.from_single_value(
-            float(unfold.KFactor), standard
-        )
-    if isinstance(material, str) and material.startswith("csv_"):
+            raise ValueError(f"Invalid K-factor: {k}")
+        return SM.BendAllowanceCalculator.from_single_value(k, standard)
+    except Exception as exc:
         raise UnfoldReadError(
-            "CSV material table requires thickness-aware K-factor lookup; "
-            "refusing to silently substitute manual K-factor"
-        )
-    raise UnfoldReadError(
-        "Spreadsheet material table requires explicit calculator integration: {!r}".format(material)
-    )
+            f"K-factor ({material}, {thickness:g} mm): {exc}"
+        ) from exc
+
 
 
 def _resolve_tip_source(source, face_name, linked):
@@ -189,7 +188,8 @@ def read_unfold(unfold_name="Body_Unfold", document=None):
         raise UnfoldReadError("Face index outside referenced source shape")
     source, face_name = _resolve_tip_source(source, face_name, linked)
     try:
-        bac = _calculator(unfold)
+        thickness = _thickness(SM, source, face_name)
+        bac = _calculator(unfold, doc, thickness)
         result = SM.getUnfold(bac, source, face_name)
     except UnfoldReadError:
         raise
@@ -221,8 +221,7 @@ def read_unfold(unfold_name="Body_Unfold", document=None):
         sketch_bend_lines_xy = tuple(lines_xy)
     except Exception:
         pass
-    thickness = _thickness(SM, source, face_name)
-    standard = str(unfold.KFactorStandard)
+    standard = bac.k_factor_standard.name.lower() if hasattr(bac, "k_factor_standard") else str(unfold.KFactorStandard)
     bends = []
     for i, item in enumerate(info, 1):
         angle = float(item.angle)
