@@ -53,13 +53,30 @@ def create_view(C, G, W, selected, changed):
 
         def describe(self):
             name = self.piece.tool if self.piece else tr("clamps")
-            self.setToolTip(f"{name} · {self.rect().width():g} mm · X = {self.x():+.3f}")
+            info = f"{name} · {self.rect().width():g} mm · X = {self.x():+.3f}"
+            if self.kind == "clamp":
+                info += f" · ↔ ≥ {self.view.config.gap_between_mm:g} mm"
+            self.setToolTip(info)
 
         def mousePressEvent(self, event):
             if event.button()==Qt.LeftButton:
                 self.scene().clearSelection()
                 self.setSelected(True)
             super().mousePressEvent(event)
+
+        def travel(self):
+            limit = max(0., (self.view.width_mm-self.rect().width())/2)
+            lo, hi = -limit, limit
+            if self.kind == "clamp":
+                pitch = self.rect().width()+self.view.config.gap_between_mm
+                for other in self.view.blocks:
+                    if other is self or other.kind != "clamp":
+                        continue
+                    if other.x() < self.x():
+                        lo = max(lo, other.x()+pitch)
+                    else:
+                        hi = min(hi, other.x()-pitch)
+            return (lo, hi) if lo <= hi else (self.x(), self.x())
 
         def itemChange(self, what, value):
             if what == Item.ItemPositionChange and self.scene():
@@ -74,8 +91,8 @@ def create_view(C, G, W, selected, changed):
                     near = min(targets,key=lambda t:abs(t-x))
                     if abs(near-x)<radius:
                         x = near
-                limit = max(0.,(self.view.width_mm-self.rect().width())/2)
-                return C.QPointF(max(-limit,min(x,limit)), self.y())
+                lo, hi = self.travel()
+                return C.QPointF(max(lo,min(x,hi)), self.y())
             if what == Item.ItemPositionHasChanged and self.scene():
                 self.describe()
                 if not self.piece:
@@ -110,6 +127,7 @@ def create_view(C, G, W, selected, changed):
             self.blocks.clear()
             self.scene().clear()
             self.width_mm = width
+            self.config = cfg
             scene = self.scene()
             scene.setSceneRect(-width*.55,-320,width*1.1,560)
             for y in (-255,86):

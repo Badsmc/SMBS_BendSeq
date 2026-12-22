@@ -49,6 +49,13 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
                 if x is not None:
                     show_origin(x)
         changed()
+        from ..bcode.stations import _supports
+        draft = view.layout_data(name.text())
+        if draft.row("punch"):
+            try:
+                _supports(draft, view.config, view.width_mm)
+            except ValueError as exc:
+                page.status.setText("⚠ " + str(exc))
 
     def show_origin(x):
         origin.blockSignals(True)
@@ -70,6 +77,9 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
         position.setEnabled(item is not None)
         if item:
             position.blockSignals(True)
+            lo, hi = item.travel()
+            position.setRange(lo, hi)
+            position.setToolTip(f"X ∈ [{lo:.3f}, {hi:.3f}] mm")
             position.setValue(item.x())
             position.blockSignals(False)
 
@@ -86,6 +96,7 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
             view.snap = False
             try:
                 item.setX(value)
+                selected(item)
             finally:
                 view.snap = True
 

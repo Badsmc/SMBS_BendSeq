@@ -85,7 +85,7 @@ def _tree(entries, check_budget):
 
 
 def _crosses_tool(triangle, tree, ram_z, check_budget):
-    # Only the punch translates. Query its original mesh in local coordinates.
+    # Query punch and clamps in ram coordinates. The die uses zero travel.
     (ax, ay, az), (bx, by, bz), (cx, cy, cz) = triangle
     az, bz, cz = az-ram_z, bz-ram_z, cz-ram_z
     x, y, z = tree.bounds
@@ -198,15 +198,15 @@ def native_tool_meshes(tooling, virtual_length, check_budget=lambda: None):
         yield kind, tool, triangles
 
 
-def _native_tool_trees(tooling, virtual_length, check_budget, deadline):
+def _native_tool_trees(tooling, virtual_length, check_budget, deadline, virtual_clamps=None):
     tools = {}
     for kind, tool in _native_tools(tooling, virtual_length, check_budget):
         yield None
         _, tree = yield from _mesh_preparation(kind, tool, check_budget, True, deadline)
         tools[kind] = (tool, tree)
-    if getattr(tooling, "station_layout", None):
+    if getattr(tooling, "station_layout", None) or getattr(virtual_clamps, "centres_mm", ()):
         from .station_cad import clamp_obstacle
-        clamps = clamp_obstacle(tooling, tools["punch"][0])
+        clamps = clamp_obstacle(tooling, tools["punch"][0], virtual_clamps)
         _, tree = yield from _mesh_preparation("clamps", clamps, check_budget, True, deadline)
         tools["clamps"] = (clamps, tree)
     return tools
@@ -278,12 +278,13 @@ class SheetSamples:
         self.poses = {}
         self.remaining = 24000
         self.hits = 0
-        self.crossings = {"punch": {}, "die": {}}
+        kinds = ("punch", "die", "clamps")
+        self.crossings = {k: {} for k in kinds}
         self.crossing_hits = 0
-        self.clear_tools = {"punch": set(), "die": set()}
-        self.volumes = {"punch": {}, "die": {}}
-        self.skips = {"punch": 0, "die": 0}
-        self.occ_hits = {"punch": 0, "die": 0}
+        self.clear_tools = {k: set() for k in kinds}
+        self.volumes = {k: {} for k in kinds}
+        self.skips = dict.fromkeys(kinds, 0)
+        self.occ_hits = dict.fromkeys(kinds, 0)
         self.occ_calls = 0
         self.occ_seconds = 0.0
 
@@ -602,8 +603,9 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
             if cache_key not in tool_cache:
                 if len(tool_cache) >= 12:
                     tool_cache.pop(next(iter(tool_cache)))
+                options = {} if virtual_clamps is None else {"virtual_clamps": virtual_clamps}
                 tool_cache[cache_key] = yield from _native_tool_trees(
-                    tooling, virtual_length, check_budget, start + budget_seconds)
+                    tooling, virtual_length, check_budget, start + budget_seconds, **options)
             tools = tool_cache[cache_key]
             if profile:
                 for kind, (tool, _) in tools.items():
@@ -661,10 +663,11 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         sequence.fold_state.set_angle(bend_id, angle)
                         cycle.ram_z_mm = cycle.contact_z_mm - cycle.coupled_kinematics.stroke_for_angle(abs(angle))
                     placement = cycle.current_workpiece_placement_3d()
-                    if stack and not stack_hit and cycle.ram_z_mm not in checked_heights:
+                    if "clamps" in tools and not stack_hit and cycle.ram_z_mm not in checked_heights:
                         from .station_cad import stack_contact
                         checked_heights.add(cycle.ram_z_mm)
-                        contact = stack_contact(tools, cycle.ram_z_mm, min_overlap_mm3)
+                        contact = stack_contact(tools, cycle.ram_z_mm, min_overlap_mm3,
+                                                ("punch", "clamps") if stack else ("clamps",))
                         if contact:
                             kind, volume, bounds, die, moved, common = contact
                             result = dict(operation=operation_id, bend=bend_id, phase=phase.value,
@@ -713,7 +716,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         rear = max((-p[1] for _, tri in last_triangles for p in tri), default=0.)
                         loading_reach[operation_id] = (max(0., front), max(0., rear))
                     # Never pass live OCC shapes, Qt callbacks or the session to a worker.
-                    keys = {kind: (generation, pose, cycle.ram_z_mm if kind == "punch" else 0.)
+                    keys = {kind: (generation, pose, cycle.ram_z_mm if kind in ("punch", "clamps") else 0.)
                             for kind, generation in generations.items()}
                     pairs = yield from _sample_pairs(
                         sheet_samples, keys, last_triangles, all_trees, reported, cycle.ram_z_mm,

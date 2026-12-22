@@ -742,7 +742,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     report = screen(
                         session, cycles[reverse], (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
-                        sheet_samples=sheet_samples, profile=profile,
+                        sheet_samples=sheet_samples, profile=profile, virtual_clamps=clamps,
                         stop_on_collision=fixed is None)
                     if background:
                         report = yield from report
@@ -1005,7 +1005,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         stock_lines.append(f"{tool.name} · {info}")
     chosen, blocked, incomplete = yield from _selection_steps(
         panel.session, cycle, steps, tools, *mesh_defaults(), progress,
-        panel._virtual_clamps() if cycle.manual_tooling.match_active_bend_length else panel._current_clamp_config(),
+        panel._virtual_clamps(),
         rejected=previews, alternatives=alternatives, reasons=reasons,
         pinned=dict(panel._operation_overrides), clamp_previews=proposals, background=True,
         limits=shortfall_limits(), selected_orientations=selected_orientations,

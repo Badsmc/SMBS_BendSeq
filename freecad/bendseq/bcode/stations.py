@@ -64,6 +64,11 @@ def _supports(layout, config, width):
     try:
         fixed = replace(config, positions_mm=layout.clamps, clamp_count=0, repositionable=False,
                         joints_must_be_on_clamps=True)
+        centres = sorted(layout.clamps)
+        for i, (left, right) in enumerate(zip(centres, centres[1:]), 1):
+            gap = right-left-fixed.width_mm
+            require(gap >= fixed.gap_between_mm-1e-6,
+                    f"CLAMPS {i} ↔ {i+1} · {gap:.3f} mm < {fixed.gap_between_mm:g} mm")
         spans = clamp_spans_for_centres(layout.clamps, fixed.width_mm)
         if width:
             require(all(abs(x) <= width/2+1e-6 for span in spans for x in span)

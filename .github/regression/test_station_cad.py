@@ -54,6 +54,30 @@ class InstalledRows(TestCase):
             self.assertEqual(verified_fixed_tool_spans(setup).punch_sections_xm,((-400.,-200.),))
             trees = run_inline(_native_tool_trees(setup,None,lambda:None,float("inf")))
             self.assertEqual(set(trees),{"punch","die","clamps"})
+            from freecad.bendseq.core.kinematics2d.station_cad import clamp_obstacle
+            shifted = ClampConfig.from_defaults((-100.,100.))
+            punch = trees["punch"][0]
+            from unittest.mock import patch
+            with patch("freecad.bendseq.core.kinematics2d.mesh_sequence_screen._native_tools",
+                       return_value=(("punch",punch),("die",trees["die"][0]))):
+                regular = run_inline(_native_tool_trees(NS(),None,lambda:None,float("inf"),shifted))
+            obstacle = regular["clamps"][0]
+            self.assertAlmostEqual(obstacle.machine_shape.BoundBox.XMin,-175.)
+            self.assertAlmostEqual(obstacle.machine_shape.BoundBox.ZMin,punch.machine_shape.BoundBox.ZMax)
+            self.assertNotEqual(obstacle.mesh_generation,trees["clamps"][0].mesh_generation)
+            self.assertEqual(clamp_obstacle(setup,punch,shifted).mesh_generation,
+                             trees["clamps"][0].mesh_generation)
+            from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import SheetSamples, _sample_pairs
+            samples = SheetSamples()
+            z = punch.machine_shape.BoundBox.ZMax
+            triangle = ((-610.,0.,z-2),(-610.,0.,z+2),(-590.,0.,z+2))
+            def scan(stroke):
+                return run_inline(_sample_pairs(samples, {"clamps":stroke}, (("sheet",triangle),),
+                                  (("clamps",trees["clamps"][1]),), set(), stroke, float("inf")))
+            self.assertEqual(scan(10.), [])
+            self.assertEqual(scan(0.), [("clamps","sheet")])
+            self.assertEqual(scan(0.), [("clamps","sheet")])
+            self.assertEqual(samples.crossing_hits,1)
             self.assertTrue(working_coverage((-350.,-250.),trees["punch"][0]).is_covered)
             self.assertFalse(working_coverage((-350.,100.),trees["punch"][0]).is_covered)
             self.assertIsNone(stack_contact(trees,150.,.0001))

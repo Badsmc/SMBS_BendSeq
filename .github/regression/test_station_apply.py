@@ -167,6 +167,13 @@ class NewStation(TestCase):
                 catalog.setCurrentIndex(index)
                 buttons[tr("add")].click()
             view = page.findChild(W.QGraphicsView)
+            clamps = sorted((i for i in view.blocks if i.kind=="clamp"), key=lambda i:i.x())
+            clamps[5].setX(60.74460839954622)
+            self.assertAlmostEqual(clamps[5].x(), 100.)
+            clamps[-1].setX(1100.)
+            self.assertAlmostEqual(clamps[-1].x(), 907.5)
+            clamps[-2].setX(709.)
+            self.assertAlmostEqual(clamps[-2].x(), 707.5)
             view.snap = False
             a,b = sorted((i for i in view.blocks if i.kind=="punch"),key=lambda i:i.x())
             a.setX(48.7433728)

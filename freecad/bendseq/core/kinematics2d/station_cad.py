@@ -44,24 +44,31 @@ def load_row(stack, kind, library_root, ram_z):
                    validity_proof=None, relief_windows=())
 
 
-def clamp_obstacle(tooling, punch):
+def clamp_obstacle(tooling, punch, virtual_clamps=None):
     import FreeCAD as App
     import Part
-    config = tooling.station_layout.config
+    if getattr(tooling, "station_layout", None):
+        config = tooling.station_layout.config
+        spans = tooling.tool_assembly.clamp_spans_xm
+    else:
+        from .tooling_assembly import clamp_spans_for_centres
+        config = virtual_clamps
+        spans = clamp_spans_for_centres(config.centres_mm, config.width_mm)
     z = punch.machine_shape.BoundBox.ZMax
     boxes = [Part.makeBox(b-a, config.depth_mm, config.height_mm,
                           App.Vector(a, -config.depth_mm/2, z))
-             for a,b in tooling.tool_assembly.clamp_spans_xm]
-    return replace(punch, machine_shape=Part.Compound(boxes), mesh_generation=None,
+             for a,b in spans]
+    return replace(punch, machine_shape=Part.Compound(boxes), relief_windows=(),
+                   mesh_generation=("clamps", tuple(spans), config.depth_mm, config.height_mm, z),
                    validity_proof=None, sections=())
 
 
-def stack_contact(tools, ram_z, minimum):
+def stack_contact(tools, ram_z, minimum, kinds=("punch", "clamps")):
     """Check all mounted tools against each other at a sampled ram height."""
     from .native_tool_loader import set_punch_ram_z
     from .native_collision_3d import _evaluate_common_volume
     die = tools["die"][0].machine_shape
-    for kind in ("punch", "clamps"):
+    for kind in kinds:
         tool = tools[kind][0]
         if tool.machine_shape.BoundBox.ZMin + ram_z - tool.ram_z_mm >= die.BoundBox.ZMax:
             continue
