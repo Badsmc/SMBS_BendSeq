@@ -59,7 +59,7 @@ class SimulationFocus(TestCase):
         with patch.object(commands, "_loaded_workspace", return_value=panel):
             for command, method in (
                 (commands.ToolingTabCommand, "open_tooling_settings_dialog"),
-                (commands.AutoToolingCommand, "_open_search_menu"),
+                (commands.AutoToolingCommand, "_run_auto_tooling"),
                 (commands.ToolingPrioritiesCommand, "_open_tooling_priorities"),
                 (commands.BendInstructionsPdfCommand, "_save_bend_instructions_pdf"),
                 (commands.MeshCheckCommand, "_run_mesh_sequence_check"),

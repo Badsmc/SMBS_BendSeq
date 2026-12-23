@@ -413,7 +413,7 @@ class ToolingPrioritiesCommand(_WorkspaceActionCommand):
 
 class AutoToolingCommand(_WorkspaceActionCommand):
     label = "auto_tooling"
-    method = "_open_search_menu"
+    method = "_run_auto_tooling"
     icon = "btn_tool_layout.svg"
 
 

@@ -21,20 +21,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                               add_close_button=False)
 
         def _open_search_menu(self):
-            if self.session is None or self._task_progress_busy or activate_task_dialog(self, "search"):
-                return
-            dialog = QtWidgets.QDialog(self)
-            layout = QtWidgets.QVBoxLayout(dialog)
-            for label, icon, callback in (
-                (tr("run_mesh"), "btn_run_mesh.svg", self._run_mesh_sequence_check),
-                (tr("auto_tooling")+" + "+tr("collision_check"), "btn_tool_layout.svg", self._run_auto_tooling),
-            ):
-                from ..ui.pressbrake_theme import style_action
-                button = style_action(QtWidgets.QPushButton(label), primary=callback == self._run_auto_tooling)
-                set_action_icon(button, icon)
-                button.clicked.connect(callback)
-                layout.addWidget(button)
-            embed_task_dialog(self, dialog, tr("auto_tooling"), "search")
+            # Legacy caller: Auto Tooling now starts immediately, without a
+            # second menu duplicating the separate Mesh command.
+            self._run_auto_tooling()
 
         def _run_auto_tooling(self):
             from ..ui.program_window import review_draft
@@ -272,6 +261,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             layout = QtWidgets.QVBoxLayout(dialog)
             layout.setSpacing(SECTION_GAP)
             run = style_action(QtWidgets.QPushButton(tr("run_mesh")), primary=True)
+            run.setToolTip(tr("mesh_current_tools_tip"))
             set_action_icon(run, "btn_run_mesh.svg")
             layout.addWidget(run)
 

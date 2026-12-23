@@ -518,7 +518,8 @@ def _minimize_changes(steps, choices):
 
 
 def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, clamp_previews=None, background=False, limits=(0., 0.),
-                     selected_orientations=None, locked_orientations=(), gauge=None, metrics=None, weights=None):
+                     selected_orientations=None, locked_orientations=(), gauge=None, metrics=None, weights=None,
+                     search_base=None):
     run_start = perf_counter()
     totals = {}
     _resources("start")
@@ -531,7 +532,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     short = {key: dict(data["short_bends"]) for key, data in assessments.items()}
     chosen, blocked, incomplete = {}, [], {}
     choices, lengths = {}, {}
-    base = getattr(cycle, "manual_tooling", cycle.tooling)
+    base = search_base if search_base is not None else getattr(cycle, "manual_tooling", cycle.tooling)
     panel_geometry = PanelGeometry()
     planner = None
     if clamps is not None and not base.match_active_bend_length:
@@ -1117,6 +1118,72 @@ def segment_summary(setup):
             f"{tr('punch_segments')}: {describe(punch)} / {tr('die_segments')}: {describe(die)}")
 
 
+def independent_search_base(current):
+    """Auto Tooling starts from a neutral stock search, not a mounted pair.
+
+    Keep global collision policy, but discard all selected profiles, fixed
+    spans, lengths and station positions. The real stock/clamp planner and
+    the exact screen still determine every candidate's actual geometry.
+    """
+    return ToolingSetup2D(match_active_bend_length=True,
+        allow_end_zone_collision=bool(getattr(current, "allow_end_zone_collision", False)),
+        end_zone_length_mm=float(getattr(current, "end_zone_length_mm", 10.)),
+        punch_clearance_mm=float(getattr(current, "punch_clearance_mm", 5.)))
+
+
+def _has_pair(setup):
+    return setup is not None and getattr(setup, "punch", None) is not None and getattr(setup, "die", None) is not None
+
+
+def commit_independent_selection(panel, cycle, steps, chosen, previews, orientations, locked):
+    """Publish only screened winners; preserve previous assignments on failure.
+
+    Rejected candidates and conditional clamp proposals never become the
+    effective tools for a later ordinary Mesh check. The caller has already
+    checked cancellation, stock fingerprints and the complete input identity.
+    """
+    previous = dict(getattr(panel, "_station_tools", panel._operation_tools)())
+    operations = {step.operation_id for step in steps}
+    previous = {op:setup for op,setup in previous.items() if op in operations}
+    for step in steps:
+        if step.operation_id not in previous and _has_pair(panel.tooling_setup):
+            previous[step.operation_id] = copy(panel.tooling_setup)
+    retained = {step.operation_id for step in steps
+                if step.operation_id not in chosen and _has_pair(previous.get(step.operation_id))}
+    if not chosen:
+        return retained
+
+    manual = dict(panel._operation_overrides)
+    for op in chosen:
+        manual.pop(op, None)
+    # Previous explicit unavailable rows stay unavailable; absent rows are
+    # represented by an empty setup rather than an implicit new tool.
+    plan = operation_plan(steps, {**previous, **chosen}, independent_search_base(panel.tooling_setup))
+    playback = playback_plan(plan, {op:v for op,v in previews.items()
+                                    if op not in retained and op not in manual})
+    for op in manual:
+        plan.pop(op, None)
+        playback.pop(op, None)
+    panel._operation_overrides = manual
+    panel._automatic_loading = dict(getattr(panel, "_automatic_loading", {}))
+    panel._automatic_loading.update({op: reverse for op, reverse in orientations.items()
+                                     if op in chosen and op not in locked})
+    panel._tooling_sections_preview = None
+    panel._station_key = None
+    panel._machine_gauge_envelope_cache = None
+    panel._latest_native_collision = None
+    panel._collision_inspection = None
+    getattr(panel, "_manual_3d_verdicts", {}).clear()
+    getattr(panel, "_manual_retract_verdicts", {}).clear()
+    # A proposed assisted retract belonged to the old tool geometry.
+    getattr(cycle, "assisted_retract_preview_bends", set()).difference_update(
+        step.bend_id for step in steps if step.operation_id in chosen)
+    cycle.loading_orientation_by_bend = panel._effective_operation_orientation_map()
+    panel._auto_plan = (panel._tool_plan_key(), plan, playback)
+    cycle.bind_operation_tools(getattr(panel, "_station_tools", panel._operation_tools)())
+    return retained
+
+
 def run(panel, QtCore, QtWidgets):
     if panel._task_progress_busy or panel.timer.isActive():
         return
@@ -1127,9 +1194,12 @@ def run(panel, QtCore, QtWidgets):
     if not steps or (not panel.session.controller.has_stages and prefix != tuple(panel.session.bend_order)):
         box.warning(panel, title, tr("auto_tooling_order"))
         return
-    from ..bcode.workspace import assignments
+    # Current manual bindings can be unavailable or stale. That is precisely
+    # when a fresh library search is useful; do not validate them as search
+    # prerequisites. The source part and all candidate stock are still checked.
+    from .collision_identity import verify_source
     try:
-        assignments(panel, verify=True)
+        verify_source(panel)
     except (ValueError, OSError) as exc:
         box.warning(panel, title, tr_message(exc))
         return
@@ -1181,13 +1251,18 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
             "NO_SIDECAR": "— .tooling.json", "NO_CAD": "— FCStd",
         }.get(state, "—")
         stock_lines.append(f"{tool.name} · {info}")
+    search_base = independent_search_base(panel.tooling_setup)
+    search_cycle = copy(cycle)
+    search_cycle.tooling = search_cycle.manual_tooling = search_base
+    search_cycle.assisted_retract_preview_bends = set()
     chosen, blocked, incomplete = yield from _selection_steps(
-        panel.session, cycle, steps, tools, *mesh_defaults(), progress,
+        panel.session, search_cycle, steps, tools, *mesh_defaults(), progress,
         panel._virtual_clamps(),
         rejected=previews, alternatives=alternatives, reasons=reasons,
-        pinned=dict(panel._operation_overrides), clamp_previews=proposals, background=True,
+        clamp_previews=proposals, background=True,
         limits=shortfall_limits(), selected_orientations=selected_orientations,
-        locked_orientations=locked, gauge=gauge, metrics=metrics, weights=weights)
+        locked_orientations=locked, gauge=gauge, metrics=metrics, weights=weights,
+        search_base=search_base)
     yield None  # Deliver any cancellation queued during the last CAD call.
     if candidates_revision != catalogue_revision(panel.tool_library, tools):
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))
@@ -1198,19 +1273,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     # A rejected orientation is useful in the trial log, but it does not
     # describe the mounted tool after a successful 180-degree retry.
     previews = {op: example for op, example in previews.items() if op not in chosen and op not in proposals}
-    plan = operation_plan(steps, {**chosen, **proposals, **panel._operation_overrides}, cycle.manual_tooling)
-    playback = playback_plan(plan, previews)
-    for op in panel._operation_overrides:
-        plan.pop(op, None)
-        playback.pop(op, None)
-    # Commit only after cancellation and input checks. Preserve the displayed
-    # orientation of manual, rejected and unassigned operations.
-    panel._automatic_loading = dict(getattr(panel, "_automatic_loading", {}))
-    panel._automatic_loading.update({op: reverse for op, reverse in selected_orientations.items()
-                                     if op not in locked and op not in panel._operation_overrides})
-    cycle.loading_orientation_by_bend = panel._effective_operation_orientation_map()
-    panel._auto_plan = (panel._tool_plan_key(), plan, playback)
-    cycle.bind_operation_tools(getattr(panel, "_station_tools", panel._operation_tools)())
+    retained = commit_independent_selection(panel, cycle, steps, chosen, previews,
+                                            selected_orientations, locked)
     panel._backgauge_preview_cache.clear()
     panel._latest_mesh_collision = None
     panel._set_collision_views(
@@ -1223,7 +1287,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     checks = {}
     for index, step in enumerate(steps):
         op = step.operation_id
-        selected = chosen.get(op) or proposals.get(op)
+        selected = chosen.get(op)
         hits = previews[op][1] if op in previews else ()
         notes = [] if selected else list(reasons.get(op, ()))
         if selected and selected.virtual_segments and not all(selected.virtual_segments) and stock_lines:
@@ -1232,39 +1296,31 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
             if any(getattr(tool, "source_file", None) for tool in (selected.punch, selected.die)):
                 notes.append(tr("segments") + " · " + " / ".join(missing) + " · " + tr("virtual"))
         if op in proposals:
-            notes.append(tr("single_clamp_preview", count=selected.preview_clamp_minimum))
+            notes.append(tr("single_clamp_preview", count=proposals[op].preview_clamp_minimum))
         if op in incomplete:
             notes.insert(0, incomplete[op])
-        if not selected and not notes and not hits:
-            notes.append(tr("select_a_punch_and_die_first"))
-        if not selected and op in panel._operation_overrides:
-            notes.insert(0, tr("pinned_tooling_check_only"))
-        if selected and op in panel._operation_overrides:
-            warning = panel._flange_die_warning(step.bend_id, selected)
-            if warning:
-                notes.append(warning)
-        # A gauge warning describes only the displayed setup, never all rejected candidates.
-        shown = selected or (previews[op][0] if op in previews else None)
+        if not selected:
+            notes.insert(0, tr("auto_tooling_failed"))
+            if op in retained:
+                notes.insert(0, tr("auto_tooling_fallback"))
+        # Gauge and shortening evidence must describe the accepted setup,
+        # not a retained manual selection or a rejected trial.
+        shown = selected
         if shown and shown.punch and (shown.match_active_bend_length or getattr(shown, "station_layout", None)):
             size = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
             if any(value > 1e-6 for value in _shortfalls(shown, size)):
                 notes.append(shortfall_warning())
-        if shown and shown.match_active_bend_length and shown.punch:
-            if any(hit.get("conditional") for hit in hits):
-                notes.append(tr("horn_hint"))
-            # Suggest a pair for manual review without changing a locked setup.
-            if op in panel._operation_overrides and any(h.get("tool") == "punch" for h in hits):
-                from ..ui.operation_tooling import horn_label, horn_option
-                suggestion = horn_option(panel, shown.punch, size)
-                if suggestion and (not shown.virtual_segments or shown.virtual_segments[0] != suggestion[2]):
-                    notes.append(tr("manual") + " · " + horn_label(suggestion[2]))
+        if any(hit.get("conditional") for hit in hits):
+            notes.append(tr("horn_hint"))
         if shown and getattr(getattr(panel, "backgauge_model", None), "cad_geometry_enabled", False) is True:
             stop = panel._backgauge_preview_position(index, shown)
             if stop and stop[1]:
                 notes.append(tr("backgauge") + " · " + stop[1])
             elif not stop or not stop[0]:
                 notes.append(tr("backgauge") + " · " + tr("stop_unavailable"))
-        checks[op] = verdict(hits, complete=bool(selected), notes=notes)
+        # Hits belong to the separate rejected-candidate viewer; never
+        # attribute them to the operator's previous actual tool.
+        checks[op] = verdict(hits if op not in retained else (), complete=bool(selected), notes=notes)
         if notes or hits:
             lines.append(op + " · " + checks[op][1].replace("\n", " · "))
     panel._operation_checks = checks
@@ -1273,7 +1329,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     panel._update_3d_preview(force=True)
     short_lines = []
     for step in steps:
-        setup = panel._operation_overrides.get(step.operation_id) or chosen.get(step.operation_id)
+        setup = chosen.get(step.operation_id)
         if setup and setup.punch and (setup.match_active_bend_length or getattr(setup, "station_layout", None)):
             size = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
             upper, lower = _shortfalls(setup, size)
@@ -1293,6 +1349,14 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     if any(s.virtual_segments for s in chosen.values()):
         lines.append(tr("suggested_segment_layout_visual_only"))
     panel.status.setText(lines[0])
+    summary = tr("auto_tooling_ok") if success else (
+        tr("auto_tooling_failed") if len(chosen) != len(steps) else lines[0])
+    panel._set_task_result("Mesh", "done" if success and not short_lines else "warning",
+                           summary, "\n".join(lines))
+    panel._mesh_task_result_identity = panel._mesh_collision_identity
+    if chosen:
+        from ..bcode.checkpoint import checkpoint
+        checkpoint(panel)
     if stock_lines and any(s.virtual_segments and not all(s.virtual_segments)
                            for s in (*chosen.values(), *(v[0] for v in previews.values()))):
         lines.extend([tr("segments"), *stock_lines])
