@@ -92,11 +92,22 @@ class PdfToolingLayout(TestCase):
                              tool_assembly=ToolAssembly(800,((200,300),),((-400,400),),()))
         data=collect_layout(setup,800,ram_width=1000)
         img,_=layout_image(C,G,data,640)
-        # Orange punch fill lies entirely to the left of the machine centre.
+        # The first segment swatch lies entirely to the left of machine zero.
         # Layout image paints at 2x; sample the interior of its punch row.
-        matches=[x for x in range(img.width()) if img.pixelColor(x,116).name()=="#f5bb69"]
+        from freecad.bendseq.ui.tool_segment_display import segment_color
+        fill="#%02x%02x%02x" % tuple(round(255*(.45+.55*c)) for c in segment_color("punch",0))
+        matches=[x for x in range(img.width()) if img.pixelColor(x,116).name()==fill]
         self.assertTrue(matches)
         self.assertLess(max(matches),2*(104+(640-104-2)/2))
+
+    def test_short_station_has_one_full_machine_axis(self):
+        from freecad.bendseq.ui.pdf_tooling_layout import _ranges,ToolLayout,Segment
+        data=ToolLayout((Segment("punch","P1",250,275),Segment("die","D1",225,300)),
+                        ((-975,-825),(225,375),(825,975)),(250,275),262.5,1965.,False,False)
+        panels=_ranges(data)
+        self.assertEqual(len(panels),1)
+        self.assertEqual(panels[0][1],(-982.5,982.5))
+        self.assertEqual(data.bend_span,(250,275))
 
     def test_native_pdf_uses_each_operations_offset_and_keeps_layout_optional(self):
         try:

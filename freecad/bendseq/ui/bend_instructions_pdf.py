@@ -1270,7 +1270,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             record.tool_codes=legend.for_operation(record)
         for group in layout_registry.groups:
             resource=f"smbs-layout-{group.code}.png"
-            image,h=layout_image(qt_core,gui,group.data,650,compact=True)
+            image,h=layout_image(qt_core,gui,group.data,650,height=120)
             diagrams.append((resource,image))
             group.image=(resource,650,h)
         if options.includes("cards"):

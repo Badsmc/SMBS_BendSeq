@@ -201,40 +201,43 @@ def _ranges(data):
     if data.ram_width > 0:
         all_spans.append((-data.ram_width/2,data.ram_width/2))
     wide=(min(0.,*(s[0] for s in all_spans)),max(0.,*(s[1] for s in all_spans)))
-    active=[data.bend_span,*((p.start,p.end) for p in data.segments if p.active)]
-    lo,hi=min(s[0] for s in active),max(s[1] for s in active)
-    pad=max(10.,(hi-lo)*.08)
-    detail=(lo-pad,hi+pad)
-    if detail[1]-detail[0] < .67*(wide[1]-wide[0]):
-        return ((tr("pdf_layout_overview"),wide),(tr("pdf_layout_detail"),detail))
-    return ((tr("pdf_layout_overview"),wide),)
+    # Use one continuous machine-X axis. A magnified secondary panel can
+    # make the same station look like two different tooling installations.
+    return ((tr("tool_layout"),wide),)
 
 
-def layout_image(core,gui,data,width=640,*,compact=False):
-    """Render a compact, print-colour overview and enlarged setup, without extra CAD work."""
-    height=100 if compact else 142
+def layout_image(core,gui,data,width=640,*,compact=False,height=None):
+    """Render one complete axial setup on a shared machine-X scale."""
+    height=height if height is not None else (100 if compact else 142)
     image=gui.QImage(width*2,height*2,gui.QImage.Format_ARGB32)
     image.fill(gui.QColor("#FFFFFF"))
     painter=gui.QPainter(image)
     painter.scale(2,2)
     painter.setRenderHint(gui.QPainter.Antialiasing,True)
     base=gui.QFont("sans-serif")
-    base.setPixelSize(11 if compact else 13)
+    base.setPixelSize(11 if compact else 12 if height<142 else 13)
     painter.setFont(base)
     ink=gui.QColor("#1F3448")
-    colors={"clamp":"#A6B4C4","punch":"#F5BB69","die":"#83CEC2"}
-    edge={"clamp":"#627387","punch":"#A25C0B","die":"#18766A"}
+    from .tool_segment_display import segment_color
+    clamp_fill,clamp_edge="#A6B4C4","#627387"
+    def active_colors(kind,index):
+        rgb=segment_color(kind,index)
+        # Match the segment swatches in the summary, but lighten the fill
+        # so length labels remain readable even for the darkest colours.
+        fill="#%02x%02x%02x" % tuple(round(255*(.45+.55*c)) for c in rgb)
+        border="#%02x%02x%02x" % tuple(round(255*c) for c in rgb)
+        return fill,border
     label_width=72 if compact else 104
     def sy(v):
         return v*height/142
     yrows={"clamp":(sy(27),sy(16)),"punch":(sy(47),sy(20)),"die":(sy(88),sy(20))}
     labels=(("clamp",tr("clamps"),32),("punch",tr("punch"),54),
-            ("axis",tr("bend"),75),("die",tr("die"),95))
+            ("axis",tr("bend")+" "+_mm(data.bend_span[1]-data.bend_span[0]),75),("die",tr("die"),95))
     panels=_ranges(data)
     gutter=8
     plot_width=(width-label_width-2-gutter*(len(panels)-1))/len(panels)
     try:
-        # Shared row labels preserve a single coordinate frame in both views.
+        # Shared row labels and a single measured coordinate frame.
         for _,label,y in labels:
             painter.setPen(ink)
             painter.drawText(core.QRectF(1,sy(y)-6,label_width-6,16),core.Qt.AlignVCenter,
@@ -265,23 +268,32 @@ def layout_image(core,gui,data,width=640,*,compact=False):
                 painter.drawRect(r)
                 return r
 
+            # Shade only the bend span to help the reader trace the same
+            # X-range through all four rows. This does not certify support.
+            bend_a,bend_b=data.bend_span
+            painter.fillRect(core.QRectF(px(bend_b),sy(22),max(.4,(bend_b-bend_a)*scale),sy(88)),
+                             gui.QColor("#E2EEFC"))
             for a,b in data.clamps:
-                r=bar(a,b,*yrows["clamp"],colors["clamp"],edge["clamp"])
+                r=bar(a,b,*yrows["clamp"],clamp_fill,clamp_edge)
                 label=_mm((a+b)/2,True)
                 if r is not None and r.width()>painter.fontMetrics().horizontalAdvance(label)+4 and a>=lo and b<=hi:
                     painter.setPen(ink)
                     painter.drawText(r,core.Qt.AlignCenter,label)
+            indices={"punch":0,"die":0}
             for p in data.segments:
-                r=bar(p.start,p.end,*yrows[p.kind],
-                      colors[p.kind] if p.active else "#DDE3EA",
-                      edge[p.kind] if p.active else "#8D99A6",virtual=data.virtual)
+                if p.active:
+                    fill,border=active_colors(p.kind,indices[p.kind])
+                    indices[p.kind]+=1
+                else:
+                    fill,border="#DDE3EA","#8D99A6"
+                r=bar(p.start,p.end,*yrows[p.kind],fill,border,virtual=data.virtual)
                 if r is None:
                     continue
                 if p.cut_side and p.cut_mm and (p.stock_mm is None or abs(p.stock_mm-p.length)<1e-6):
                     a,b=((p.start,p.start+p.cut_mm) if p.cut_side=="left" else (p.end-p.cut_mm,p.end))
-                    bar(max(a,p.start),min(b,p.end),r.y()+r.height()*.48,r.height()*.52,"#F6F8FB",edge[p.kind])
+                    bar(max(a,p.start),min(b,p.end),r.y()+r.height()*.48,r.height()*.52,"#F6F8FB",border)
                 if p.other_cut_mm:
-                    bar(max(p.start,p.end-p.other_cut_mm),p.end,r.y()+r.height()*.48,r.height()*.52,"#F6F8FB",edge[p.kind])
+                    bar(max(p.start,p.end-p.other_cut_mm),p.end,r.y()+r.height()*.48,r.height()*.52,"#F6F8FB",border)
                 label=_mm(p.length)
                 if p.active and r.width()>painter.fontMetrics().horizontalAdvance(label)+5:
                     painter.setPen(ink)
