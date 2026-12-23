@@ -573,10 +573,11 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 refresh_sequence_strip()
 
             self._open_sequence_edit_controls = open_sequence_edit_controls
+            self._apply_sequence_edit_controls = lambda: finish_sequence(cancel=False)
 
             def toggle_sequence():
                 if self._manual_selection_enabled:
-                    finish_sequence(cancel=False)
+                    self._apply_sequence_edit_controls()
                 else:
                     self.activate_manual_mode()
 

@@ -83,7 +83,7 @@ class IndependentModes(TestCase):
             self.assertEqual(start.call_count,1)
             box.warning.assert_called_once()
 
-    def run_selection(self, *, reject_second=False, abort=False):
+    def run_selection(self, *, reject_second=False, abort=False, steps=None):
         screened=[]
         def build(base,punch,die,length,*args,**kwargs):
             self.assertIsNone(base.punch)
@@ -108,7 +108,7 @@ class IndependentModes(TestCase):
             job.before_commit.side_effect=ValueError("changed/cancelled")
         with patch.object(auto,"candidate_setup",side_effect=build),              patch.object(auto,"mesh_steps",side_effect=screen),              patch("freecad.bendseq.core.kinematics2d.virtual_segments.inventory",return_value=("NO_SIDECAR","",())),              patch("freecad.bendseq.commands.collision_identity.catalogue_revision",return_value="catalogue"),              patch("freecad.bendseq.ui.mesh_preferences.mesh_defaults",return_value=(60,.001)),              patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(0.,0.)),              patch("freecad.bendseq.bcode.checkpoint.checkpoint"):
             gen=auto._run_selection(self.panel,NS(Qt=NS(PlainText=1)),NS(QMessageBox=Mock()),
-                                    "Auto",self.steps,job)
+                                    "Auto",self.steps if steps is None else steps,job)
             if abort:
                 with self.assertRaisesRegex(ValueError,"changed/cancelled"):
                     run_inline(gen)
@@ -190,3 +190,97 @@ class IndependentModes(TestCase):
         self.assertEqual(calls,[tools])
         self.assertIs(self.panel._operation_overrides["B01"],self.old)
         self.assertIs(self.panel._operation_overrides["B02"],self.old)
+
+
+    def test_auto_and_mesh_use_same_existing_noncanonical_sequence(self):
+        # A reordered or restored plan may have no explicit flat-view prefix.
+        # Neither command may require clicking all bend lines a second time.
+        from freecad.bendseq.commands.operation_scope import selected_operations
+        self.session.controller.operation_steps = list(reversed(self.steps))
+        self.session.bend_order = ("B02", "B01")
+        for prefix,expected in (((),("B02","B01")),(("B02",),("B02",)),(("B02","B01"),("B02","B01"))):
+            with self.subTest(prefix=prefix):
+                self.panel._manual_sequence_prefix = list(prefix)
+                box=Mock()
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"), \
+                     patch("freecad.bendseq.commands.screen_job.start_screen_job") as start, \
+                     patch.object(auto,"_run_selection") as search:
+                    auto.run(self.panel,None,NS(QMessageBox=box))
+                    start.assert_called_once()
+                    self.assertEqual(start.call_args.args[4],len(expected))
+                    start.call_args.args[5](Mock())
+                    self.assertEqual(tuple(s.operation_id for s in search.call_args.args[4]),expected)
+                    box.warning.assert_not_called()
+                calls=[]
+                def screen(session,cycle,operations,**kwargs):
+                    calls.append(operations)
+                    yield None
+                with patch("freecad.bendseq.bcode.workspace.assignments",return_value=self.panel._operation_overrides), \
+                     patch("freecad.bendseq.commands.collision_identity.verify_source"), \
+                     patch("freecad.bendseq.ui.mesh_preferences.mesh_defaults",return_value=(60,.001)), \
+                     patch("freecad.bendseq.core.kinematics2d.mesh_sequence_screen.mesh_steps",side_effect=screen), \
+                     patch.object(self.panel,"_current_mesh_evidence",return_value=False):
+                    gen=self.panel._mesh_check_steps(Mock())
+                    next(gen)
+                    gen.close()
+                self.assertEqual(calls,[expected])
+                self.assertEqual(tuple(self.panel._manual_sequence_prefix),prefix)
+                self.assertEqual(self.session.bend_order,("B02","B01"))
+                self.assertEqual(tuple(s.operation_id for s in selected_operations(self.session,prefix)),expected)
+
+    def test_partial_auto_keeps_unsearched_assignments_and_no_false_all_clear(self):
+        # The second row is an earlier automatic assignment rather than a pin.
+        other=replace(self.old)
+        self.panel._operation_overrides={"B01":self.old}
+        self.panel._auto_plan=("stable",{"B02":other},{"B02":other})
+        self.panel._manual_sequence_prefix=["B01"]
+        screened=self.run_selection(steps=self.steps[:1])
+        self.assertEqual({op for op,_ in screened},{"B01"})
+        self.assertIs(self.panel._operation_tools()["B02"],other)
+        self.assertIs(self.panel._operation_tools(playback=True)["B02"],other)
+        self.assertEqual(tuple(self.panel._operation_checks),("B01",))
+        self.assertEqual(self.panel._set_task_result.call_args.args[1],"warning")
+        self.assertIn("1",self.panel._set_task_result.call_args.args[2])
+        self.assertIn("2",self.panel._set_task_result.call_args.args[2])
+        self.assertEqual(self.panel._manual_sequence_prefix,["B01"])
+
+    def test_staged_order_authoritative_and_stale_prefix_rejected(self):
+        from freecad.bendseq.commands.operation_scope import selected_operations
+        self.session.controller.operation_steps=[NS(operation_id="B01.1",bend_id="B01"),
+                                                 NS(operation_id="B02",bend_id="B02"),
+                                                 NS(operation_id="B01.2",bend_id="B01")]
+        self.session.controller.has_stages=True
+        self.assertEqual([s.operation_id for s in selected_operations(self.session,("B02",))],
+                         ["B01.1","B02","B01.2"])
+        self.session.controller.has_stages=False
+        self.session.controller.operation_steps=self.steps
+        self.panel._manual_sequence_prefix=["B02"]
+        box=Mock()
+        with patch("freecad.bendseq.commands.collision_identity.verify_source"), \
+             patch("freecad.bendseq.commands.screen_job.start_screen_job") as start:
+            auto.run(self.panel,None,NS(QMessageBox=box))
+            start.assert_not_called()
+            box.warning.assert_called_once()
+        with self.assertRaises(ValueError):
+            selected_operations(self.session,("B02",))
+
+    def test_nonempty_sequence_draft_committed_without_reselection(self):
+        self.panel._manual_selection_enabled=True
+        self.panel._manual_sequence_prefix=["B01"]
+        def apply():
+            self.panel._manual_selection_enabled=False
+        self.panel._apply_sequence_edit_controls=Mock(side_effect=apply)
+        box=Mock()
+        with patch("freecad.bendseq.commands.collision_identity.verify_source"), \
+             patch("freecad.bendseq.commands.screen_job.start_screen_job") as start:
+            auto.run(self.panel,None,NS(QMessageBox=box))
+            self.panel._apply_sequence_edit_controls.assert_called_once()
+            self.assertEqual(start.call_args.args[4],1)
+            box.warning.assert_not_called()
+            self.assertEqual(self.panel._manual_sequence_prefix,["B01"])
+            self.panel._manual_selection_enabled=True
+            self.panel._manual_sequence_prefix=[]
+            auto.run(self.panel,None,NS(QMessageBox=box))
+            self.assertEqual(start.call_count,1)
+            self.panel._apply_sequence_edit_controls.assert_called_once()
+            box.warning.assert_called_once()

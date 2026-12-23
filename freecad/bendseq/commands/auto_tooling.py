@@ -1144,6 +1144,11 @@ def commit_independent_selection(panel, cycle, steps, chosen, previews, orientat
     """
     previous = dict(getattr(panel, "_station_tools", panel._operation_tools)())
     operations = {step.operation_id for step in steps}
+    old_plan = getattr(panel, "_auto_plan", None)
+    # The earlier auto plan may include operations outside this search. Keep
+    # their actual assignments; never accidentally erase them on a prefix run.
+    preserved = ({op: setup for op, setup in old_plan[1].items() if op not in operations}
+                 if old_plan is not None and old_plan[0] == panel._tool_plan_key() else {})
     previous = {op:setup for op,setup in previous.items() if op in operations}
     for step in steps:
         if step.operation_id not in previous and _has_pair(panel.tooling_setup):
@@ -1158,7 +1163,7 @@ def commit_independent_selection(panel, cycle, steps, chosen, previews, orientat
         manual.pop(op, None)
     # Previous explicit unavailable rows stay unavailable; absent rows are
     # represented by an empty setup rather than an implicit new tool.
-    plan = operation_plan(steps, {**previous, **chosen}, independent_search_base(panel.tooling_setup))
+    plan = {**preserved, **operation_plan(steps, {**previous, **chosen}, independent_search_base(panel.tooling_setup))}
     playback = playback_plan(plan, {op:v for op,v in previews.items()
                                     if op not in retained and op not in manual})
     for op in manual:
@@ -1185,24 +1190,23 @@ def commit_independent_selection(panel, cycle, steps, chosen, previews, orientat
 
 
 def run(panel, QtCore, QtWidgets):
-    if panel._task_progress_busy or panel.timer.isActive():
+    if panel.session is None or panel._task_progress_busy or panel.timer.isActive():
         return
     box = QtWidgets.QMessageBox
     title = tr("auto_tooling")
-    steps = panel.session.controller.operation_steps
-    prefix = tuple(panel._manual_sequence_prefix)
-    if not steps or (not panel.session.controller.has_stages and prefix != tuple(panel.session.bend_order)):
-        box.warning(panel, title, tr("auto_tooling_order"))
-        return
     # Current manual bindings can be unavailable or stale. That is precisely
     # when a fresh library search is useful; do not validate them as search
     # prerequisites. The source part and all candidate stock are still checked.
     from .collision_identity import verify_source
+    from .operation_scope import prepare_operations
     try:
         verify_source(panel)
+        steps = prepare_operations(panel)
     except (ValueError, OSError) as exc:
         box.warning(panel, title, tr_message(exc))
         return
+    debug_event("AUTO_TOOLING_SCOPE", operations=[s.operation_id for s in steps],
+                total=len(panel.session.controller.operation_steps))
     from .screen_job import start_screen_job
     start_screen_job(panel, QtCore, QtWidgets, title, len(steps),
                      lambda job: _run_selection(panel, QtCore, QtWidgets, title, steps, job))
@@ -1335,9 +1339,14 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
             upper, lower = _shortfalls(setup, size)
             if upper or lower:
                 short_lines.append(f"{step.operation_id} · {tr('punch')} −{upper:g} mm / {tr('die')} −{lower:g} mm")
+    from .operation_scope import scope_notice
+    scope = scope_notice(panel.session, steps)
     success = not lines
     if success:
-        lines.append(tr("auto_tooling_ok"))
+        lines.append(tr("no_collisions_found_at_the_checked_positions" if scope else "auto_tooling_ok"))
+    if scope:
+        lines.append(scope)
+    lines.insert(1, tr("sequence") + ": " + " → ".join(step.operation_id for step in steps))
 
     if len(steps) > 1 and len(chosen) == len(steps) and metrics:
         lines.append(f"{tr('punch')} / {tr('die')} · {tr('change').strip()} ×{metrics['tool_changes']}"
@@ -1349,9 +1358,12 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     if any(s.virtual_segments for s in chosen.values()):
         lines.append(tr("suggested_segment_layout_visual_only"))
     panel.status.setText(lines[0])
-    summary = tr("auto_tooling_ok") if success else (
+    summary = tr("no_collisions_found_at_the_checked_positions" if scope else "auto_tooling_ok") if success else (
         tr("auto_tooling_failed") if len(chosen) != len(steps) else lines[0])
-    panel._set_task_result("Mesh", "done" if success and not short_lines else "warning",
+    if scope:
+        summary += " · " + scope
+        panel.status.setText(summary)
+    panel._set_task_result("Mesh", "done" if success and not short_lines and not scope else "warning",
                            summary, "\n".join(lines))
     panel._mesh_task_result_identity = panel._mesh_collision_identity
     if chosen:
@@ -1375,7 +1387,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     view = None
     dialog = box(panel)
     dialog.setWindowTitle(title)
-    dialog.setIcon(box.Information if success and not short_lines else box.Warning)
+    dialog.setIcon(box.Information if success and not short_lines and not scope else box.Warning)
     dialog.setStandardButtons(box.Ok)
     if previews:
         lines.append("\n" + tr("mesh_collisions") + " · " + tr("rejected"))

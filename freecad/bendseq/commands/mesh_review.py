@@ -280,13 +280,21 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             if getattr(self, "_mesh_collision_identity", None) is not None and not self._current_mesh_evidence(content=True):
                 self._invalidate_mesh_evidence()
             from .screen_job import start_screen_job
+            from .operation_scope import prepare_operations
+            from .collision_identity import verify_source
+            try:
+                verify_source(self)
+                operations = prepare_operations(self)
+            except (ValueError, OSError) as exc:
+                self.status.setText(tr_message(exc))
+                return
             if self._native_task_panel is None:
                 show_workspace_controls(self, tab=1)
             notice = draft_notice(self)
             title = tr("collision_check")
             if notice:
                 title += " · " + tr("applied_layout") + " · " + notice
-            start_screen_job(self, QtCore, QtWidgets, title, len(self.session.controller.operation_steps),
+            start_screen_job(self, QtCore, QtWidgets, title, len(operations),
                              self._mesh_check_steps)
 
         def _mesh_check_steps(self, job):
@@ -296,10 +304,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             verify_source(self)
             tools = assignments(self, verify=True)
             cycle = self._ensure_press_cycle_controller()
-            operations = self.session.controller.operation_steps
-            prefix = tuple(self._manual_sequence_prefix)
-            if prefix and not self.session.controller.has_stages:
-                operations = operations[:len(prefix)]
+            from .operation_scope import selected_operations, scope_notice
+            operations = selected_operations(self.session, self._manual_sequence_prefix)
+            if not operations:
+                raise ValueError(tr("there_are_no_bends_to_simulate"))
 
             def progress(index, count, operation):
                 self.status.setText(f"{tr('collision_check')}: {index + 1}/{count} · {operation}")
@@ -317,6 +325,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             notice = draft_notice(self)
             from ..core.kinematics2d.developer_debug_log import is_debug_log_enabled
             if is_debug_log_enabled():
+                _desktop_debug_event("MESH_SCOPE", operations=[s.operation_id for s in operations],
+                                     total=len(self.session.controller.operation_steps))
                 _desktop_debug_event("MESH_STATIONS", operations=[s.operation_id for s in operations],
                     stations={s.operation_id: tools[s.operation_id].station_layout.layout.to_dict()
                               for s in operations if getattr(tools.get(s.operation_id),"station_layout",None)})
@@ -400,6 +410,11 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 details += "\n" + ", ".join(short_stations) + " · " + tr("shortfall_warning")
             if notice:
                 details += "\n" + tr("applied_layout") + " · " + notice
+                if state == "done":
+                    state = "warning"
+            scope = scope_notice(self.session, operations)
+            if scope:
+                details += "\n" + scope
                 if state == "done":
                     state = "warning"
             if report["pending"]:
