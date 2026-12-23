@@ -1,6 +1,7 @@
 """PDF-only appearance options; no mutation of the live machine or collision results."""
 from dataclasses import dataclass, field
 from math import isfinite
+from .pdf_appearance import DEFAULT_TEXT, DEFAULT_ACCENT, FONT_FAMILIES, valid_ink
 
 LAYERS = ("part", "punch", "die", "frame", "clamps", "gauge", "collision")
 DEFAULT_TRANSPARENCY = dict(part=0, punch=0, die=0, frame=65, clamps=0, gauge=0, collision=30)
@@ -25,6 +26,11 @@ class PdfOptions:
     landscape: bool = False
     group_collisions: bool = True
     right_view: str = "3d"
+    text_scale: int = 100
+    font_family: str = "sans-serif"
+    text_color: str = DEFAULT_TEXT
+    accent_color: str = DEFAULT_ACCENT
+    monochrome: bool = False
 
     def __post_init__(self):
         for mapping, keys, predicate in (
@@ -36,9 +42,13 @@ class PdfOptions:
                 raise ValueError("Invalid PDF display settings")
         if type(self.positions_per_page) is not int or not 1 <= self.positions_per_page <= 10:
             raise ValueError("Invalid operations per page")
+        if type(self.text_scale) is not int or not 85 <= self.text_scale <= 140:
+            raise ValueError("Invalid PDF text scale")
+        if self.font_family not in FONT_FAMILIES or not valid_ink(self.text_color) or not valid_ink(self.accent_color):
+            raise ValueError("Invalid PDF typography or print colour")
         if self.right_view not in ("3d", "section"):
             raise ValueError("Invalid PDF right image mode")
-        for key in ("large_first", "punch_segments", "die_segments", "fit_machine", "landscape", "group_collisions"):
+        for key in ("large_first", "punch_segments", "die_segments", "fit_machine", "landscape", "group_collisions", "monochrome"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError("Invalid PDF layout flag")
 
@@ -58,7 +68,17 @@ class PdfOptions:
         content.pop("calculated_flange", None)
         content.setdefault("folded_edge_length", DEFAULT_CONTENT["folded_edge_length"])
         content.setdefault("tool_layout", DEFAULT_CONTENT["tool_layout"])
-        options = cls(**dict(data, content=content))
+        data=dict(data,content=content)
+        defaults=cls()
+        for key,valid in (
+            ("text_scale",lambda v:type(v) is int and 85<=v<=140),
+            ("font_family",lambda v:v in FONT_FAMILIES),
+            ("text_color",valid_ink),("accent_color",valid_ink),
+            ("monochrome",lambda v:type(v) is bool),
+        ):
+            if key in data and not valid(data[key]):
+                data[key]=getattr(defaults,key)
+        options = cls(**data)
         if (old_table or overview) and not options.has_content():
             # A saved table-only preset should still produce a useful document.
             content["reference"] = True

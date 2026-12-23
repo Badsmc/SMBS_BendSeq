@@ -1,6 +1,7 @@
 """FreeCAD PDF preferences and a compact destination task."""
 from dataclasses import asdict, replace
 from pathlib import Path
+from html import escape
 import json
 from time import perf_counter
 from traceback import format_exc
@@ -11,11 +12,13 @@ from freecad.bendseq.core.kinematics2d.developer_debug_log import debug_event
 from freecad.bendseq.ui.native_preferences import NativePreferences
 from freecad.bendseq.ui.localization import tr, tr_message
 from freecad.bendseq.ui.pdf_export_options import PdfOptions, LAYERS
+from .pdf_appearance import PDF_STYLE, DEFAULT_TEXT, DEFAULT_ACCENT, valid_ink, css_for, html_for, font_pixels
 
 
 def pdf_options(prefs):
     try:
-        current = prefs.value("pdf/options_v5", "", type=str)
+        current = (prefs.value("pdf/options_v6", "", type=str)
+                   or prefs.value("pdf/options_v5", "", type=str))
         previous = prefs.value("pdf/options_v4", "", type=str)
         stored = (current or previous or prefs.value("pdf/options_v3", "", type=str)
                   or prefs.value("pdf/options_v2", "", type=str))
@@ -37,7 +40,7 @@ def pdf_options(prefs):
 
 def build_pdf_preferences():
     from ..commands.workspace_runtime import _qt
-    core, _, qt = _qt()
+    core, gui, qt = _qt()
     prefs = NativePreferences(core)
     page = qt.QWidget()
     page.setWindowTitle("PDF")
@@ -53,7 +56,8 @@ def build_pdf_preferences():
     def tab(key):
         title = tr(key)
         body, column = scroll_page(qt, title)
-        index = tabs.addTab(body, "3D" if key == "pdf_scene_layers" else title)
+        short = {"pdf_scene_layers":"3D", "pdf_document_content":tr("pdf_tab_content")}.get(key,title)
+        index = tabs.addTab(body, short)
         tabs.setTabToolTip(index, title)
         return column
 
@@ -76,8 +80,60 @@ def build_pdf_preferences():
         details_form.addRow(content[key])
     document.addStretch()
 
-    paper = tab("page_layout")
-    _, form = group(qt, paper, "A4")
+    appearance = tab("pdf_appearance")
+    _, print_form = group(qt, appearance, tr("pdf_appearance"))
+    text_scale = qt.QSpinBox()
+    text_scale.setObjectName("pdf_text_scale")
+    text_scale.setRange(85, 140)
+    text_scale.setSingleStep(5)
+    text_scale.setValue(100)
+    text_scale.setSuffix(" %")
+    row(qt, print_form, "pdf_text_scale", text_scale)
+    font_family = qt.QComboBox()
+    font_family.setObjectName("pdf_font_family")
+    for key, family in (("pdf_font_sans","sans-serif"),("pdf_font_serif","serif"),("pdf_font_mono","monospace")):
+        font_family.addItem(tr(key),family)
+    row(qt, print_form, "pdf_font_family", font_family)
+    def color_button(key, initial):
+        button=style_action(qt.QPushButton())
+        button.setObjectName(key)
+        def set_color(value):
+            button.setProperty("pdfInk",value)
+            chip=gui.QPixmap(20,16)
+            chip.fill(gui.QColor(value))
+            button.setIcon(gui.QIcon(chip))
+            button.setText(value.upper())
+        def choose():
+            chosen=qt.QColorDialog.getColor(gui.QColor(button.property("pdfInk")),page,tr(key))
+            if not chosen.isValid():
+                return
+            value=chosen.name()
+            if not valid_ink(value):
+                qt.QMessageBox.warning(page,tr(key),tr("pdf_ink_contrast"))
+                return
+            set_color(value)
+            update_preview()
+        set_color(initial)
+        button.clicked.connect(choose)
+        row(qt, print_form, key, button)
+        return button,set_color
+    text_color,set_text_color=color_button("pdf_text_color",DEFAULT_TEXT)
+    accent_color,set_accent_color=color_button("pdf_accent_color",DEFAULT_ACCENT)
+    monochrome=check(qt,"pdf_monochrome")
+    monochrome.setObjectName("pdf_monochrome")
+    print_form.addRow(monochrome)
+    print_form.addRow(note(qt,"pdf_appearance_hint"))
+    _, preview_form = group(qt, appearance, tr("pdf_appearance_preview"))
+    preview=qt.QTextBrowser()
+    preview.setObjectName("pdf_print_preview")
+    preview.setMinimumHeight(155)
+    preview.setMaximumHeight(210)
+    preview.setOpenLinks(False)
+    preview.setStyleSheet("QTextBrowser { background: white; color: #192633; border: 1px solid #c8d3df; }")
+    preview_form.addRow(preview)
+
+    paper = appearance
+    _, form = group(qt, paper, tr("page_layout") + " · A4")
     landscape = check(qt, "pdf_landscape")
     form.addRow(landscape)
     count = qt.QSpinBox()
@@ -128,9 +184,33 @@ def build_pdf_preferences():
             positions_per_page=count.value(),large_first=large.isChecked(),
             punch_segments=punch_segments.isChecked(),die_segments=die_segments.isChecked(),
             fit_machine=fit.isChecked(),landscape=landscape.isChecked(),group_collisions=grouped.isChecked(),
-            right_view=right_view.currentData())
+            right_view=right_view.currentData(),text_scale=text_scale.value(),
+            font_family=font_family.currentData(),text_color=text_color.property("pdfInk"),
+            accent_color=accent_color.property("pdfInk"),monochrome=monochrome.isChecked())
+
+    def update_preview(*_):
+        options=values()
+        text_color.setEnabled(not options.monochrome)
+        accent_color.setEnabled(not options.monochrome)
+        doc=preview.document()
+        font=gui.QFont(options.font_family)
+        font.setPixelSize(font_pixels(13,options))
+        doc.setDefaultFont(font)
+        doc.setDefaultStyleSheet(css_for(PDF_STYLE,options))
+        sample=(f'<h2>{escape(tr("bend_instructions"))} · B01</h2>'
+                f'<p><b style="font-size:15px;color:#105fb7">S = 20.00 {escape(tr("unit_mm"))}</b> · '
+                f'<b style="font-size:15px">L = 21.35 {escape(tr("unit_mm"))}</b></p>'
+                f'<p>{escape(tr("pdf_stop_distance"))} · {escape(tr("pdf_outside"))}</p>'
+                f'<table width="100%" bgcolor="#fff2d6" cellpadding="3"><tr><td style="color:#804500">'
+                f'<b>{escape(tr("pdf_contact_unconfirmed"))}</b></td></tr></table>')
+        preview.setHtml(html_for(sample,options))
 
     def load(options):
+        text_scale.setValue(options.text_scale)
+        font_family.setCurrentIndex(font_family.findData(options.font_family))
+        set_text_color(options.text_color)
+        set_accent_color(options.accent_color)
+        monochrome.setChecked(options.monochrome)
         right_view.setCurrentIndex(right_view.findData(options.right_view))
         count.setValue(options.positions_per_page)
         large.setChecked(options.large_first)
@@ -145,6 +225,7 @@ def build_pdf_preferences():
             alpha[k].setEnabled(w.isChecked())
         for k,w in content.items():
             w.setChecked(options.content[k])
+        update_preview()
 
     def update_controls(*_):
         options = values()
@@ -190,6 +271,9 @@ def build_pdf_preferences():
         update_controls()
     # activated is user-driven: loading stored options must not override them.
     right_view.activated.connect(right_view_selected)
+    text_scale.valueChanged.connect(update_preview)
+    font_family.currentIndexChanged.connect(update_preview)
+    monochrome.toggled.connect(update_preview)
 
     def load_settings():
         load(pdf_options(prefs))
@@ -202,7 +286,7 @@ def build_pdf_preferences():
             qt.QMessageBox.warning(page, "PDF", tr("pdf_select_section"))
             load_settings()
             return
-        prefs.setValue("pdf/options_v5", json.dumps(asdict(options)))
+        prefs.setValue("pdf/options_v6", json.dumps(asdict(options)))
 
     theme_surface(page)
     return page, load_settings, save_settings

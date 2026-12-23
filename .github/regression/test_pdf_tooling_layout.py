@@ -165,6 +165,36 @@ class PdfToolingLayout(TestCase):
                                 if line.startswith("Pages:"))
                 self.assertEqual(count(legacy),4)
                 self.assertEqual(count(outfile),3)
+                large=Path(root)/"large.pdf"
+                mono=Path(root)/"mono.pdf"
+                with patch("freecad.bendseq.ui.localization.interface_language",return_value="ru"):
+                    export_bend_instructions_pdf(panel,str(large),C,G,rows,
+                        options=PdfOptions(text_scale=130,text_color="#003366",accent_color="#225522"))
+                    export_bend_instructions_pdf(panel,str(mono),C,G,rows,
+                        options=PdfOptions(text_scale=115,monochrome=True))
+                if shutil.which("pdftotext"):
+                    from xml.etree import ElementTree as ET
+                    def max_word_height(path):
+                        xml=ET.fromstring(subprocess.check_output(["pdftotext","-bbox",str(path),"-"]))
+                        return max(float(w.attrib["yMax"])-float(w.attrib["yMin"])
+                                   for w in xml.iter() if w.tag.endswith("word") and w.text=="190.00")
+                    self.assertGreater(max_word_height(large),max_word_height(outfile)*1.15)
+                    for path in (large,mono):
+                        content=subprocess.check_output(["pdftotext","-layout",str(path),"-"]).decode()
+                        for op in session.controller.operation_steps:
+                            self.assertIn(op.operation_id,content)
+                        for value in ("190.00","21.35","X₀ = -50","X₀ = +150"):
+                            self.assertIn(value,content)
+                if shutil.which("pdftohtml"):
+                    raw=subprocess.check_output(["pdftohtml","-xml","-i","-stdout",str(large)],stderr=subprocess.DEVNULL).decode()
+                    self.assertIn('color="#003366"',raw)
+                    self.assertIn('color="#225522"',raw)
+                    raw=subprocess.check_output(["pdftohtml","-xml","-i","-stdout",str(mono)],stderr=subprocess.DEVNULL).decode()
+                    import re
+                    for rgb in re.findall(r'color="#([0-9a-fA-F]{6})"',raw):
+                        self.assertEqual(rgb[:2],rgb[2:4])
+                        self.assertEqual(rgb[2:4],rgb[4:])
+
             self.assertFalse(any(session.fold_state.angles.values()))
             if shutil.which("pdftotext"):
                 text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()

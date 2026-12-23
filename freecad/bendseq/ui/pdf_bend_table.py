@@ -33,9 +33,9 @@ def bend_colors(operations):
     return colors
 
 
-def reference_columns(count, landscape):
+def reference_columns(count, landscape, text_scale=100):
     """Fill the current strip before starting another on the same sheet."""
-    return min(count, 20 if landscape else 15)
+    return min(count, max(1,int((20 if landscape else 15)*min(1.,100/text_scale))))
 
 
 def reference_width(columns, landscape):
@@ -166,7 +166,7 @@ def bend_tables(session, drawing, operations, gauges, manual, assigned, diagrams
         zone = getattr(session.fold_state.bends[operations[0].bend_id], "bend_zone", None)
         thickness = getattr(zone, "thickness_mm", None)
     metal = f"{thickness:.2f} {tr('unit_mm')}" if thickness and isfinite(thickness) and thickness > 0 else "—"
-    capacity = reference_columns(len(operations), options.landscape)
+    capacity = reference_columns(len(operations), options.landscape, options.text_scale)
     text_width = reference_width(capacity, options.landscape)
     label_pct = min(26, 15000/text_width)
     cell_pct = (100-label_pct)/capacity

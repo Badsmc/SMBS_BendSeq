@@ -4,6 +4,7 @@ from dataclasses import replace
 from html import escape
 from .operator_view import project as _project, depth
 from .pdf_surfaces import flat_surfaces
+from .pdf_appearance import PDF_STYLE as _PDF_STYLE, css_for, html_for, ink, image_for, font_pixels, page_bands
 from math import dist
 from functools import lru_cache
 from time import perf_counter
@@ -403,14 +404,7 @@ def _flat_html(session, operations, core, gui, diagrams):
             f'<p><img width="650" height="{image.height()*650/image.width():.0f}" src="smbs-flat.png"></p>')
 
 
-_PDF_STYLE = """
-body, td, th { font-family: sans-serif; font-size: 13px; color: #192633; }
-h1 { font-size: 25px; margin: 0 0 7px 0; }
-h2 { font-size: 17px; margin: 6px 0 2px 0; color: #155da5; }
-p { margin: 2px 0; }
-.muted { color: #485e72; font-size: 12px; }
-th { background-color: #e5eef9; color: #174e82; }
-"""
+
 
 
 def _notice(message, *, confirmed=False):
@@ -814,27 +808,34 @@ def _collision_layout(cards, width, height, document):
         start += count
 
 
-def _draw_sheet(painter, document, sheet, part, number, total, width, height, core, gui):
+def _draw_sheet(painter, document, sheet, part, number, total, width, height, core, gui, options=None):
+    options=options or PdfOptions()
+    header,_ = page_bands(options)
     painter.save()
     try:
-        font = gui.QFont("sans-serif")
-        font.setPixelSize(17)
+        font = gui.QFont(options.font_family)
+        font.setPixelSize(font_pixels(13,options))
         font.setBold(True)
         painter.setFont(font)
-        painter.setPen(gui.QColor("#172638"))
-        painter.drawText(4, 20, painter.fontMetrics().elidedText(part, core.Qt.ElideMiddle, width-160))
-        font.setPixelSize(13)
+        brand_width = painter.fontMetrics().horizontalAdvance("PressBrakeSim") + 12
+        baseline = font_pixels(20,options)
+        font.setPixelSize(font_pixels(17,options))
         painter.setFont(font)
-        painter.setPen(gui.QColor("#105fb7"))
-        painter.drawText(width-134, 20, "PressBrakeSim")
-        painter.setPen(gui.QColor("#ced9e5"))
-        painter.drawLine(4, 30, width-4, 30)
-        painter.drawLine(4, height+42, width-4, height+42)
-        painter.setPen(gui.QColor("#485e72"))
-        painter.drawText(4, height+60, tr("bend_instructions"))
+        painter.setPen(gui.QColor(ink("#172638",options)))
+        painter.drawText(4, baseline, painter.fontMetrics().elidedText(part, core.Qt.ElideMiddle, max(1,width-brand_width-20)))
+        font.setPixelSize(font_pixels(13,options))
+        painter.setFont(font)
+        painter.setPen(gui.QColor(ink("#105fb7",options)))
+        painter.drawText(width-brand_width, baseline, "PressBrakeSim")
+        painter.setPen(gui.QColor(ink("#ced9e5",options)))
+        painter.drawLine(4, header-font_pixels(6,options), width-4, header-font_pixels(6,options))
+        painter.drawLine(4, height+header+font_pixels(6,options), width-4, height+header+font_pixels(6,options))
+        painter.setPen(gui.QColor(ink("#485e72",options)))
+        bottom = height+header+font_pixels(24,options)
+        painter.drawText(4, bottom, tr("bend_instructions"))
         footer = f"{tr('pdf_page')} {number} / {total}"
-        painter.drawText(width-painter.fontMetrics().boundingRect(footer).width()-6, height+60, footer)
-        painter.translate(0, 36)
+        painter.drawText(width-painter.fontMetrics().boundingRect(footer).width()-6, bottom, footer)
+        painter.translate(0, header)
         for html, (x, y, w, h), text_width in sheet:
             document.setTextWidth(text_width)
             document.setHtml("<html><body>" + html + "</body></html>")
@@ -882,7 +883,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     orientations = workspace._effective_operation_orientation_map()
     state = FoldState(session.graph, session.fixed_panel)
     document = gui.QTextDocument()
-    document.setDefaultStyleSheet(_PDF_STYLE)
+    document.setDefaultStyleSheet(css_for(_PDF_STYLE,options))
+    font=gui.QFont(options.font_family)
+    font.setPixelSize(font_pixels(13,options))
+    document.setDefaultFont(font)
     text_options = document.defaultTextOption()
     text_options.setWrapMode(gui.QTextOption.WrapAtWordBoundaryOrAnywhere)
     document.setDefaultTextOption(text_options)
@@ -969,7 +973,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         gui.QPageSize(gui.QPageSize.A4), gui.QPageLayout.Landscape if options.landscape else gui.QPageLayout.Portrait,
         qt_core.QMarginsF(*((9, 9, 9, 9) if dense else (12, 12, 12, 12))), gui.QPageLayout.Millimeter)
     available = layout.paintRectPixels(96)
-    available_width, available_height = available.width(), available.height() - 66
+    available_width, available_height = available.width(), available.height() - sum(page_bands(options))
     pages = []
     diagrams = []
     from freecad.bendseq.core.kinematics2d.collision_groups import representative_hit
@@ -1234,7 +1238,14 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         gauge_pages = []
     document.setHtml("<html><body></body></html>")
     for name, image in diagrams:
-        document.addResource(gui.QTextDocument.ImageResource, qt_core.QUrl(name), image)
+        document.addResource(gui.QTextDocument.ImageResource, qt_core.QUrl(name), image_for(image, gui, options))
+    # All rich text is styled before measuring, so larger type triggers the
+    # adaptive page pack rather than overflow or silently losing warning rows.
+    pages=[(html_for(html,options),slot,tw) for html,slot,tw in pages]
+    collision_pages=[html_for(html,options) for html in collision_pages]
+    reference=[html_for(html,options) for html in reference]
+    gauge_pages=[html_for(html,options) for html in gauge_pages]
+    flat=html_for(flat,options)
     mark("overview_and_resources")
     destination = Path(path).absolute()
     with TemporaryDirectory(dir=destination.parent) as tmp:
@@ -1246,22 +1257,37 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         full = (0, 0, available_width, available_height)
         sheets = []
         if reference:
-            cols = reference_columns(len(operations), options.landscape)
+            cols = reference_columns(len(operations), options.landscape, options.text_scale)
             text_width = reference_width(cols, options.landscape)
             table = "".join(reference)
+            combined = None
             if flat and len(reference) == 1 and (not options.landscape or cols <= 4):
                 if options.landscape:
                     split = available_width * .43
-                    sheets.append([(flat, (0, 0, split, available_height), 670),
-                                   (table, (split, 0, available_width-split, available_height), text_width)])
+                    combined = [(flat, (0, 0, split, available_height), 670),
+                                (table, (split, 0, available_width-split, available_height), text_width)]
                 else:
                     half = available_height / 2
-                    sheets.append([(flat, (0, 0, available_width, half), 670),
-                                   (table, (0, half, available_width, half), text_width)])
+                    combined = [(flat, (0, 0, available_width, half), 670),
+                                (table, (0, half, available_width, half), text_width)]
+                if options.text_scale > 100:
+                    # Do not shrink larger requested type back to tiny text,
+                    # but keep the compact overview if the enlarged table fits.
+                    _, (_,_,w,h), tw = combined[1]
+                    document.setTextWidth(tw)
+                    document.setHtml("<html><body>"+table+"</body></html>")
+                    size=document.size()
+                    if min((w-10)/max(1,size.width()),(h-10)/max(1,size.height())) < .9:
+                        combined=None
+            if combined:
+                sheets.append(combined)
             else:
                 if flat:
                     sheets.append([(flat, full, 670)])
-                sheets.append([(table, full, text_width)])
+                if options.text_scale > 100:
+                    sheets.extend([(html,full,text_width)] for html in reference)
+                else:
+                    sheets.append([(table, full, text_width)])
         elif flat:
             sheets.append([(flat, full, 670)])
         sheets.extend([(html, full, 670)] for html in gauge_pages)
@@ -1270,7 +1296,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if include_flange:
                 page_note += ' · ' + escape(tr("pdf_flange_note"))
             page_note += '</p>'
-            sheets.extend(_dense_card_layout(pages, available_width, available_height, document, positions_per_page, page_note))
+            sheets.extend(_dense_card_layout(pages, available_width, available_height, document, positions_per_page, html_for(page_note,options)))
         else:
             sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
         if (positions_per_page == 2 or dense) and not options.landscape and options.group_collisions:
@@ -1285,7 +1311,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 if number > 1 and not writer.newPage():
                     raise OSError(tr("could_not_save_the_pdf"))
                 _draw_sheet(painter, document, sheet, session.part_label, number, len(sheets),
-                            available_width, available_height, qt_core, gui)
+                            available_width, available_height, qt_core, gui, options)
         finally:
             painter.end()
         del writer
