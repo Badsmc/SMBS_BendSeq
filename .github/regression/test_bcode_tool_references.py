@@ -106,6 +106,21 @@ class References(TestCase):
         panel.tooling_setup = replace(panel.tooling_setup, punch=fresh)
         self.assertNotEqual(generate(panel).tool_refs["punch"]["P"], original.tool_refs["punch"]["P"])
 
+    def test_generated_toolless_program_does_not_inherit_current_pair(self):
+        panel = self.panel
+        bound = generate(panel)
+        empty = replace(bound, operations=tuple(replace(op, punch="", die="", pinned=False)
+                                               for op in bound.operations), tool_refs={})
+        original = dict(order=dict(bend_ids=["B01","B02"], manual_prefix=[]),
+                        simulation={}, tooling={}, bcode=dumps(empty))
+        rows = project(original, panel.session)["tooling"]["operations"]
+        self.assertEqual(set(rows), {"B01", "B02"})
+        self.assertTrue(all(row["punch"] is None and row["die"] is None for row in rows.values()))
+        apply(panel, empty)
+        retained = panel._on_staged_plan_changed.call_args.kwargs["retained_tools"]
+        self.assertEqual(set(retained), set(rows))
+        self.assertTrue(all(x.punch is None and x.die is None for x in retained.values()))
+
     def test_path_timing_and_mount_independent_stock_sensitive(self):
         source = self.folder / "P.FCStd"
         source.write_bytes(b"cad")

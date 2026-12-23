@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Расчётное",
   "pdf_contact_unconfirmed": "Контакт с упором не подтверждён. Проверьте положение пальцев и доступный ход.",
   "stock_for_length_missing": "Нет подходящего набора сегментов на {length:g} мм",
-  "single_clamp_preview": "Только для симуляции. Один зажим, по настройкам требуется минимум {count}."
+  "single_clamp_preview": "Только для симуляции. Один зажим, по настройкам требуется минимум {count}.",
+  "bcode_tool_fingerprint_unsupported": "Для выбранного инструмента невозможно вычислить контрольную сумму",
+  "bcode_tool_fingerprint_failure": "Не удалось вычислить контрольную сумму файла оснастки: {asset}",
+  "bcode_tool_missing_modified": "Профиль отсутствует или изменён: {tool}",
+  "bcode_tool_missing_reselect": "Профиль отсутствует или изменён: {tool} · выберите инструмент заново",
+  "bcode_tool_conflicting_revisions": "Конфликт версий инструмента: {tool}",
+  "bcode_station_conflicting_revisions": "Конфликт версий инструмента на станции: {tool}",
+  "bcode_tool_geometry_stock_changed": "Геометрия или инвентарь оснастки изменились; выберите изменённый инструмент заново",
+  "program_discard_draft": "Отбросить неприменённый черновик?",
+  "bcode_catalogue_profile_invalid": "Не удалось проверить профиль в каталоге: {file}",
+  "bcode_duplicate_embedded_key": "Повторяющийся ключ встроенного JSON: {key}",
+  "bcode_invalid_embedded": "Некорректный встроенный B-Code: {detail}",
+  "bcode_invalid_stored_timeline": "Некорректная сохранённая последовательность этапов: {detail}",
+  "bcode_attachment_restore_failed": "Не удалось подготовить или восстановить прежнее вложение SMBS: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · неизвестный идентификатор гиба",
+  "bcode_gauge_invalid": "Некорректный BACKGAUGE · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME требует LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · оснастка не соответствует активной станции"
 }

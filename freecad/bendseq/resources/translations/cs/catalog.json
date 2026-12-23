@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Výpočet",
   "pdf_contact_unconfirmed": "Kontakt s dorazem není potvrzen. Zkontrolujte polohu a zdvih prstů.",
   "stock_for_length_missing": "Chybí kombinace segmentů pro {length:g} mm",
-  "single_clamp_preview": "Pouze simulace. Jedna svěrka, požadováno {count}."
+  "single_clamp_preview": "Pouze simulace. Jedna svěrka, požadováno {count}.",
+  "bcode_tool_fingerprint_unsupported": "Pro vybraný nástroj nelze vypočítat kontrolní otisk",
+  "bcode_tool_fingerprint_failure": "Nelze vypočítat kontrolní otisk souboru nástroje: {asset}",
+  "bcode_tool_missing_modified": "Profil chybí nebo byl změněn: {tool}",
+  "bcode_tool_missing_reselect": "Profil chybí nebo byl změněn: {tool} · vyberte nástroj znovu",
+  "bcode_tool_conflicting_revisions": "Neslučitelné verze nástroje: {tool}",
+  "bcode_station_conflicting_revisions": "Neslučitelné verze nástroje ve stanici: {tool}",
+  "bcode_tool_geometry_stock_changed": "Geometrie nebo zásoba nástrojů se změnila; vyberte změněný nástroj znovu",
+  "program_discard_draft": "Zahodit nepoužitý koncept?",
+  "bcode_catalogue_profile_invalid": "Nelze ověřit profil katalogu: {file}",
+  "bcode_duplicate_embedded_key": "Duplicitní klíč vloženého JSON: {key}",
+  "bcode_invalid_embedded": "Neplatný vložený B-Code: {detail}",
+  "bcode_invalid_stored_timeline": "Neplatná uložená posloupnost kroků: {detail}",
+  "bcode_attachment_restore_failed": "Nelze připravit nebo obnovit předchozí přílohu SMBS: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · neznámé ID ohybu",
+  "bcode_gauge_invalid": "Neplatný BACKGAUGE · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME vyžaduje LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · nástroje neodpovídají aktivní stanici"
 }

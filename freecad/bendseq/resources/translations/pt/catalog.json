@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Calculada",
   "pdf_contact_unconfirmed": "Contato com o batente não confirmado. Verifique a posição e o curso dos dedos.",
   "stock_for_length_missing": "Sem combinação de segmentos para {length:g} mm",
-  "single_clamp_preview": "Apenas simulação. Um grampo, mínimo necessário {count}."
+  "single_clamp_preview": "Apenas simulação. Um grampo, mínimo necessário {count}.",
+  "bcode_tool_fingerprint_unsupported": "Não é possível calcular a impressão digital da ferramenta selecionada",
+  "bcode_tool_fingerprint_failure": "Não foi possível calcular a impressão digital do ficheiro da ferramenta: {asset}",
+  "bcode_tool_missing_modified": "Perfil em falta ou modificado: {tool}",
+  "bcode_tool_missing_reselect": "Perfil em falta ou modificado: {tool} · selecione novamente a ferramenta",
+  "bcode_tool_conflicting_revisions": "Versões incompatíveis da ferramenta: {tool}",
+  "bcode_station_conflicting_revisions": "Versões incompatíveis da ferramenta na estação: {tool}",
+  "bcode_tool_geometry_stock_changed": "A geometria ou o inventário de ferramentas mudou; selecione novamente a ferramenta modificada",
+  "program_discard_draft": "Descartar o rascunho não aplicado?",
+  "bcode_catalogue_profile_invalid": "Não foi possível verificar o perfil do catálogo: {file}",
+  "bcode_duplicate_embedded_key": "Chave JSON incorporada duplicada: {key}",
+  "bcode_invalid_embedded": "B-Code incorporado inválido: {detail}",
+  "bcode_invalid_stored_timeline": "Sequência de etapas guardada inválida: {detail}",
+  "bcode_attachment_restore_failed": "Não foi possível preparar ou restaurar o anexo SMBS anterior: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · ID de dobra desconhecido",
+  "bcode_gauge_invalid": "BACKGAUGE inválido · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME requer LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · ferramentas incompatíveis com a estação ativa"
 }

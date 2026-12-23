@@ -996,7 +996,7 @@ def run(panel, QtCore, QtWidgets):
     try:
         assignments(panel, verify=True)
     except (ValueError, OSError) as exc:
-        box.warning(panel, title, str(exc))
+        box.warning(panel, title, tr_message(exc))
         return
     from .screen_job import start_screen_job
     start_screen_job(panel, QtCore, QtWidgets, title, len(steps),
@@ -1030,6 +1030,9 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
                       and (s.operation_id in model.positions or s.bend_id in model.positions)))}
     from ..core.kinematics2d.virtual_segments import inventory
     tools = tuple(panel.tool_library.list_tools())
+    from .collision_identity import catalogue_revision
+    # Candidate stock outside the current applied plan is also part of a search.
+    candidates_revision = catalogue_revision(panel.tool_library, tools)
     stock_lines = []
     for tool in tools:
         yield None
@@ -1051,6 +1054,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         limits=shortfall_limits(), selected_orientations=selected_orientations,
         locked_orientations=locked, gauge=gauge, metrics=metrics, weights=weights)
     yield None  # Deliver any cancellation queued during the last CAD call.
+    if candidates_revision != catalogue_revision(panel.tool_library, tools):
+        raise ValueError(tr("part_sequence_or_tooling_has_changed"))
     job.before_commit()
     if (key != panel._tool_plan_key() or model is not getattr(panel, "backgauge_model", None)
             or (weights is not None and weights != panel._selected_operation_weights())):
@@ -1125,6 +1130,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         if notes or hits:
             lines.append(op + " · " + checks[op][1].replace("\n", " · "))
     panel._operation_checks = checks
+    panel._publish_mesh_evidence()
     panel._update_operations_visual_state()
     panel._update_3d_preview(force=True)
     short_lines = []

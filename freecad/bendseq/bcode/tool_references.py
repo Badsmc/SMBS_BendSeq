@@ -18,15 +18,21 @@ class ToolBindingError(ValueError):
     """An existing offline binding is no longer backed by the same assets."""
 
 
+def _normalized_profile(data):
+    data = dict(data)
+    for key in ("source_file", "metrics", "brep_filename", "punch_reversed"):
+        data.pop(key, None)
+    clean = json.dumps(data, sort_keys=True, ensure_ascii=False,
+                       separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return sha256(clean).hexdigest()
+
+
 def reference(profile, files=None):
     from ..user_data_migration import digest, relocated_path
     require(hasattr(profile, "to_dict"), "Selected tool does not support fingerprinting")
     data = dict(profile.to_dict())
-    source = data.pop("source_file", "")
-    for key in ("metrics", "brep_filename", "punch_reversed"):
-        data.pop(key, None)
-    clean = json.dumps(data, sort_keys=True, ensure_ascii=False,
-                       separators=(",", ":"), allow_nan=False).encode("utf-8")
+    source = data.get("source_file", "")
+    profile_hash = _normalized_profile(data)
     path = Path(relocated_path(source)).expanduser() if source and "://" not in source else None
     files = {} if files is None else files
 
@@ -43,13 +49,37 @@ def reference(profile, files=None):
     cad = checksum(path)
     sidecar = path.with_suffix(".tooling.json") if path is not None and path.suffix.lower() == ".fcstd" else None
     stock = checksum(sidecar)
+    # Native geometry loaders reopen the catalogue profile beside the FCStd.
+    # An edited JSON can change datums while CAD and stock remain byte-identical.
+    catalogue = path.with_suffix(".profile25d.json") if sidecar is not None else None
+    catalogue_hash = ""
+    if catalogue is not None and catalogue.is_file():
+        memo_key = ("catalogue", catalogue)
+        if memo_key not in files:
+            try:
+                from ..core.kinematics2d.tooling_25d import ToolProfile
+                disk = ToolProfile.from_dict(json.loads(catalogue.read_text(encoding="utf-8")))
+                files[memo_key] = _normalized_profile(disk.to_dict())
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                raise ToolBindingError("Cannot verify catalogue profile: " + catalogue.name) from exc
+        catalogue_hash = files[memo_key]
+        if catalogue_hash != profile_hash:
+            raise ToolBindingError("Missing or modified profile: " + str(profile.tool_id) + " · reselect tool")
     return {"binding": FORMAT, "id": str(profile.tool_id), "name": str(profile.name),
-            "profile_sha256": sha256(clean).hexdigest(),
-            "cad_sha256": cad, "stock_sha256": stock}
+            "profile_sha256": profile_hash,
+            "cad_sha256": cad, "stock_sha256": stock, "catalogue_sha256": catalogue_hash}
+
+
+def same_reference(current, expected):
+    # Older 1.0 files had no catalogue hash. Their profile & CAD hashes still
+    # bind the current geometry; verify the current disk catalogue if present.
+    if "catalogue_sha256" not in expected:
+        current = {k: v for k, v in current.items() if k != "catalogue_sha256"}
+    return current == expected
 
 
 def verify(profile, expected):
-    require(reference(profile) == expected, "Missing or modified profile: " + expected["id"])
+    require(same_reference(reference(profile), expected), "Missing or modified profile: " + expected["id"])
 
 
 def subset(refs, op, layout=None):
@@ -88,5 +118,7 @@ def verify_live(program, tools, fallback):
         setup = tools.get(op.id, fallback)
         capture((setup.punch, setup.die,
                  *getattr(getattr(setup, "station_layout", None), "profiles", ())), refs, memo, files)
-    if refs != program.tool_refs:
+    if (set(refs) != set(program.tool_refs) or any(set(table) != set(program.tool_refs[kind])
+            or any(not same_reference(value, program.tool_refs[kind][name]) for name, value in table.items())
+            for kind, table in refs.items())):
         raise ToolBindingError("Tool geometry or stock changed; reselect the changed tool")

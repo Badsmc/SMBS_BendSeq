@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Obliczone",
   "pdf_contact_unconfirmed": "Nie potwierdzono kontaktu ze zderzakiem. Sprawdź położenie i zakres ruchu palców.",
   "stock_for_length_missing": "Brak zestawu segmentów dla {length:g} mm",
-  "single_clamp_preview": "Tylko symulacja. Jeden zacisk, wymagane minimum {count}."
+  "single_clamp_preview": "Tylko symulacja. Jeden zacisk, wymagane minimum {count}.",
+  "bcode_tool_fingerprint_unsupported": "Nie można obliczyć sumy kontrolnej wybranego narzędzia",
+  "bcode_tool_fingerprint_failure": "Nie można obliczyć sumy kontrolnej pliku narzędzia: {asset}",
+  "bcode_tool_missing_modified": "Profil nie istnieje lub został zmieniony: {tool}",
+  "bcode_tool_missing_reselect": "Profil nie istnieje lub został zmieniony: {tool} · wybierz narzędzie ponownie",
+  "bcode_tool_conflicting_revisions": "Sprzeczne wersje narzędzia: {tool}",
+  "bcode_station_conflicting_revisions": "Sprzeczne wersje narzędzia w stacji: {tool}",
+  "bcode_tool_geometry_stock_changed": "Geometria lub zasób narzędzi uległy zmianie; wybierz ponownie zmienione narzędzie",
+  "program_discard_draft": "Odrzucić niezastosowany szkic?",
+  "bcode_catalogue_profile_invalid": "Nie można zweryfikować profilu katalogowego: {file}",
+  "bcode_duplicate_embedded_key": "Zduplikowany klucz osadzonego JSON: {key}",
+  "bcode_invalid_embedded": "Nieprawidłowy osadzony B-Code: {detail}",
+  "bcode_invalid_stored_timeline": "Nieprawidłowa zapisana kolejność etapów: {detail}",
+  "bcode_attachment_restore_failed": "Nie można przygotować ani przywrócić poprzedniego załącznika SMBS: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · nieznany identyfikator gięcia",
+  "bcode_gauge_invalid": "Nieprawidłowy BACKGAUGE · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME wymaga LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · narzędzia niezgodne z aktywną stacją"
 }

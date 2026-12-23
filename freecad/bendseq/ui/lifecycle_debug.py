@@ -113,7 +113,6 @@ def install(QtCore, QtWidgets):
 
     observer = Observer()
     event_filter = Filter(app)
-    App.addDocumentObserver(observer)
     # Record actual Qt application shutdown even when QEvent.Quit is
     # delivered after FreeCAD has already closed all model documents.
     # Keep callback references in _installed below.
@@ -132,14 +131,22 @@ def install(QtCore, QtWidgets):
                 'LIFETIME_DIAGNOSTIC_ERROR',
                 traceback=traceback.format_exc(),
             )
-    app.aboutToQuit.connect(about_to_quit)
-    app.installEventFilter(event_filter)
-    sys.excepthook = exception_hook
+    # Record the candidates before attaching anything. If a FreeCAD/Qt
+    # binding rejects one step (e.g. shutdown already began), rollback every
+    # potentially attached hook; optional debugging must never abort startup.
     _installed = (
         App, app, observer, event_filter,
         exception_hook, previous, about_to_quit,
     )
-    debug_event('LIFETIME_DIAGNOSTICS_INSTALLED', documents=list(App.listDocuments()))
+    try:
+        App.addDocumentObserver(observer)
+        app.aboutToQuit.connect(about_to_quit)
+        app.installEventFilter(event_filter)
+        sys.excepthook = exception_hook
+        debug_event('LIFETIME_DIAGNOSTICS_INSTALLED', documents=list(App.listDocuments()))
+    except Exception as exc:
+        uninstall()
+        debug_event('LIFETIME_DIAGNOSTICS_INSTALL_FAILED', reason=str(exc))
 
 
 def uninstall():
@@ -151,15 +158,15 @@ def uninstall():
     App, app, observer, event_filter, hook, previous, callback = state
     try:
         App.removeDocumentObserver(observer)
-    except (RuntimeError, ReferenceError, AttributeError):
+    except (RuntimeError, ReferenceError, AttributeError, ValueError, TypeError):
         pass
     try:
         app.removeEventFilter(event_filter)
-    except (RuntimeError, ReferenceError, AttributeError):
+    except (RuntimeError, ReferenceError, AttributeError, ValueError, TypeError):
         pass
     try:
         app.aboutToQuit.disconnect(callback)
-    except (RuntimeError, ReferenceError, TypeError):
+    except (RuntimeError, ReferenceError, TypeError, AttributeError, ValueError):
         pass
     if sys.excepthook is hook:
         sys.excepthook = previous

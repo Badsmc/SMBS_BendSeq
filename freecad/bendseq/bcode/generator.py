@@ -40,7 +40,7 @@ def _observed(panel,index):
     return dict(X=stop.s_mm, R=stop.z_mm, **dict(zip(("Z1","Z2"),stations))), str(result[1] or "")
 
 
-def generate(panel, *, resolved=None):
+def generate(panel, *, resolved=None, proof=None):
     from .runtime import machine_settings
     from .setup_snapshot import snapshot, collision_rows
     from .tool_references import capture, ToolBindingError
@@ -48,12 +48,12 @@ def generate(panel, *, resolved=None):
     session = panel.session
     table = resolved if resolved is not None else getattr(panel,"_station_tools",panel._operation_tools)()
     cycle, clamps = machine_settings(panel)
-    contacts = collision_rows(panel)
-    checked = getattr(panel,"_operation_checks",{})
-    if getattr(panel,"_collision_preview_tools",None) or (
-            checked and getattr(panel,"_mesh_collision_identity",None) is not None
-            and panel._mesh_collision_identity != panel._mesh_preview_identity()):
-        checked = {}
+    from .workspace import current_proof
+    proof = current_proof(panel) if proof is None else proof
+    contacts = collision_rows(panel) if proof else {}
+    checked = getattr(panel, "_operation_checks", {}) if proof else {}
+    if getattr(panel,"_collision_preview_tools",None):
+        checked, contacts = {}, {}
     previous = {}
     row_cache = {}
     refs, ref_memo, ref_files = {}, {}, {}

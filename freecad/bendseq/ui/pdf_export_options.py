@@ -90,7 +90,8 @@ def current_collision_hits(workspace):
     """Only evidence from the unchanged current setup; never reuse stale hits."""
     if workspace.session is None or getattr(workspace, "_mesh_collision_identity", None) is None:
         return ()
-    if workspace._mesh_collision_identity != workspace._mesh_preview_identity():
+    current = getattr(workspace, "_current_mesh_evidence", None)
+    if not (current(content=True) if current is not None else workspace._mesh_collision_identity == workspace._mesh_preview_identity()):
         return ()
     return tuple(getattr(workspace, "_mesh_collision_hits", ()))
 

@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Calculée",
   "pdf_contact_unconfirmed": "Contact avec la butée non confirmé. Vérifiez la position et la course des doigts.",
   "stock_for_length_missing": "Aucune combinaison de segments pour {length:g} mm",
-  "single_clamp_preview": "Simulation uniquement. Un serrage, minimum requis {count}."
+  "single_clamp_preview": "Simulation uniquement. Un serrage, minimum requis {count}.",
+  "bcode_tool_fingerprint_unsupported": "Impossible de calculer l'empreinte de l'outil sélectionné",
+  "bcode_tool_fingerprint_failure": "Impossible de calculer l'empreinte du fichier d'outil : {asset}",
+  "bcode_tool_missing_modified": "Profil manquant ou modifié : {tool}",
+  "bcode_tool_missing_reselect": "Profil manquant ou modifié : {tool} · sélectionner à nouveau l'outil",
+  "bcode_tool_conflicting_revisions": "Versions d'outil incompatibles : {tool}",
+  "bcode_station_conflicting_revisions": "Versions d'outil incompatibles dans la station : {tool}",
+  "bcode_tool_geometry_stock_changed": "La géométrie ou le stock d'outils a changé ; sélectionner à nouveau l'outil modifié",
+  "program_discard_draft": "Abandonner le brouillon non appliqué ?",
+  "bcode_catalogue_profile_invalid": "Impossible de vérifier le profil du catalogue : {file}",
+  "bcode_duplicate_embedded_key": "Clé JSON intégrée en double : {key}",
+  "bcode_invalid_embedded": "B-Code intégré invalide : {detail}",
+  "bcode_invalid_stored_timeline": "Séquence d'étapes enregistrée invalide : {detail}",
+  "bcode_attachment_restore_failed": "Impossible de préparer ou restaurer la pièce jointe SMBS précédente : {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · identifiant de pli inconnu",
+  "bcode_gauge_invalid": "BACKGAUGE invalide · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME nécessite LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · outillage incompatible avec la station active"
 }

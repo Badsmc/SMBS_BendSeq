@@ -277,7 +277,11 @@ class LoadPartCommand:
                     )
                     return True
                 return False
-        widget._mdi_lifetime_guard = WorkspaceLifetimeGuard(main)
+        # The filter closes over this workspace. Parenting it to the FreeCAD
+        # main window kept every retired panel (and its CAD session) alive
+        # until FreeCAD itself exited. Retire the filter with its MDI shell.
+        widget._mdi_lifetime_guard = WorkspaceLifetimeGuard(window)
+        widget._mdi_lifetime_guard.setObjectName("BendSeq_WorkspaceLifetimeGuard")
         window.installEventFilter(widget._mdi_lifetime_guard)
         widget.installEventFilter(widget._mdi_lifetime_guard)
         widget._mdi_window = window

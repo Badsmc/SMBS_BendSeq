@@ -1218,5 +1218,22 @@
   "pdf_calculated": "计算值",
   "pdf_contact_unconfirmed": "未确认后挡料接触。请检查挡指位置和行程。",
   "stock_for_length_missing": "没有适合 {length:g} mm 的分段组合",
-  "single_clamp_preview": "仅供模拟。当前使用 1 个夹具，至少需要 {count} 个。"
+  "single_clamp_preview": "仅供模拟。当前使用 1 个夹具，至少需要 {count} 个。",
+  "bcode_tool_fingerprint_unsupported": "无法为所选模具计算校验指纹",
+  "bcode_tool_fingerprint_failure": "无法计算模具文件的校验指纹：{asset}",
+  "bcode_tool_missing_modified": "模具轮廓缺失或已修改：{tool}",
+  "bcode_tool_missing_reselect": "模具轮廓缺失或已修改：{tool} · 请重新选择模具",
+  "bcode_tool_conflicting_revisions": "模具版本冲突：{tool}",
+  "bcode_station_conflicting_revisions": "工位内模具版本冲突：{tool}",
+  "bcode_tool_geometry_stock_changed": "模具几何或库存已更改；请重新选择已更改的模具",
+  "program_discard_draft": "放弃未应用的草稿？",
+  "bcode_catalogue_profile_invalid": "无法验证目录中的模具轮廓：{file}",
+  "bcode_duplicate_embedded_key": "嵌入 JSON 键重复：{key}",
+  "bcode_invalid_embedded": "嵌入的 B-Code 无效：{detail}",
+  "bcode_invalid_stored_timeline": "保存的分步顺序无效：{detail}",
+  "bcode_attachment_restore_failed": "无法准备或恢复先前的 SMBS 附件：{detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · 未知折弯 ID",
+  "bcode_gauge_invalid": "BACKGAUGE 无效 · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME 需要 LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · 模具与当前工位不匹配"
 }

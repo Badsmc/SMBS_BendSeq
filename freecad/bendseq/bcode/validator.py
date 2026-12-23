@@ -53,10 +53,11 @@ def tool_references(refs):
         require(isinstance(table, dict) and len(table) <= 8192, "TOOL_REFS · " + kind)
         for key, row in table.items():
             require(label(key) and key and isinstance(row, dict) and
-                    set(row) == {"binding", "id", "name", "profile_sha256", "cad_sha256", "stock_sha256"}
+                    set(row) - {"catalogue_sha256"} == {"binding", "id", "name", "profile_sha256", "cad_sha256", "stock_sha256"}
                     and row["binding"] == FORMAT and row["id"] == key and label(row["name"])
                     and checksum(row["profile_sha256"]) and checksum(row["cad_sha256"], True)
-                    and checksum(row["stock_sha256"], True), "TOOL_REFS · " + str(key))
+                    and checksum(row["stock_sha256"], True)
+                    and checksum(row.get("catalogue_sha256", ""), True), "TOOL_REFS · " + str(key))
 
 
 def validate(program):
@@ -75,10 +76,12 @@ def validate(program):
             and weights.get("rotation_deadband_deg", 0) < 180, "OPTIONS · operation_weights")
     tool_references(program.tool_refs)
     names = set()
+    layouts = {}
     for layout in program.stations:
         station(layout)
         require(layout.name not in names, "Duplicate STATION")
         names.add(layout.name)
+        layouts[layout.name] = layout
     require(0 < len(program.operations) <= 4096, "BEND")
     seen, previous, closed = set(), {}, set()
     for op in program.operations:
@@ -96,10 +99,16 @@ def validate(program):
         require(type(op.rotate) is int and op.rotate in (0,180) and
                 all(type(v) is bool for v in (op.pinned,op.virtual,op.reverse,op.lock_rotation,op.rear_frame)),
                 op.id + " · ROTATE")
+        require(not op.rear_frame or op.lock_rotation, op.id + " · REAR_FRAME requires LOCK_ROTATION")
         require(bool(op.punch)==bool(op.die) and (not op.station or op.station in names), op.id+" · TOOL")
         require(all(v is None or number(v) and v>0 for v in (op.length,op.die_length)), "TOOL_LENGTH")
         require(not op.station or (not op.segments and op.length is None and op.die_length is None),
                 "Conflicting STATION / SEGMENTS")
+        if op.station and op.punch:
+            layout = layouts[op.station]
+            upper, lower = layout.active("punch")[0], layout.active("die")[0]
+            require((op.punch, op.die, op.reverse) == (upper.tool, lower.tool, upper.reverse),
+                    op.id + " · STATION active tooling")
         require(isinstance(op.segments,dict) and set(op.segments)<= {"punch_layout","supported_stock"}
                 and isinstance(op.axes,dict), "SEGMENTS")
         require(len(op.segments)<=1 and all(isinstance(s,dict) for s in op.segments.values()), "SEGMENTS")

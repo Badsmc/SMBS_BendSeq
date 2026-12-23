@@ -52,3 +52,22 @@ imports, not GUI launch. Check all of the following:
 
 Keep user models and logs outside the repository. No personal CAD files are
 included in the release.
+
+## Native stability soak (disposable FreeCAD Python profile)
+
+The development-only native probe creates a small DXF with a hole, opens and
+closes generated FCStd documents, executes signed staged timelines repeatedly,
+prepares numeric preview frames, exports operator PDF, and checks that every
+temporary document is closed. It records process RSS at comparable checkpoints.
+
+Use a new standalone Python process with FreeCAD's native modules and compatible
+PySide on the import path and a **disposable user profile**, not an open CAD project:
+
+```bash
+QT_QPA_PLATFORM=offscreen PYTHONPATH="/path/to/FreeCAD/lib:." python .github/benchmarks/native_stability_probe.py --cycles 100
+```
+
+This test does not exercise interactive OpenGL/Coin3D or verify a clean Addon
+Manager installation. A successful soak is evidence for the tested workload,
+not proof that no memory leak can occur. Compare the warmed samples and repeat
+on supported FreeCAD versions using the native operator checklist above.

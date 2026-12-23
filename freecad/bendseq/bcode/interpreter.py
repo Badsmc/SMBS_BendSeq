@@ -3,7 +3,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 from .generator import signature
-from .machine_profiles import metadata
+from .machine_profiles import program_machine
 from .validator import validate, require
 
 
@@ -34,6 +34,11 @@ def _assignments(panel, session, program, clamps=None):
     for op in program.operations:
         if not op.punch and not op.station:
             require(not op.segments and op.length is None and op.die_length is None, op.id+" · TOOL")
+            if program.geometry:
+                # Explicitly tool-less bound operations must not inherit the
+                # receiving workspace's last selected global tool pair.
+                rows[op.id] = dict(punch=None, die=None, length_mm=None,
+                                   pinned=False, virtual=op.virtual)
             continue
         row = dict(virtual=op.virtual, pinned=op.pinned, length_mm=op.length,
                    die_length_mm=op.die_length, punch_reversed=op.reverse, **op.segments)
@@ -82,7 +87,6 @@ def prepare_timeline(session, program):
 
 
 def apply(panel, program):
-    from ..core.kinematics2d.backgauge_2d import BackgaugeModel2D
     from ..ui.localization import tr
     validate(program)
     session = panel.session
@@ -91,20 +95,8 @@ def apply(panel, program):
     state, controller = prepare_timeline(session, program)
     ops = program.operations
     temp = SimpleNamespace(fold_state=state,controller=controller)
-    meta = metadata(dict(machine=program.machine, material=program.material,
-                         axes={op.id:dict(op.axes) for op in ops if op.axes}), (op.id for op in ops))
-    model = BackgaugeModel2D.from_dict(program.gauge) if program.gauge else panel.backgauge_model
-    if model:
-        model = replace(model, part_label=session.part_label)
-    for op in ops:
-        if "X" in op.axes:
-            require(model and model.cad_geometry_enabled and op.axes["X"] > 0 and
-                    model.z_min_mm <= op.axes["R"] <= model.z_max_mm,
-                    op.id+" · BACKGAUGE")
-            if "Z1" in op.axes and model.fixed_spacing_mm:
-                require("Z2" in op.axes and
-                        abs(op.axes["Z2"]-op.axes["Z1"]-model.fixed_spacing_mm) < 1e-6,
-                        op.id+" · Z1 / Z2")
+    meta, model = program_machine(program, default_gauge=panel.backgauge_model,
+                                  part_label=session.part_label)
     from .runtime import resolve_settings
     clamps,mode,config = resolve_settings(program)
     weights = program.options.get("operation_weights", {})

@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Calculated",
   "pdf_contact_unconfirmed": "Backgauge contact is unconfirmed. Check finger positions and travel.",
   "stock_for_length_missing": "No segment combination covers {length:g} mm",
-  "single_clamp_preview": "Simulation only. One clamp, minimum required {count}."
+  "single_clamp_preview": "Simulation only. One clamp, minimum required {count}.",
+  "bcode_tool_fingerprint_unsupported": "Selected tool does not support fingerprinting",
+  "bcode_tool_fingerprint_failure": "Cannot fingerprint tool asset: {asset}",
+  "bcode_tool_missing_modified": "Missing or modified profile: {tool}",
+  "bcode_tool_missing_reselect": "Missing or modified profile: {tool} · reselect tool",
+  "bcode_tool_conflicting_revisions": "Conflicting tool revisions: {tool}",
+  "bcode_station_conflicting_revisions": "Conflicting station tool revisions: {tool}",
+  "bcode_tool_geometry_stock_changed": "Tool geometry or stock changed; reselect the changed tool",
+  "program_discard_draft": "Discard the unapplied draft?",
+  "bcode_catalogue_profile_invalid": "Cannot verify catalogue profile: {file}",
+  "bcode_duplicate_embedded_key": "Duplicate embedded JSON key: {key}",
+  "bcode_invalid_embedded": "Invalid embedded B-Code: {detail}",
+  "bcode_invalid_stored_timeline": "Invalid stored staged timeline: {detail}",
+  "bcode_attachment_restore_failed": "Could not stage or restore the previous SMBS attachment: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · unknown bend ID",
+  "bcode_gauge_invalid": "Invalid BACKGAUGE · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME requires LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · STATION active tooling"
 }

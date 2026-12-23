@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Calcolata",
   "pdf_contact_unconfirmed": "Contatto con il registro non confermato. Verificare posizione e corsa dei riscontri.",
   "stock_for_length_missing": "Nessuna combinazione di segmenti per {length:g} mm",
-  "single_clamp_preview": "Solo simulazione. Un morsetto, minimo richiesto {count}."
+  "single_clamp_preview": "Solo simulazione. Un morsetto, minimo richiesto {count}.",
+  "bcode_tool_fingerprint_unsupported": "Impossibile calcolare l'impronta dell'utensile selezionato",
+  "bcode_tool_fingerprint_failure": "Impossibile calcolare l'impronta del file dell'utensile: {asset}",
+  "bcode_tool_missing_modified": "Profilo mancante o modificato: {tool}",
+  "bcode_tool_missing_reselect": "Profilo mancante o modificato: {tool} · selezionare di nuovo l'utensile",
+  "bcode_tool_conflicting_revisions": "Versioni dell'utensile incompatibili: {tool}",
+  "bcode_station_conflicting_revisions": "Versioni dell'utensile incompatibili nella stazione: {tool}",
+  "bcode_tool_geometry_stock_changed": "La geometria o l'inventario degli utensili è cambiato; selezionare di nuovo l'utensile modificato",
+  "program_discard_draft": "Scartare la bozza non applicata?",
+  "bcode_catalogue_profile_invalid": "Impossibile verificare il profilo del catalogo: {file}",
+  "bcode_duplicate_embedded_key": "Chiave JSON incorporata duplicata: {key}",
+  "bcode_invalid_embedded": "B-Code incorporato non valido: {detail}",
+  "bcode_invalid_stored_timeline": "Sequenza di fasi salvata non valida: {detail}",
+  "bcode_attachment_restore_failed": "Impossibile preparare o ripristinare l'allegato SMBS precedente: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · ID piega sconosciuto",
+  "bcode_gauge_invalid": "BACKGAUGE non valido · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME richiede LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · utensili incompatibili con la stazione attiva"
 }

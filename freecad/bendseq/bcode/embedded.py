@@ -8,6 +8,7 @@ from .parser import loads
 from .runtime import resolve_settings
 from .validator import require
 from .tool_references import subset
+from .machine_profiles import program_machine
 
 
 def project(payload, session):
@@ -17,6 +18,8 @@ def project(payload, session):
     require(bool(program.geometry), "B-Code · GEOMETRY")
     prepare_timeline(session, program)
     resolve_settings(program)
+    # The same model-dependent coordinate constraints as standalone Apply.
+    meta, model = program_machine(program)
     ops = program.operations
     order = dict(payload["order"])
     ids = list(dict.fromkeys(op.bend for op in ops))
@@ -34,32 +37,46 @@ def project(payload, session):
         cycle = dict(program.cycle)
         simulation.update(execution_mode=cycle.pop("execution_mode"), cycle_config=cycle)
     tooling = dict(payload["tooling"])
-    tooling.update(program_meta=dict(machine=program.machine, material=program.material,
-                                     axes={op.id: dict(op.axes) for op in ops if op.axes}),
-                   backgauge=program.gauge or None)
+    tooling.update(program_meta=meta, backgauge=model.to_dict() if model else None)
     if program.clamps:
         tooling["clamps"] = program.clamps
     stations = {s.name: s for s in program.stations}
     rows = {}
     for op in ops:
         saved = tooling.get("operations", {}).get(op.id)
-        refs = subset(program.tool_refs, op, stations.get(op.station))
+        layout = stations.get(op.station)
+        refs = subset(program.tool_refs, op, layout)
+        if layout is not None:
+            upper, lower = layout.active("punch")[0], layout.active("die")[0]
+            ids_by_kind = {"punch": upper.tool, "die": lower.tool}
+            reverse, pinned, virtual = upper.reverse, True, False
+        else:
+            ids_by_kind = {"punch": op.punch, "die": op.die}
+            reverse, pinned, virtual = op.reverse, op.pinned, op.virtual
         # Older programs retain their original native bindings. New programs
         # can restore implicit/default operations from the authoritative B-Code.
-        bound = {kind: refs.get(kind, {}).get(getattr(op, kind)) for kind in ("punch", "die")}
+        bound = {kind: refs.get(kind, {}).get(ids_by_kind[kind]) for kind in ("punch", "die")}
+        if not any(ids_by_kind.values()) and layout is None:
+            # The geometry-bound program records the absence of tooling.
+            # Keep it explicit, even when the envelope has global defaults.
+            rows[op.id] = dict(punch=None, die=None, length_mm=None,
+                               pinned=False, virtual=op.virtual)
+            if not op.lock_rotation:
+                rows[op.id]["automatic_loading"] = bool(op.rotate)
+            continue
         if saved is None and not all(bound.values()):
-            require(not op.pinned, op.id + " · missing assignment")
+            require(not pinned, op.id + " · missing assignment")
             continue
         row = dict(saved or {})
         for kind in ("punch", "die"):
             if saved is not None:
-                require((row.get(kind) or {}).get("id", "") == getattr(op, kind),
+                require((row.get(kind) or {}).get("id", "") == ids_by_kind[kind],
                         op.id + " · " + kind)
             if bound[kind] is not None:
                 row[kind] = bound[kind]
         for field in ("station", "station_refs", "supported_stock", "punch_layout", "automatic_loading"):
             row.pop(field, None)
-        row.update(pinned=op.pinned, punch_reversed=op.reverse, virtual=op.virtual,
+        row.update(pinned=pinned, punch_reversed=reverse, virtual=virtual,
                    length_mm=op.length, die_length_mm=op.die_length)
         if op.station:
             row["station"] = stations[op.station].to_dict()

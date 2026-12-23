@@ -73,6 +73,7 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._mesh_collision_hits = ()
     self._mesh_collision_index = None
     self._mesh_collision_identity = None
+    self._mesh_collision_content_identity = None
     self._mesh_grouped = mesh_grouped_view(QtCore)
     self._mesh_sheet_transparency, self._mesh_tool_transparency = mesh_transparency()
     self._collision_inspection = None
@@ -151,6 +152,7 @@ def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self._recovery_ready = False
     from ..bcode.workspace import sync_views
     self._program_sync = QtCore.QTimer(self)
+    self._program_sync.timeout.connect(lambda: self._refresh_mesh_evidence_if_stale())
     self._program_sync.timeout.connect(lambda: sync_views(self))
     self._program_sync.start(400)
     self._recovery_timer = QtCore.QTimer(self)

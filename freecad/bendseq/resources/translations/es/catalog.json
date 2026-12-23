@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Calculada",
   "pdf_contact_unconfirmed": "Contacto con el tope sin confirmar. Compruebe la posición y el recorrido de los dedos.",
   "stock_for_length_missing": "No hay combinación de segmentos para {length:g} mm",
-  "single_clamp_preview": "Solo simulación. Una mordaza, mínimo requerido {count}."
+  "single_clamp_preview": "Solo simulación. Una mordaza, mínimo requerido {count}.",
+  "bcode_tool_fingerprint_unsupported": "No se puede calcular la huella de la herramienta seleccionada",
+  "bcode_tool_fingerprint_failure": "No se puede calcular la huella del archivo de herramienta: {asset}",
+  "bcode_tool_missing_modified": "Perfil ausente o modificado: {tool}",
+  "bcode_tool_missing_reselect": "Perfil ausente o modificado: {tool} · vuelva a seleccionar la herramienta",
+  "bcode_tool_conflicting_revisions": "Versiones de herramienta incompatibles: {tool}",
+  "bcode_station_conflicting_revisions": "Versiones de herramienta incompatibles en la estación: {tool}",
+  "bcode_tool_geometry_stock_changed": "La geometría o el inventario de herramientas ha cambiado; vuelva a seleccionar la herramienta modificada",
+  "program_discard_draft": "¿Descartar el borrador sin aplicar?",
+  "bcode_catalogue_profile_invalid": "No se pudo verificar el perfil del catálogo: {file}",
+  "bcode_duplicate_embedded_key": "Clave JSON integrada duplicada: {key}",
+  "bcode_invalid_embedded": "B-Code integrado no válido: {detail}",
+  "bcode_invalid_stored_timeline": "Secuencia de etapas guardada no válida: {detail}",
+  "bcode_attachment_restore_failed": "No se pudo preparar ni restaurar el adjunto SMBS anterior: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · identificador de pliegue desconocido",
+  "bcode_gauge_invalid": "BACKGAUGE no válido · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME requiere LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · herramientas incompatibles con la estación activa"
 }

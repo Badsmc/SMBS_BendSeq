@@ -94,7 +94,8 @@ class _SMBSFCStdSaveObserver:
             return
         try:
             panel._recovery_timer.stop()
-            panel._autosave_plan(closing_document=document)
+            if panel._autosave_plan(closing_document=document) is False:
+                _warn("Recovery on document close failed: " + str(panel._recovery_error))
         except (RuntimeError, ReferenceError) as exc:
             _warn("Recovery on document close failed: " + str(exc))
         finally:
@@ -387,8 +388,11 @@ class _PreviewPanel:
                 from pathlib import Path
                 root = self.tool_library.library_root
                 try:
-                    stat = (Path(root) / "config.json").stat()
-                    key = (root, stat.st_mtime_ns, stat.st_size)
+                    path = Path(root) / "config.json"
+                    stat = path.stat()
+                    from hashlib import sha256
+                    key = (root, stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns,
+                           sha256(path.read_bytes()).digest())
                 except FileNotFoundError:
                     key = (root, None)
                 if getattr(self, "_clamp_file_key", None) != key:
@@ -403,13 +407,19 @@ class _PreviewPanel:
                     _hide_closed_workspace(self)
                     event.accept()
                     return
+                from ..ui.program_window import prepare_workspace_close
+                # A failed recovery must leave the panel, timers and draft
+                # alive, as switching parts already does. Disabled recovery
+                # returns None and does not prevent normal close.
+                if not prepare_workspace_close(self):
+                    event.ignore()
+                    return
                 if getattr(self, "_program_window", None) is not None:
                     self._program_window.close()
                 _desktop_debug_event("WORKSPACE_CLOSE_STARTED", qt_state=self._qt_debug_state())
                 if self._playback_alive():
                     self.timer.stop()
                 self._recovery_timer.stop()
-                self._autosave_plan()
                 self._closing = True
                 job = getattr(self, "_screen_job", None)
                 if job is not None:

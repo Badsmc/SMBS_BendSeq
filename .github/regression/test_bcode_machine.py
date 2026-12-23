@@ -35,6 +35,7 @@ class Playback(TestCase):
                    _backgauge_preview_position=lambda i:(NS(s_mm=10+i,z_mm=2.),""),
                    _gauge_stations_for_index=lambda i:(-40+i,40+i),
                    _operation_checks={"B01.2":("collision","")},
+                   _current_mesh_evidence=lambda:True,
                    _mesh_collision_hits=[dict(operation="B01.2",tool="clamps",component="P02",
                                               phase="BENDING",occ_overlap_volume_mm3=.014)])
         p = bind(panel,cycle)

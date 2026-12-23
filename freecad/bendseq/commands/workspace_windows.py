@@ -355,7 +355,7 @@ def show_workspace_controls(workspace, tab=None):
     footer_layout.addWidget(workspace.mesh_show_collision_btn)
     workspace.mesh_show_collision_btn.setVisible(bool(
         workspace.session is not None and workspace._mesh_collision_hits
-        and workspace._mesh_collision_identity == workspace._mesh_preview_identity()
+        and getattr(workspace, "_current_mesh_evidence", lambda: workspace._mesh_collision_identity == workspace._mesh_preview_identity())()
     ))
     workspace.status.setObjectName("SMBS_StatusLabel")
     workspace.status.setWordWrap(True)

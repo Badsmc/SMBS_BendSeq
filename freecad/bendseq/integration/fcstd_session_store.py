@@ -154,9 +154,9 @@ def tool_reference(profile, *, legacy_metrics=False):
 def matches_tool_reference(profile, reference):
     """Accept old source-path fingerprints only for SHA-verified migrated files."""
     if isinstance(reference, dict) and "binding" in reference:
-        from ..bcode.tool_references import FORMAT, reference as portable_reference
+        from ..bcode.tool_references import FORMAT, reference as portable_reference, same_reference
         return (profile is not None and reference["binding"] == FORMAT
-                and portable_reference(profile) == reference)
+                and same_reference(portable_reference(profile), reference))
     if tool_reference(profile) == reference or tool_reference(profile, legacy_metrics=True) == reference:
         return True
     from freecad.bendseq.user_data_migration import previous_paths
@@ -441,6 +441,19 @@ def build_snapshot(
     return snapshot
 
 
+def _validate_tool_reference(ref, kind):
+    if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str) or not ref["id"]
+            or not isinstance(ref.get("profile_sha256"), str) or len(ref["profile_sha256"]) != 64
+            or any(c not in "0123456789abcdef" for c in ref["profile_sha256"])):
+        raise EmbeddedSessionError("Invalid stored tool reference: " + kind)
+    if "binding" in ref:
+        from ..bcode.validator import tool_references
+        try:
+            tool_references({kind: {ref["id"]: ref}})
+        except ValueError as exc:
+            raise EmbeddedSessionError(str(exc)) from exc
+
+
 def decode_snapshot(raw):
     """Fail closed on unknown versions, corruption and invalid bend lists."""
     if not isinstance(raw, (bytes, bytearray)):
@@ -450,11 +463,24 @@ def decode_snapshot(raw):
     def reject_nonfinite(value):
         raise EmbeddedSessionError("Nonfinite JSON literal: " + str(value))
 
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise EmbeddedSessionError("Duplicate embedded JSON key: " + key)
+            result[key] = value
+        return result
+
+    def finite_float(value):
+        result = float(value)
+        if not math.isfinite(result):
+            reject_nonfinite(value)
+        return result
+
     try:
-        payload = json.loads(
-            raw.decode("utf-8"), parse_constant=reject_nonfinite
-        )
-    except (UnicodeError, ValueError) as exc:
+        payload = json.loads(raw.decode("utf-8"), parse_constant=reject_nonfinite,
+                             parse_float=finite_float, object_pairs_hook=unique_pairs)
+    except (UnicodeError, ValueError, RecursionError) as exc:
         raise EmbeddedSessionError("Invalid embedded JSON") from exc
     if not isinstance(payload, dict):
         raise EmbeddedSessionError("Embedded JSON must be an object")
@@ -641,23 +667,38 @@ def decode_snapshot(raw):
                     prior = span[1]
         if row["punch"] is None and row["die"] is None:
             continue
-        for ref in (row["punch"], row["die"]):
-            if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str)
-                    or not isinstance(ref.get("profile_sha256"), str)
-                    or len(ref["profile_sha256"]) != 64):
-                raise EmbeddedSessionError("Invalid operation tool reference")
+        for kind in ("punch", "die"):
+            _validate_tool_reference(row[kind], kind)
     # Prior version-1 FCStd documents omit these optional sections.
-    _validate_backgauge_settings(tooling.get("backgauge"), set(canonical) | stage_ids)
+    gauge = _validate_backgauge_settings(tooling.get("backgauge"), set(canonical) | stage_ids)
+    if "program_meta" in tooling:
+        from ..bcode.machine_profiles import check_gauge
+        from ..core.kinematics2d.backgauge_2d import BackgaugeModel2D
+        try:
+            check_gauge(BackgaugeModel2D.from_dict(gauge) if gauge else None,
+                        tooling["program_meta"], set(canonical) | stage_ids)
+        except ValueError as exc:
+            raise EmbeddedSessionError(str(exc)) from exc
+    if "bcode" in payload:
+        from ..bcode.parser import loads
+        from ..bcode.runtime import resolve_settings
+        from ..bcode.machine_profiles import program_machine
+        try:
+            if not isinstance(payload["bcode"], str):
+                raise ValueError("Embedded B-Code must be UTF-8 text")
+            program = loads(payload["bcode"])
+            if (not program.geometry or {op.bend for op in program.operations} != set(canonical)):
+                raise ValueError("Embedded B-Code does not match the stored bend identities")
+            resolve_settings(program)
+            program_machine(program)
+        except ValueError as exc:
+            raise EmbeddedSessionError("Invalid embedded B-Code: " + str(exc)) from exc
+
     _validate_clamp_settings(tooling.get("clamps"))
-    for key in ("punch", "die"):
-        ref = tooling.get(key)
-        if ref is not None and (
-            not isinstance(ref, dict) or
-            not isinstance(ref.get("id"), str) or
-            not isinstance(ref.get("profile_sha256"), str) or
-            len(ref["profile_sha256"]) != 64
-        ):
-            raise EmbeddedSessionError("Invalid stored tool reference: " + key)
+    for kind in ("punch", "die"):
+        ref = tooling.get(kind)
+        if ref is not None:
+            _validate_tool_reference(ref, kind)
     return payload
 
 
@@ -677,6 +718,17 @@ def validate_restore(snapshot, session, document, *, accept_brep_change=False):
     current = tuple(str(x) for x in session.canonical_order)
     if set(saved["bend_ids"]) != set(current) or len(saved["bend_ids"]) != len(current):
         raise EmbeddedSessionError("Saved bends do not match the current part")
+    # Earlier FCStd files lack B-Code; test the complete staged timeline on
+    # a separate controller before the active session is reset or reordered.
+    if saved.get("operation_steps"):
+        from ..core.kinematics2d.panel_kinematics import FoldState
+        from ..core.kinematics2d.staged_bends import StagedBendSequenceController
+        try:
+            state = FoldState(session.fold_state.graph, session.fold_state.fixed_panel)
+            controller = StagedBendSequenceController(state, order=saved["bend_ids"])
+            controller.restore_operation_snapshot(saved["operation_steps"])
+        except (ValueError, TypeError, KeyError) as exc:
+            raise EmbeddedSessionError("Invalid stored staged timeline: " + str(exc)) from exc
     return tuple(saved["bend_ids"]), tuple(saved["manual_prefix"])
 
 
@@ -695,9 +747,19 @@ def attachment_name(document, unfold):
     if document.getObject(secondary) is not None:
         return secondary
     primary = document.getObject(OBJECT_NAME)
-    if primary is None or _owner(_read_attachment(primary)) == unfold:
+    if primary is None:
         return OBJECT_NAME
-    return secondary
+    try:
+        owner = _owner(_read_attachment(primary))
+    except EmbeddedSessionError:
+        # New slots have a separate owner hint. A damaged plan remains
+        # unreadable to its owner, but must not block a different Unfold.
+        # Old damaged slots without a trustworthy identity stay untouched.
+        hint = str(getattr(primary, "UnfoldObject", ""))
+        if hint and hint != unfold:
+            return secondary
+        raise
+    return OBJECT_NAME if owner == unfold else secondary
 
 
 def _ensure_data_object(document, slot, unfold):
@@ -720,6 +782,8 @@ def _ensure_data_object(document, slot, unfold):
          "Fingerprint of the source CAD/Bend model"),
         ("App::PropertyInteger", "SchemaVersion",
          "Version of the SMBS JSON schema"),
+        ("App::PropertyString", "UnfoldObject",
+         "Internal name of the source Unfold owning this plan"),
     )
     for expected, name, description in specifications:
         if name not in obj.PropertiesList:
@@ -749,22 +813,56 @@ def write_included_json(document, snapshot):
     existing = document.getObject(slot)
     if existing is not None and slot != OBJECT_NAME and _owner(_read_attachment(existing)) != unfold:
         raise EmbeddedSessionError("Unexpected owner of embedded plan")
-    obj = _ensure_data_object(document, slot, unfold)
-    with tempfile.TemporaryDirectory(prefix="smbs_fcstd_") as folder:
-        local_path = Path(folder) / (ATTACHMENT_NAME if slot == OBJECT_NAME else slot + ".json")
-        local_path.write_bytes(encoded)
+    # FreeCAD replaces the included file before metadata is assigned.
+    # Keep a private in-memory copy of the previous valid bytes so a failed
+    # native assignment cannot leave the old document with mismatched hashes.
+    previous = None
+    if existing is not None:
+        previous = (Path(str(existing.SessionJSON)).read_bytes(),
+                    str(existing.PayloadSHA256), str(existing.GeometrySHA256),
+                    int(existing.SchemaVersion), str(getattr(existing, "UnfoldObject", "")))
+    obj = existing
+    mutation_started = False
+    name = ATTACHMENT_NAME if slot == OBJECT_NAME else slot + ".json"
+
+    def include(folder, data):
+        local_path = Path(folder) / name
+        local_path.write_bytes(data)
         obj.SessionJSON = str(local_path)
-        # Once the file property is set, it must reference an existing copy
-        # in FreeCAD's internal transient directory, not our temporary input.
         actual_path = Path(str(obj.SessionJSON))
-        if not actual_path.is_file() or actual_path.read_bytes() != encoded:
-            raise EmbeddedSessionError(
-                "FreeCAD did not retain the included JSON file"
-            )
-    obj.PayloadSHA256 = _sha(encoded)
-    obj.GeometrySHA256 = str(snapshot["geometry"]["sha256"])
-    obj.SchemaVersion = SCHEMA_VERSION
-    group_document_objects(document)
+        if not actual_path.is_file() or actual_path.read_bytes() != data:
+            raise EmbeddedSessionError("FreeCAD did not retain the included JSON file")
+
+    try:
+        obj = _ensure_data_object(document, slot, unfold)
+        mutation_started = True
+        with tempfile.TemporaryDirectory(prefix="smbs_fcstd_") as folder:
+            include(folder, encoded)
+        obj.PayloadSHA256 = _sha(encoded)
+        obj.GeometrySHA256 = str(snapshot["geometry"]["sha256"])
+        obj.SchemaVersion = SCHEMA_VERSION
+        obj.UnfoldObject = unfold
+    except Exception as exc:
+        try:
+            if previous is None:
+                if document.getObject(slot) is not None:
+                    document.removeObject(slot)
+            elif mutation_started:
+                with tempfile.TemporaryDirectory(prefix="smbs_rollback_") as folder:
+                    include(folder, previous[0])
+                obj.PayloadSHA256, obj.GeometrySHA256 = previous[1:3]
+                obj.SchemaVersion, obj.UnfoldObject = previous[3:]
+        except Exception as rollback:
+            raise EmbeddedSessionError("Could not stage or restore the previous SMBS attachment: "
+                                       + str(rollback)) from exc
+        raise
+    # Grouping is cosmetic. A name conflict cannot make a committed attachment
+    # look like a failed save or invalidate its checksum.
+    try:
+        group_document_objects(document)
+    except (ValueError, RuntimeError) as exc:
+        from ..core.kinematics2d.developer_debug_log import debug_event
+        debug_event("FCSTD_PLAN_GROUP_FAILED", error=str(exc))
     return obj
 
 
@@ -796,6 +894,7 @@ def _read_attachment(obj):
         raise EmbeddedSessionError("SMBS included JSON checksum mismatch")
     payload = decode_snapshot(raw)
     if (int(getattr(obj, "SchemaVersion", -1)) != SCHEMA_VERSION or
-            str(getattr(obj, "GeometrySHA256", "")) != payload["geometry"]["sha256"]):
+            str(getattr(obj, "GeometrySHA256", "")) != payload["geometry"]["sha256"]
+            or (getattr(obj, "UnfoldObject", "") and str(obj.UnfoldObject) != _owner(payload))):
         raise EmbeddedSessionError("SMBS embedded property metadata mismatch")
     return payload

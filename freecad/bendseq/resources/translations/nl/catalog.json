@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Berekend",
   "pdf_contact_unconfirmed": "Contact met de aanslag is onbevestigd. Controleer de positie en slag van de vingers.",
   "stock_for_length_missing": "Geen passende segmentcombinatie voor {length:g} mm",
-  "single_clamp_preview": "Alleen simulatie. Eén klem, minimaal {count} vereist."
+  "single_clamp_preview": "Alleen simulatie. Eén klem, minimaal {count} vereist.",
+  "bcode_tool_fingerprint_unsupported": "Voor het geselecteerde gereedschap kan geen controlesom worden berekend",
+  "bcode_tool_fingerprint_failure": "Kan de controlesom van het gereedschapsbestand niet berekenen: {asset}",
+  "bcode_tool_missing_modified": "Profiel ontbreekt of is gewijzigd: {tool}",
+  "bcode_tool_missing_reselect": "Profiel ontbreekt of is gewijzigd: {tool} · selecteer het gereedschap opnieuw",
+  "bcode_tool_conflicting_revisions": "Tegenstrijdige gereedschapsversies: {tool}",
+  "bcode_station_conflicting_revisions": "Tegenstrijdige gereedschapsversies in het station: {tool}",
+  "bcode_tool_geometry_stock_changed": "De gereedschapsgeometrie of voorraad is gewijzigd; selecteer het gewijzigde gereedschap opnieuw",
+  "program_discard_draft": "Niet-toegepast concept verwijderen?",
+  "bcode_catalogue_profile_invalid": "Kan catalogusprofiel niet verifiëren: {file}",
+  "bcode_duplicate_embedded_key": "Dubbele ingesloten JSON-sleutel: {key}",
+  "bcode_invalid_embedded": "Ongeldige ingesloten B-Code: {detail}",
+  "bcode_invalid_stored_timeline": "Ongeldige opgeslagen stappenreeks: {detail}",
+  "bcode_attachment_restore_failed": "Kan de vorige SMBS-bijlage niet voorbereiden of herstellen: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · onbekende buig-ID",
+  "bcode_gauge_invalid": "Ongeldige BACKGAUGE · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME vereist LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · gereedschappen passen niet bij het actieve station"
 }

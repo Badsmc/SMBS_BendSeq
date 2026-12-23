@@ -182,7 +182,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 from ..bcode.workspace import current
                 from ..bcode.serializer import dumps
                 try:
-                    snapshot["bcode"] = dumps(current(self))
+                    snapshot["bcode"] = dumps(current(self, verify_proof=True))
                 except ValueError as exc:
                     # Incomplete stock must remain recoverable in the native draft.
                     _desktop_debug_event("BCODE_INCOMPLETE_DRAFT", reason=str(exc))

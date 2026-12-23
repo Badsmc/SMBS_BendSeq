@@ -2,7 +2,7 @@
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..core.kinematics2d.staged_orientation import reverse_axis_for_operation
 from .localization import tr
-from ..core.kinematics2d.flange_geometry import outside_dimension
+from .operation_dimensions import planned_dimensions
 
 
 def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column, gui=None):
@@ -29,7 +29,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
         def _operation_tool_button_clicked(self, _checked=False):
             self._edit_operation_tooling(self.sender().property("operationId"))
 
-        def _format_operation_row(self, idx: int, b, operation_tools, flange_checks):
+        def _format_operation_row(self, idx: int, b, operation_tools, flange_checks, dimensions=None):
             cur = self.session.fold_state.angles[b.bend_id]
             done = self.session.controller.is_bend_completed(b.bend_id)
             is_active = (idx - 1) == self.session.active_bend_index
@@ -57,14 +57,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             flange_warning = self._flange_die_warning(
                 b.bend_id, operation_tools.get(op.operation_id, self.tooling_setup), flange_checks)
             flat_mm = self.session.local_bend_dimensions_mm.get(b.bend_id)
-            gauge = (
-                None if (
-                    self._manual_selection_enabled
-                    or getattr(self, "_fast_apply_skip_table_gauge", False)
-                )
-                else self._backgauge_preview_position(idx - 1)
-            )
-            face_s = gauge[0].s_mm if gauge is not None and gauge[0] is not None else None
+            stop_text = dimensions.gauge.table_value() if dimensions is not None else "—"
+            gauge_note = dimensions.gauge_note() if dimensions is not None else ""
             if self.session.controller.has_stages:
                 done = (idx <= self.session.controller.completed_step_count)
                 if done:
@@ -74,8 +68,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 status_str = (
                     tr("stage_complete") if done else (tr("active_stage") if is_active else tr("waiting"))
                 ) + " [UNVERIFIED]"
-            if gauge and gauge[1]:
-                status_str += " · " + gauge[1]
+            if gauge_note:
+                status_str += " · " + gauge_note
             if flange_warning:
                 status_str += " · " + flange_warning
             step_name = {
@@ -90,11 +84,11 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 "{:+.1f}°".format(b.angle_deg),
                 "{:+.1f}°".format(cur),
                 "{:.2f}".format(flat_mm) if flat_mm is not None else "—",
-                "{:.2f}".format(face_s) if face_s is not None else "—",
+                stop_text,
                 status_str,
                 retract_label,
                 "",
-            ), (gauge[1] if gauge else "") or flange_warning
+            ), gauge_note or flange_warning
 
         def _populate_operations_fast(self):
             """Reuse normal editable table without native gauge previews.
@@ -147,28 +141,25 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 operation_tools = self._operation_tools()
                 from .operation_checks import badge
                 checks = getattr(self, "_operation_checks", {})
-                if checks and (self._mesh_collision_identity is None
-                               or self._check_order != tuple(self.session.bend_order)
-                               or self._check_gauge is not self.backgauge_model
-                               or (not self._manual_selection_enabled
-                                   and self._mesh_collision_identity != self._mesh_preview_identity())):
+                current = getattr(self, "_current_mesh_evidence", None)
+                if current is not None:
+                    if (checks or getattr(self, "_mesh_collision_hits", ())) and not current(throttle=bool(getattr(self, "playing", False))):
+                        self._invalidate_mesh_evidence()
+                        checks = {}
+                elif checks and (self._mesh_collision_identity is None
+                                 or self._check_order != tuple(self.session.bend_order)
+                                 or self._check_gauge is not self.backgauge_model
+                                 or (not self._manual_selection_enabled
+                                     and self._mesh_collision_identity != self._mesh_preview_identity())):
                     self._operation_checks = checks = {}
                 icons = self.__dict__.setdefault("_operation_icons", {})
                 flange_checks = {}
-                staged = self.session.controller.has_stages
-                if staged:
-                    # Each tooltip uses the same post-operation state as the PDF.
-                    from ..core.kinematics2d.panel_kinematics import FoldState
-                    key = (id(self.session), tuple(self.session.controller.operation_steps))
-                    if getattr(self, "_stage_lengths_key", None) != key:
-                        state = FoldState(self.session.graph, self.session.fixed_panel)
-                        lengths = {}
-                        for step in self.session.controller.operation_steps:
-                            state.set_angle(step.bend_id, step.target_angle_deg)
-                            flange = self.session.local_flanges.get(step.bend_id)
-                            lengths[step.operation_id] = outside_dimension(
-                                state, step.bend_id, flange, panels=self.session.panel_vertices_xy)[0]
-                        self._stage_lengths_key, self._stage_lengths = key, lengths
+                dimensions = {}
+                # During order editing avoid any derived geometry work. A
+                # completed order uses the same start/target poses as the PDF.
+                if not (self._manual_selection_enabled or getattr(self, "_fast_apply_skip_table_gauge", False)):
+                    resolved = getattr(self, "_station_tools", self._operation_tools)()
+                    dimensions = planned_dimensions(self, orientations, resolved)
                 for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
                     item = self.operations.topLevelItem(idx - 1)
                     bend_id = bend.bend_id
@@ -178,7 +169,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     item.setData(0, QtCore.Qt.UserRole, bend_id)
                     op = self.session.controller.operation_at(idx - 1)
                     item.setData(0, int(QtCore.Qt.UserRole) + 1, op.operation_id)
-                    cols, warning = self._format_operation_row(idx, bend, operation_tools, flange_checks)
+                    dimension = dimensions.get(op.operation_id)
+                    cols, warning = self._format_operation_row(idx, bend, operation_tools, flange_checks, dimension)
                     # Calculating machine gauge envelopes can be slow.
                     # The FreeCAD Tasks root may be destroyed meanwhile,
                     # including on macOS Qt6 OverlayManager callbacks.
@@ -191,12 +183,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         return
                     for col, label in enumerate(cols):
                         item.setText(col, label)
-                    flange = getattr(self.session, "local_flanges", {}).get(bend_id)
-                    if staged:
-                        length = self._stage_lengths[op.operation_id]
-                    else:
-                        length, _ = outside_dimension(self.session.fold_state, bend_id, flange,
-                                                      panels=getattr(self.session, "panel_vertices_xy", None))
+                    length = dimension.outside_mm if dimension is not None else None
                     value = "—" if length is None else f"{length:.2f}"
                     item.setToolTip(5, f"F · {tr('flat_flange_mm')}  {cols[5]}\n"
                                        f"L · {tr('pdf_outside')}  {value} {tr('unit_mm')}")

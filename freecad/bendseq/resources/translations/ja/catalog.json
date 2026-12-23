@@ -1218,5 +1218,22 @@
   "pdf_calculated": "計算値",
   "pdf_contact_unconfirmed": "突き当て未確認。フィンガーの位置と移動範囲を確認してください。",
   "stock_for_length_missing": "{length:g} mm に適合する分割工具の組み合わせがありません",
-  "single_clamp_preview": "シミュレーション専用。クランプは1個、最低{count}個必要です。"
+  "single_clamp_preview": "シミュレーション専用。クランプは1個、最低{count}個必要です。",
+  "bcode_tool_fingerprint_unsupported": "選択した金型のフィンガープリントを計算できません",
+  "bcode_tool_fingerprint_failure": "金型ファイルのフィンガープリントを計算できません：{asset}",
+  "bcode_tool_missing_modified": "プロファイルが見つからないか変更されています：{tool}",
+  "bcode_tool_missing_reselect": "プロファイルが見つからないか変更されています：{tool} · 金型を再選択してください",
+  "bcode_tool_conflicting_revisions": "金型バージョンが競合しています：{tool}",
+  "bcode_station_conflicting_revisions": "ステーション内の金型バージョンが競合しています：{tool}",
+  "bcode_tool_geometry_stock_changed": "金型の形状または在庫が変更されました。変更された金型を再選択してください",
+  "program_discard_draft": "未適用の下書きを破棄しますか？",
+  "bcode_catalogue_profile_invalid": "カタログのプロファイルを検証できません：{file}",
+  "bcode_duplicate_embedded_key": "埋め込み JSON キーが重複しています：{key}",
+  "bcode_invalid_embedded": "埋め込み B-Code が無効です：{detail}",
+  "bcode_invalid_stored_timeline": "保存された工程順序が無効です：{detail}",
+  "bcode_attachment_restore_failed": "以前の SMBS 添付データを準備または復元できません：{detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · 不明な曲げ ID",
+  "bcode_gauge_invalid": "無効な BACKGAUGE · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME には LOCK_ROTATION が必要です",
+  "bcode_station_active_tooling": "{operation} · 金型がアクティブなステーションと一致しません"
 }

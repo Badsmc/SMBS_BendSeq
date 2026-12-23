@@ -19,9 +19,11 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._operation_checks = {}
             self._check_gauge = None
             self._flat_render_cache = None
+            self._operator_dimensions_cache = None
             self._latest_mesh_collision = None
             self._mesh_collision_hits = ()
             self._mesh_collision_identity = None
+            self._mesh_collision_content_identity = None
             self._mesh_collision_index = None
             self._collision_preview_tools = {}
             self._collision_display_active = False
@@ -78,6 +80,9 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
 
             # Retire all part-specific pages, not just the FAST chooser.
             # Failed loads above leave the existing workspace untouched.
+            from ..ui.program_window import confirm_discard_draft
+            if not confirm_discard_draft(self):
+                return
             if getattr(self, "_recovery_ready", False):
                 if self._autosave_plan() is False:
                     # Keep unsaved work open when the recovery file cannot be written.
@@ -116,6 +121,8 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 self._activated_unfold = doc.getObject(unfold)
             self._release_part_results()
             self.session = new_session
+            from .collision_identity import source_stamp
+            self._loaded_collision_source_stamp = source_stamp(self)
             # A saved project may override these defaults during restoration below.
             from ..ui.workbench_preferences import simulation_defaults
             self.execution_mode, self.cycle_config = simulation_defaults()

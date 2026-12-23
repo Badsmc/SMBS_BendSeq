@@ -1218,5 +1218,22 @@
   "pdf_calculated": "Berechnet",
   "pdf_contact_unconfirmed": "Kontakt am Hinteranschlag unbestätigt. Fingerposition und Verfahrweg prüfen.",
   "stock_for_length_missing": "Keine passende Segmentkombination für {length:g} mm",
-  "single_clamp_preview": "Nur Simulation. Eine Klemmung, mindestens {count} erforderlich."
+  "single_clamp_preview": "Nur Simulation. Eine Klemmung, mindestens {count} erforderlich.",
+  "bcode_tool_fingerprint_unsupported": "Für das ausgewählte Werkzeug kann keine Prüfsumme ermittelt werden",
+  "bcode_tool_fingerprint_failure": "Prüfsumme der Werkzeugdatei konnte nicht ermittelt werden: {asset}",
+  "bcode_tool_missing_modified": "Profil fehlt oder wurde geändert: {tool}",
+  "bcode_tool_missing_reselect": "Profil fehlt oder wurde geändert: {tool} · Werkzeug erneut auswählen",
+  "bcode_tool_conflicting_revisions": "Widersprüchliche Werkzeugversionen: {tool}",
+  "bcode_station_conflicting_revisions": "Widersprüchliche Werkzeugversionen an der Station: {tool}",
+  "bcode_tool_geometry_stock_changed": "Werkzeuggeometrie oder Bestand geändert; das geänderte Werkzeug erneut auswählen",
+  "program_discard_draft": "Nicht angewendeten Entwurf verwerfen?",
+  "bcode_catalogue_profile_invalid": "Katalogprofil konnte nicht verifiziert werden: {file}",
+  "bcode_duplicate_embedded_key": "Doppelter Schlüssel im eingebetteten JSON: {key}",
+  "bcode_invalid_embedded": "Ungültiger eingebetteter B-Code: {detail}",
+  "bcode_invalid_stored_timeline": "Ungültige gespeicherte Stufenfolge: {detail}",
+  "bcode_attachment_restore_failed": "Vorheriger SMBS-Anhang konnte nicht vorbereitet oder wiederhergestellt werden: {detail}",
+  "bcode_gauge_unknown_id": "BACKGAUGE · unbekannte Biege-ID",
+  "bcode_gauge_invalid": "Ungültiger BACKGAUGE · {detail}",
+  "bcode_rear_requires_lock": "{operation} · REAR_FRAME erfordert LOCK_ROTATION",
+  "bcode_station_active_tooling": "{operation} · Werkzeuge passen nicht zur aktiven Station"
 }

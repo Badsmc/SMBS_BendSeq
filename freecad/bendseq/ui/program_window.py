@@ -25,6 +25,23 @@ def review_draft(panel):
                         box.Yes | box.No, box.No) != box.Yes
 
 
+def confirm_discard_draft(panel):
+    """Only leaving the part/workspace discards an unapplied draft."""
+    notice = draft_notice(panel)
+    if not notice:
+        return True
+    from ..commands.workspace_runtime import _qt
+    _, _, widgets = _qt()
+    box = widgets.QMessageBox
+    return box.question(panel, tr("bend_program"), notice + "\n" + tr("program_discard_draft"),
+                        box.Yes | box.No, box.No) == box.Yes
+
+
+def prepare_workspace_close(panel):
+    """Check user drafts and recovery before tearing down the native views."""
+    return confirm_discard_draft(panel) and panel._autosave_plan() is not False
+
+
 def hide_editors(panel):
     tabs = panel._viewer_tabs
     for page in panel._program_pages:

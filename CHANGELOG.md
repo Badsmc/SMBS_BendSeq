@@ -13,6 +13,11 @@
 - Reuse validated stock metadata and die-length layouts; report the rejection reasons for alternate operation orientations.
 - Share cutout bounds between DXF and Unfold grouping, retaining exact material-gap checks, and cover a 52-hole regression.
 - Add a repeatable performance probe for startup imports, numeric Mesh, stock selection, and partial backgauge recalculation. The probe checks identical outcomes, not unstable wall-time thresholds.
+- Stabilize FCStd restoration of independent Unfold plans; preflight staged timelines, embedded JSON/B-Code and explicit gauge/station bindings before modifying a live plan. Protect unapplied drafts and failed recovery on close or part change.
+- Show planned F/S/L consistently in operator tables, TechDraw and PDF (nominal backgauge readings retain their unconfirmed marker).
+- Bind collision evidence and check jobs to current source geometry, tooling revisions, inventory, clamps, gauge, cycle settings and tolerances. Stale or cancelled jobs cannot publish old clearance.
+- Retire workspace-local Qt listeners, rollback failed opt-in diagnostic installation, and localize new recovery messages in all 13 catalogs.
+- Check the clean archive and default deferred startup; add a native standalone document/playback/PDF memory soak. Supported-version interactive Addon Manager and Coin3D testing still require the native release checklist.
 
 ## 0.2.3 — 2026-12-20
 

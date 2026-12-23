@@ -63,8 +63,11 @@ def set_debug_log_enabled(enabled):
                 _NATIVE_FAULT_STREAM.close()
                 _NATIVE_FAULT_STREAM = None
             if _JOURNAL is not None:
-                _JOURNAL.close()
-            _JOURNAL = None
+                journal, _JOURNAL = _JOURNAL, None
+                try:
+                    journal.close()
+                except (OSError, RuntimeError, ValueError):
+                    pass
             return not enabled
 
         if _debug_log_enabled:
@@ -75,7 +78,7 @@ def set_debug_log_enabled(enabled):
             return False
         _debug_log_enabled = True
         if faulthandler.is_enabled():
-            journal.emit("NATIVE_FAULT_DIAGNOSTICS", status="ALREADY_ENABLED_BY_HOST")
+            debug_event("NATIVE_FAULT_DIAGNOSTICS", status="ALREADY_ENABLED_BY_HOST")
             return True
         try:
             stream = journal.path.open("ab", buffering=0)
@@ -86,9 +89,9 @@ def set_debug_log_enabled(enabled):
                 raise
             _NATIVE_FAULT_STREAM = stream
         except (OSError, RuntimeError, ValueError) as exc:
-            journal.emit("NATIVE_FAULT_DIAGNOSTICS", status="UNAVAILABLE", reason=str(exc))
+            debug_event("NATIVE_FAULT_DIAGNOSTICS", status="UNAVAILABLE", reason=str(exc))
         else:
-            journal.emit("NATIVE_FAULT_DIAGNOSTICS", status="ENABLED")
+            debug_event("NATIVE_FAULT_DIAGNOSTICS", status="ENABLED")
         return True
 
 

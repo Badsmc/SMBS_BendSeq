@@ -77,7 +77,7 @@ def coin_preview_mixin(_warn):
             mesh_group = ()
             if (self._collision_display_active and not show_proposal
                     and self._mesh_collision_index is not None):
-                if self._mesh_collision_identity == self._mesh_preview_identity():
+                if getattr(self, "_current_mesh_evidence", lambda **kw: self._mesh_collision_identity == self._mesh_preview_identity())(throttle=True):
                     from freecad.bendseq.core.kinematics2d.collision_groups import representative_hit
                     groups = self._mesh_view_groups()
                     if 0 <= self._mesh_collision_index < len(groups):

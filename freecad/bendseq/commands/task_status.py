@@ -75,7 +75,8 @@ def task_status_mixin(QtCore, QtWidgets):
                 return
             if (key == "Mesh" and self._mesh_task_result_identity is not None
                     and (self.session is None
-                         or self._mesh_task_result_identity != self._mesh_preview_identity())):
+                         or self._mesh_task_result_identity != self._mesh_collision_identity
+                         or not getattr(self, "_current_mesh_evidence", lambda **kw: self._mesh_collision_identity == self._mesh_preview_identity())(content=True))):
                 self._set_task_result(
                     "Mesh", "warning", tr("part_sequence_or_tooling_has_changed"),
                     tr("run_mesh_again_for_the_current_setup"),

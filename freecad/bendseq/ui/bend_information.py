@@ -6,7 +6,6 @@ from freecad.bendseq.ui.localization import tr
 from collections import Counter
 from dataclasses import replace
 from math import cos, dist, radians, sin
-from pathlib import Path
 from freecad.bendseq.paths import TEMPLATES
 from string import ascii_uppercase
 from traceback import format_exc
@@ -34,6 +33,10 @@ def bend_rows(workspace, *, include_gauge=True):
     setup = workspace.tooling_setup
     from ..bcode.workspace import assignments
     assigned = assignments(workspace)
+    dimensions = None
+    if include_gauge and hasattr(workspace, "_effective_operation_orientation_map") and hasattr(session, "graph"):
+        from .operation_dimensions import planned_dimensions
+        dimensions = planned_dimensions(workspace, workspace._effective_operation_orientation_map(), assigned)
     applied = (setup.punch_section_spans_xm, setup.die_section_spans_xm)
     inputs = None
     error = "—"
@@ -53,8 +56,13 @@ def bend_rows(workspace, *, include_gauge=True):
     for index, operation in enumerate(controller.operation_steps):
         bend_id = operation.bend_id
         bend = session.fold_state.bends[bend_id]
-        gauge = workspace._backgauge_preview_position(index) if include_gauge else None
-        stop = gauge[0] if gauge else None
+        if dimensions is not None:
+            reading = dimensions.get(operation.operation_id)
+            stop_text = reading.gauge.table_value() if reading is not None else "—"
+        else:
+            gauge = workspace._backgauge_preview_position(index) if include_gauge else None
+            stop = gauge[0] if gauge else None
+            stop_text = f"{stop.s_mm:.2f}" if stop is not None else "—"
         flange = session.local_bend_dimensions_mm.get(bend_id)
         plan = {}
         active = assigned.get(operation.operation_id, setup)
@@ -86,7 +94,7 @@ def bend_rows(workspace, *, include_gauge=True):
                 tools.append(tr("no_layout") if inputs is not None else error)
         rows.append((str(index + 1), bend_id, operation.operation_id,
                      tr(OPERATION_NAMES[operation.kind]),
-                     f"{stop.s_mm:.2f}" if stop is not None else "—",
+                     stop_text,
                      f"{flange:.2f}" if flange is not None else "—",
                      f"{operation.target_angle_deg:+.2f}", *tools))
     return rows

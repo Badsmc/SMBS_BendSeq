@@ -53,6 +53,7 @@ def checkpoint(panel, program=None):
         # An optional copy must never abort FreeCAD's native save callback.
         debug_event("BCODE_SAVE_FAILED",error=str(exc))
         try:
-            panel.status.setText("B-Code · "+str(exc))
+            from ..ui.localization import tr_message
+            panel.status.setText("B-Code · "+tr_message(exc))
         except (RuntimeError,AttributeError):
             pass

@@ -6,7 +6,7 @@ from ..bcode.editing import invalidate, move, update
 from ..bcode.workspace import current as generate
 from ..bcode.interpreter import apply
 from ..bcode.parser import LIMIT
-from .localization import tr
+from .localization import tr, tr_message
 from .program_fields import Fields
 from .program_tabs import button
 
@@ -113,7 +113,7 @@ def build(page, panel, C, G, W):
             rows.blockSignals(True)
             rows.setCurrentRow(index)
             rows.blockSignals(False)
-            page.status.setText("⚠ "+str(exc)[:700])
+            page.status.setText("⚠ "+tr_message(exc)[:700])
             return
         index = target
         fields.load(program,program.operations[index],layouts,catalog)
@@ -161,7 +161,7 @@ def build(page, panel, C, G, W):
     def verified_live_program():
         from ..bcode.workspace import bindings
         from ..bcode.tool_references import verify_live
-        program, tools = bindings(panel)
+        program, tools = bindings(panel, verify_proof=True)
         verify_live(program, tools, panel.tooling_setup)
         return program
 

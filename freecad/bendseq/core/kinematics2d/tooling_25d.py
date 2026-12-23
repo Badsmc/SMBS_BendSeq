@@ -2880,6 +2880,32 @@ class ToolLibrary25D:
         self.punch_dir.mkdir(parents=True, exist_ok=True)
         self.die_dir.mkdir(parents=True, exist_ok=True)
         self._cache: Dict[Tuple[str, str], ToolProfile] = {}
+        self._cache_revisions = {}
+
+    def _profile_revision(self, tid, kind, profile):
+        """Detect external catalogue and stock edits before returning cached geometry."""
+        candidates = [self.profile_path(tid, kind), self._kind_dir(kind) / (tid + ".FCStd")]
+        if profile.source_file and "://" not in profile.source_file:
+            source = Path(profile.source_file).expanduser()
+            candidates.extend((source, source.with_suffix(".tooling.json")))
+        result = []
+        for path in dict.fromkeys(candidates):
+            try:
+                st = path.stat()
+                revision = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+                if path.suffix.lower() == ".json":
+                    # Even a same-size edit with restored mtime matters.
+                    from hashlib import sha256
+                    revision += (sha256(path.read_bytes()).digest(),)
+            except OSError:
+                revision = None
+            result.append((path, revision))
+        return tuple(result)
+
+    def _remember_profile(self, key, profile):
+        self._cache[key] = profile
+        self._cache_revisions[key] = self._profile_revision(key[1], profile.kind, profile)
+        return profile
 
     def _kind_dir(self, kind: Union[ToolKind, str]) -> Path:
         tk = ToolKind(kind.upper()) if isinstance(kind, str) else kind
@@ -2921,7 +2947,7 @@ class ToolLibrary25D:
                 tmp_path.unlink(missing_ok=True)
             raise ToolingError(f"Failed to save tool profile '{tid}': {exc}") from exc
 
-        self._cache[(profile.kind.value, tid)] = profile
+        self._remember_profile((profile.kind.value, tid), profile)
         return dest
 
     def _active_profile(self, profile, tid, kind):
@@ -2949,8 +2975,12 @@ class ToolLibrary25D:
         tid = self._validate_tool_id(tool_id)
         cache_key = (tk.value, tid)
         if use_cache and cache_key in self._cache:
-            self._cache[cache_key] = self._active_profile(self._cache[cache_key], tid, tk)
-            return self._cache[cache_key]
+            cached = self._cache[cache_key]
+            if self._cache_revisions.get(cache_key) == self._profile_revision(tid, tk, cached):
+                active = self._active_profile(cached, tid, tk)
+                return cached if active is cached else self._remember_profile(cache_key, active)
+            self._cache.pop(cache_key, None)
+            self._cache_revisions.pop(cache_key, None)
 
         p_path = self.profile_path(tid, tk)
         if p_path.is_file():
@@ -2959,15 +2989,13 @@ class ToolLibrary25D:
                 prof = self._active_profile(ToolProfile.from_dict(data), tid, tk)
             except Exception as exc:
                 raise ToolingError(f"Corrupt tool profile JSON at {p_path}: {exc}") from exc
-            self._cache[cache_key] = prof
-            return prof
+            return self._remember_profile(cache_key, prof)
 
         # Fallback: check for legacy .FCStd in the same directory
         fcstd_path = self._kind_dir(tk) / f"{tid}.FCStd"
         if fcstd_path.is_file():
             prof = self._load_legacy_fcstd_tool(fcstd_path, tk)
-            self._cache[cache_key] = prof
-            return prof
+            return self._remember_profile(cache_key, prof)
 
         raise ToolingError(f"Tool '{tid}' ({tk.value}) not found in {self.library_root}")
 
@@ -3059,4 +3087,5 @@ class ToolLibrary25D:
             raise ToolingError(f"Tool profile '{tid}' ({tk.value}) not found at {p_path}")
         p_path.unlink()
         self._cache.pop((tk.value, tid), None)
+        self._cache_revisions.pop((tk.value, tid), None)
 

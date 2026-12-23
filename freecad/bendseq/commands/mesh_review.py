@@ -45,7 +45,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             run(self, QtCore, QtWidgets)
 
         def _tool_plan_key(self):
-            return (id(self.session), tuple(self._manual_sequence_prefix), self._mesh_preview_identity())
+            return (id(self.session), tuple(self._manual_sequence_prefix), self._mesh_plan_identity())
 
         def _operation_tools(self, *, playback=False):
             plan = getattr(self, "_auto_plan", None)
@@ -131,13 +131,84 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             if getattr(self, "_recovery_ready", False):
                 self._autosave_plan()
 
-        def _mesh_preview_identity(self):
+        def _mesh_plan_identity(self):
+            """Legacy plan-retention inputs only; never resolve assigned tools here."""
+            from .collision_identity import _frozen
+            controller = getattr(self.session, "controller", None)
             return (
-                self._current_native_tooling_identity(),
-                tuple(self.session.controller.operation_steps),
-                self._effective_operation_orientation_map(),
-                frozenset(self._fast_advisory_orientation_keys), interface_language(),
+                _frozen(getattr(self, "_current_native_tooling_identity", lambda: None)()),
+                tuple(getattr(controller, "operation_steps", ())),
+                _frozen(getattr(self, "_effective_operation_orientation_map", dict)()),
+                frozenset(getattr(self, "_fast_advisory_orientation_keys", ())), interface_language(),
             )
+
+        def _mesh_preview_identity(self, *, content=False):
+            from .collision_identity import evidence_identity
+            return evidence_identity(self, self._mesh_plan_identity(), content=content)
+
+        def _screen_input_identity(self):
+            from .collision_identity import verify_source, _frozen
+            verify_source(self)
+            return (self._mesh_preview_identity(content=True),
+                    _frozen(getattr(self, "_pending_simulation_preferences", None)))
+
+        def _current_mesh_evidence(self, *, content=False, throttle=False):
+            """Fail closed if a file, source object or other physical input changed."""
+            identity = getattr(self, "_mesh_collision_identity", None)
+            if identity is None or self.session is None:
+                return False
+            from time import monotonic
+            now = monotonic()
+            last = getattr(self, "_last_mesh_evidence_check", None)
+            if (throttle and not content and last is not None and last[0] is identity
+                    and now - last[1] < .5):
+                return last[2]
+            try:
+                from .collision_identity import verify_source
+                verify_source(self)
+                valid = identity == self._mesh_preview_identity()
+                if valid and content:
+                    valid = getattr(self, "_mesh_collision_content_identity", None) == self._mesh_preview_identity(content=True)
+            except (ValueError, OSError, RuntimeError, AttributeError, TypeError):
+                valid = False
+            self._last_mesh_evidence_check = (identity, now, valid)
+            return valid
+
+        def _refresh_mesh_evidence_if_stale(self):
+            # Reuse the program sync timer but avoid expensive snapshots during
+            # playback, manual editing, or a running job. Explicit review and
+            # export paths still check immediately.
+            if (self.session is None or self._closing or self.playing
+                    or self._task_progress_busy or self._manual_selection_enabled
+                    or not (getattr(self, "_operation_checks", {}) or self._mesh_collision_hits)):
+                return
+            from time import monotonic
+            now = monotonic()
+            if now - getattr(self, "_last_mesh_evidence_poll", -1.) < 1.:
+                return
+            self._last_mesh_evidence_poll = now
+            deep = now - getattr(self, "_last_mesh_content_poll", -10.) >= 5.
+            if deep:
+                self._last_mesh_content_poll = now
+            if not self._current_mesh_evidence(content=deep):
+                self._invalidate_mesh_evidence()
+                self._update_operations_visual_state()
+
+        def _invalidate_mesh_evidence(self):
+            self._operation_checks = {}
+            self._bcode_motion = {}
+            self._mesh_collision_identity = None
+            self._mesh_collision_content_identity = None
+            self._mesh_collision_hits = ()
+            self._latest_mesh_collision = None
+            self._collision_preview_tools = {}
+            self._mesh_collision_index = None
+            self._collision_display_active = False
+            button = getattr(self, "mesh_show_collision_btn", None)
+            if button is not None:
+                button.hide()
+            if getattr(self, "_mesh_task_result_identity", None) is not None:
+                self._set_task_result("Mesh", "idle", tr("run_mesh_again_for_the_current_part_and_tooling"))
 
         def _set_collision_views(self, hits, preview_tools=None):
             if self._mesh_collision_index is not None or hits:
@@ -149,7 +220,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             self._check_gauge = getattr(self, "backgauge_model", None)
             self._mesh_collision_hits = tuple(hits)
             self._collision_preview_tools = preview_tools or {}
-            self._mesh_collision_identity = self._mesh_preview_identity()
+            self._mesh_collision_identity = None
+            self._mesh_collision_content_identity = None
             caption = tr("show_collision_in_3d")
             if preview_tools:
                 caption += " · " + tr("rejected")
@@ -158,13 +230,19 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 bool(hits) and self._native_task_panel is not None
             )
 
+        def _publish_mesh_evidence(self):
+            self._mesh_collision_identity = self._mesh_preview_identity()
+            self._mesh_collision_content_identity = self._mesh_preview_identity(content=True)
+            if getattr(self, "_mesh_task_result_identity", None) is not None:
+                self._mesh_task_result_identity = self._mesh_collision_identity
+
         def _mesh_view_groups(self):
             from freecad.bendseq.core.kinematics2d.collision_groups import collision_groups
             order = tuple(op.operation_id for op in self.session.controller.operation_steps) if self.session else ()
             return collision_groups(self._mesh_collision_hits,grouped=self._mesh_grouped,operation_order=order)
 
         def _show_next_mesh_collision(self):
-            if self.session is None or self._mesh_collision_identity != self._mesh_preview_identity():
+            if not self._current_mesh_evidence(content=True):
                 self.mesh_show_collision_btn.hide()
                 self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
                 return
@@ -206,6 +284,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 return
             if self._task_progress_busy:
                 return
+            # Clear stale evidence before the job freezes its inputs, not
+            # during the first step of a new check.
+            if getattr(self, "_mesh_collision_identity", None) is not None and not self._current_mesh_evidence(content=True):
+                self._invalidate_mesh_evidence()
             from .screen_job import start_screen_job
             if self._native_task_panel is None:
                 show_workspace_controls(self, tab=1)
@@ -219,6 +301,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
         def _mesh_check_steps(self, job):
             from ..core.kinematics2d.mesh_sequence_screen import mesh_steps
             from ..bcode.workspace import assignments
+            from .collision_identity import verify_source
+            verify_source(self)
             tools = assignments(self, verify=True)
             cycle = self._ensure_press_cycle_controller()
             operations = self.session.controller.operation_steps
@@ -246,7 +330,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                     stations={s.operation_id: tools[s.operation_id].station_layout.layout.to_dict()
                               for s in operations if getattr(tools.get(s.operation_id),"station_layout",None)})
             previous = getattr(self, "_operation_checks", {})
-            if getattr(self, "_mesh_collision_identity", None) != self._mesh_preview_identity():
+            if not self._current_mesh_evidence():
                 previous = {}
             report = yield from mesh_steps(
                 self.session, cycle,
@@ -258,6 +342,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             )
             yield None  # Deliver any cancellation queued during the last CAD call.
             # Geometry or stock may be edited externally while a job runs.
+            verify_source(self)
             assignments(self, verify=True)
             job.before_commit()
             self._latest_mesh_collision = latest_collision
@@ -272,6 +357,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             for op in report.get("unassigned", ()):
                 if op in previous and previous[op][0] != "clear":
                     self._operation_checks[op] = previous[op]
+            self._publish_mesh_evidence()
             from ..bcode.checkpoint import checkpoint
             checkpoint(self)
             self._update_operations_visual_state()
@@ -292,7 +378,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
             else:
                 state, summary = "done", tr("no_collisions_found_at_the_checked_positions")
-            tool_names = {"punch": tr("punch_44f13e39"), "die": tr("die_f5194d67")}
+            tool_names = {"punch": tr("punch_44f13e39"), "die": tr("die_f5194d67"), "clamps": tr("clamps")}
             findings = []
             for label, entries in (
                 (tr("collision_951bdd0b"), report["findings"]),
@@ -301,7 +387,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             ):
                 for item in entries:
                     finding = (
-                        f"{tr(label)} — {item['operation']}, {tr(tool_names[item['tool']])}, "
+                        f"{tr(label)} — {item['operation']}, {tool_names.get(item['tool'], item['tool'])}, "
                         f"{item['component']}, {phase_label(item['phase'])}"
                     )
                     if item.get("reason"):

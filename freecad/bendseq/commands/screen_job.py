@@ -47,6 +47,9 @@ class ScreenJob:
         panel.destroyed.connect(self._destroyed)
 
     def _inputs(self):
+        snapshot = getattr(self.panel, "_screen_input_identity", None)
+        if snapshot is not None:
+            return snapshot()
         return (self.panel._tool_plan_key(), tuple(
             (op, id(tool)) for op, tool in self.panel._operation_overrides.items()
         ))
@@ -65,6 +68,9 @@ class ScreenJob:
         if self.cancelled.is_set() or not self._live():
             raise _Cancelled
         if self._inputs() != self.key:
+            invalidate = getattr(self.panel, "_invalidate_mesh_evidence", None)
+            if invalidate is not None:
+                invalidate()
             raise ValueError(tr("part_sequence_or_tooling_has_changed"))
         self.bar.setValue(self.bar.maximum())
         self.dialog.hide()
@@ -117,6 +123,11 @@ class ScreenJob:
             self._finish(tr("the_check_is_incomplete"), "warning")
         except Exception as exc:
             self._finish(tr_message(exc) or type(exc).__name__, "error")
+        finally:
+            # A CAD call can dispatch a close/reject event re-entrantly. If
+            # close() ran while the generator was executing, release it now.
+            if self.finished and not self.steps.gi_running:
+                self.steps.close()
 
     def _finish(self, message=None, state=None):
         if self.finished:
@@ -128,7 +139,10 @@ class ScreenJob:
             self.dialog.deleteLater()
         if not panel._qt_is_valid(panel):
             return
-        panel.destroyed.disconnect(self._destroyed)
+        try:
+            panel.destroyed.disconnect(self._destroyed)
+        except (RuntimeError, TypeError):
+            pass
         if not panel._playback_alive():
             panel._task_progress_busy = False
             return

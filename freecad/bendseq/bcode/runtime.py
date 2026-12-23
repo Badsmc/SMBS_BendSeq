@@ -36,7 +36,7 @@ def resolve_settings(program):
 def bind(panel,cycle):
     """Compile once on Play, reuse native tooling instead of reopening CAD files per frame."""
     from .workspace import bindings
-    program, tools = bindings(panel)
+    program, tools = bindings(panel, verify_proof=True)
     from .tool_references import verify_live
     verify_live(program, tools, panel.tooling_setup)
     ops = program.operations
@@ -75,7 +75,8 @@ def prepare_playback(panel,cycle):
         program = bind(panel,cycle)
     except (ValueError,TypeError,RuntimeError,OSError) as exc:
         panel._stop_timer()
-        panel.status.setText("B-Code · "+str(exc))
+        from ..ui.localization import tr_message
+        panel.status.setText("B-Code · "+tr_message(exc))
         return False
     checkpoint(panel,program)
     return True

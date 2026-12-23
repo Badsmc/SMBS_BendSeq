@@ -23,7 +23,7 @@ from freecad.bendseq.core.kinematics2d.coupled_kinematics_2d import CoupledAirBe
 from .pdf_backgauge import PdfGauge, gauge_for_pdf
 from .pdf_dimensions import dimension_image, flange_section, stop_section
 from .pdf_folded_dimension import folded_length_text
-from ..core.kinematics2d.flange_geometry import outside_dimension
+from .operation_dimensions import approach_placement, post_operation_dimension
 from freecad.bendseq.core.kinematics2d.machine_pose_contract import bend_support_plane_zm, compute_machine_pose
 from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import native_tool_meshes
 from freecad.bendseq.core.kinematics2d.physical_validation_25d import _source_path
@@ -888,12 +888,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         outer_radius = state.bends[bid].bend_zone.outer_radius_mm
         station = getattr(tooling, "station_xm_mm", 0.)
         try:
-            from ..core.kinematics2d.machine_pose_contract import operation_start_stroke
-            start_stroke = operation_start_stroke(state, bid, initial_angle, tooling)
-            placement = compute_machine_pose(state, bid, phase="APPROACH",
-                                             support_plane_zm=bend_support_plane_zm(outer_radius, start_stroke),
-                                             reverse_axis=reverse,
-                                             rear_panel_vertices_xy=rear_frame, desired_midpoint_xm=station)
+            placement = approach_placement(state, bid, tooling, reverse, rear_frame, station,
+                                           solver=compute_machine_pose)
             before = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bid, None, machine_placement=placement,
                 panel_meshes=getattr(session.unfold_data, "panel_meshes", None))
@@ -929,7 +925,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         else:
             stroke = 0.0
         state.set_angle(bid, operation.target_angle_deg)
-        folded_length, reference = (outside_dimension(state, bid, flange, panels=session.panel_vertices_xy)
+        folded_length, reference = (post_operation_dimension(session, state, operation)
                                     if include_flange else (None, None))
         folded_lengths.append(folded_length)
         if include_flange and is_debug_log_enabled():

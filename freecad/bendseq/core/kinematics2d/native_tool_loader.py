@@ -357,6 +357,9 @@ def _assemble_stock_sections(raw_cad_shape, tool_id, spans, placement_matrix):
 # Shared across tool kinds and virtual lengths, like the numeric mesh budget.
 _MAX_NATIVE_TOOLS = 12
 _NATIVE_TOOLS = OrderedDict()
+# Full CAD hashes supplied by explicit collision checks. A same-size edit with
+# restored timestamps must not reuse a pre-check native shape (notably Windows).
+_CAD_REVISIONS = OrderedDict()
 _CACHE_COUNTS = dict(hits=0, misses=0, evictions=0)
 
 
@@ -365,9 +368,18 @@ def native_cache_stats():
 
 
 
+def remember_cad_revision(path, digest):
+    path = Path(path).resolve()
+    _CAD_REVISIONS[path] = digest
+    _CAD_REVISIONS.move_to_end(path)
+    while len(_CAD_REVISIONS) > 256:
+        _CAD_REVISIONS.popitem(last=False)
+
+
 def clear_native_tool_cache() -> None:
     """Drop cached CAD models without touching active tool instances."""
     _NATIVE_TOOLS.clear()
+    _CAD_REVISIONS.clear()
     _CACHE_COUNTS.update(hits=0, misses=0, evictions=0)
 
 
@@ -379,7 +391,7 @@ def _tool_key(library, kind, path, offsets, spans, length, mode, reverse=None):
     except FileNotFoundError:
         revision = None  # Legacy libraries derive the profile from FCStd.
     stat = path.stat()
-    return (kind, path, stat.st_mtime_ns, stat.st_size, profile.resolve(), revision,
+    return (kind, path, stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns, stat.st_ino, _CAD_REVISIONS.get(path.resolve()), profile.resolve(), revision,
             tuple(float(x) for x in (offsets or ())), spans, length, str(mode), reverse)
 
 
