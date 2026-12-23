@@ -8,6 +8,7 @@
   "program_data": "데이터",
   "program_material": "소재",
   "program_lock": "회전 고정",
+  "pinned_tooling_check_only": "공구가 고정되어 있습니다. 자동 선택은 할당된 조합만 검사합니다. 다른 조합을 검색하려면 할당을 변경하거나 초기화하세요.",
   "program_pin": "금형 고정",
   "program_extra": "추가 매개변수 · 내보내기 전용",
   "program_gauge": "회색은 계산값입니다. 직접 설정하려면 X와 R을 입력하세요.",

@@ -8,6 +8,7 @@
   "program_data": "Dati",
   "program_material": "Materiale",
   "program_lock": "Blocca rotazione",
+  "pinned_tooling_check_only": "Gli utensili sono bloccati. La selezione automatica verifica solo la coppia assegnata; modificare o ripristinare l’assegnazione per una nuova ricerca.",
   "program_pin": "Blocca utensili",
   "program_extra": "Parametri aggiuntivi · solo esportazione",
   "program_gauge": "I valori grigi sono calcolati. Impostare X e R per sostituirli.",

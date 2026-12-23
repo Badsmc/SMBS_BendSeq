@@ -8,6 +8,7 @@
   "program_data": "データ",
   "program_material": "材質",
   "program_lock": "回転を固定",
+  "pinned_tooling_check_only": "工具が固定されています。自動選択は割り当て済みの組み合わせのみを確認します。別の工具を検索するには割り当てを変更またはリセットしてください。",
   "program_pin": "金型を固定",
   "program_extra": "追加パラメータ · 出力専用",
   "program_gauge": "灰色は計算値です。手動設定には X と R を入力します。",

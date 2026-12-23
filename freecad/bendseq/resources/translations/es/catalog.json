@@ -8,6 +8,7 @@
   "program_data": "Datos",
   "program_material": "Material",
   "program_lock": "Fijar giro",
+  "pinned_tooling_check_only": "El utillaje está fijado. La selección automática solo verifica el par asignado; cambie o restablezca la asignación para buscar otro.",
   "program_pin": "Fijar herramientas",
   "program_extra": "Parámetros adicionales · solo exportación",
   "program_gauge": "Los valores en gris son calculados. Introduzca X y R para sustituirlos.",

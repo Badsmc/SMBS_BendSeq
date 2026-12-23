@@ -7,7 +7,7 @@ from .model import Piece, Station
 from .validator import station, require, number
 from ..core.geometry_backend.io.clamp_validator import PunchSegment, ClampValidatorError
 from ..core.kinematics2d.segment_assembly_planner import _validate_clamps
-from ..core.kinematics2d.tooling_assembly import ToolAssembly, clamp_spans_for_centres
+from ..core.kinematics2d.tooling_assembly import ToolAssembly, clamp_spans_for_centres, end_shortfalls_mm
 from ..core.kinematics2d.physical_validation_25d import _source_path
 from ..user_data_migration import relocated_path
 from ..core.kinematics2d.punch_orientation import oriented_punch
@@ -123,8 +123,7 @@ def compile_station(panel, step, layout, *, resources=None):
     rows, shortfalls = {}, []
     for kind, allowed in zip(("punch", "die"), shortfall_limits()):
         row = rows[kind] = layout.active(kind)
-        left, right = row[0].span[0], row[-1].span[1]
-        missing = max(0., left-layout.origin+length/2, layout.origin+length/2-right)
+        missing = max(end_shortfalls_mm(layout.origin, length, tuple(p.span for p in row)))
         require(missing <= allowed+1e-6, f"{step.operation_id} · {kind} · {missing:g} mm > {allowed:g} mm")
         shortfalls.append(missing)
     active = rows["punch"][0]

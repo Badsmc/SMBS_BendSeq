@@ -8,6 +8,7 @@
   "program_data": "Données",
   "program_material": "Matière",
   "program_lock": "Bloquer la rotation",
+  "pinned_tooling_check_only": "Les outils sont verrouillés. La sélection automatique vérifie uniquement la paire attribuée ; modifiez ou réinitialisez l’affectation pour une nouvelle recherche.",
   "program_pin": "Fixer les outils",
   "program_extra": "Paramètres supplémentaires · export uniquement",
   "program_gauge": "Valeurs calculées en gris. Saisissez X et R pour les remplacer.",

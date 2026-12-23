@@ -8,6 +8,7 @@
   "program_data": "Data",
   "program_material": "Material",
   "program_lock": "Lock rotation",
+  "pinned_tooling_check_only": "Tooling is pinned. Automatic tooling only checks the assigned pair; change or reset the assignment to search for another one.",
   "program_pin": "Pin tooling",
   "program_extra": "Extra parameters · export only",
   "program_gauge": "Grey values are calculated. Set X and R to override.",

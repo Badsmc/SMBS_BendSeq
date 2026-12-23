@@ -294,11 +294,41 @@ def _supported_stock_setups(base, punch, die, length, clamps, layout_cache):
         yield setup
 
 
-def _stock_covers_bend(setup, length):
+def _native_stock_coverage(setup, length, limits=(0., 0.)):
+    """Actual CAD working coverage; station allowance is per end, not total.
+
+    Explicit stations were already validated against stock and clamps by the
+    station compiler. Revalidate their measured active run against *current*
+    limits before screening. Legacy automatic fixed-stock layouts still need
+    full coverage. The complete native geometry is always collision screened.
+    """
+    from ..core.kinematics2d.tooling_assembly import end_shortfalls_mm
+    native = verified_fixed_tool_spans(setup)
+    station = getattr(setup, "station_layout", None)
+    if station is not None:
+        if abs(station.layout.origin-setup.station_xm_mm) > 1e-6:
+            raise ValueError("Station origin changed")
+        sections = (native.punch_sections_xm, native.die_sections_xm)
+    else:
+        sections = ((native.punch_span_xm,), (native.die_span_xm,))
+        limits = (0., 0.)
+    missing = tuple(end_shortfalls_mm(setup.station_xm_mm, length, row) for row in sections)
+    allowed = tuple(float(limit) for limit in limits)
+    if len(allowed) != 2 or any(not 0 <= limit < float("inf") for limit in allowed):
+        raise ValueError("Invalid tooling shortfall limit")
+    return {"required_mm": length, "shortfall_ends_mm": missing,
+            "limit_per_side_mm": allowed,
+            "covered": all(max(ends) <= limit + 1e-6 for ends,limit in zip(missing, allowed))}
+
+
+def _stock_covers_bend(setup, length, limits=(0., 0.)):
+    if getattr(setup, "station_layout", None) is not None:
+        return _native_stock_coverage(setup, length, limits)["covered"]
+    # Preserve the strict legacy fixed-stock check and restoration contract.
     native = verified_fixed_tool_spans(setup)
     x = setup.station_xm_mm
-    return all(lo <= x - length / 2 + 1e-6 and hi >= x + length / 2 - 1e-6
-               for lo, hi in (native.punch_span_xm, native.die_span_xm))
+    return all(lo <= x-length/2+1e-6 and hi >= x+length/2-1e-6
+               for lo,hi in (native.punch_span_xm,native.die_span_xm))
 
 
 def _end_targets(findings, length, station=0.):
@@ -389,6 +419,12 @@ def _relief_rank(setup, length):
 
 
 def _shortfalls(setup, length):
+    station = getattr(setup, "station_layout", None)
+    if station is not None:
+        from ..core.kinematics2d.tooling_assembly import end_shortfalls_mm
+        return tuple(max(end_shortfalls_mm(setup.station_xm_mm, length,
+                         tuple(p.span for p in station.layout.active(kind))))
+                     for kind in ("punch", "die"))
     punch = setup.length_override_mm or length
     die = setup.die_length_override_mm or punch
     return tuple(max(0., (length-size)/2) for size in (punch, die))
@@ -561,7 +597,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 message = failure_text(result, length, detail)
                 if message:
                     reasons.setdefault(op, {})[message] = None
-            if reasons is not None and result == "NATIVE_STOCK_COVERAGE":
+            if reasons is not None and result == "NATIVE_STOCK_COVERAGE" and not isinstance(detail, dict):
                 reasons.setdefault(op, {})[tr("stock_for_length_missing", length=length)] = None
             if reasons is not None and findings:
                 from ..ui.operation_checks import verdict
@@ -824,8 +860,13 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         if not _mountable(((x-half, x+half),), clamps):
                             record(punch, die, "NO_SUPPORTED_PUNCH_LAYOUT", failure)
                             continue
-                    if (getattr(setup.tool_assembly, "punch_cutouts_mm", None) is not None
-                            and not _stock_covers_bend(setup, length)):
+                    if getattr(setup, "station_layout", None) is not None:
+                        coverage = _native_stock_coverage(setup, length, limits)
+                        if not coverage["covered"]:
+                            record(punch, die, "NATIVE_STOCK_COVERAGE", coverage)
+                            continue
+                    elif (getattr(setup.tool_assembly, "punch_cutouts_mm", None) is not None
+                          and not _stock_covers_bend(setup, length)):
                         record(punch, die, "NATIVE_STOCK_COVERAGE", length)
                         continue
                     if explore and reverse == initial and (prepared is None or from_fallback):
@@ -1196,16 +1237,19 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
             notes.insert(0, incomplete[op])
         if not selected and not notes and not hits:
             notes.append(tr("select_a_punch_and_die_first"))
+        if not selected and op in panel._operation_overrides:
+            notes.insert(0, tr("pinned_tooling_check_only"))
         if selected and op in panel._operation_overrides:
             warning = panel._flange_die_warning(step.bend_id, selected)
             if warning:
                 notes.append(warning)
         # A gauge warning describes only the displayed setup, never all rejected candidates.
         shown = selected or (previews[op][0] if op in previews else None)
-        if shown and shown.match_active_bend_length and shown.punch:
+        if shown and shown.punch and (shown.match_active_bend_length or getattr(shown, "station_layout", None)):
             size = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
-            if any(_shortfalls(shown, size)):
+            if any(value > 1e-6 for value in _shortfalls(shown, size)):
                 notes.append(shortfall_warning())
+        if shown and shown.match_active_bend_length and shown.punch:
             if any(hit.get("conditional") for hit in hits):
                 notes.append(tr("horn_hint"))
             # Suggest a pair for manual review without changing a locked setup.
@@ -1230,7 +1274,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     short_lines = []
     for step in steps:
         setup = panel._operation_overrides.get(step.operation_id) or chosen.get(step.operation_id)
-        if setup and setup.punch and setup.match_active_bend_length:
+        if setup and setup.punch and (setup.match_active_bend_length or getattr(setup, "station_layout", None)):
             size = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
             upper, lower = _shortfalls(setup, size)
             if upper or lower:

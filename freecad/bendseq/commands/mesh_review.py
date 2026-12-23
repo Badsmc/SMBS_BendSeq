@@ -371,12 +371,17 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             conditional = len(report["conditional_findings"])
             unresolved = len(report["unresolved"])
             proposals = [op for op in report["completed"] if getattr(tools.get(op), "preview_clamp_minimum", 0)]
+            short_stations = [op for op in report["completed"]
+                              if getattr(tools.get(op), "station_layout", None)
+                              and max(tools[op].station_layout.shortfall) > 1e-6]
             if hits:
                 state, summary = "error", tr("confirmed_collisions", count=hits)
             elif report["pending"] or unresolved or proposals:
                 state, summary = "warning", tr("the_check_is_incomplete")
             elif conditional:
                 state, summary = "warning", tr("conditional_end_zone_overlaps", count=conditional)
+            elif short_stations:
+                state, summary = "warning", tr("no_collisions_found_at_the_checked_positions")
             else:
                 state, summary = "done", tr("no_collisions_found_at_the_checked_positions")
             tool_names = {"punch": tr("punch_44f13e39"), "die": tr("die_f5194d67"), "clamps": tr("clamps")}
@@ -401,6 +406,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             )
             for op in proposals:
                 details += "\n" + op + " · " + tr("single_clamp_preview", count=tools[op].preview_clamp_minimum)
+            if short_stations:
+                details += "\n" + ", ".join(short_stations) + " · " + tr("shortfall_warning")
             if notice:
                 details += "\n" + tr("applied_layout") + " · " + notice
                 if state == "done":

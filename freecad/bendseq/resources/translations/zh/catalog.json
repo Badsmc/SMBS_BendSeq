@@ -8,6 +8,7 @@
   "program_data": "数据",
   "program_material": "材料",
   "program_lock": "锁定旋转",
+  "pinned_tooling_check_only": "刀具已锁定。自动选刀仅检查已分配的刀具组合；若要重新搜索，请更改或重置分配。",
   "program_pin": "锁定模具",
   "program_extra": "附加参数 · 仅供导出",
   "program_gauge": "灰色为计算值。手动设置请填写 X 和 R。",

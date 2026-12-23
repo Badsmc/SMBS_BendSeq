@@ -75,6 +75,22 @@ def normalize_section_spans(spans) -> SectionSpans:
     return spans
 
 
+def end_shortfalls_mm(centre, length, spans):
+    """Uncovered length at each end of a continuous working run.
+
+    A neighbour on the same ram is not working coverage. Reject a gap,
+    overlap, invalid span or a run that does not contain the bend centre;
+    never use a global bounding box to bridge an empty space.
+    """
+    spans = normalize_section_spans(spans)
+    if (not isfinite(centre) or not isfinite(length) or length <= 0
+            or not spans or not spans[0][0] < centre < spans[-1][1]
+            or any(abs(a[1]-b[0]) > CONTACT_EPS_MM for a,b in pairwise(spans))):
+        raise ValueError("Invalid continuous working tool span")
+    return (max(0., spans[0][0] - centre + length/2),
+            max(0., centre + length/2 - spans[-1][1]))
+
+
 def native_section_options(tooling, kind: str) -> dict:
     stack = getattr(tooling, "station_layout", None)
     if stack is not None:

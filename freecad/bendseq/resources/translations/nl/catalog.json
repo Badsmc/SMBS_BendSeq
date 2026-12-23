@@ -8,6 +8,7 @@
   "program_data": "Gegevens",
   "program_material": "Materiaal",
   "program_lock": "Draaiing vastzetten",
+  "pinned_tooling_check_only": "Het gereedschap is vastgezet. Automatische selectie controleert alleen het toegewezen paar; wijzig of reset de toewijzing om opnieuw te zoeken.",
   "program_pin": "Gereedschap vastzetten",
   "program_extra": "Extra parameters · alleen export",
   "program_gauge": "Grijze waarden zijn berekend. Vul X en R in om ze te vervangen.",

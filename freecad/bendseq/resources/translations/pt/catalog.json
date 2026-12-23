@@ -8,6 +8,7 @@
   "program_data": "Dados",
   "program_material": "Material",
   "program_lock": "Fixar rotação",
+  "pinned_tooling_check_only": "As ferramentas estão fixadas. A seleção automática verifica apenas o par atribuído; altere ou reponha a atribuição para procurar outro.",
   "program_pin": "Fixar ferramentas",
   "program_extra": "Parâmetros adicionais · só exportação",
   "program_gauge": "Valores calculados a cinzento. Defina X e R para os substituir.",

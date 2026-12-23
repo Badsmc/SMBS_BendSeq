@@ -13,6 +13,13 @@ def failure_text(code, length, detail):
         a, b = detail["span_mm"]
         return (f"{tr(code.split('_')[0].lower())} · {a:g} … {b:g} {tr('unit_mm')} · "
                 + tr("stock_for_length_missing", length=length))
+    if code == "NATIVE_STOCK_COVERAGE" and "shortfall_ends_mm" in detail:
+        failures = []
+        for kind, ends, limit in zip(("punch", "die"), detail["shortfall_ends_mm"], detail["limit_per_side_mm"]):
+            if max(ends) > limit + 1e-6:
+                failures.append(f"{tr(kind)} · {ends[0]:g} / {ends[1]:g} {tr('unit_mm')} · "
+                                f"{tr('shortfall_per_side')}: {limit:g} {tr('unit_mm')}")
+        return tr("stock_for_length_missing", length=length) + " · " + " · ".join(failures)
     if code in ("NO_INVENTORY_COMBINATION", "NATIVE_STOCK_COVERAGE", "PUNCH_STOCK"):
         prefix = tr("punch") + " · " if code == "PUNCH_STOCK" else ""
         return prefix + tr("stock_for_length_missing", length=length)

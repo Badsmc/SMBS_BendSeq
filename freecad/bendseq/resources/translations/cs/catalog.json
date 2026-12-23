@@ -8,6 +8,7 @@
   "program_data": "Údaje",
   "program_material": "Materiál",
   "program_lock": "Uzamknout otočení",
+  "pinned_tooling_check_only": "Nástroje jsou zafixovány. Automatický výběr kontroluje pouze přiřazený pár; pro nové hledání změňte nebo zrušte přiřazení.",
   "program_pin": "Uzamknout nástroje",
   "program_extra": "Další parametry · pouze export",
   "program_gauge": "Šedé hodnoty jsou vypočtené. Pro ruční nastavení zadejte X a R.",

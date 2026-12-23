@@ -8,6 +8,7 @@
   "program_data": "Dane",
   "program_material": "Materiał",
   "program_lock": "Zablokuj obrót",
+  "pinned_tooling_check_only": "Narzędzia są przypięte. Automatyczny dobór sprawdza tylko przypisaną parę; zmień lub zresetuj przypisanie, aby wyszukać inną.",
   "program_pin": "Zablokuj narzędzia",
   "program_extra": "Parametry dodatkowe · tylko eksport",
   "program_gauge": "Szare wartości są obliczone. Ustaw X i R, aby je zastąpić.",

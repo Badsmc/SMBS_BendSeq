@@ -8,6 +8,7 @@
   "program_data": "Daten",
   "program_material": "Werkstoff",
   "program_lock": "Drehung fixieren",
+  "pinned_tooling_check_only": "Die Werkzeuge sind fixiert. Die automatische Auswahl prüft nur das zugewiesene Paar; ändern oder setzen Sie die Zuweisung für eine neue Suche zurück.",
   "program_pin": "Werkzeuge fixieren",
   "program_extra": "Zusatzparameter · nur Export",
   "program_gauge": "Graue Werte sind berechnet. X und R manuell eingeben.",
