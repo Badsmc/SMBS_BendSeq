@@ -19,6 +19,11 @@ def signature(session):
         holes = {key:rings[1:] for key,(_,rings) in meshes.items() if len(rings)>1}
         if holes:
             geometry.append(holes)
+    if getattr(getattr(session, "unfold_data", None), "compact", False):
+        from ..integration.manual_project import stable_ring
+        geometry[0] = {key: stable_ring(ring) for key, ring in contour.items()}
+        if len(geometry) > 2:
+            geometry[2] = {key: sorted(map(stable_ring, rings)) for key, rings in holes.items()}
     data = json.dumps(geometry, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return sha256(data.encode()).hexdigest()
 

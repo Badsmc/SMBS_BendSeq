@@ -251,6 +251,26 @@ def build_panels(unfold_name="Body_Unfold", outline_name=None, bends_name=None,
                                   probes=getattr(data,"probes",None))
 
 
+def cut_inner_contours(sheet, outer_wire, holes):
+    """Check all closed loops and cut the validated holes in one OCC operation."""
+    checked = []
+    for hole in holes:
+        # Validate against the original face, not a growing multi-hole BRep.
+        box = hole.BoundBox
+        if (abs(sheet.common(hole).Area - hole.Area) > 1e-5
+                or outer_wire.distToShape(hole)[0] < 1e-6
+                or any(box.intersect(bounds) and hole.common(other).Area > 1e-5
+                       for bounds, other in checked)):
+            raise PanelBuildError(tr("inner_contours_must_lie_within_the_outer_contour_and"))
+        checked.append((box, hole))
+    if holes:
+        expected = sheet.Area - sum(h.Area for h in holes)
+        sheet = sheet.cut(holes)
+        if not sheet.isValid() or abs(sheet.Area - expected) > 1e-5:
+            raise PanelBuildError(tr("inner_contours_must_lie_within_the_outer_contour_and"))
+    return sheet
+
+
 def partition_flat_pattern(outline_shape, canonical, lines, bends,
                            strip_width_mm=0.02, extension_mm=0.2, *, hole_faces=(),
                            zone_extension_mm=None, max_panel_sliver_area_mm2=0.0,
@@ -300,13 +320,8 @@ def partition_flat_pattern(outline_shape, canonical, lines, bends,
     if abs(z) > 1e-5:
         raise PanelBuildError("Outline plane must be z=0")
     outer_wire = outline_shape.Wires[0]
-    for hole in (*hole_faces, *slots):
-        # OCC may return a Shell or Compound after cutting the first hole.
-        # Keep using the original outer boundary for the remaining holes.
-        if (abs(sheet.common(hole).Area - hole.Area) > 1e-5
-                or outer_wire.distToShape(hole)[0] < 1e-6):
-            raise PanelBuildError(tr("inner_contours_must_lie_within_the_outer_contour_and"))
-        sheet = sheet.cut(hole)
+    holes = (*hole_faces, *slots)
+    sheet = cut_inner_contours(sheet, outer_wire, holes)
     zone_extension = extension_mm if zone_extension_mm is None else zone_extension_mm
     axis_matches = match_bend_axes(canonical, lines)
     # Reject source/sketch frame mismatch; never silently shift canonical data.

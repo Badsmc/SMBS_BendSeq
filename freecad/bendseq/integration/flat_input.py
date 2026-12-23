@@ -13,11 +13,50 @@ class Drawing:
     profiles: dict = field(default_factory=dict)
     thickness: float = 1.5
     warning: str = ""
+    annotations: set = field(default_factory=set)
+    groups: dict = field(default_factory=dict)
+    grouped: bool = True
+    required: set = field(default_factory=set)
+
+    def members(self, index, excluded):
+        group = self.groups.get(index) if self.grouped else None
+        if group and all(self.angles.get(i) == self.angles.get(index)
+                         and (i in excluded) == (index in excluded) for i in group):
+            return group
+        return (index,)
+
+    def rows(self, excluded):
+        rows, seen = [], set()
+        for i in self.angles:
+            if i not in seen:
+                rows.append(i)
+                seen.update(self.members(i, excluded))
+        return rows
+
+    def span(self, index, excluded):
+        points = [p for j in self.members(index, excluded) for p in self.lines[j]]
+        a = max(points, key=lambda p: dist(points[0], p))
+        return a, max(points, key=lambda p: dist(a, p))
+
+    def assign(self, index, angle, excluded):
+        for i in self.members(index, excluded):
+            if angle or i in self.groups or i in self.required:
+                self.angles[i] = angle or None
+            else:
+                self.angles.pop(i, None)
+
+    def exclude(self, index, excluded, hide):
+        indices = self.members(index, excluded)
+        (excluded.update if hide else excluded.difference_update)(indices)
 
 
 def layer_angle(layer):
     # Avoid interpreting identifiers (B01, layer 90, V12) as angle metadata.
-    m = re.fullmatch(r"(?:BEND|FOLD|\u0413\u0418\u0411)[ _:]*(?:(UP|DOWN|\u0412\u0412\u0415\u0420\u0425|\u0412\u041d\u0418\u0417)[ _:]*)?"
+    layer = re.sub(r"^.*_Sketch_(?=Bends?[ _:])", "", layer.strip(), flags=re.I)
+    # FreeCAD appends a numeric suffix to duplicate sketch names.
+    if re.fullmatch(r"Bends\d+", layer, re.I):
+        return None
+    m = re.fullmatch(r"(?:BENDS?|FOLD|\u0413\u0418\u0411)[ _:]*(?:(UP|DOWN|\u0412\u0412\u0415\u0420\u0425|\u0412\u041d\u0418\u0417)[ _:]*)?"
                      r"([+-]?\d+(?:[.,]\d+)?)\s*(?:\xb0|DEG)?",layer.strip(),re.I)
     if not m:
         return None
@@ -70,6 +109,9 @@ def from_unfold(obj):
             if key in linked:
                 contour(linked[key],key)
         drawing.angles = {i:None for i,k in enumerate(drawing.layers) if k=="_Bends"}
+        drawing.required = set(drawing.angles)
+        from .interrupted_bends import preview_groups
+        preview_groups(drawing)
         return drawing
     contour(data.sketch_outline,tr("outline_and_holes"))
     for wire in data.internal_wires:
@@ -82,6 +124,7 @@ def from_unfold(obj):
         drawing.angles[i] = bend.fold_angle_deg
         drawing.profiles[i] = (bend.inner_radius_mm,bend.k_factor_ansi,
                                bend.bend_id in (data.probes or {}))
+    drawing.required = set(drawing.angles)
     return drawing
 
 
@@ -96,7 +139,7 @@ def active_input(drawing, enabled, excluded):
             {mapping[i]:v for i,v in drawing.profiles.items() if i in mapping})
 
 
-def prepare_axes(lines, angles, thickness, radius, k, profiles, holes):
+def prepare_axes(lines, angles, thickness, radius, k, profiles, holes, *, compact=True):
     from .interrupted_bends import join_slots
     from .sheetmetal_unfold_reader import BendRecord2D
     from math import copysign
@@ -124,6 +167,11 @@ def prepare_axes(lines, angles, thickness, radius, k, profiles, holes):
                 continue
         records.append(record)
     bends,slots,probes = join_slots(records,holes) if holes else (records,(),{})
+    if compact:
+        from dataclasses import replace
+        ids = {r.bend_id: f"B{i:02d}" for i, r in enumerate(bends, 1)}
+        bends = tuple(replace(r, bend_id=ids[r.bend_id]) for r in bends)
+        probes = {ids[key]: value for key, value in probes.items()}
     axes = tuple((r.start_xyz[:2],r.end_xyz[:2]) for r in bends)
     return axes,bends,slots,probes
 
@@ -150,6 +198,12 @@ def choose_input(gui,qt,parent,read_lines,unsupported):
         if not isinstance(lines[i],tuple):
             continue
         angle = layer_angle(layer)
-        if angle is not None or re.fullmatch(r"(?:BEND|FOLD)(?:[ _](?:LINES?|UP|DOWN))?",layer.strip(),re.I):
+        if (angle is not None or re.search(r"(?:^|_)Bends?\d*$", layer.strip(), re.I)
+                or re.fullmatch(r"(?:.*_Sketch_)?(?:BENDS?|FOLD)(?:[ _:].*)?", layer.strip(), re.I)):
             angles[i] = angle
-    return path,Drawing(lines,layers,angles)
+    drawing = Drawing(lines, layers, angles)
+    drawing.required = set(angles)
+    drawing.annotations = {k for k in layers if re.search(r"(?:^|_)Labels\d*$", k, re.I)}
+    from .interrupted_bends import preview_groups
+    preview_groups(drawing)
+    return path, drawing

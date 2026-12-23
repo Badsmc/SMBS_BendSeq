@@ -83,7 +83,7 @@ def geometry_manifest(session, document, *, legacy_brep=False):
     brep_bytes = brep.encode("utf-8") if isinstance(brep, str) else brep
     if len(brep_bytes) > MAX_SOURCE_BREP_BYTES:
         raise EmbeddedSessionError("Source CAD BRep exceeds the safe snapshot limit")
-    if not legacy_brep:
+    if not legacy_brep and not getattr(source, "compact", False):
         # FreeCAD can change serialization flags and signed zero on save.
         # Round-trip through the CAD reader before fingerprinting the shape.
         import Part
@@ -93,6 +93,10 @@ def geometry_manifest(session, document, *, legacy_brep=False):
         if roundtrip_shape.isNull():
             raise EmbeddedSessionError("Source CAD BRep could not be re-read")
         brep_bytes = roundtrip_shape.exportBrepToString().encode("utf-8")
+
+    if getattr(source, "compact", False) and not legacy_brep:
+        from .manual_project import contour_fingerprint
+        brep_bytes = contour_fingerprint(shape)
 
     bends = []
     for b in sorted(source.bends, key=lambda item: str(item.bend_id)):
@@ -115,6 +119,9 @@ def geometry_manifest(session, document, *, legacy_brep=False):
             session.panel_vertices_xy.items(), key=lambda pair: str(pair[0])
         )
     }
+    if getattr(source, "compact", False):
+        from .manual_project import stable_ring
+        panels = {k: list(map(list, stable_ring(v))) for k, v in panels.items()}
     manifest = {
         "source_object": source_name,
         "source_face": str(source.source_face),

@@ -6,6 +6,7 @@ from freecad.bendseq.integration.flat_input import Drawing, active_input, layer_
 class FlatInput(TestCase):
     def test_explicit_layer_angles(self):
         for layer,value in (("BEND_UP_90",90),("BEND_DOWN_45,5",-45.5),
+                            ("Body_Unfold_Sketch_Bends_DOWN_60",-60),("Bends001",None),
                             ("Fold -30°",-30),("B01",None),("90",None),
                             ("BEND_UP_-90",None),("BEND_180",None)):
             self.assertEqual(layer_angle(layer),value)

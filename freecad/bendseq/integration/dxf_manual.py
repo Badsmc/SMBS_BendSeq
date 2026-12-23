@@ -339,15 +339,10 @@ def _outline_face(wire, number, tolerance):
     raise ValueError(tr("does_not_form_a_valid_planar_face", outline=location, detail=detail))
 
 
-def build_session(path, lines, angles, thickness, radius, k_factor, *,
-                  outline_tolerance=DEFAULT_OUTLINE_TOLERANCE_MM, trace=None, profiles=None):
+def outline_faces(lines, angles, outline_tolerance=DEFAULT_OUTLINE_TOLERANCE_MM, trace=None):
+    """Use the same snapped, validated wires in the editor and final build."""
     import FreeCAD as App
     import Part
-
-    from freecad.bendseq.commands.part_session import LoadedPartSession
-    from freecad.bendseq.integration.panel_builder import BendZoneOverlapError, partition_flat_pattern
-    from freecad.bendseq.core.kinematics2d.panel_graph import graph_from_panel_build
-    from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
 
     if trace:
         trace("join_outline")
@@ -379,12 +374,27 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
     outer = max(faces, key=lambda face: face.Area)
     holes = tuple(face for face in faces if face is not outer)
     wire = outer.OuterWire
+    return wire, holes
+
+
+def build_session(path, lines, angles, thickness, radius, k_factor, *,
+                  outline_tolerance=DEFAULT_OUTLINE_TOLERANCE_MM, trace=None, profiles=None, compact=True):
+    import FreeCAD as App
+    import Part
+
+    from freecad.bendseq.commands.part_session import LoadedPartSession
+    from freecad.bendseq.integration.panel_builder import BendZoneOverlapError, partition_flat_pattern
+    from freecad.bendseq.core.kinematics2d.panel_graph import graph_from_panel_build
+    from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
+
+    wire, holes = outline_faces(lines, angles, outline_tolerance, trace)
     from .flat_input import prepare_axes
-    axes,bends,slots,probes = prepare_axes(lines,angles,thickness,radius,k_factor,profiles or {},holes)
+    axes,bends,slots,probes = prepare_axes(
+        lines, angles, thickness, radius, k_factor, profiles or {}, holes, compact=compact)
     remaining = tuple(h for h in holes if not any(h is slot for slot in slots))
     options = dict(hole_faces=remaining, slots=slots, probes=probes)
     if trace:
-        trace("partition_panels", outer_area_mm2=outer.Area,
+        trace("partition_panels", outer_area_mm2=Part.Face(wire).Area,
               hole_areas_mm2=[hole.Area for hole in holes])
     try:
         panels = partition_flat_pattern(wire, axes, axes, bends, **options)
@@ -432,7 +442,7 @@ def build_session(path, lines, angles, thickness, radius, k_factor, *,
                       for triangle in triangles), tuple(rings),
             )
     session = LoadedPartSession(Path(path).stem, SimpleNamespace(
-        bends=bends, source_face="Flat", k_factor_standard="ansi",
+        bends=bends, compact=compact, source_face="Flat", k_factor_standard="ansi",
         input_axes=[(lines[i], angle, (profiles or {}).get(i, (radius, k_factor, False)))
                     for i, angle in angles.items()], tolerance=outline_tolerance,
         thickness_mm=thickness, dxf_manual=True, panel_meshes=meshes, drawing_path=str(path),
@@ -673,15 +683,25 @@ class DxfManualCommand:
             if layer in unsupported:
                 item.setToolTip(", ".join(sorted(unsupported[layer])))
             item.setFlags(item.flags() | core.Qt.ItemIsUserCheckable)
-            item.setCheckState(core.Qt.Checked)
+            item.setCheckState(core.Qt.Unchecked if layer in drawing.annotations else core.Qt.Checked)
             layers_box.addItem(item)
             layer_entries[layer] = item
         layout.addWidget(qt.QLabel(tr("layers_to_calculate")))
         layout.addWidget(layers_box)
         angles = drawing.angles
+        if drawing.groups:
+            grouping = qt.QCheckBox("Σ · " + tr("bend_lines"))
+            grouping.setChecked(True)
+            grouping.setToolTip(tr("bend_angle") + " · " + tr("bend_lines") + " (− / +)")
+            drawing_actions.addWidget(grouping)
+            def toggle_groups(checked):
+                drawing.grouped = checked
+                refresh_assignments()
+            grouping.toggled.connect(toggle_groups)
         excluded = set()
         angle_history = []
         geometry_items = []
+        guides = {}
         feedback = qt.QLabel(tr("select_bend_lines"))
         feedback.setWordWrap(True)
 
@@ -694,7 +714,7 @@ class DxfManualCommand:
                 hit = next((i.data(1) for i in view.items(area) if i.data(1) is not None),None)
                 if hit is not None:
                     remember()
-                    excluded.symmetric_difference_update({hit})
+                    drawing.exclude(hit, excluded, hit not in excluded)
                     refresh_assignments()
                 return
             item = next((item for item in view.items(area)
@@ -715,21 +735,20 @@ class DxfManualCommand:
             if previous_angle == (value or None):
                 return
             remember()
-            if value:
-                angles[index] = value
-            else:
-                angles.pop(index, None)
+            drawing.assign(index, value, excluded)
             log("DXF_BEND_ANGLE_CHANGED", index=index, layer=layers[index],
                 previous_angle_deg=previous_angle, angle_deg=angles.get(index))
             refresh_assignments()
 
         def refresh_assignments():
-            count = sum(i not in excluded and layer_enabled(layers[i]) for i in angles)
+            rows = drawing.rows(excluded)
+            count = sum(i not in excluded and layer_enabled(layers[i]) for i in rows)
             feedback.setText(tr("assigned_bends").format(count) + f" · × {len(excluded)}")
             for i,item in enumerate(geometry_items):
                 item.setOpacity(.18 if i in excluded else 1.)
             undo_button.setEnabled(bool(angle_history))
-            positions = {index: step for step, index in enumerate(angles, 1)}
+            positions = {i: step for step, index in enumerate(rows, 1)
+                         for i in drawing.members(index, excluded)}
             for i, line in enumerate(geometry_items):
                 if line.data(0) is None:
                     continue
@@ -738,6 +757,9 @@ class DxfManualCommand:
                 pen.setCosmetic(True)
                 line.setPen(pen)
                 line.setToolTip(f"{positions[i]}. {angles[i]:+g}°" if angles.get(i) else "")
+            for i, guide in guides.items():
+                guide.setVisible(layer_enabled(layers[i]) and i not in excluded
+                                 and len(drawing.members(i, excluded)) > 1)
             sync_table()
 
         def undo_assignment():
@@ -782,6 +804,18 @@ class DxfManualCommand:
             item.setData(0, index)
             geometry_items.append(item)
 
+        # A dashed guide links the material spans without adding a CAD edge.
+        guide_pen = gui.QPen(gui.QColor("#0071e3"))
+        guide_pen.setCosmetic(True)
+        guide_pen.setStyle(core.Qt.DashLine)
+        for i, group in drawing.groups.items():
+            if i == group[0]:
+                a, b = drawing.span(i, excluded)
+                guide = scene.addLine(a[0], -a[1], b[0], -b[1], guide_pen)
+                guide.setZValue(-1)
+                guide.setData(0, i)
+                guides[i] = guide
+
         def layer_enabled(layer):
             return layer_entries[layer].checkState() == core.Qt.Checked
 
@@ -800,7 +834,7 @@ class DxfManualCommand:
                                        remember,refresh_assignments,layer_enabled)
         split.addWidget(table)
         split.setStretchFactor(0,1)
-        refresh_assignments()
+        layer_changed()
         if drawing.warning:
             qt.QMessageBox.warning(dialog,"Unfold",drawing.warning+"\n"+tr("flat_manual"))
         layers_box.itemChanged.connect(layer_changed)
@@ -828,6 +862,21 @@ class DxfManualCommand:
                                    DEFAULT_OUTLINE_TOLERANCE_MM, 0.001, 0.5)
         outline_tolerance.setSingleStep(0.01)
         outline_tolerance.setToolTip(tr("increase_the_tolerance_for_small_gaps_between_dxf_outline"))
+        def check_outline():
+            try:
+                contour = [line for i, line in enumerate(lines) if i not in angles
+                           and i not in excluded and layer_enabled(layers[i])]
+                import Part
+                from .panel_builder import cut_inner_contours
+                wire, holes = outline_faces(contour, {}, outline_tolerance.value())
+                cut_inner_contours(Part.Face(wire), wire, holes)
+                feedback.setText("✓ " + tr("outline_and_holes") + f" · 1 + {len(holes)}")
+            except Exception as exc:
+                feedback.setText("⚠ " + tr_message(exc))
+
+        check = qt.QPushButton("✓ " + tr("outline_and_holes"))
+        check.clicked.connect(check_outline)
+        layout.addWidget(check)
         button = qt.QPushButton(tr("calculate"))
         set_action_icon(button, "btn_dxf_calculate.svg")
         layout.addWidget(button)
