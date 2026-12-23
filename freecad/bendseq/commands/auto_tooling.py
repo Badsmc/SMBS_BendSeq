@@ -564,6 +564,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         sheet_samples = SheetSamples()
         blocked_dies = {}
         screens = _CandidateScreens()
+        # The same mounted stock is queued for the opposite sheet loading.
+        # Its verified machine-X extents do not depend on sheet orientation.
+        coverage_cache = OrderedDict()
         pruned = reused_screens = 0
         length = bend_lengths[index]
         if base.match_active_bend_length:
@@ -861,15 +864,25 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         if not _mountable(((x-half, x+half),), clamps):
                             record(punch, die, "NO_SUPPORTED_PUNCH_LAYOUT", failure)
                             continue
-                    if getattr(setup, "station_layout", None) is not None:
-                        coverage = _native_stock_coverage(setup, length, limits)
-                        if not coverage["covered"]:
-                            record(punch, die, "NATIVE_STOCK_COVERAGE", coverage)
+                    if (getattr(setup, "station_layout", None) is not None or
+                            getattr(setup.tool_assembly, "punch_cutouts_mm", None) is not None):
+                        key = id(setup)
+                        cached = coverage_cache.get(key)
+                        if cached is None or cached[0] is not setup:
+                            if getattr(setup, "station_layout", None) is not None:
+                                detail = _native_stock_coverage(setup, length, limits)
+                                covered = detail["covered"]
+                            else:
+                                covered, detail = _stock_covers_bend(setup, length), length
+                            coverage_cache[key] = (setup, covered, detail)
+                            if len(coverage_cache) > 32:
+                                coverage_cache.popitem(last=False)
+                        else:
+                            _, covered, detail = cached
+                            coverage_cache.move_to_end(key)
+                        if not covered:
+                            record(punch, die, "NATIVE_STOCK_COVERAGE", detail)
                             continue
-                    elif (getattr(setup.tool_assembly, "punch_cutouts_mm", None) is not None
-                          and not _stock_covers_bend(setup, length)):
-                        record(punch, die, "NATIVE_STOCK_COVERAGE", length)
-                        continue
                     if explore and reverse == initial and (prepared is None or from_fallback):
                         queue.appendleft((punch, setup, can_reverse, not initial))
                     debug_event("AUTO_TOOLING_SEGMENTS", operation=op, length_mm=length,
@@ -1222,7 +1235,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     cycle = panel._ensure_press_cycle_controller()
     key = panel._tool_plan_key()
     weights = panel._selected_operation_weights() if isinstance(getattr(panel, "_operation_weights", None), dict) else None
-    previews, alternatives, reasons, proposals = {}, {}, {}, {}
+    previews, alternatives, reasons = {}, {}, {}
     selected_orientations, metrics = {}, {}
     model = getattr(panel, "backgauge_model", None)
     automatic_gauge = getattr(model, "cad_geometry_enabled", False) is True and model.automatic
@@ -1263,7 +1276,9 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         panel.session, search_cycle, steps, tools, *mesh_defaults(), progress,
         panel._virtual_clamps(),
         rejected=previews, alternatives=alternatives, reasons=reasons,
-        clamp_previews=proposals, background=True,
+        # Independent Auto never mounts a one-clamp proposal. Reject the
+        # physically unsupported stock before running hypothetical Mesh.
+        background=True,
         limits=shortfall_limits(), selected_orientations=selected_orientations,
         locked_orientations=locked, gauge=gauge, metrics=metrics, weights=weights,
         search_base=search_base)
@@ -1276,7 +1291,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))
     # A rejected orientation is useful in the trial log, but it does not
     # describe the mounted tool after a successful 180-degree retry.
-    previews = {op: example for op, example in previews.items() if op not in chosen and op not in proposals}
+    previews = {op: example for op, example in previews.items() if op not in chosen}
     retained = commit_independent_selection(panel, cycle, steps, chosen, previews,
                                             selected_orientations, locked)
     panel._backgauge_preview_cache.clear()
@@ -1299,8 +1314,6 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
                        if not parts]
             if any(getattr(tool, "source_file", None) for tool in (selected.punch, selected.die)):
                 notes.append(tr("segments") + " · " + " / ".join(missing) + " · " + tr("virtual"))
-        if op in proposals:
-            notes.append(tr("single_clamp_preview", count=proposals[op].preview_clamp_minimum))
         if op in incomplete:
             notes.insert(0, incomplete[op])
         if not selected:

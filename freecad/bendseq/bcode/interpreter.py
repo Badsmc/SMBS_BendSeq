@@ -2,7 +2,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
-from .generator import signature
+from .generator import signature, legacy_signature
 from .machine_profiles import program_machine
 from .validator import validate, require
 
@@ -74,7 +74,9 @@ def prepare_timeline(session, program):
     """Check the geometry and all cumulative targets before any live edits."""
     from ..core.kinematics2d.panel_kinematics import FoldState
     from ..core.kinematics2d.staged_bends import StagedBendSequenceController
-    require(not program.geometry or program.geometry == signature(session), "GEOMETRY")
+    require(not program.geometry or program.geometry == signature(session)
+            or (not program.geometry.startswith("v2:") and program.geometry == legacy_signature(session)),
+            "GEOMETRY")
     zone = next(iter(session.fold_state.bends.values())).bend_zone
     for name,value,actual in (("THICKNESS",program.thickness,zone.thickness_mm),
                               ("KFACTOR",program.kfactor,zone.k_factor_ansi)):

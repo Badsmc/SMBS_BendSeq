@@ -7,7 +7,7 @@ from .model import Program, Operation
 from .validator import validate, require
 
 
-def signature(session):
+def legacy_signature(session):
     bends = session.fold_state.bends
     contour = {k: [[float(x), float(y)] for x,y in vs] for k,vs in session.panel_vertices_xy.items()}
     lines = {k: (b.axis_xyz, b.bend_zone.inner_radius_mm, session.controller.target_for(k))
@@ -26,6 +26,35 @@ def signature(session):
             geometry[2] = {key: sorted(map(stable_ring, rings)) for key, rings in holes.items()}
     data = json.dumps(geometry, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return sha256(data.encode()).hexdigest()
+
+
+def stable_number(value):
+    """Match the native manifest's 1e-8 mm/degree numeric precision."""
+    return round(float(value), 8) or 0.
+
+
+def signature(session):
+    """Versioned, stable geometry fingerprint independent of OCC vertex order."""
+    from ..integration.manual_project import stable_ring
+    bends = session.fold_state.bends
+    contour = {k: stable_ring(vs) for k, vs in session.panel_vertices_xy.items()}
+    lines = {}
+    for key, bend in bends.items():
+        zone = bend.bend_zone
+        lines[key] = (
+            tuple(tuple(map(stable_number, point)) for point in bend.axis_xyz),
+            stable_number(zone.inner_radius_mm),
+            stable_number(session.controller.target_for(key)),
+            stable_number(zone.thickness_mm),
+            stable_number(zone.k_factor_ansi),
+            stable_number(zone.bend_allowance_mm),
+        )
+    meshes = getattr(getattr(session, "unfold_data", None), "panel_meshes", {})
+    holes = {key: sorted(map(stable_ring, rings[1:]))
+             for key, (_, rings) in meshes.items() if len(rings) > 1}
+    data = json.dumps([contour, lines, holes], sort_keys=True,
+                      separators=(",", ":"), allow_nan=False)
+    return "v2:" + sha256(data.encode()).hexdigest()
 
 
 def _observed(panel,index):

@@ -127,3 +127,31 @@ class ToolingHierarchy(TestCase):
         self.assertEqual(calls,[("P1",0.),("P1",-100.),("P2",-100.)])
         self.assertIs(chosen["A"].punch,self.p2)
         self.assertEqual(chosen["A"].station_xm_mm,-100.)
+
+    def test_long_physical_stock_coverage_verified_once_for_two_sheet_loadings(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from freecad.bendseq.core.kinematics2d.segment_assembly_planner import write_inventory
+        self.session.fold_state.bends['A'].axis_xyz=((0,0,0),(205,0,0))
+        calls=[]
+        with TemporaryDirectory() as root:
+            for profile in (self.p1,self.p2,self.d1):
+                path=Path(root)/profile.kind.value.lower()/(profile.tool_id+'.FCStd')
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.touch(); profile.source_file=str(path)
+                write_inventory(path,[dict(length_mm=400,quantity=2)])
+            def screen(session,cycle,ops,operation_tools,**kwargs):
+                op,=ops; setup=operation_tools[op]
+                calls.append((setup,cycle.loading_orientation_by_bend[op]))
+                self.assertEqual(setup.punch_section_spans_xm,((-200.,200.),))
+                self.assertEqual(setup.die_section_spans_xm,((-200.,200.),))
+                return complete(op)
+            with patch.object(auto,"_stock_covers_bend",return_value=True) as coverage:
+                chosen,blocked,errors=self.select([self.p1,self.p2,self.d1],screen,steps=self.steps[:1],
+                        selected_orientations={},clamps=ClampConfig.from_defaults((-200.,0.,200.)))
+            self.assertFalse(blocked or errors)
+            self.assertEqual(len(calls),2)
+            self.assertEqual({reverse for _,reverse in calls},{False,True})
+            self.assertIs(calls[0][0],calls[1][0])
+            coverage.assert_called_once()
+            self.assertEqual(chosen['A'].punch_section_spans_xm,((-200.,200.),))

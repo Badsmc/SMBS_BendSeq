@@ -284,3 +284,29 @@ class IndependentModes(TestCase):
             self.assertEqual(start.call_count,1)
             self.panel._apply_sequence_edit_controls.assert_called_once()
             box.warning.assert_called_once()
+
+    def test_impossible_clamp_minimum_refuses_without_hypothetical_mesh(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
+        from freecad.bendseq.core.kinematics2d.segment_assembly_planner import write_inventory
+        with TemporaryDirectory() as root:
+            for profile in (self.punch,self.die):
+                path = Path(root) / profile.kind.value.lower() / (profile.tool_id + '.FCStd')
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.touch()
+                profile.source_file = str(path)
+                write_inventory(path,[dict(length_mm=100,quantity=2)])
+            self.panel._virtual_clamps = lambda: ClampConfig.from_defaults((-200.,0.,200.))
+            with patch.object(auto,"mesh_steps") as screen, \
+                 patch("freecad.bendseq.commands.collision_identity.catalogue_revision",return_value="catalogue"), \
+                 patch("freecad.bendseq.ui.mesh_preferences.mesh_defaults",return_value=(60,.001)), \
+                 patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(0.,0.)), \
+                 patch("freecad.bendseq.bcode.checkpoint.checkpoint"):
+                run_inline(auto._run_selection(self.panel,NS(Qt=NS(PlainText=1)),NS(QMessageBox=Mock()),
+                                              "Auto",self.steps,Mock()))
+            screen.assert_not_called()
+            self.assertEqual(self.panel._operation_overrides,{"B01":self.old,"B02":self.old})
+            self.assertTrue(all(state=="warning" for state,note in self.panel._operation_checks.values()))
+            self.assertTrue(all(auto.tr("minimum_clamps_under_a_segment") in note
+                                for state,note in self.panel._operation_checks.values()))

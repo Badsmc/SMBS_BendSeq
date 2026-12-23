@@ -58,7 +58,35 @@ def _coords(values):
     return [_finite(x) for x in values]
 
 
-def geometry_manifest(session, document, *, legacy_brep=False):
+def _canonical_brep(raw):
+    """Normalize only decimal numeric tokens of known ASCII OCC BRep text.
+
+    Retain every topology index, flag, curve and surface token; normalize
+    sub-tolerance serializer noise to the native manifest's existing precision.
+    Unknown encodings/headers retain their exact raw fingerprint.
+    """
+    import re
+    try:
+        text = raw.decode("ascii")
+    except UnicodeError:
+        return None
+    if not text.lstrip().startswith("CASCADE Topology V"):
+        return None
+    decimal = re.compile(r"[+-]?(?:\d+\.\d*|\.\d+|\d+[eE][+-]?\d+)(?:[eE][+-]?\d+)?\Z")
+    def normalize(token):
+        if token in ("-0", "+0"):
+            return "0"
+        if not decimal.fullmatch(token):
+            return token
+        value = float(token)
+        if not math.isfinite(value) or abs(value) >= 1e15:
+            return token
+        result = round(value, 8)
+        return (format(result, ".8f").rstrip("0").rstrip(".") if result else "0")
+    return " ".join(normalize(token) for token in text.split()).encode("ascii")
+
+
+def geometry_manifest(session, document, *, legacy_brep=False, canonical_brep=True):
     """Fingerprint authoritative SheetMetal bends AND the source CAD BRep.
 
     The source solid hash captures holes and geometry changes invisible in the
@@ -122,13 +150,16 @@ def geometry_manifest(session, document, *, legacy_brep=False):
     if getattr(source, "compact", False):
         from .manual_project import stable_ring
         panels = {k: list(map(list, stable_ring(v))) for k, v in panels.items()}
+    normalized = (_canonical_brep(brep_bytes) if canonical_brep and not legacy_brep
+                  and not getattr(source, "compact", False) else None)
+    source_hash = ("v2:" + _sha(normalized)) if normalized is not None else _sha(brep_bytes)
     manifest = {
         "source_object": source_name,
         "source_face": str(source.source_face),
         "unfold_object": object_name,
         "k_factor_standard": str(source.k_factor_standard),
         "thickness_mm": _finite(source.thickness_mm),
-        "source_brep_sha256": _sha(brep_bytes),
+        "source_brep_sha256": source_hash,
         "bends": bends,
         "panels": panels,
     }
@@ -716,8 +747,12 @@ def validate_restore(snapshot, session, document, *, accept_brep_change=False):
     """Return validated order and prefix, or fail before any live mutation."""
     saved_hash = snapshot["geometry"]["sha256"]
     live = geometry_manifest(session, document)
-    if (saved_hash != live["sha256"]
-            and saved_hash != geometry_manifest(session, document, legacy_brep=True)["sha256"]):
+    old_brep = snapshot["geometry"]["data"].get("source_brep_sha256", "")
+    legacy_match = False
+    if saved_hash != live["sha256"] and not str(old_brep).startswith("v2:"):
+        legacy_match = any(saved_hash == geometry_manifest(session, document, **flags)["sha256"]
+                           for flags in (dict(canonical_brep=False), dict(legacy_brep=True)))
+    if saved_hash != live["sha256"] and not legacy_match:
         old = snapshot["geometry"]["data"]
         changed = sorted(k for k, v in live["data"].items() if old.get(k) != v)
         if not (accept_brep_change and changed == ["source_brep_sha256"]):

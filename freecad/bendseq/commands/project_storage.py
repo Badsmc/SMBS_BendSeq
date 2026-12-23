@@ -266,7 +266,8 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             if "bcode" in payload:
                 from ..bcode.embedded import project
                 from ..integration.fcstd_session_store import decode_snapshot, _json_bytes
-                payload = decode_snapshot(_json_bytes(project(payload, self.session)))
+                payload = decode_snapshot(_json_bytes(project(payload, self.session,
+                    validated_native_geometry=True)))
                 order, prefix = validate_restore(payload, self.session, document,
                                                  accept_brep_change=True)
             # Load and verify the archive only after validating the plan and

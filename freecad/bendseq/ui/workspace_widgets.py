@@ -268,6 +268,16 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
             self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Expanding)
             self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
             self.setTextElideMode(QtCore.Qt.ElideRight)
+            # ScrollBarAlwaysOff prevents painting the scrollbar, but Qt
+            # 6 can still update its *range* after the viewport has shrunk
+            # for a vertical scrollbar. This leaves an invisible scroll
+            # offset (e.g. one scrollbar width) even when the header fits.
+            # Keep horizontal movement disabled, including keyboard and
+            # selection-driven scrolling. The table allocates all visible
+            # sections within the viewport instead.
+            if not getattr(self, "_fit_scroll_connected", False):
+                self.horizontalScrollBar().rangeChanged.connect(self._keep_horizontal_fixed)
+                self._fit_scroll_connected = True
             self.setItemDelegateForColumn(1, BendLabel(self))
             header = self.header()
             header.setTextElideMode(QtCore.Qt.ElideRight)
@@ -286,6 +296,13 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                 labels.setText(col, "")
                 labels.setIcon(col, action_icon(name))
             self._fit_columns()
+
+        @QtCore.Slot(int, int)
+        def _keep_horizontal_fixed(self, minimum=0, maximum=0):
+            if minimum != 0 or maximum != 0:
+                self.horizontalScrollBar().setRange(0, 0)
+            if self.header().offset():
+                self.header().setOffset(0)
 
         def resizeEvent(self, event):
             super().resizeEvent(event)
@@ -336,6 +353,8 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                 self.setColumnHidden(col, col not in sizes)
                 if col in sizes and self.columnWidth(col) != sizes[col]:
                     self.setColumnWidth(col, sizes[col])
+            scrollbar = self.horizontalScrollBar()
+            self._keep_horizontal_fixed(scrollbar.minimum(), scrollbar.maximum())
 
         def dropEvent(tree, event):
             owner = getattr(tree, "stage_drop_owner", None)

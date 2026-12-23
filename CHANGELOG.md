@@ -23,6 +23,9 @@
 - Strengthen hierarchical Auto Tooling with validated compatibility and stock filters, deterministic candidate ordering, and reuse only complete certified numerical/native screening results.
 - Add an optional per-Unfold portable FCStd tooling snapshot, bounded to 64 MiB, containing matched tool CAD, profile and stock data without overwriting the user's shared tool library.
 - Add named offline machine configurations for clamps, backgauge travel and cycle settings. Apply to the current project, validate pinned tooling, and invalidate previous collision evidence.
+- Stabilize versioned B-Code and native CAD geometry fingerprints across FreeCAD save/reopen; restore compatible legacy embedded plans only after validation, including explicit confirmation where the prior source BRep fingerprint changed. Historical collision checks remain unverified.
+- Keep the operation table's hidden horizontal scrollbar range at zero after vertical scrollbar layout and window resizing.
+- Reject impossible clamp-supported Auto Tooling combinations before diagnostic Mesh proposals, and reuse measured native stock coverage for the same mounted setup without skipping collision checks for other workpiece orientations.
 
 ## 0.2.3 — 2026-12-20
 
