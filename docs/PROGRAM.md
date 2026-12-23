@@ -13,6 +13,12 @@ Activate a SheetMetal unfold or load a manual DXF part. Open **Bending program**
 
 The sampled check uses mounted CAD sections and moving clamp boxes, including adjacent stations. Punches share a top datum and dies share a bed datum. The preview assumes the clamps can be repositioned as shown. Count, spacing, support, joints, end overhang, available quantities and configured shortfall limits are checked. Ram width is checked when available. With no frame width the view uses the configured clamp extent. For mixed lower profiles the backgauge uses a conservative envelope. Inspect every shortening warning, the actual mounts, machine travel and clearance separately. Sampling cannot certify continuous trajectories or machine safety.
 
+## Portable FCStd projects
+
+In **Bending program → B-Code**, enable **Include tool CAD in FCStd** and choose **Save to FCStd**. This per-part option is off for new projects. The saved plan includes only the verified FCStd tools actually bound to its operations (including inactive neighbouring station pieces), their profile definitions and available stock sidecars in a separate checksummed archive (up to 64 MiB). Machine frame, clamp and finger CAD models remain local machine resources. This is an offline project snapshot, not an export for a press controller.
+
+On reopen, BendSeq extracts a verified matching archive into a private temporary library for that plan without replacing, importing or modifying the user's tool catalogue. New tool choices still use the local catalogue. If contents are missing or do not match the saved program, the archive cannot substitute another profile. Uncheck and save to remove the archive; this requires matching external tools again when reopening the project.
+
 ## B-Code and JSON
 
 **Refresh** generates the program from the live operation list. Import loads a draft. **Apply** replaces the active plan after validation. Keep the same unfold geometry and install matching verified profiles and stock at the receiving workstation. Imported collision labels and observed gauge positions never grant clearance. Run the checks again. Export writes the editor contents, including edits that have not yet been applied.

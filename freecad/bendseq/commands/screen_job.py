@@ -44,6 +44,8 @@ class ScreenJob:
         self.timer.timeout.connect(self._step)
         self.steps = factory(self)
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="BendSeqMesh")
+        from ..core.kinematics2d.parallel_mesh import NumericMeshPool
+        self.numeric_pool = NumericMeshPool()
         panel.destroyed.connect(self._destroyed)
 
     def _inputs(self):
@@ -81,6 +83,7 @@ class ScreenJob:
         if self.future is not None:
             self.future.cancel()
             self.future = None
+        self.numeric_pool.close()
         self.pool.shutdown(wait=False)
         if not self.steps.gi_running:
             self.steps.close()
@@ -115,7 +118,7 @@ class ScreenJob:
             if self.cancelled.is_set() or not self._live():
                 raise _Cancelled
             if work is not None:
-                self.future = self.pool.submit(work, self.cancelled.is_set)
+                self.future = self.pool.submit(self.numeric_pool.run, work, self.cancelled.is_set)
             self.timer.start(0)
         except StopIteration:
             self._finish()

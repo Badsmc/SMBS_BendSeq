@@ -71,3 +71,49 @@ This test does not exercise interactive OpenGL/Coin3D or verify a clean Addon
 Manager installation. A successful soak is evidence for the tested workload,
 not proof that no memory leak can occur. Compare the warmed samples and repeat
 on supported FreeCAD versions using the native operator checklist above.
+
+## Opt-in animation performance windows
+
+For a diagnostic run, enable the developer debug feature/log in the development
+installation, play a representative sequence, then disable diagnostics. The
+new `COIN3D_PERFORMANCE_WINDOW` events report frame interval, scene preparation
+and submission latency (including p95), visible face counts, FreeCAD process
+CPU core-equivalents and RSS where supported. They do **not** measure GPU
+utilization directly or include CPU time of separate worker processes.
+Diagnostics remain off by default; no global monitoring is installed for
+ordinary users.
+
+Summarize a local diagnostic log without including part names or file paths:
+
+```bash
+python .github/benchmarks/performance_log_summary.py /path/to/SMBS_debug_log.json
+```
+
+For GPU utilization on Windows, compare the FreeCAD process in Task Manager's
+Performance/Details views while replaying the same plan under identical
+hardware, display and renderer settings.
+
+## Extended CPU and automatic tooling probes
+
+From the repository root:
+
+```bash
+PYTHONPATH=. python .github/benchmarks/parallel_mesh_probe.py
+```
+
+This compares a dense numeric mesh fixture with and without the bounded
+standalone Python worker backend; findings must be identical. First-run startup,
+warm processing and worker availability are reported separately. Use the serial
+fallback on small or unsupported hosts. FreeCAD/OCC/Qt objects never enter the
+worker processes; exact native confirmation remains on the owning thread.
+
+The hierarchy benchmark uses actual native Part boxes and identical synthetic
+screening inputs; with a standalone FreeCAD-capable Python and the baseline
+commit present in Git history, run:
+
+```bash
+PYTHONPATH="/path/to/FreeCAD/lib:." python .github/regression/benchmark_tooling_hierarchy.py 6c9eac28
+```
+
+It measures the number of exact screens, sampled poses, time and selected tools
+on a controlled fixture, not a production workpiece or actual machine motion.

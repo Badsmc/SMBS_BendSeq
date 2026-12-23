@@ -33,6 +33,7 @@ CMD_LOAD_PART = "SMBS_LoadPart"
 CMD_TOOLING_TAB = "SMBS_ToolingTab"
 CMD_SEQUENCE_CATALOG = "SMBS_SequenceCatalog"
 CMD_BACKGAUGE = "SMBS_Backgauge"
+CMD_MACHINE_PROFILES = "SMBS_MachineProfiles"
 CMD_MANUAL = "SMBS_Manual"
 CMD_PROGRAM = CMD_MANUAL  # Retain saved FreeCAD shortcuts.
 CMD_SETTINGS = "SMBS_Settings"
@@ -53,6 +54,7 @@ COMMANDS_MAP = {
     CMD_SEQUENCE_CATALOG: ("commands.pressbrake_2d", "SequenceCatalogCommand"),
     CMD_BACKGAUGE: ("commands.pressbrake_2d", "BackgaugeCommand"),
     CMD_SETTINGS: ("commands.pressbrake_2d", "SettingsCommand"),
+    CMD_MACHINE_PROFILES: ("commands.machine_profile_catalog", "MachineProfilesCommand"),
     CMD_FAST: ("commands.pressbrake_2d", "FastSearchCommand"),
     CMD_INFORMATION: ("commands.pressbrake_2d", "BendInformationCommand"),
     CMD_ABOUT: ("ui.about", "AboutCommand"),
@@ -76,6 +78,7 @@ _COMMAND_RESOURCES = {
     "SMBS_ToolingTab": ("btn_tooling.svg", "tooling_ab652d22", "open_simulator_tooling"),
     "SMBS_SequenceCatalog": ("btn_sequences.svg", "sequences", "open_bend_sequences_saved_as_json"),
     "SMBS_Backgauge": ("btn_backgauge.svg", "backgauge", "preview_the_fcstd_backgauge_position_against_the_flat_outline"),
+    CMD_MACHINE_PROFILES: ("btn_settings.svg", "machine_profiles", "machine_profiles_tip"),
     "SMBS_Settings": ("btn_settings.svg", "settings", "bend_mode_speed_checks_tolerances_and_logging"),
     "SMBS_FastSearch": ("btn_fast.svg", "fast_find_sequences_up_to_30_s", "fast_find_sequences_up_to_30_s"),
     "SMBS_BendInformation": ("btn_information.svg", "information", "information"),
@@ -94,7 +97,7 @@ _COMMAND_RESOURCES = {
 # The toolbar and menu share FreeCAD commands. Use the same gate before
 # and after their implementations have been imported.
 _PART_ACTIONS = (CMD_PROGRAM, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH,
-                 CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST)
+                 CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST, CMD_MACHINE_PROFILES)
 _PART_COMMANDS = frozenset((*_PART_ACTIONS, CMD_SEQUENCE_CATALOG, CMD_BACKGAUGE,
                             CMD_MANUAL, CMD_SETTINGS, CMD_INFORMATION))
 
@@ -345,7 +348,7 @@ class SMBSWorkbench(Workbench):
         toolbar = [
             CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, CMD_PROGRAM, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
-            CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF,
+            CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF, CMD_MACHINE_PROFILES,
         ]
         menu = [*toolbar, "Separator", "SMBS_ToolLayout", "Separator", CMD_ABOUT]
         self.appendMenu(self.MenuText, menu)

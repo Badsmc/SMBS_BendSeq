@@ -2960,6 +2960,13 @@ class ToolLibrary25D:
         local = self._kind_dir(kind) / (tid + ".FCStd")
         if source == local or not local.is_file():
             return profile
+        # Windows and many macOS installations can expose the same file via
+        # different spelling/case. Keep the existing binding for the same file.
+        try:
+            if source.samefile(local):
+                return profile
+        except OSError:
+            pass
         # A same-name tool may have changed between installations. Do not
         # combine its old geometry with a different library's stock.
         from ...user_data_migration import digest

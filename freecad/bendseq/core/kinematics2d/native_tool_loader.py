@@ -587,7 +587,8 @@ def load_native_die(
     is_virtual, section_spans_xm, resolved_mode, v_len_key = _length_options(
         p.stem, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode,
     )
-    tool_lib = ToolLibrary25D(library_root or p.parents[1])
+    from ...integration.portable_assets import source_library_root
+    tool_lib = ToolLibrary25D(source_library_root(p, library_root))
     cache_key = _tool_key(tool_lib, ToolKind.DIE, p, section_offsets_xm,
                           section_spans_xm, v_len_key, resolved_mode)
     cached = _cached_tool(cache_key)
@@ -725,7 +726,8 @@ def load_native_punch(
     is_virtual, section_spans_xm, resolved_mode, v_len_key = _length_options(
         p.stem, virtual_length_mm, section_spans_xm, section_offsets_xm, tool_length_mode,
     )
-    tool_lib = ToolLibrary25D(library_root or p.parents[1])
+    from ...integration.portable_assets import source_library_root
+    tool_lib = ToolLibrary25D(source_library_root(p, library_root))
     cache_key = _tool_key(tool_lib, ToolKind.PUNCH, p, section_offsets_xm,
                           section_spans_xm, v_len_key, resolved_mode, reverse_punch)
     if relief_windows:

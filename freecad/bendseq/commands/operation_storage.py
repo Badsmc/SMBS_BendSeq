@@ -141,9 +141,12 @@ def restore(panel, rows, warnings):
     base = panel.tooling_setup
 
     def load(ref, kind, mounting=None):
-        key = (kind, ref["id"])
+        key = (kind, ref["id"], tuple(sorted(ref.items())))
         if key not in profiles:
-            profiles[key] = panel.tool_library.load_tool(ref["id"], kind, use_cache=False)
+            assets = getattr(panel, "_portable_assets", None)
+            isolated = assets.resolve(ref, kind) if assets is not None and "binding" in ref else None
+            profiles[key] = (isolated if isolated is not None else
+                             panel.tool_library.load_tool(ref["id"], kind, use_cache=False))
         profile = profiles[key]
         if mounting is not None:
             profile = oriented_punch(profile, mounting)
@@ -174,16 +177,34 @@ def restore(panel, rows, warnings):
             length = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
             if "station" in row:
                 from ..bcode.stations import compile_station, Station, stock, machine
-                for kind, table in row.get("station_refs", {}).items():
-                    for ref in table.values():
-                        load(ref, ToolKind(kind.upper()))
-                if "station_resources" not in layout_cache:
-                    layout_cache["station_resources"] = machine(panel), stock(panel.tool_library)
                 layout = Station.from_dict(row["station"])
-                key = (layout, length)
-                if key not in station_cache:
-                    station_cache[key] = compile_station(panel, step, layout,
-                                                         resources=layout_cache["station_resources"])
+                station_refs = row.get("station_refs", {})
+                if station_refs:
+                    # Build stock from the exact selected/isolated profiles,
+                    # not a second lookup in the mutable live catalogue.
+                    selected = {}
+                    for piece in layout.pieces:
+                        key = (piece.kind, piece.tool)
+                        if key in selected:
+                            continue
+                        ref = station_refs.get(piece.kind, {}).get(piece.tool)
+                        selected[key] = (load(ref, ToolKind(piece.kind.upper())) if ref is not None else
+                                         panel.tool_library.load_tool(piece.tool, piece.kind.upper(), use_cache=False))
+                    stock_key = tuple(sorted((k, id(v)) for k,v in selected.items()))
+                    key = (layout, length, stock_key)
+                    if key not in station_cache:
+                        if "station_machine" not in layout_cache:
+                            layout_cache["station_machine"] = machine(panel)
+                        station_cache[key] = compile_station(panel, step, layout,
+                            resources=(layout_cache["station_machine"], stock(panel.tool_library, tools=selected.values())))
+                else:
+                    # Older native plans had no neighbour fingerprints.
+                    if "station_resources" not in layout_cache:
+                        layout_cache["station_resources"] = machine(panel), stock(panel.tool_library)
+                    key = (layout, length)
+                    if key not in station_cache:
+                        station_cache[key] = compile_station(panel, step, layout,
+                                                             resources=layout_cache["station_resources"])
                 setup = replace(station_cache[key])
                 from ..bcode.tool_references import verify
                 if row.get("station_refs"):

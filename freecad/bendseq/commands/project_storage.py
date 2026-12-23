@@ -80,7 +80,30 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             """Stage a native included attachment without calling save()."""
             from ..integration.fcstd_session_store import write_included_json
             snapshot = self._plan_snapshot(document)
-            write_included_json(document, snapshot)
+            archive = None
+            if getattr(self, "_embed_portable_tools", False):
+                from ..bcode.workspace import bindings
+                from ..bcode.tool_references import reference, same_reference
+                from ..integration.portable_assets import build
+                if "bcode" not in snapshot:
+                    raise ValueError("Portable tooling · complete the verified B-Code plan first")
+                program, tools = bindings(self, verify_proof=True)
+                archive, meta = build(program, tools, self.tooling_setup)
+                snapshot["portable_assets"] = meta
+                # Save a portable global binding only if that exact tool is
+                # among the actual program assets. Keep legacy unused defaults.
+                for kind in ("punch", "die"):
+                    profile = getattr(self.tooling_setup, kind, None)
+                    if profile is not None:
+                        expected = program.tool_refs.get(kind, {}).get(profile.tool_id)
+                        if expected is not None and same_reference(reference(profile), expected):
+                            snapshot["tooling"][kind] = expected
+                            if kind == "punch":
+                                snapshot["tooling"]["global_punch_reversed"] = bool(
+                                    getattr(profile, "punch_reversed", False))
+                write_included_json(document, snapshot, portable_archive=archive)
+            else:
+                write_included_json(document, snapshot)
             from ..bcode.checkpoint import checkpoint
             checkpoint(self)
             return snapshot
@@ -192,11 +215,12 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             """Only apply validated geometry/order; saved passes are history."""
             from freecad.bendseq.integration.fcstd_session_store import (
                 EmbeddedSessionError, read_included_json,
-                validate_restore, matches_tool_reference,
+                validate_restore, matches_tool_reference, read_portable_assets,
             )
 
             unfold = getattr(getattr(self, "_activated_unfold", None), "Name", None)
             payload = read_included_json(document, unfold)
+            embedded_payload = payload
             self._plan_origin = "plan_file" if payload is not None else "plan_new"
             from . import plan_recovery as recovery
             from ..integration.fcstd_session_store import StaleGeometryError
@@ -245,6 +269,11 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 payload = decode_snapshot(_json_bytes(project(payload, self.session)))
                 order, prefix = validate_restore(payload, self.session, document,
                                                  accept_brep_change=True)
+            # Load and verify the archive only after validating the plan and
+            # geometry, before changing the live workspace. A newer recovery
+            # draft may still resolve exact refs from its prior saved archive.
+            self._portable_assets = read_portable_assets(document, unfold, embedded_payload)
+            self._embed_portable_tools = self._portable_assets is not None
             self._compiled_bcode = None
             self._smbs_allow_auto_embed = True
             if self.timer.isActive() or self.playing:
@@ -341,9 +370,13 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                     profile = None
                 else:
                     try:
-                        profile = self.tool_library.load_tool(
-                            ref["id"], kind, use_cache=False
-                        )
+                        assets = getattr(self, "_portable_assets", None)
+                        profile = assets.resolve(ref, kind) if assets is not None and "binding" in ref else None
+                        if profile is None:
+                            profile = self.tool_library.load_tool(ref["id"], kind, use_cache=False)
+                        if key == "punch" and "global_punch_reversed" in payload["tooling"]:
+                            from ..core.kinematics2d.punch_orientation import oriented_punch
+                            profile = oriented_punch(profile, payload["tooling"]["global_punch_reversed"])
                         if not matches_tool_reference(profile, ref):
                             raise EmbeddedSessionError(
                                 "Tool library profile changed: " + ref["id"]

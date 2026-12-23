@@ -496,6 +496,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 if self.press_cycle is not None:
                     self.press_cycle.pause()
                 self._stop_timer()
+                # The last permitted pose is a stationary review frame.
+                # Restore its full display tessellation after adaptive playback.
+                self._update_3d_preview(force=True)
                 self._finish_motion_trace("PARTIAL_PREVIEW_FINISHED")
                 self._show_preview_limit()
                 return

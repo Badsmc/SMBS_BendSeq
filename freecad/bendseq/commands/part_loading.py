@@ -13,6 +13,11 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             """Drop CAD evidence and preview caches before binding another part."""
             if getattr(self, "_program_window", None) is not None:
                 self._program_window.close()
+            assets = getattr(self, "_portable_assets", None)
+            if assets is not None:
+                assets.close()
+            self._portable_assets = None
+            self._embed_portable_tools = False
             self._compiled_bcode = self._bcode_seen = self._timeline_digest = None
             self._bcode_profile_bindings = (None, {}, None)
             self._sequence_backup = None

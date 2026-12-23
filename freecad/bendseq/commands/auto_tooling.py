@@ -399,7 +399,8 @@ def _approach_die_key(setup, length, reverse):
     virtual = setup.match_active_bend_length
     size = (setup.die_length_override_mm or setup.length_override_mm or length) if virtual else None
     return (reverse, setup.die.tool_id, getattr(setup.die, "source_file", None),
-            setup.station_xm_mm, size, setup.die_section_spans_xm, setup.die_section_offsets_xm)
+            setup.station_xm_mm, size, setup.die_section_spans_xm, setup.die_section_offsets_xm,
+            getattr(setup, "station_layout", None))
 
 
 def _initial_die_hit(report, op, bend, threshold):
@@ -411,6 +412,63 @@ def _initial_die_hit(report, op, bend, threshold):
                and hit.get("sampled_machine_pose") and not hit.get("conditional")
                and hit.get("occ_overlap_volume_mm3", 0.) > threshold
                for hit in report["findings"])
+
+
+class _CandidateScreens:
+    """Complete evidence for the *same* setup, local to one operation only.
+
+    A compact index is not the identity: compare all setup fields before
+    reuse. Never store timeouts, an unresolved test or unassigned tooling.
+    Keep just the evidence the chooser consumes, not full motion samples.
+    """
+
+    def __init__(self):
+        self.rows = OrderedDict()
+
+    @staticmethod
+    def _index(setup, reverse):
+        return (reverse, setup.punch.tool_id, setup.die.tool_id, punch_angle(setup.punch),
+                setup.match_active_bend_length, setup.station_xm_mm,
+                setup.length_override_mm, setup.die_length_override_mm,
+                tuple(tuple(tuple(row) for row in parts) for parts in setup.virtual_segments),
+                setup.punch_section_spans_xm, setup.die_section_spans_xm,
+                setup.punch_section_offsets_xm, setup.die_section_offsets_xm)
+
+    def get(self, setup, reverse):
+        key = self._index(setup, reverse)
+        row = self.rows.get(key)
+        if row is not None and row[0] == setup:
+            self.rows.move_to_end(key)
+            return row[1]
+        return None
+
+    def remember(self, setup, reverse, op, report):
+        if (not report.get("samples") or report.get("unresolved") or report.get("unassigned")
+                or (report.get("reason") != "FIRST_CONFIRMED_COLLISION"
+                    and (report.get("pending") or report.get("reason") or op not in report.get("completed", ())))
+                or (report.get("reason") == "FIRST_CONFIRMED_COLLISION" and not report.get("findings"))):
+            return
+        # A dense interference report is already represented by its original
+        # outcome in the chooser; do not keep another large result in RAM.
+        if len(report.get("findings", ())) + len(report.get("conditional_findings", ())) > 16:
+            return
+        key = self._index(setup, reverse)
+        self.rows[key] = (copy(setup), {name: report[name] for name in (
+            "samples", "pending", "unresolved", "unassigned", "findings",
+            "conditional_findings", "reason", "model_span_mm", "transfer_rotations", "loading_reach",
+        ) if name in report})
+        self.rows.move_to_end(key)
+        if len(self.rows) > 32:
+            self.rows.popitem(last=False)
+
+
+def _known_die_rejection(report, op, bend, threshold):
+    """Keep only exact lower-tool overlap at the unchanged zero-angle pose."""
+    hits = [hit for hit in report["findings"]
+            if _initial_die_hit({"findings": (hit,)}, op, bend, threshold)]
+    # Other tools' results cannot be transferred to a different candidate.
+    return dict(reason="FIRST_CONFIRMED_COLLISION", samples=1, findings=hits,
+                conditional_findings=[], pending=[op], unresolved=[], unassigned=[])
 
 
 def select_tools(*args, **kwargs):
@@ -467,8 +525,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         preview_minimum = 0
         op = step.operation_id
         sheet_samples = SheetSamples()
-        blocked_dies = set()
-        pruned = 0
+        blocked_dies = {}
+        screens = _CandidateScreens()
+        pruned = reused_screens = 0
         length = bend_lengths[index]
         if base.match_active_bend_length:
             from ..core.kinematics2d.native_tool_loader import prioritize_native_lengths
@@ -541,6 +600,27 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             for kind, available in (("punch", punches), ("die", dies)):
                 if not available:
                     reasons.setdefault(op, {})[tr(kind) + " · " + tr("auto_tooling_failed")] = None
+        # Tier 1: the established local flat-flange/V-opening rule is
+        # independent of punch, station and loading. Never solve stock for
+        # such a die, but always screen an explicitly pinned pair.
+        eligible_dies = []
+        if fixed is None:
+            for die in dies:
+                if step.bend_id not in short[die.tool_id]:
+                    eligible_dies.append(die)
+                    continue
+                if reasons is not None:
+                    data = assessments[die.tool_id]
+                    msg = tr("flange_below_die_opening", bend=step.bend_id,
+                             flange=short[die.tool_id][step.bend_id], opening=data["opening_mm"],
+                             minimum=data["nominal_min_flange_mm"])
+                    reasons.setdefault(op, {})[f"{die.tool_id} · {msg}"] = None
+                debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
+            debug_event("AUTO_TOOLING_PREFILTER", operation=op, tier="FLANGE_V_SUPPORT",
+                        accepted=len(eligible_dies), rejected=len(dies)-len(eligible_dies))
+            if not eligible_dies or not punches:
+                blocked.append(op)
+                continue
         narrow = {}
         if not fixed and not base.tool_assembly and getattr(clamps, "centres_mm", ()):
             for tool in punches:
@@ -577,17 +657,18 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         if narrow:
             shortest = min(narrow.values())
             candidates = [p for p in punches if narrow.get(p.tool_id, float("inf")) <= shortest+1e-6]
-        ordered_dies, lower_by_id = dies, {}
+        ordered_dies, lower_by_id = eligible_dies, {}
         if die_stock and not fixed:
-            # Stock is fixed for this run, but preference order changes after
-            # successful trials. Solve each length once, then rank stably.
-            if length not in die_cache:
-                _, die_cache[length] = _die_layouts(dies, die_stock, length, limits[1])
+            # Tier 2: solve actual inventory only for compatible dies and
+            # retain stable preference order within equivalent layouts.
+            key = length, frozenset(d.tool_id for d in eligible_dies)
+            if key not in die_cache:
+                _, die_cache[key] = _die_layouts(eligible_dies, die_stock, length, limits[1])
                 if len(die_cache) > 32:
                     die_cache.popitem(last=False)
-            die_cache.move_to_end(length)
-            lower_by_id = die_cache[length]
-            ordered_dies = _rank_die_layouts(dies, lower_by_id, length)
+            die_cache.move_to_end(key)
+            lower_by_id = die_cache[key]
+            ordered_dies = _rank_die_layouts(eligible_dies, lower_by_id, length)
         # Try normal pairs across all dies first. Exhaust the approved short
         # stock window before enumerating much longer shifted assemblies.
         neighbours = [bend_lengths[i] for i in (index-1, index+1)
@@ -598,22 +679,12 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             retrying = phase != "normal"
             if retrying and die.tool_id not in pending_stock:
                 continue
-            if die_stock and not fixed and die.tool_id not in lower_by_id:
+            if not fixed and die.tool_id in die_stock and die.tool_id not in lower_by_id:
                 if reasons is not None:
                     msg = f"{die.tool_id} · " + tr("stock_for_length_missing", length=length)
                     reasons.setdefault(op, {})[msg] = None
                 debug_event("AUTO_TOOLING_DIE_STOCK_MISSING", operation=op, die=die.tool_id, length_mm=length)
                 continue
-            if die.tool_id not in short or step.bend_id in short[die.tool_id]:
-                debug_event("AUTO_TOOLING_SHORT_FLANGE", operation=op, die=die.tool_id)
-                if not fixed:
-                    if reasons is not None and die.tool_id in short:
-                        data = assessments[die.tool_id]
-                        msg = tr("flange_below_die_opening", bend=step.bend_id,
-                                 flange=short[die.tool_id][step.bend_id], opening=data["opening_mm"],
-                                 minimum=data["nominal_min_flange_mm"])
-                        reasons.setdefault(op, {})[msg] = None
-                    continue
             if retrying:
                 supported_stock, shorter = pending_stock[die.tool_id]
                 retry_queue = shorter if phase == "short" else supported_stock
@@ -770,13 +841,30 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         previous_skips = sheet_samples.skips.copy()
                         previous_crossings = sheet_samples.crossing_hits
                         previous_occ = sheet_samples.occ_calls, sheet_samples.occ_hits.copy(), sheet_samples.occ_seconds
-                    report = screen(
-                        session, cycles[reverse], (op,), start_index=index, operation_tools={op: setup},
-                        budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
-                        sheet_samples=sheet_samples, profile=profile, virtual_clamps=clamps,
-                        stop_on_collision=fixed is None)
-                    if background:
-                        report = yield from report
+                    # Tier 3: reuse an *exact* proof for identical input or
+                    # the independently confirmed lower-tool obstruction at
+                    # the zero-angle approach. Primary entries still seed
+                    # every applicable shorter/shifted assembly below.
+                    die_proof = (blocked_dies.get(_approach_die_key(setup, length, reverse))
+                                 if not fixed and prepared is None and blocked_dies else None)
+                    reused = None if fixed else screens.get(setup, reverse)
+                    if reused is not None:
+                        report = reused
+                        reused_screens += 1
+                    elif die_proof is not None:
+                        report = die_proof
+                        pruned += 1
+                    else:
+                        # Tier 4: numeric broad phase + native Mesh/OCC.
+                        report = screen(
+                            session, cycles[reverse], (op,), start_index=index, operation_tools={op: setup},
+                            budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
+                            sheet_samples=sheet_samples, profile=profile, virtual_clamps=clamps,
+                            stop_on_collision=fixed is None)
+                        if background:
+                            report = yield from report
+                        if fixed is None:
+                            screens.remember(setup, reverse, op, report)
                 except Exception as exc:
                     error = tr_message(exc) or type(exc).__name__
                     record(punch, die, "ERROR", error)
@@ -786,7 +874,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 if profile is not None:
                     debug_event("AUTO_TOOLING_SCREEN", operation=op, reverse_axis=reverse, punch=punch.tool_id,
                                 die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
-                                rejected_early=rejected_early,
+                                rejected_early=rejected_early, reused_candidate=reused is not None,
+                                reused_confirmed_die=die_proof is not None,
                                 model_span_mm=report.get("model_span_mm", {}),
                                 shortfall_per_side_mm=_shortfalls(setup, length),
                                 reused_mesh_crossings=sheet_samples.crossing_hits - previous_crossings,
@@ -800,7 +889,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                 reason=report.get("reason"), unresolved=report["unresolved"],
                                 findings=report["findings"],
                                 conditional_findings=report["conditional_findings"])
-                if reverse == initial and (previews is not None or rejected is not None):
+                if reverse == initial and die_proof is None and (previews is not None or rejected is not None):
                     # Keep one coherent tool pose per operation, preferring
                     # confirmed interference to conditional end-zone overlap.
                     hits = tuple(report["findings"]) + tuple(
@@ -816,8 +905,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                              else tr_message(unresolved or report["reason"]) or tr("the_check_is_incomplete"))
                     record(punch, die, "INCOMPLETE", error)
                     continue
-                if rejected_early and simple_sequence and _initial_die_hit(report, op, step.bend_id, overlap):
-                    blocked_dies.add(_approach_die_key(setup, length, reverse))
+                if (die_proof is None and rejected_early and simple_sequence and len(blocked_dies) < 128
+                        and _initial_die_hit(report, op, step.bend_id, overlap)):
+                    blocked_dies[_approach_die_key(setup, length, reverse)] = _known_die_rejection(
+                        report, op, step.bend_id, overlap)
                 if report["findings"] or report["conditional_findings"]:
                     if (reverse == initial and not report["findings"]
                             and (rejected is not None or (previews is not None and
@@ -865,6 +956,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         if pruned:
             debug_event("AUTO_TOOLING_PRUNED", operation=op, reason="CONFIRMED_DIE_AT_LOADING",
                         unique_setups=len(blocked_dies), skipped=pruned)
+        if reused_screens:
+            debug_event("AUTO_TOOLING_PRUNED", operation=op, reason="IDENTICAL_SCREENED_SETUP",
+                        skipped=reused_screens)
         if op not in chosen and conditional_example is not None:
             example = conditional_example
         if example is not None and rejected is not None:

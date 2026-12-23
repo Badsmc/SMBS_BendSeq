@@ -55,6 +55,7 @@ def _assignments(panel, session, program, clamps=None):
         row.update(punch=ref(ToolKind.PUNCH,upper,row["punch_reversed"]), die=ref(ToolKind.DIE,lower))
         rows[op.id] = row
     temp = SimpleNamespace(session=session, tool_library=library, tooling_setup=panel.tooling_setup,
+                           _portable_assets=getattr(panel, "_portable_assets", None),
                            _virtual_clamps=(lambda:clamps) if clamps else panel._virtual_clamps, _preview_3d=getattr(panel,"_preview_3d",None),
                            _current_clamp_config=(lambda:clamps) if clamps else panel._current_clamp_config, _tool_plan_key=lambda:None)
     warnings = []

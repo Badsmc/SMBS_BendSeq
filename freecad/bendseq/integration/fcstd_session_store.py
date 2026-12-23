@@ -585,6 +585,8 @@ def decode_snapshot(raw):
         raise EmbeddedSessionError("Invalid operation weights")
     if simulation.get("execution_mode") not in ("BEND_ONLY", "FULL_CYCLE"):
         raise EmbeddedSessionError("Invalid execution mode")
+    if type(tooling.get("global_punch_reversed", False)) is not bool:
+        raise EmbeddedSessionError("Invalid global punch mounting")
     if type(tooling.get("segment_assembly_active", False)) is not bool:
         raise EmbeddedSessionError("Invalid segmented tooling setting")
     rows = tooling.get("operations", {})
@@ -699,6 +701,14 @@ def decode_snapshot(raw):
         ref = tooling.get(kind)
         if ref is not None:
             _validate_tool_reference(ref, kind)
+    if "portable_assets" in payload:
+        from .portable_assets import validate_metadata
+        try:
+            validate_metadata(payload["portable_assets"])
+            if "bcode" not in payload:
+                raise ValueError("Portable tooling requires a saved B-Code program")
+        except ValueError as exc:
+            raise EmbeddedSessionError(str(exc)) from exc
     return payload
 
 
@@ -762,7 +772,7 @@ def attachment_name(document, unfold):
     return OBJECT_NAME if owner == unfold else secondary
 
 
-def _ensure_data_object(document, slot, unfold):
+def _ensure_data_object(document, slot, unfold, *, assets=False):
     obj = document.getObject(slot)
     if obj is None:
         obj = document.addObject("App::FeaturePython", slot)
@@ -785,6 +795,9 @@ def _ensure_data_object(document, slot, unfold):
         ("App::PropertyString", "UnfoldObject",
          "Internal name of the source Unfold owning this plan"),
     )
+    if assets:
+        specifications += (("App::PropertyFileIncluded", "ToolAssetsZIP",
+                            "Optional isolated project tooling archive"),)
     for expected, name, description in specifications:
         if name not in obj.PropertiesList:
             obj.addProperty(expected, name, "SMBS", description)
@@ -797,7 +810,7 @@ def _ensure_data_object(document, slot, unfold):
     return obj
 
 
-def write_included_json(document, snapshot):
+def write_included_json(document, snapshot, portable_archive=None):
     """Stage the JSON via PropertyFileIncluded; does NOT call document.save().
 
     FreeCAD copies an assigned external file into its own document transient
@@ -806,6 +819,13 @@ def write_included_json(document, snapshot):
     """
     encoded = _json_bytes(snapshot)
     decode_snapshot(encoded)
+    metadata = snapshot.get("portable_assets")
+    if metadata is not None:
+        from ..bcode.parser import loads
+        from .portable_assets import inspect
+        inspect(portable_archive, metadata, loads(snapshot["bcode"]).tool_refs)
+    elif portable_archive is not None:
+        raise EmbeddedSessionError("Portable tooling metadata is missing")
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise EmbeddedSessionError("SMBS session exceeds the embedded size limit")
     unfold = _owner(snapshot)
@@ -821,27 +841,36 @@ def write_included_json(document, snapshot):
         previous = (Path(str(existing.SessionJSON)).read_bytes(),
                     str(existing.PayloadSHA256), str(existing.GeometrySHA256),
                     int(existing.SchemaVersion), str(getattr(existing, "UnfoldObject", "")))
+    previous_archive = None
+    if existing is not None and "ToolAssetsZIP" in existing.PropertiesList and str(existing.ToolAssetsZIP):
+        from .portable_assets import _read_bounded, MAX_BYTES
+        previous_archive = _read_bounded(str(existing.ToolAssetsZIP), MAX_BYTES)
     obj = existing
     mutation_started = False
     name = ATTACHMENT_NAME if slot == OBJECT_NAME else slot + ".json"
 
-    def include(folder, data):
-        local_path = Path(folder) / name
+    def include(folder, data, prop="SessionJSON"):
+        local_path = Path(folder) / (name if prop == "SessionJSON" else slot + "_ToolAssets.zip")
         local_path.write_bytes(data)
-        obj.SessionJSON = str(local_path)
-        actual_path = Path(str(obj.SessionJSON))
+        setattr(obj, prop, str(local_path))
+        actual_path = Path(str(getattr(obj, prop)))
         if not actual_path.is_file() or actual_path.read_bytes() != data:
             raise EmbeddedSessionError("FreeCAD did not retain the included JSON file")
 
     try:
-        obj = _ensure_data_object(document, slot, unfold)
+        obj = _ensure_data_object(document, slot, unfold, assets=portable_archive is not None)
         mutation_started = True
         with tempfile.TemporaryDirectory(prefix="smbs_fcstd_") as folder:
+            if portable_archive is not None:
+                include(folder, portable_archive, "ToolAssetsZIP")
             include(folder, encoded)
         obj.PayloadSHA256 = _sha(encoded)
         obj.GeometrySHA256 = str(snapshot["geometry"]["sha256"])
         obj.SchemaVersion = SCHEMA_VERSION
         obj.UnfoldObject = unfold
+        if portable_archive is None and "ToolAssetsZIP" in obj.PropertiesList:
+            if obj.removeProperty("ToolAssetsZIP") is False:
+                raise EmbeddedSessionError("Could not remove portable tooling attachment")
     except Exception as exc:
         try:
             if previous is None:
@@ -849,6 +878,12 @@ def write_included_json(document, snapshot):
                     document.removeObject(slot)
             elif mutation_started:
                 with tempfile.TemporaryDirectory(prefix="smbs_rollback_") as folder:
+                    if previous_archive is not None:
+                        if "ToolAssetsZIP" not in obj.PropertiesList:
+                            _ensure_data_object(document, slot, unfold, assets=True)
+                        include(folder, previous_archive, "ToolAssetsZIP")
+                    elif "ToolAssetsZIP" in obj.PropertiesList:
+                        obj.removeProperty("ToolAssetsZIP")
                     include(folder, previous[0])
                 obj.PayloadSHA256, obj.GeometrySHA256 = previous[1:3]
                 obj.SchemaVersion, obj.UnfoldObject = previous[3:]
@@ -876,6 +911,23 @@ def read_included_json(document, unfold=None):
         raise EmbeddedSessionError("Unexpected owner of embedded plan")
     return payload
 
+
+
+def read_portable_assets(document, unfold, snapshot):
+    """Read the associated archive only from its owning native plan slot."""
+    meta = snapshot.get("portable_assets") if snapshot else None
+    if meta is None:
+        return None
+    from ..bcode.parser import loads
+    from .portable_assets import PortableAssets, _read_bounded, MAX_BYTES
+    obj = document.getObject(attachment_name(document, unfold))
+    if obj is None or "ToolAssetsZIP" not in obj.PropertiesList or not str(obj.ToolAssetsZIP):
+        raise EmbeddedSessionError("Portable tooling archive is missing")
+    try:
+        raw = _read_bounded(str(obj.ToolAssetsZIP), MAX_BYTES)
+        return PortableAssets(raw, meta, loads(snapshot["bcode"]).tool_refs)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise EmbeddedSessionError(str(exc)) from exc
 
 def _read_attachment(obj):
     if obj is None:

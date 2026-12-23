@@ -483,6 +483,37 @@ def _is_forming_contact_sliver(kind, phase, component, active_bend, volume, boun
     )
 
 
+def _scan_parts(parts, reported, deadline, cancelled):
+    """Screen one or more complete components, preserving first triangle indices."""
+    def check():
+        if cancelled() or perf_counter() >= deadline:
+            raise MeshBudgetExpired
+
+    pairs = []
+    tested = set(reported)
+    for index, part, candidates in parts:
+        check()
+        component = part.component
+        active = tuple((kind, tree, travel) for kind, tree, travel in candidates
+                       if (kind, component) not in tested)
+        if not active:
+            continue
+        points = part.points
+        remaining = len(active)
+        for offset, (i, j, k) in enumerate(part.facets):
+            check()
+            triangle = points[i], points[j], points[k]
+            for kind, tree, travel in active:
+                pair = kind, component
+                if pair not in tested and _crosses_tool(triangle, tree, travel, check):
+                    tested.add(pair)
+                    pairs.append((index+offset, pair))
+                    remaining -= 1
+            if not remaining:
+                break
+    return pairs
+
+
 def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled, *, indexed=False):
     """Numeric data only. Keep the first crossing per pair in traversal order."""
     def check():
@@ -504,28 +535,26 @@ def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled, *, 
                 if (kind, component) not in tested
                 for travel in (stroke if kind in ("punch", "clamps") else 0.,)
                 if possible(bounds, tree, travel))
+        active_parts = []
         index = 0
         for part in triangles.parts:
             check()
-            component = part.component
-            active = tuple((kind, tree, travel) for kind, tree, travel in candidates[component]
-                           if (kind, component) not in tested and possible(part.bounds, tree, travel))
+            active = tuple((kind, tree, travel) for kind, tree, travel in candidates[part.component]
+                           if possible(part.bounds, tree, travel))
             if active:
-                points = part.points
-                remaining = len(active)
-                for offset, (i, j, k) in enumerate(part.facets):
-                    check()
-                    triangle = points[i], points[j], points[k]
-                    for kind, tree, travel in active:
-                        pair = kind, component
-                        if pair not in tested and _crosses_tool(triangle, tree, travel, check):
-                            tested.add(pair)
-                            pairs.append((index+offset, pair) if indexed else pair)
-                            remaining -= 1
-                    if not remaining:
-                        break
+                active_parts.append((index, part, active))
             index += len(part.facets)
-        return pairs
+        from .parallel_mesh import active_pool
+        pool = active_pool()
+        found = pool.scan(active_parts, deadline, cancelled) if pool is not None else None
+        if found is None:
+            found = _scan_parts(active_parts, tested, deadline, cancelled)
+        else:
+            # Workers handle disjoint components; restore exactly the same
+            # triangle and native tool order before owner-thread OCC checks.
+            order = {kind: i for i, (kind, _) in enumerate(trees)}
+            found.sort(key=lambda row: (row[0], order[row[1][0]]))
+        return found if indexed else [pair for _, pair in found]
     for index, (component, triangle) in enumerate(triangles):
         check()
         for kind, tree in trees:

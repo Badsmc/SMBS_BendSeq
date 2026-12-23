@@ -243,6 +243,9 @@ def workspace_diagnostics_mixin(QtCore, QtGui, QtWidgets, workspace_file, _log, 
                 self.motion_trace = None
 
         def _finish_motion_trace(self, reason="MANUAL_STOP"):
+            metrics = getattr(self, "_render_metrics", None)
+            if metrics is not None:
+                metrics.reset()
             if not is_debug_log_enabled() and self.motion_trace is None:
                 return
             # Reset is a state change, not a request to discard logs.
@@ -301,6 +304,22 @@ def workspace_diagnostics_mixin(QtCore, QtGui, QtWidgets, workspace_file, _log, 
                     self.motion_trace.event(name, **fields)
                 except Exception as exc:
                     _warn("Motion trace event failed: {}".format(exc))
+
+        def _profile_render_frame(self, elapsed_ms, face_count, *, detail="full"):
+            """Aggregate only when the explicit developer debug switch is on."""
+            if not is_debug_log_enabled():
+                return
+            try:
+                from .frame_metrics import FrameMetrics
+                metrics = getattr(self, "_render_metrics", None)
+                if metrics is None:
+                    metrics = self._render_metrics = FrameMetrics()
+                report = metrics.record(submitted_ms=elapsed_ms, face_count=face_count, detail=detail)
+                if report:
+                    _desktop_debug_event("COIN3D_PERFORMANCE_WINDOW", **report)
+            except Exception:
+                # A nonessential diagnostic must never interrupt playback.
+                pass
 
         def _trace_drawn_frame(self, placement, ram_z, gauge_stations=(), gauge_contact=None):
             """Sample diagnostics from the same placement sent to Coin3D."""

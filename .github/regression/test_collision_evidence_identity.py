@@ -157,8 +157,15 @@ class EvidenceTests(TestCase):
 
     def test_library_reload_after_same_size_edit(self):
         p = self.panel
+        from dataclasses import dataclass
+        @dataclass
+        class Profile:
+            kind: ToolKind
+            tool_id: str
+            source_file: str
+            n: int
         def parse(data):
-            return NS(kind=ToolKind.PUNCH, tool_id="P", source_file=str(self.cad), n=data["n"])
+            return Profile(ToolKind.PUNCH, "P", str(self.cad), data["n"])
         with patch.object(ToolProfile, "from_dict", side_effect=parse):
             first = p.tool_library.load_tool("P", ToolKind.PUNCH)
             self.assertIs(p.tool_library.load_tool("P", ToolKind.PUNCH), first)

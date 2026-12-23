@@ -186,9 +186,9 @@ def create_coin_viewer(parent=None):
             from pivy.quarter import QuarterWidget
         except (ImportError, OSError):
             QuarterWidget = None
+    from freecad.bendseq.commands.pressbrake_2d import _qt
+    QtCore, _, QtWidgets = _qt()
     if QuarterWidget is None:
-        from freecad.bendseq.commands.pressbrake_2d import _qt
-        _, _, QtWidgets = _qt()
         base = QtWidgets.QWidget
     else:
         base = QuarterWidget
@@ -249,6 +249,78 @@ def create_coin_viewer(parent=None):
             self._last_faces = ()
             self._sheet_style = None
             self._sheet_placement = None
+            # Camera-only movement is local to this temporary viewer.
+            # Polling avoids global event filters and native Coin callbacks.
+            import weakref
+            self._detail_refresh_ref = None
+            self._weak_method = weakref.WeakMethod
+            self._camera_sample = None
+            self._camera_moving = False
+            self._camera_quiet_ticks = 0
+            self._camera_timer = QtCore.QTimer(self)
+            self._camera_timer.setInterval(80)
+            self._camera_timer.timeout.connect(self._poll_camera_motion)
+
+        def set_detail_refresh(self, callback):
+            self._detail_refresh_ref = self._weak_method(callback)
+
+        def camera_motion_active(self):
+            return self._camera_moving
+
+        def _camera_signature(self):
+            if self._native:
+                import FreeCAD as App
+                if not (self._native_doc and _document_is_open(App, self._native_doc)
+                        and _document_is_open(App, self._native_source_doc)):
+                    return None
+                if self._native_view is None:
+                    return None
+                camera = self._native_view.getCameraNode()
+            else:
+                camera = self._camera
+            if camera is None:
+                return None
+            position = camera.position.getValue().getValue()
+            rotation = camera.orientation.getValue().getValue()
+            scale = getattr(camera, "height", None)
+            if scale is None:
+                scale = getattr(camera, "heightAngle", None)
+            return tuple(round(float(x), 6) for x in (*position, *rotation,
+                         camera.focalDistance.getValue(),
+                         scale.getValue() if scale is not None else 0.0))
+
+        def _stop_camera_motion(self):
+            self._camera_timer.stop()
+            self._camera_sample = None
+            self._camera_moving = False
+            self._camera_quiet_ticks = 0
+
+        def _safe_camera_signature(self):
+            try:
+                return self._camera_signature()
+            except (RuntimeError, ReferenceError, AttributeError, TypeError):
+                return None
+
+        def _poll_camera_motion(self):
+            # A native animation tab may be closed independently of the
+            # workspace. Never dereference a destroyed native view.
+            signature = self._safe_camera_signature()
+            if signature is None:
+                self._stop_camera_motion()
+                return
+            previous = self._camera_moving
+            if self._camera_sample is not None and signature != self._camera_sample:
+                self._camera_moving = True
+                self._camera_quiet_ticks = 0
+            elif self._camera_moving:
+                self._camera_quiet_ticks += 1
+                if self._camera_quiet_ticks >= 3:
+                    self._camera_moving = False
+            self._camera_sample = signature
+            if previous != self._camera_moving and self._detail_refresh_ref:
+                refresh = self._detail_refresh_ref()
+                if refresh is not None:
+                    refresh()
 
         def attach_document(self, name):
             """Create a dedicated temporary FreeCAD 3D document for animation.
@@ -331,6 +403,7 @@ def create_coin_viewer(parent=None):
                     pass
 
         def detach_document(self):
+            self._stop_camera_motion()
             if not self._native:
                 return
             import FreeCAD as App
@@ -368,6 +441,7 @@ def create_coin_viewer(parent=None):
             self.detach_document()
 
         def clear_preview(self):
+            self._stop_camera_motion()
             self._sheet_root.removeAllChildren()
             self._tool_root.removeAllChildren()
             self._collision_root.removeAllChildren()
@@ -396,6 +470,10 @@ def create_coin_viewer(parent=None):
             else:
                 self._sheet_motion.matrix.setValue(coin.SbMatrix.identity())
             self._sheet_placement = placement
+            if faces and self._detail_refresh_ref and not self._camera_timer.isActive():
+                # Run only when a preview actually exists, including after
+                # reopening its temporary native document.
+                self._camera_timer.start()
             style = (highlighted, float(transparency))
             if isinstance(faces, tuple) and faces is self._last_faces and style == self._sheet_style:
                 return
@@ -653,6 +731,7 @@ def create_coin_viewer(parent=None):
                         self._native_view.getCameraNode().orientation.setValue(rotation)
                     self._native_view.fitAll()
                     self._initial_fit_done = True
+                    self._camera_sample = self._safe_camera_signature()
                 return
             self._camera.position.setValue(*eye)
             self._camera.orientation.setValue(rotation)
@@ -660,5 +739,6 @@ def create_coin_viewer(parent=None):
             self._camera.nearDistance.setValue(max(0.01, radius * 0.01))
             self._camera.farDistance.setValue(max(1000.0, distance * 8.0))
             self._initial_fit_done = True
+            self._camera_sample = self._safe_camera_signature()
 
     return CoinPreviewWidget(parent)

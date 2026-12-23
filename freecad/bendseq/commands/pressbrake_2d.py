@@ -236,6 +236,7 @@ class _DisabledDiagnostics:
     _install_automatic_debug_ui_signals = _ignore
     _trace_event = _ignore
     _trace_drawn_frame = _ignore
+    _profile_render_frame = _ignore
     _start_motion_trace = _ignore
     _finish_motion_trace = _ignore
 
@@ -451,6 +452,10 @@ class _PreviewPanel:
                 self.playing = False
                 close_workspace_controls(self)
                 self._preview_3d.release()
+                assets = getattr(self, "_portable_assets", None)
+                if assets is not None:
+                    assets.close()
+                    self._portable_assets = None
                 super().closeEvent(event)
                 _hide_closed_workspace(self)
                 event.accept()

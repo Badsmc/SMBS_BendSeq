@@ -18,6 +18,11 @@
 - Bind collision evidence and check jobs to current source geometry, tooling revisions, inventory, clamps, gauge, cycle settings and tolerances. Stale or cancelled jobs cannot publish old clearance.
 - Retire workspace-local Qt listeners, rollback failed opt-in diagnostic installation, and localize new recovery messages in all 13 catalogs.
 - Check the clean archive and default deferred startup; add a native standalone document/playback/PDF memory soak. Supported-version interactive Addon Manager and Coin3D testing still require the native release checklist.
+- Use adaptive, display-only tessellation while the part or camera moves and restore full detail at rest. Collision, machine/tool CAD and PDF calculations are unchanged.
+- Dispatch sufficiently large disjoint numeric mesh scans to up to two verified standalone Python workers; preserve exact OCC confirmation in the owning thread and fall back to serial processing if the worker backend is unavailable. Correct the case-insensitive tool profile alias handling.
+- Strengthen hierarchical Auto Tooling with validated compatibility and stock filters, deterministic candidate ordering, and reuse only complete certified numerical/native screening results.
+- Add an optional per-Unfold portable FCStd tooling snapshot, bounded to 64 MiB, containing matched tool CAD, profile and stock data without overwriting the user's shared tool library.
+- Add named offline machine configurations for clamps, backgauge travel and cycle settings. Apply to the current project, validate pinned tooling, and invalidate previous collision evidence.
 
 ## 0.2.3 — 2026-12-20
 

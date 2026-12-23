@@ -15,6 +15,23 @@ def build(page, panel, C, G, W):
     layout = W.QVBoxLayout(page.editor)
     bar = W.QHBoxLayout()
     layout.addLayout(bar)
+    portable = W.QCheckBox(tr("embed_portable_tools"))
+    portable.setObjectName("BCode_embed_portable_tools")
+    portable.setToolTip(tr("embed_portable_tools_hint"))
+    layout.addWidget(portable)
+
+    def toggle_portable(enabled):
+        if not enabled and getattr(panel, "_portable_assets", None) is not None:
+            box = W.QMessageBox
+            if box.question(page, tr("embed_portable_tools"), tr("portable_tools_remove_warning"),
+                            box.Yes | box.No, box.No) != box.Yes:
+                portable.blockSignals(True)
+                portable.setChecked(True)
+                portable.blockSignals(False)
+                return
+        panel._embed_portable_tools = bool(enabled)
+
+    portable.toggled.connect(toggle_portable)
     stack = W.QStackedWidget()
     layout.addWidget(stack,1)
     form = W.QSplitter(C.Qt.Horizontal)
@@ -82,6 +99,10 @@ def build(page, panel, C, G, W):
         raw.setPlainText(dumps(program))
         show_rows(target)
         save_part_button.setEnabled(bool(getattr(panel,"_smbs_allow_auto_embed",False)))
+        portable.blockSignals(True)
+        portable.setChecked(bool(getattr(panel, "_embed_portable_tools", False)))
+        portable.setEnabled(save_part_button.isEnabled())
+        portable.blockSignals(False)
         from ..bcode.workspace import evidence
         page.evidence = evidence(panel)
         page.revision = revision()

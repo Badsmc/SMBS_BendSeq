@@ -28,13 +28,14 @@ class BoundStation:
         return tuple((p, paths[p]) for p in self.layout.row(kind))
 
 
-def stock(library, *, selected=None):
+def stock(library, *, selected=None, tools=None):
     profiles, available = {}, Counter()
     # Explicit assignment reads just the requested catalogue entries afresh.
     # An editor listing can still use the existing library cache.
-    tools = (library.list_tools() if selected is None else
-             (library.load_tool(name, kind.upper(), use_cache=False)
-              for kind, name in sorted(set(selected))))
+    if tools is None:
+        tools = (library.list_tools() if selected is None else
+                 (library.load_tool(name, kind.upper(), use_cache=False)
+                  for kind, name in sorted(set(selected))))
     for profile in tools:
         if _source_path(profile) is None:
             continue

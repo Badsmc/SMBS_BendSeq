@@ -10,6 +10,8 @@
 
 [Workflow demonstrations](#workflow-demonstrations) · [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start) · [Collision checks](#collision-checks) · [Tooling](#tooling)
 
+**Development tools:** named Machine profiles are available from the workbench menu; the B-Code editor has an optional **Include tool CAD in FCStd** switch. Saved tool snapshots are limited to 64 MiB and avoid modifying the shared library. Motion-only 3D detail and numeric-worker selection are automatic.
+
 ## V 0.2.3 — release notes
 
 20 December 2026 · [Version history](CHANGELOG.md)

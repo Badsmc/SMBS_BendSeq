@@ -18,6 +18,11 @@ from freecad.bendseq.core.kinematics2d.machine_pose_contract import compute_mach
 from freecad.bendseq.core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
 
 
+def _preview_segments(*, moving, collision_review, tooling_proposal):
+    """Keep the mesh's nominal resolution whenever evidence is inspected."""
+    return 4 if moving and not (collision_review or tooling_proposal) else 12
+
+
 def coin_preview_mixin(_warn):
     class CoinPreview:
         def _on_view_changed(self, index):
@@ -34,6 +39,10 @@ def coin_preview_mixin(_warn):
             if rendered and self.session is not None:
                 self._preview_3d.show_view()
             return rendered
+
+        def _refresh_camera_detail(self):
+            if self._playback_alive() and self.session is not None and not self.timer.isActive():
+                self._update_3d_preview(force=True)
 
         def _update_3d_preview(self, force=False):
             """Send the shared FoldState, tooling and OCC pose to Coin3D."""
@@ -187,12 +196,25 @@ def coin_preview_mixin(_warn):
                         else tr("simulation_without_a_verified_occ_result")
                     )
 
-                fold_signature = (id(self.session), bend_id, tuple(fold_state.angles.items()))
+                # Only the visual bend strips change tessellation. Exact
+                # panel caps (including holes), machine tools, collision
+                # inspection and PDF/OCC calculations retain full geometry.
+                moving = (self.timer.isActive() or
+                          getattr(viewer, "camera_motion_active", lambda: False)())
+                segments = _preview_segments(
+                    moving=moving,
+                    collision_review=bool(self._collision_display_active or inspection or mesh_hit),
+                    tooling_proposal=show_proposal,
+                )
+                reduced_detail = segments != 12
+                if hasattr(viewer, "set_detail_refresh"):
+                    viewer.set_detail_refresh(self._refresh_camera_detail)
+                fold_signature = (id(self.session), bend_id, tuple(fold_state.angles.items()), segments)
                 reused_fold_mesh = fold_signature == self._coin_fold_mesh_key
                 if not reused_fold_mesh:
                     self._coin_fold_mesh_faces = build_sheet_preview_faces(
                         fold_state, self.session.panel_vertices_xy, bend_id,
-                        WorkpiecePose2D(), machine_placement=IDENTITY_PLACEMENT,
+                        WorkpiecePose2D(), segments=segments, machine_placement=IDENTITY_PLACEMENT,
                         panel_meshes=getattr(self.session.unfold_data, "panel_meshes", None),
                     )
                     self._coin_fold_mesh_key = fold_signature
@@ -291,6 +313,8 @@ def coin_preview_mixin(_warn):
                     transparency=self._mesh_tool_transparency/100 if mesh_hit else 0.0,
                 )
                 viewer.set_collision_boxes(bounds)
+                if reduced_detail:
+                    message += " · " + tr("reduced_preview_detail_display_only")
                 status = " · ".join(filter(None, (message, *messages, gauge_note, self._flange_die_warning(bend_id, tooling))))
                 if self._coin_frame_status.text() != status:
                     self._coin_frame_status.setText(status)
@@ -301,13 +325,16 @@ def coin_preview_mixin(_warn):
                 if not self._playback_alive():
                     return False
                 debug = is_debug_log_enabled()
+                if debug and moving:
+                    self._profile_render_frame((time.perf_counter() - now) * 1000, len(faces),
+                                               detail="moving" if reduced_detail else "full")
                 if debug and not inspection and not mesh_hit and not show_proposal:
                     self._trace_drawn_frame(placement, ram_z, stations, contact)
                 if debug and self.timer.isActive() and now - self._last_3d_debug_at >= 0.5:
                     self._last_3d_debug_at = now
                     _desktop_debug_event(
                         "COIN3D_FRAME", bend_id=bend_id, face_count=len(faces),
-                        fold_mesh_reused=reused_fold_mesh,
+                        fold_mesh_reused=reused_fold_mesh, preview_segments=segments,
                         frame_interval_ms=round((now - previous) * 1000, 2),
                         render_ms=round((time.perf_counter() - now) * 1000, 2),
                         renderer="FreeCAD Coin3D" if viewer._native else "Coin3D/Quarter",

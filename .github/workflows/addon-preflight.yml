@@ -54,4 +54,6 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         env:
           PYTHONPATH: .
-        run: python .github/benchmarks/performance_probe.py
+        run: |
+          python .github/benchmarks/performance_probe.py
+          python .github/benchmarks/parallel_mesh_probe.py
