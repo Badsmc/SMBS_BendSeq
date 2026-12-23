@@ -63,6 +63,8 @@ class ToolingPanel:
                     else:
                         self._init_ui()
                         self._load_library()
+                    from .pressbrake_theme import style_surface
+                    style_surface(QtWidgets, self)
 
                 def _init_ui(self) -> None:
                     from freecad.bendseq.ui.pressbrake_theme import (
@@ -89,10 +91,8 @@ class ToolingPanel:
 
                     # Selected item details group box
                     self.info_group = QtWidgets.QFrame()
-                    self.info_group.setObjectName("SMBS_SectionCard")
-                    self.info_group.setStyleSheet(
-                        "QFrame#SMBS_SectionCard {border: 1px solid palette(mid); border-radius: 10px;}"
-                    )
+                    from .pressbrake_theme import style_card
+                    style_card(self.info_group)
                     info_layout = QtWidgets.QVBoxLayout(self.info_group)
                     info_layout.setContentsMargins(
                         SECTION_PADDING, SECTION_PADDING,
@@ -113,13 +113,18 @@ class ToolingPanel:
                     self.tool_picture.setAlignment(QtCore.Qt.AlignCenter)
                     info_layout.addWidget(self.tool_picture)
                     info_layout.addStretch(1)
-                    self.info_group.setMaximumWidth(240)
-                    self.tool_picture.setMinimumSize(180, 125)
+                    self.tool_picture.setMinimumSize(140, 105)
                     self.tool_picture.setMaximumSize(220, 145)
-                    content = QtWidgets.QHBoxLayout()
-                    content.addWidget(self.tabs, 1)
+                    # Allow the inspector to stack beneath the list in a narrow
+                    # native Tasks pane, rather than forcing the dock wider.
+                    content = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
+                    content.setChildrenCollapsible(False)
+                    content.addWidget(self.tabs)
                     content.addWidget(self.info_group)
-                    layout.addLayout(content, 1)
+                    content.setStretchFactor(0, 3)
+                    content.setStretchFactor(1, 2)
+                    self._tooling_splitter = content
+                    layout.addWidget(content, 1)
 
                     self.tool_actions = QtWidgets.QWidget()
                     btn_layout = QtWidgets.QGridLayout(self.tool_actions)
@@ -143,6 +148,19 @@ class ToolingPanel:
                     self.status_label.setObjectName("SMBS_SectionCaption")
                     self.status_label.setWordWrap(True)
                     layout.addWidget(self.status_label)
+
+                def resizeEvent(self, event):
+                    super().resizeEvent(event)
+                    splitter = getattr(self, "_tooling_splitter", None)
+                    if splitter is None:
+                        return
+                    threshold = max(560, self.fontMetrics().height() * 32)
+                    orientation = (QtCore.Qt.Vertical if event.size().width() < threshold
+                                   else QtCore.Qt.Horizontal)
+                    if splitter.orientation() != orientation:
+                        splitter.setOrientation(orientation)
+                        splitter.setStretchFactor(0, 3)
+                        splitter.setStretchFactor(1, 2)
 
                 def _build_punch_tab(self) -> QtWidgets.QWidget:
                     widget = QtWidgets.QWidget()
@@ -386,7 +404,8 @@ class ToolingPanel:
                     vbox.addLayout(form)
 
                     btn_box = QtWidgets.QHBoxLayout()
-                    btn_save = QtWidgets.QPushButton(tr("save_configuration"))
+                    from .pressbrake_theme import style_action
+                    btn_save = style_action(QtWidgets.QPushButton(tr("save_configuration")), primary=True)
                     set_action_icon(btn_save, "btn_clamp_save_config.svg")
                     btn_save.clicked.connect(self._on_save_clamps)
                     btn_reset = QtWidgets.QPushButton(tr("reset"))
@@ -667,6 +686,12 @@ class ToolingPanel:
                     self._set_status(tr("rotation", tool=updated.name,
                                         state="180°" if checked else "0°"))
 
+                def _sync_action_names(self):
+                    for button in (self.import_tool_button, self.remove_tool_button,
+                                   self.segments_button, self.generate_tool_button):
+                        button.setAccessibleName(button.text())
+                        button.setToolTip(button.text())
+
                 def _on_selection_changed(self) -> None:
                     index = self.tabs.currentIndex()
                     tool_tab = index in (0, 1, 3)
@@ -684,6 +709,7 @@ class ToolingPanel:
                         self.import_tool_button.setText(tr("import_backgauge"))
                         self.remove_tool_button.setText(tr("remove_backgauge"))
                         self.segments_button.setText(tr("backgauge_settings"))
+                        self._sync_action_names()
                         set_action_icon(self.import_tool_button, "btn_library_gauge_import.svg")
                         set_action_icon(self.remove_tool_button, "btn_library_gauge_delete.svg")
                         set_action_icon(self.segments_button, "btn_library_gauge_settings.svg")
@@ -701,6 +727,7 @@ class ToolingPanel:
                     self.import_tool_button.setText(tr(("import_punch", "import_die")[index]))
                     self.remove_tool_button.setText(tr(("remove_punch", "remove_die")[index]))
                     self.segments_button.setText(tr(("punch_segments", "die_segments")[index]))
+                    self._sync_action_names()
                     set_action_icon(self.generate_tool_button, ("btn_create_punch.svg", "btn_create_die.svg")[index])
                     set_action_icon(self.import_tool_button, ("btn_library_punch_import.svg", "btn_library_die_import.svg")[index])
                     set_action_icon(self.remove_tool_button, ("btn_library_punch_delete.svg", "btn_library_die_delete.svg")[index])
@@ -984,6 +1011,8 @@ class ToolingPanel:
 
                     buttons.accepted.connect(save)
                     buttons.rejected.connect(dialog.reject)
+                    from .pressbrake_theme import style_surface
+                    style_surface(QtWidgets, dialog)
                     run_dialog = getattr(dialog, "exec", None) or dialog.exec_
                     run_dialog()
 

@@ -106,6 +106,15 @@ class ProgramEdit(TestCase):
             rows = page.findChild(W.QListWidget,"BCode_operations")
             rows.setCurrentRow(1)
             toggle = page.findChild(W.QPushButton,"BCode_switch")
+            # File operations sit together; committing and playing are still
+            # explicit buttons. Native form/text toggle stays unchanged.
+            from freecad.bendseq.ui.localization import tr
+            file = next(b for b in page.findChildren(W.QPushButton)
+                        if b.text() == tr("file"))
+            self.assertEqual([a.text() for a in file.menu().actions()],
+                             [tr("import"), tr("save")+" .bcode", tr("save")+" .json"])
+            self.assertTrue(any(b.text() == tr("save_to_fcstd")
+                                for b in page.findChildren(W.QPushButton)))
             toggle.click()
             text = page.findChild(W.QPlainTextEdit)
             self.assertEqual(loads(text.toPlainText()).operations[0].angle,35.25)

@@ -29,7 +29,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 (tr("run_mesh"), "btn_run_mesh.svg", self._run_mesh_sequence_check),
                 (tr("auto_tooling")+" + "+tr("collision_check"), "btn_tool_layout.svg", self._run_auto_tooling),
             ):
-                button = QtWidgets.QPushButton(label)
+                from ..ui.pressbrake_theme import style_action
+                button = style_action(QtWidgets.QPushButton(label), primary=callback == self._run_auto_tooling)
                 set_action_icon(button, icon)
                 button.clicked.connect(callback)
                 layout.addWidget(button)

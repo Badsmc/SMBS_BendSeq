@@ -584,7 +584,8 @@ class DxfManualCommand:
         dialog.resize(min(1120, bounds.width() - 40) if bounds else 780,
                       min(800, bounds.height() - 60) if bounds else 620)
         layout = qt.QVBoxLayout(dialog)
-        layout.addWidget(qt.QLabel(tr("click_a_line_and_enter_its_angle_zero_clears")))
+        from ..ui.pressbrake_theme import heading, style_surface
+        layout.addWidget(heading(qt.QLabel(tr("click_a_line_and_enter_its_angle_zero_clears"))))
         class DxfView(qt.QGraphicsView):
             def __init__(self, drawing):
                 super().__init__(drawing)
@@ -1011,5 +1012,6 @@ class DxfManualCommand:
         button.clicked.connect(start_calculation)
         dialog.finished.connect(on_finished)
         _active_dxf_dialog = dialog
+        style_surface(qt, dialog, primary=button)
         dialog.open()
         core.QTimer.singleShot(0, lambda: None if closed else view.fit_drawing())

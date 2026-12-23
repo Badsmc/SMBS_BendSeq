@@ -244,14 +244,15 @@ def show(panel, W, catalogue=None):
     layout.addWidget(active)
     combo = W.QComboBox(dlg)
     layout.addWidget(combo)
-    buttons = W.QHBoxLayout()
+    buttons = W.QGridLayout()
     save = W.QPushButton(tr("machine_profile_save"), dlg)
     edit = W.QPushButton(tr("machine_profile_edit"), dlg)
     activate = W.QPushButton(tr("apply"), dlg)
     remove = W.QPushButton(tr("machine_profile_delete"), dlg)
     close = W.QPushButton(tr("close"), dlg)
-    for button in (save, edit, activate, remove, close):
-        buttons.addWidget(button)
+    for index, button in enumerate((save, edit, remove, close)):
+        buttons.addWidget(button, index // 2, index % 2)
+    buttons.addWidget(activate, 2, 0, 1, 2)
     layout.addLayout(buttons)
 
     def warning(exc):
@@ -334,6 +335,8 @@ def show(panel, W, catalogue=None):
     activate.clicked.connect(apply_selected)
     remove.clicked.connect(delete_selected)
     close.clicked.connect(dlg.reject)
+    from ..ui.pressbrake_theme import style_surface
+    style_surface(W, dlg, primary=activate)
     try:
         (getattr(dlg, "exec", None) or dlg.exec_)()
     finally:
@@ -441,6 +444,8 @@ def edit_profile(parent, W, data):
         dlg.accept()
     buttons.accepted.connect(commit)
     buttons.rejected.connect(dlg.reject)
+    from ..ui.pressbrake_theme import style_surface
+    style_surface(W, dlg)
     try:
         (getattr(dlg, "exec", None) or dlg.exec_)()
     finally:

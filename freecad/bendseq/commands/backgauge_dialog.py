@@ -320,6 +320,8 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
     if modal_parent is None:
         embed_task_dialog(workspace, dlg, tr("backgauge"), "backgauge")
     else:
+        from ..ui.pressbrake_theme import style_surface
+        style_surface(W, dlg)
         try:
             (getattr(dlg, "exec", None) or dlg.exec_)()
         finally:

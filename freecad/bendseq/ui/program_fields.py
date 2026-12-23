@@ -12,7 +12,8 @@ class Fields:
         self.widget.setWidgetResizable(True)
         body = W.QWidget()
         self.widget.setWidget(body)
-        root = W.QVBoxLayout(body)
+        from .pressbrake_theme import layout_spacing, SECTION_PADDING
+        root = layout_spacing(W.QVBoxLayout(body), margin=SECTION_PADDING)
 
         def field(key, kind="number", caption=""):
             if key == "reverse":
@@ -39,7 +40,7 @@ class Fields:
         def group(title):
             box = W.QGroupBox(title)
             root.addWidget(box)
-            grid = W.QGridLayout(box)
+            grid = layout_spacing(W.QGridLayout(box), margin=SECTION_PADDING)
             grid.setColumnStretch(1,1)
             grid.setColumnStretch(3,1)
             return grid

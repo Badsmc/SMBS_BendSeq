@@ -37,6 +37,8 @@ class AboutCommand:
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close, dialog)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
+        from .pressbrake_theme import layout_spacing
+        layout_spacing(layout)
         try:
             (getattr(dialog, "exec", None) or dialog.exec_)()
         finally:

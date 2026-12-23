@@ -15,6 +15,8 @@ def build(page, panel, C, G, W):
     layout = W.QVBoxLayout(page.editor)
     bar = W.QHBoxLayout()
     layout.addLayout(bar)
+    actions = W.QHBoxLayout()
+    layout.addLayout(actions)
     portable = W.QCheckBox(tr("embed_portable_tools"))
     portable.setObjectName("BCode_embed_portable_tools")
     portable.setToolTip(tr("embed_portable_tools_hint"))
@@ -163,6 +165,8 @@ def build(page, panel, C, G, W):
             stack.setCurrentWidget(raw)
             raw.centerCursor()
             switch.setText(tr("program_data"))
+        switch.setAccessibleName(switch.text())
+        switch.setToolTip(switch.text())
         page.status.setText(tr("draft_program" if page.dirty else "offline_program"))
 
     def discard():
@@ -254,16 +258,21 @@ def build(page, panel, C, G, W):
     switch = button(W, bar, "B-Code", lambda:page.guard(toggle), "btn_program.svg")
     switch.setObjectName("BCode_switch")
     bar.addStretch()
-    for label, fn, icon in (
-        (tr("refresh"), lambda: discard() and refresh(), "btn_catalog_refresh.svg"),
-        (tr("import"), read, "btn_catalog_json_load.svg"),
-        (".bcode", lambda:save("bcode"), "btn_save_bend_template.svg"),
-        (".json", lambda:save("json"), "btn_save_bend_template.svg"),
-        (tr("apply"), commit, "btn_apply.svg"),
-    ):
-        button(W, bar, label, lambda f=fn:page.guard(f), icon)
-    button(W, bar, "▶ B-Code", lambda:page.guard(play_program), "control_play.svg")
-    save_part_button = button(W, bar, tr("save_to_fcstd"), lambda:page.guard(lambda:commit(True)),
+    button(W, bar, tr("refresh"), lambda:page.guard(lambda:discard() and refresh()),
+           "btn_catalog_refresh.svg")
+    from .pressbrake_theme import style_action
+    file_button = style_action(W.QPushButton(tr("file")))
+    file_menu = W.QMenu(file_button)
+    file_button.setMenu(file_menu)
+    for label, fn in ((tr("import"), read), (tr("save")+" .bcode", lambda:save("bcode")),
+                      (tr("save")+" .json", lambda:save("json"))):
+        item = file_menu.addAction(label)
+        item.triggered.connect(lambda _checked=False, f=fn:page.guard(f))
+    bar.addWidget(file_button)
+    actions.addStretch()
+    button(W, actions, "▶ B-Code", lambda:page.guard(play_program), "control_play.svg")
+    button(W, actions, tr("apply"), lambda:page.guard(commit), "btn_apply.svg", primary=True)
+    save_part_button = button(W, actions, tr("save_to_fcstd"), lambda:page.guard(lambda:commit(True)),
                               "btn_save_fcstd.svg")
     shortcut = getattr(G,"QShortcut",None) or W.QShortcut
     quick_save = shortcut(G.QKeySequence(G.QKeySequence.Save),page.editor)

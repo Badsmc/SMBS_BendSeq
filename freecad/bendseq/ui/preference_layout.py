@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .localization import tr
+from .pressbrake_theme import layout_spacing, style_form, style_group, SECTION_PADDING
 
 
 def scroll_page(qt, title):
@@ -11,38 +12,34 @@ def scroll_page(qt, title):
     page.setWidgetResizable(True)
     body = qt.QWidget()
     layout = qt.QVBoxLayout(body)
-    layout.setContentsMargins(8, 8, 8, 8)
-    layout.setSpacing(12)
+    layout_spacing(layout, spacing=SECTION_PADDING)
     page.setWidget(body)
     return page, layout
 
 
 def group(qt, layout, title):
-    box = qt.QGroupBox(title)
+    box = style_group(qt.QGroupBox(title))
     layout.addWidget(box)
-    form = qt.QFormLayout(box)
-    form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
-    form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
-    form.setHorizontalSpacing(16)
-    form.setVerticalSpacing(8)
+    form = style_form(qt, qt.QFormLayout(box))
+    layout_spacing(form, margin=SECTION_PADDING)
     return box, form
 
 
 def row(qt, form, key, field):
     title = tr(key)
     label = qt.QLabel(title)
-    label.setMinimumWidth(210)
+    label.setMinimumWidth(0)
     label.setWordWrap(True)
     label.setBuddy(field)
     field.setAccessibleName(title)
     if isinstance(field, qt.QComboBox):
         field.setSizeAdjustPolicy(qt.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         field.setMinimumContentsLength(12)
-        field.setMinimumWidth(160)
+        field.setMinimumWidth(100)
         field.currentTextChanged.connect(field.setToolTip)
         field.setToolTip(field.currentText())
     else:
-        field.setMinimumWidth(max(140, field.sizeHint().width()))
+        field.setMinimumWidth(min(140, field.sizeHint().width()))
     form.addRow(label, field)
 
 

@@ -299,7 +299,7 @@ def build(page, panel, C, G, W, *, operation=None, seed=None):
     if operation is not None:
         reset.setEnabled(operation.operation_id in panel._operation_overrides)
         button(W,footer,tr("cancel"),page.reject, "btn_dialog_cancel.svg")
-    apply_button = button(W,footer,tr("apply"),lambda:page.guard(commit), "btn_layout_apply.svg")
+    apply_button = button(W,footer,tr("apply"),lambda:page.guard(commit), "btn_layout_apply.svg", primary=True)
     apply_button.setObjectName("SMBS_ApplyStation")
     apply_button.setToolTip(tr("tool_layout")+" · "+scope)
     position.valueChanged.connect(move)

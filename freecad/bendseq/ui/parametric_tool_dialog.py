@@ -240,4 +240,6 @@ def show_generator(parent, library_root, kind, *, on_created):
 
     parent._smbs_generator_dialog = dialog
     dialog.finished.connect(on_finished)
+    from .pressbrake_theme import style_surface
+    style_surface(qt, dialog)
     dialog.open()

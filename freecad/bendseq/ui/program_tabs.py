@@ -1,10 +1,11 @@
 """Lazy pages share a single live session with the detached program window."""
 from .localization import tr, tr_message
 from ..icon_theme import action_icon, set_action_icon
+from .pressbrake_theme import style_action, layout_spacing, style_surface
 
 
-def button(W, layout, title, action, icon):
-    widget = W.QPushButton(title)
+def button(W, layout, title, action, icon, *, primary=False):
+    widget = style_action(W.QPushButton(title), primary=primary, compact=not bool(title))
     set_action_icon(widget, icon)
     widget.clicked.connect(lambda *_:action())
     layout.addWidget(widget)
@@ -17,7 +18,7 @@ def install_pages(panel, tabs, C, G, W):
             super().__init__()
             self.kind = key
             self.setObjectName("BendSeq_"+key)
-            self.body = W.QVBoxLayout(self)
+            self.body = layout_spacing(W.QVBoxLayout(self), margin=0)
             self.status = W.QLabel()
             self.status.setWordWrap(True)
             self.status.setTextFormat(C.Qt.PlainText)
@@ -67,6 +68,7 @@ def install_pages(panel, tabs, C, G, W):
                 else:
                     from .station_editor import build
                     build(self,panel,C,G,W)
+                style_surface(W, self.editor)
             if not self.dirty:
                 self.refresh()
             else:

@@ -76,14 +76,9 @@ def _make_window(panel, C, W):
             super().__init__(panel, C.Qt.Window)
             self.setObjectName("BendSeq_ProgramWindow")
             self.setAutoFillBackground(True)
-            palette = self.palette()
-            background = palette.window().color()
-            if background.lightness() > 235:
-                palette.setColor(type(palette).Window, background.darker(107))
-                self.setPalette(palette)
             self.setWindowIcon(action_icon("btn_program.svg"))
-            self.body = W.QVBoxLayout(self)
-            self.body.setContentsMargins(8,8,8,8)
+            from .pressbrake_theme import layout_spacing
+            self.body = layout_spacing(W.QVBoxLayout(self))
             self.resize(1140,740)
 
         def attach(self):

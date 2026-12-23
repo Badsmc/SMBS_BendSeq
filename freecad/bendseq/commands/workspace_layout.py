@@ -41,7 +41,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self.task_progress.setObjectName("SMBS_TaskProgress")
             self.task_progress.setTextVisible(False)
             self.task_progress.setFixedHeight(max(5, self.fontMetrics().height() // 3))
-            self.task_progress.setStyleSheet(
+            from ..ui.pressbrake_theme import palette_style
+            palette_style(self.task_progress,
                 "QProgressBar {background: palette(midlight); border: none; border-radius: 2px;}"
                 "QProgressBar::chunk {background: palette(highlight); border-radius: 2px;}"
             )
@@ -51,7 +52,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self._task_status_chip.setObjectName("SMBS_StatusChip")
             self._task_status_chip.setWordWrap(True)
             self._task_status_chip.setProperty("state", "ready")
-            self._task_status_chip.setStyleSheet(
+            palette_style(self._task_status_chip,
                 "QLabel#SMBS_StatusChip {padding: 3px 7px; border-radius: 6px;"
                 "border: 1px solid palette(mid);}"
                 'QLabel#SMBS_StatusChip[state="running"] {border: 1px solid palette(highlight);}'
@@ -199,6 +200,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self.machine_preview_checkbox.setChecked(True)
             self.machine_preview_checkbox.toggled.connect(lambda: self.draw())
             preview_row = QtWidgets.QHBoxLayout()
+            preview_row.setSpacing(SECTION_GAP)
             preview_row.addWidget(self.machine_preview_checkbox)
             preview_row.addStretch()
             preview_row.addWidget(self._manual_preview_notice)
@@ -260,12 +262,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             )
             self.auto_orientation_checkbox.setParent(self)
             self.auto_orientation_checkbox.hide()
-            self.operations.setStyleSheet(
-                "QTreeWidget#SMBS_Operations {border: 1px solid palette(mid); border-radius: 8px;}"
-                "QTreeWidget#SMBS_Operations::item {padding: 4px 2px;}"
-                "QHeaderView::section {padding: 4px; border: none;"
-                " border-bottom: 1px solid palette(mid);}"
-            )
+            from ..ui.pressbrake_theme import style_table
+            style_table(self.operations)
             self.operations.configure_columns()
             insert(order_body, entries[7], 1)  # actual sequence table
             self.manual_simulate_btn = style_action(
@@ -414,6 +412,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             select_lines.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
             select_lines.setText(tr("sequence"))
             select_lines.setMaximumWidth(360)
+            style_action(select_lines, compact=True)
             edit_controls = QtWidgets.QWidget()
             edit_layout = QtWidgets.QHBoxLayout(edit_controls)
             edit_layout.setContentsMargins(0, 0, 0, 0)
@@ -609,7 +608,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             sync_strip()
             self._task_stack = controls
             self._native_task_panel = None
-            self.show_task_panel_btn = QtWidgets.QPushButton(tr("show_controls"))
+            self.show_task_panel_btn = style_action(QtWidgets.QPushButton(tr("show_controls")))
             self.show_task_panel_btn.setObjectName("SMBS_ShowTaskPanel")
             self.show_task_panel_btn.clicked.connect(
                 lambda: show_workspace_controls(self)

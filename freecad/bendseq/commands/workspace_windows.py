@@ -343,7 +343,7 @@ def show_workspace_controls(workspace, tab=None):
     footer = QtWidgets.QFrame(form)
     footer.setObjectName("SMBS_TaskFooter")
     footer_layout = QtWidgets.QVBoxLayout(footer)
-    footer_layout.setContentsMargins(OUTER_MARGIN, 0, OUTER_MARGIN, 0)
+    footer_layout.setContentsMargins(OUTER_MARGIN, SECTION_GAP, OUTER_MARGIN, SECTION_GAP)
     footer_layout.setSpacing(SECTION_GAP)
     row = QtWidgets.QHBoxLayout()
     row.addWidget(workspace._task_status_chip)
@@ -437,7 +437,7 @@ def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
     """
     QtCore, _QtGui, QtWidgets = _qt()
     from freecad.bendseq.ui.pressbrake_theme import (
-        OUTER_MARGIN, SECTION_GAP, style_action,
+        OUTER_MARGIN, SECTION_GAP, style_action, style_surface,
     )
     if activate_task_dialog(workspace, key):
         widget.deleteLater()
@@ -452,12 +452,7 @@ def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
     widget.setWindowFlags(QtCore.Qt.Widget)
     widget.setMinimumWidth(0)
     widget.setObjectName("SMBS_Task_" + key)
-    original_layout = widget.layout()
-    if original_layout is not None:
-        original_layout.setContentsMargins(
-            OUTER_MARGIN, OUTER_MARGIN, OUTER_MARGIN, OUTER_MARGIN
-        )
-        original_layout.setSpacing(SECTION_GAP)
+    style_surface(QtWidgets, widget)
 
     page = QtWidgets.QWidget(stack)
     page.setObjectName("SMBS_EmbeddedPage_" + key)

@@ -5,9 +5,10 @@ from functools import lru_cache
 
 from freecad.bendseq.ui.localization import interface_language, language_metadata, tr
 
-OUTER_MARGIN = 8
-SECTION_PADDING = 10
+OUTER_MARGIN = 12
+SECTION_PADDING = 12
 SECTION_GAP = 8
+CONTROL_GAP = 6
 CORNER_RADIUS = 8
 
 
@@ -21,37 +22,119 @@ def heading(label, *, page=False):
     return label
 
 
-def section_card(QtCore, QtWidgets, title: str):
-    frame = QtWidgets.QFrame()
+# Only BendSeq-owned widgets receive local styling. Native editors, checkboxes,
+# focus indicators and the host application palette stay under FreeCAD control.
+CARD_STYLE = (
+    "QFrame#SMBS_SectionCard {border: 1px solid palette(midlight);"
+    " border-radius: 8px;}"
+)
+TABLE_STYLE = (
+    "QAbstractItemView {border: 1px solid palette(midlight); border-radius: 6px;}"
+    "QAbstractItemView::item {padding: 4px 3px;}"
+    "QHeaderView::section {padding: 5px 4px; border: none;"
+    " border-bottom: 1px solid palette(mid);}"
+)
+SECONDARY_STYLE = (
+    "QPushButton {background: palette(button); color: palette(button-text);"
+    " border: 1px solid palette(midlight); border-radius: 6px; padding: 4px 8px;}"
+    "QPushButton:hover {border-color: palette(highlight);}"
+    "QPushButton:focus {border: 2px solid palette(highlight);}"
+    "QPushButton:pressed {background: palette(midlight);}"
+    "QPushButton:disabled {background: palette(button); color: palette(button-text);"
+    " border-color: palette(midlight);}"
+)
+PRIMARY_STYLE = (
+    "QPushButton, QToolButton {background: palette(highlight);"
+    " color: palette(highlighted-text); border: 1px solid palette(highlight);"
+    " border-radius: 6px; padding: 4px 10px;}"
+    "QPushButton:hover, QToolButton:hover {border-color: palette(text);}"
+    "QPushButton:focus, QToolButton:focus {border: 2px solid palette(text);}"
+    "QPushButton:pressed, QToolButton:pressed {background: palette(highlight);"
+    " border: 2px solid palette(highlighted-text);}"
+    "QPushButton:disabled, QToolButton:disabled {background: palette(button);"
+    " color: palette(button-text); border-color: palette(midlight);}"
+)
+
+
+def layout_spacing(layout, *, margin=OUTER_MARGIN, spacing=SECTION_GAP):
+    layout.setContentsMargins(margin, margin, margin, margin)
+    layout.setSpacing(spacing)
+    return layout
+
+
+def palette_style(widget, sheet):
+    """Refresh a local Qt sheet when FreeCAD changes its application palette.
+
+    Qt5 caches palette() values when polishing a stylesheet. An owned QObject
+    receives the native palette signal; Qt disconnects it when the widget dies.
+    No application event filter, timers, or references to a workspace.
+    """
+    from ..commands.workspace_runtime import _qt
+    core, _, qt = _qt()
+    app = qt.QApplication.instance()
+    watcher = getattr(widget, "_bendseq_palette_style", None)
+    if watcher is not None:
+        watcher.sheet = sheet
+        widget.setStyleSheet(sheet)
+        return
+    widget.setStyleSheet(sheet)
+    if app is None or not hasattr(app, "paletteChanged"):
+        return
+
+    class PaletteStyle(core.QObject):
+        def __init__(self, owner, text):
+            super().__init__(owner)
+            self.sheet = text
+
+        @core.Slot()
+        def refresh(self):
+            owner = self.parent()
+            if owner is not None:
+                owner.setStyleSheet("")
+                owner.setStyleSheet(self.sheet)
+
+    watcher = PaletteStyle(widget, sheet)
+    widget._bendseq_palette_style = watcher
+    app.paletteChanged.connect(watcher.refresh)
+
+
+def style_card(frame):
     frame.setObjectName("SMBS_SectionCard")
-    frame.setStyleSheet(
-        "QFrame#SMBS_SectionCard { border: 1px solid palette(mid);"
-        " border-radius: 10px; }"
-    )
-    layout = QtWidgets.QVBoxLayout(frame)
-    layout.setContentsMargins(*([SECTION_PADDING] * 4))
-    layout.setSpacing(SECTION_GAP)
+    palette_style(frame, CARD_STYLE)
+    return frame
+
+
+def section_card(QtCore, QtWidgets, title: str):
+    frame = style_card(QtWidgets.QFrame())
+    layout = layout_spacing(QtWidgets.QVBoxLayout(frame), margin=SECTION_PADDING)
     if title:
         layout.addWidget(heading(QtWidgets.QLabel(title)))
     return frame, layout
 
 
 def style_action(button, primary=False, compact=False):
-    """Style this control only. Keep native focus, icons and keyboard actions."""
+    """Style one action; never replace its identity, signal or enabled state."""
     name = ("SMBS_PrimaryAction" if primary else
             "SMBS_CompactButton" if compact else "SMBS_ActionButton")
-    button.setObjectName(name)
+    if not button.objectName():
+        button.setObjectName(name)
     button.setProperty("bendseqAction", True)
     height = button.fontMetrics().height() + (10 if compact else 14)
-    button.setMinimumHeight(height)
-    # FreeCAD stylesheets can override the application palette. Leave all
-    # foreground/background pairs and disabled states to the host style.
+    button.setMinimumHeight(min(button.maximumHeight(), max(button.minimumHeight(), height, 28 if compact else 32)))
+    # Palette roles adapt when switching the FreeCAD theme. Do not change
+    # native icon-only controls: their existing icon colour/focus must survive.
     if primary:
         font = button.font()
         font.setBold(True)
         button.setFont(font)
+        if hasattr(button, "isDefault"):
+            palette_style(button, PRIMARY_STYLE)
+    elif hasattr(button, "isDefault") and not compact and not button.styleSheet():
+        palette_style(button, SECONDARY_STYLE)
     if not button.toolTip():
         button.setToolTip(button.text())
+    if not button.accessibleName():
+        button.setAccessibleName(button.text())
     return button
 
 
@@ -61,6 +144,76 @@ def style_tabs(tabs):
     bar.setExpanding(False)
     bar.setUsesScrollButtons(True)
     bar.setDrawBase(False)
+
+
+def style_table(view):
+    view.setAlternatingRowColors(True)
+    if not view.styleSheet():
+        palette_style(view, TABLE_STYLE)
+    return view
+
+
+def style_group(box):
+    # A quiet inset panel with the title outside its border. Native field
+    # painting (including check indicators) remains untouched.
+    title_height = box.fontMetrics().height() + 6
+    palette_style(box,
+        "QGroupBox {border: 1px solid palette(midlight); border-radius: 8px;"
+        f" margin-top: {title_height}px; padding-top: 2px;" + "}"
+        "QGroupBox::title {subcontrol-origin: margin; subcontrol-position: top left;"
+        " left: 2px; padding: 1px 0; font-weight: bold; color: palette(window-text);}"
+    )
+    return box
+
+
+def style_form(qt, form):
+    form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
+    form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
+    form.setHorizontalSpacing(SECTION_PADDING)
+    form.setVerticalSpacing(SECTION_GAP)
+    return form
+
+
+def style_surface(qt, root, *, primary=None, margin=OUTER_MARGIN):
+    """One pass over an owned dialog/page, not FreeCAD or the QApplication.
+
+    Preserve explicitly configured controls, scene views, widget ownership,
+    signal connections and keyboard shortcuts. No filters or timers.
+    """
+    if root.layout() is not None:
+        layout_spacing(root.layout(), margin=margin)
+    for form in root.findChildren(qt.QFormLayout):
+        style_form(qt, form)
+        for i in range(form.rowCount()):
+            label_item = form.itemAt(i, qt.QFormLayout.LabelRole)
+            field_item = form.itemAt(i, qt.QFormLayout.FieldRole)
+            label = label_item.widget() if label_item else None
+            field = field_item.widget() if field_item else None
+            if isinstance(label, qt.QLabel):
+                label.setWordWrap(True)
+                if field is not None:
+                    if not label.buddy():
+                        label.setBuddy(field)
+                    if not field.accessibleName():
+                        field.setAccessibleName(label.text())
+    for group in root.findChildren(qt.QGroupBox):
+        if not group.styleSheet() and not group.isCheckable():
+            style_group(group)
+    for tabs in root.findChildren(qt.QTabWidget):
+        style_tabs(tabs)
+    for kind in (qt.QTreeWidget, qt.QTableWidget, qt.QListWidget):
+        for view in root.findChildren(kind):
+            style_table(view)
+    main_actions = [primary] if primary is not None else []
+    for box in root.findChildren(qt.QDialogButtonBox):
+        for btn in box.buttons():
+            if box.buttonRole(btn) == qt.QDialogButtonBox.AcceptRole:
+                main_actions.append(btn)
+                break
+    for btn in root.findChildren(qt.QPushButton):
+        if not btn.property("bendseqAction"):
+            style_action(btn, primary=btn in main_actions, compact=not bool(btn.text()))
+    return root
 
 
 @lru_cache(maxsize=16)

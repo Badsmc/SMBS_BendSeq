@@ -39,7 +39,9 @@ def build_pdf_preferences():
     layout = qt.QVBoxLayout(page)
     from .preference_layout import check, group, note, row, scroll_page
     tabs = qt.QTabWidget()
-    tabs.setUsesScrollButtons(True)
+    from .pressbrake_theme import style_tabs, layout_spacing, style_action
+    layout_spacing(layout)
+    style_tabs(tabs)
     tabs.setElideMode(core.Qt.ElideRight)
     layout.addWidget(tabs)
 
@@ -109,7 +111,7 @@ def build_pdf_preferences():
     highlights.addRow(punch_segments)
     highlights.addRow(die_segments)
     scene.addStretch()
-    reset = qt.QPushButton(tr("reset") + " · PDF")
+    reset = style_action(qt.QPushButton(tr("reset") + " · PDF"))
     set_action_icon(reset, "btn_pdf_reset.svg")
     layout.addWidget(reset, 0, core.Qt.AlignLeft)
 
@@ -211,16 +213,19 @@ def show_pdf_export_task(workspace, embed):
         path.setText(str(Path.home() / path.text()))
     path.setAccessibleName(tr("pdf_output_path"))
     layout.addWidget(qt.QLabel(tr("pdf_output_path")))
-    layout.addWidget(path)
+    destination_row = qt.QHBoxLayout()
+    destination_row.addWidget(path, 1)
     browse = qt.QPushButton(tr("pdf_choose_file"))
     set_action_icon(browse, "btn_pdf_choose_file.svg")
-    layout.addWidget(browse)
+    destination_row.addWidget(browse)
+    layout.addLayout(destination_row)
     def choose():
         filename,_ = qt.QFileDialog.getSaveFileName(workspace,tr("save_bend_instructions_as_pdf"),path.text(),"PDF (*.pdf)")
         if filename:
             path.setText(filename)
     browse.clicked.connect(choose)
-    export = qt.QPushButton(tr("pdf_generate"))
+    from .pressbrake_theme import style_action
+    export = style_action(qt.QPushButton(tr("pdf_generate")), primary=True)
     set_action_icon(export, "btn_pdf_generate.svg")
     layout.addWidget(export)
     feedback = qt.QLabel()

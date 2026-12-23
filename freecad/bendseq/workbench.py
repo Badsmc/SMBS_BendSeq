@@ -346,9 +346,11 @@ class SMBSWorkbench(Workbench):
         # Use the same command IDs on both surfaces, including optional FAST.
         # Menu users get the same workflow without needing the toolbar.
         toolbar = [
-            CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, CMD_PROGRAM, CMD_TOOLING_TAB, "Separator",
+            CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, "Separator",
+            CMD_PROGRAM, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
-            CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF, CMD_MACHINE_PROFILES,
+            CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF, "Separator",
+            CMD_TOOLING_PRIORITIES, CMD_MACHINE_PROFILES,
         ]
         menu = [*toolbar, "Separator", "SMBS_ToolLayout", "Separator", CMD_ABOUT]
         self.appendMenu(self.MenuText, menu)

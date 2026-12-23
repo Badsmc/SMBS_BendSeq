@@ -38,6 +38,9 @@ class ScreenJob:
         self.dialog.rejected.connect(self.cancelled.set)
         for widget in (self.label, self.bar, button):
             layout.addWidget(widget)
+        from ..ui.pressbrake_theme import style_surface, heading
+        heading(self.label)
+        style_surface(widgets, self.dialog)
         self.timer = core.QTimer(self.dialog)
         self.timer.setSingleShot(True)
         self.timer.setTimerType(core.Qt.PreciseTimer)
