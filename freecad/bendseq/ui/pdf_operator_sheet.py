@@ -193,19 +193,6 @@ class ToolLegend:
             result.extend(codes or ["—"])
         return tuple(result)
 
-    def blocks(self):
-        rows=[]
-        for (kind,tool_id,name,angle,_),(code,image) in self.entries.items():
-            label=name if name==tool_id else f"{name} ({tool_id})"
-            if angle is not None:
-                label+=f" · {angle}°"
-            rows.append((image,f'<b>{code}</b> {escape(label)}'))
-        for start in range(0,len(rows),6):
-            html=f'<h2>{escape(tr("pdf_print_tools"))}</h2><table width="100%" cellspacing="2" cellpadding="1">'
-            group=rows[start:start+6]
-            for i in range(0,len(group),2):
-                html+='<tr>'+''.join(f'<td width="9%">{img}</td><td width="41%">{txt}</td>' for img,txt in group[i:i+2])+'</tr>'
-            yield html+"</table>"
 
 
 def _segment_summary(record, kind, options):
@@ -253,7 +240,13 @@ def summary_tables(records, options, direction, warning_registry, legend=None):
     weights=sum(n for _,_,n in columns)
     headers=[escape(t).replace("\n","<br>") for _,t,_ in columns]
     widths=[round(100*n/weights,2) for _,_,n in columns]
-    images={code:img for code,img in legend.entries.values()} if legend else {}
+    profiles={}
+    if legend:
+        for (_,tool_id,name,angle,_),(code,image) in legend.entries.items():
+            label=name if name==tool_id else f"{name} ({tool_id})"
+            if angle is not None:
+                label+=f" · {angle}°"
+            profiles[code]=(image,escape(label))
     capacity=max(3,int((6 if not options.landscape else 4)*min(1.,100/options.text_scale)))
     for start in range(0,len(records),capacity):
         rows=[]
@@ -274,9 +267,12 @@ def summary_tables(records, options, direction, warning_registry, legend=None):
                 codes=r.tool_cells.get(kind,())
                 labels=[]
                 for code in codes:
-                    img=images.get(code,"")
-                    labels.append((img+"<br>" if img else "")+escape(code))
-                # The actual identifier is in the legend and repeated on cards.
+                    img,label=profiles.get(code,("","—"))
+                    # No duplicate tool reference under the summary. With no
+                    # operation cards, or when a profile is unavailable, the
+                    # real tool label is essential to identify the setup.
+                    labels.append(img+("<br>"+label if img and not options.includes("cards") else "") if img else label)
+                # Full identities and clamp coordinates remain in the cards.
                 cells[kind]=("<br>".join(labels) or "—","center")
                 if options.includes("segment_text") and options.shows(kind):
                     cells[kind+"_segments"]=(_segment_summary(r,kind,options),"center")

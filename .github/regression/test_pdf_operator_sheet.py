@@ -63,7 +63,7 @@ class PrintSheet(TestCase):
         op=NS(bend_id="B01",operation_id="B01",target_angle_deg=-45,kind="SINGLE")
         r=PrintOperation(op,NS(),PdfGauge(),8.65,10.,True,0,options=PdfOptions())
         r.tool_cells={"punch":("P01",),"die":("D01",)}
-        legend=NS(entries={1:("P01",'<img src="p.png">'),2:("D01",'<img src="d.png">')})
+        legend=NS(entries={("punch","P30","Real punch",0,()):("P01",'<img src="p.png">'),("die","V12","Real die",None,()):("D01",'<img src="d.png">')})
         with patch("freecad.bendseq.ui.pdf_operator_sheet._stock_parts",side_effect=[((100.,"left",10.),(100.,"right",10.)),((835.,"",0.),)]):
             html=next(summary_tables([r],r.options,lambda _: "Down",WarningRegistry(),legend))
         self.assertEqual(html.count("<th "),10)
@@ -74,6 +74,13 @@ class PrintSheet(TestCase):
         self.assertIn("#fad138",html)
         self.assertNotIn("X−10",html)
         self.assertNotIn("X+10",html)
+        self.assertNotIn("P01",html)
+        self.assertNotIn("D01",html)
+        self.assertNotIn("Real punch",html)
+        only=replace(r.options,content=dict(r.options.content,cards=False))
+        text=next(summary_tables([r],only,lambda _: "Down",WarningRegistry(),legend))
+        self.assertIn("Real punch (P30)",text)
+        self.assertIn("Real die (V12)",text)
         # Disabling segment colours leaves the actual lengths and quantities.
         from freecad.bendseq.ui.pdf_operator_sheet import _segment_summary
         with patch("freecad.bendseq.ui.pdf_operator_sheet._stock_parts",return_value=((100.,"left",10.),(100.,"right",10.))):

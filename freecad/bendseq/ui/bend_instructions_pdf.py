@@ -339,7 +339,7 @@ def _flat_pattern_image(session, operations, core, gui, *, include_legend=True):
     if points and not include_legend:
         xx,yy=zip(*points)
         span=sorted((max(xx)-min(xx),max(yy)-min(yy)))
-        height=max(300,min(680,round(1300*span[0]/max(1.,span[1])+110)))
+        height=max(300,min(760,round(1300*span[0]/max(1.,span[1])+110)))
     else:
         height=max(610,len(operations)*54+50) if include_legend else 560
     image = gui.QImage(1400, height, gui.QImage.Format_RGB32)
@@ -1268,7 +1268,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         legend=ToolLegend(diagrams,options,qt_core,gui,_COLORS)
         for record in print_records:
             record.tool_codes=legend.for_operation(record)
-        common_clamps=layout_registry.common_clamps()
         for group in layout_registry.groups:
             resource=f"smbs-layout-{group.code}.png"
             image,h=layout_image(qt_core,gui,group.data,650,compact=True)
@@ -1322,15 +1321,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             overview.append(heading+flat)
         if options.includes("reference"):
             overview.extend(summary_tables(print_records,options,_bend_direction,warning_registry,legend))
-        library=list(legend.blocks()) if options.includes("reference") else []
-        if common_clamps and options.includes("reference"):
-            codes=", ".join(g.code for g in layout_registry.groups)
-            clamp_line=f'<p><b>{escape(tr("pdf_print_common_clamps"))} ({escape(codes)}):</b> {escape(common_clamps)}</p>'
-            if library:
-                library[-1]+=clamp_line
-            else:
-                library.append(clamp_line)
-        overview.extend(library)
         note=[]
         if any(r.gauge.nominal and r.gauge.stop is not None for r in print_records):
             note.append("* — "+tr("pdf_contact_unconfirmed"))

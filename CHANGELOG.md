@@ -27,7 +27,7 @@
 - Keep the operation table's hidden horizontal scrollbar range at zero after vertical scrollbar layout and window resizing.
 - Reject impossible clamp-supported Auto Tooling combinations before diagnostic Mesh proposals, and reuse measured native stock coverage for the same mounted setup without skipping collision checks for other workpiece orientations.
 
-- Redesign the operator PDF from the supplied two-card A4 template: horizontally oriented flat pattern, ten-column operation table with actual tooling profiles and segment stock lengths, adjacent before/after and S/L diagrams, and a full-width axial setup map in each card. Preserve configurable content, typography and warning notes. Simplify the overview to coloured stock-size swatches and deduplicate warnings by affected operation IDs, without printed W-codes.
+- Redesign the operator PDF from the supplied two-card A4 template: horizontally oriented flat pattern, ten-column operation table with actual tooling profiles and segment stock lengths, adjacent before/after and S/L diagrams, and a full-width axial setup map in each card. Preserve configurable content, typography and warning notes. Simplify the overview to coloured stock-size swatches and deduplicate warnings by affected operation IDs, without printed W-codes. Remove the duplicate summary tooling/clamp reference; preserve real tool identities and clamp coordinates on operation cards and real tool labels when exporting the table alone.
 
 ## 0.2.3 — 2026-12-20
 
