@@ -22,38 +22,164 @@ def heading(label, *, page=False):
     return label
 
 
-# Only BendSeq-owned widgets receive local styling. Native editors, checkboxes,
-# focus indicators and the host application palette stay under FreeCAD control.
-CARD_STYLE = (
-    "QFrame#SMBS_SectionCard {border: 1px solid palette(midlight);"
-    " border-radius: 8px;}"
-)
-TABLE_STYLE = (
-    "QAbstractItemView {border: 1px solid palette(midlight); border-radius: 6px;}"
-    "QAbstractItemView::item {padding: 4px 3px;}"
-    "QHeaderView::section {padding: 5px 4px; border: none;"
-    " border-bottom: 1px solid palette(mid);}"
-)
-SECONDARY_STYLE = (
-    "QPushButton {background: palette(button); color: palette(button-text);"
-    " border: 1px solid palette(midlight); border-radius: 6px; padding: 4px 8px;}"
-    "QPushButton:hover {border-color: palette(highlight);}"
-    "QPushButton:focus {border: 2px solid palette(highlight);}"
-    "QPushButton:pressed {background: palette(midlight);}"
-    "QPushButton:disabled {background: palette(button); color: palette(button-text);"
-    " border-color: palette(midlight);}"
-)
-PRIMARY_STYLE = (
-    "QPushButton, QToolButton {background: palette(highlight);"
-    " color: palette(highlighted-text); border: 1px solid palette(highlight);"
-    " border-radius: 6px; padding: 4px 10px;}"
-    "QPushButton:hover, QToolButton:hover {border-color: palette(text);}"
-    "QPushButton:focus, QToolButton:focus {border: 2px solid palette(text);}"
-    "QPushButton:pressed, QToolButton:pressed {background: palette(highlight);"
-    " border: 2px solid palette(highlighted-text);}"
-    "QPushButton:disabled, QToolButton:disabled {background: palette(button);"
-    " color: palette(button-text); border-color: palette(midlight);}"
-)
+# One neutral surface hierarchy shared by Tasks, dialogs and preferences.
+# Foreground and background are always chosen together. Using palette() in
+# separate local QSS rules allowed FreeCAD's parent stylesheet to supply the
+# opposite half of a colour pair (white text on a light background).
+LIGHT = dict(window="#F2F3F5", card="#FFFFFF", base="#FFFFFF", alternate="#F6F7F9",
+             text="#202124", muted="#535961", disabled="#646A73", border="#C6CBD3",
+             button="#FFFFFF", hover="#E8EDF4", pressed="#DCE5F0",
+             accent="#005DBB", accent_hover="#004D9D", accent_ink="#FFFFFF", primary="#D9EAFE", primary_ink="#084782", primary_hover="#C2DEFB",
+             warning="#925400", danger="#AB2724", link="#005DBB")
+DARK = dict(window="#242528", card="#303236", base="#292B2F", alternate="#33353A",
+            text="#F3F4F6", muted="#C3C7CF", disabled="#A6AAB2", border="#5F646E",
+            button="#393C42", hover="#444951", pressed="#4D5560",
+            accent="#79B4FF", accent_hover="#A0CAFF", accent_ink="#10233D", primary="#244A77", primary_ink="#F3F8FF", primary_hover="#305D91",
+            warning="#FFC66D", danger="#FF9791", link="#9CC8FF")
+
+
+def theme_colors():
+    from ..icon_theme import is_dark_theme
+    return DARK if is_dark_theme() else LIGHT
+
+
+# Theme templates are rendered with concrete colours so nested host QSS cannot
+# accidentally substitute another widget's palette roles.
+CARD_STYLE = """
+QFrame#SMBS_SectionCard {background: @card; border: 1px solid @border;
+ border-radius: 10px;}
+QFrame#SMBS_SectionCard QLabel {background: transparent; color: @text; border: none;}
+"""
+TABLE_STYLE = """
+QAbstractItemView {background: @base; color: @text; alternate-background-color: @alternate;
+ selection-background-color: @accent; selection-color: @accent_ink;
+ border: 1px solid @border; border-radius: 7px; gridline-color: @border;}
+QAbstractItemView::item {padding: 4px 3px;}
+QHeaderView::section {background: @alternate; color: @text; padding: 6px 4px;
+ border: none; border-bottom: 1px solid @border;}
+QTableCornerButton::section {background: @alternate; border: none;}
+"""
+SECONDARY_STYLE = """
+QPushButton, QToolButton {background: @button; color: @text;
+ border: 1px solid @border; border-radius: 7px; padding: 4px 9px;}
+QPushButton:hover, QToolButton:hover {background: @hover; border-color: @accent;}
+QPushButton:focus, QToolButton:focus {border-color: @accent;}
+QPushButton:pressed, QToolButton:pressed {background: @pressed; color: @text;}
+QPushButton:disabled, QToolButton:disabled {background: @alternate; color: @disabled;
+ border-color: @border;}
+"""
+PRIMARY_STYLE = """
+QPushButton, QToolButton {background: @primary; color: @primary_ink;
+ border: 1px solid @accent; border-radius: 7px; padding: 4px 10px;}
+QPushButton:hover, QToolButton:hover {background: @primary_hover; color: @primary_ink;}
+QPushButton:focus, QToolButton:focus {border: 1px solid @text;}
+QPushButton:pressed, QToolButton:pressed {background: @primary_hover; color: @primary_ink;}
+QPushButton:disabled, QToolButton:disabled {background: @alternate; color: @disabled;
+ border-color: @border;}
+"""
+SURFACE_STYLE = """
+/* Exact QWidget matches plain layout containers, not CAD/GL subclasses. */
+.QWidget, .QFrame, QStackedWidget, QSplitter, QTabWidget, QDialogButtonBox {
+ background: transparent; color: @text;}
+*[bendseqSurface="true"] {background: @window; color: @text;}
+QScrollArea, QScrollArea > QWidget > QWidget {background: @window; border: none;}
+QLabel {background: transparent; color: @text;}
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled {color: @disabled;}
+QCheckBox, QRadioButton {background: transparent; color: @text; spacing: 7px; border: 1px solid transparent;}
+QCheckBox::indicator, QRadioButton::indicator {width: 15px; height: 15px;
+ background: @base; border: 1px solid @border; border-radius: 4px;}
+QCheckBox::indicator:checked {background: @accent; border-color: @accent;
+ image: url("@check_icon");}
+QCheckBox::indicator:indeterminate {background: @accent; border-color: @accent;
+ image: url("@dash_icon");}
+QRadioButton::indicator {border-radius: 8px;}
+QRadioButton::indicator:checked {background: @accent; border: 4px solid @base;}
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {background: @alternate;
+ border-color: @disabled;}
+QCheckBox::indicator:checked:disabled {image: url("@disabled_check_icon");}
+QCheckBox:focus, QRadioButton:focus {border: 1px solid @accent; border-radius: 4px;}
+
+QLineEdit, QComboBox, QAbstractSpinBox, QTextEdit, QPlainTextEdit {
+ background: @base; color: @text; selection-background-color: @accent;
+ selection-color: @accent_ink; border: 1px solid @border; border-radius: 6px;
+ padding: 3px 6px;}
+QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus,
+ QTextEdit:focus, QPlainTextEdit:focus {border-color: @accent;}
+QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled,
+ QTextEdit:disabled, QPlainTextEdit:disabled {background: @alternate; color: @disabled;}
+QComboBox::drop-down {subcontrol-origin: border; subcontrol-position: top right;
+ width: 22px; background: @button; border-left: 1px solid @border;
+ border-top-right-radius: 6px; border-bottom-right-radius: 6px;}
+QComboBox::down-arrow {image: url("@down_icon"); width: 12px; height: 12px;}
+QAbstractSpinBox {padding-right: 22px;}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+ subcontrol-origin: border; width: 20px; background: @button; border-left: 1px solid @border;}
+QAbstractSpinBox::up-button {subcontrol-position: top right; border-top-right-radius: 6px;}
+QAbstractSpinBox::down-button {subcontrol-position: bottom right; border-bottom-right-radius: 6px;}
+QAbstractSpinBox::up-arrow {image: url("@up_icon"); width: 10px; height: 10px;}
+QAbstractSpinBox::down-arrow {image: url("@down_icon"); width: 10px; height: 10px;}
+QSlider {background: transparent;}
+QSlider::groove:horizontal {background: @border; height: 4px; border-radius: 2px;}
+QSlider::groove:vertical {background: @border; width: 4px; border-radius: 2px;}
+QSlider::handle:horizontal {background: @accent; border: 1px solid @base;
+ width: 13px; margin: -5px 0; border-radius: 7px;}
+QSlider::handle:vertical {background: @accent; border: 1px solid @base;
+ height: 13px; margin: 0 -5px; border-radius: 7px;}
+QSlider::handle:disabled {background: @disabled;}
+QSlider::handle:focus {border: 2px solid @text;}
+QScrollBar:vertical {background: @window; width: 12px; margin: 0; border: none;}
+QScrollBar:horizontal {background: @window; height: 12px; margin: 0; border: none;}
+QScrollBar::handle {background: @border; border: 2px solid @window; border-radius: 6px;
+}
+QScrollBar::handle:vertical {min-height: 24px;}
+QScrollBar::handle:horizontal {min-width: 24px;}
+QScrollBar::handle:hover {background: @muted;}
+QScrollBar::add-line, QScrollBar::sub-line {height: 0; width: 0; border: none;}
+QScrollBar::add-page, QScrollBar::sub-page {background: transparent;}
+QComboBox QAbstractItemView {background: @base; color: @text;
+ selection-background-color: @accent; selection-color: @accent_ink;}
+QTabWidget::pane {border: 0; background: @window;}
+QTabBar {background: @window; border: none;}
+QTabBar::tab {background: @window; color: @muted; padding: 7px 10px;
+ border: none; border-bottom: 2px solid transparent; margin-right: 2px;
+ border-top-left-radius: 6px; border-top-right-radius: 6px;}
+QTabBar::tab:selected {background: @card; color: @link; border-bottom: 2px solid @accent;
+ font-weight: bold;}
+QTabBar::tab:hover:!selected {background: @hover; color: @text;}
+QTabBar::tab:disabled {color: @disabled;}
+QMenu {background: @card; color: @text; border: 1px solid @border;}
+QMenu::item:selected {background: @accent; color: @accent_ink;}
+QMenu::item:disabled {color: @disabled;}
+QToolTip {background: @card; color: @text; border: 1px solid @border; padding: 3px;}
+""" + SECONDARY_STYLE + TABLE_STYLE
+
+
+def _render(sheet, colors):
+    import re
+    from ..paths import ICONS
+    icons = ICONS / "ui_chrome"
+    variant = "dark" if colors is DARK else "light"
+    colors = dict(colors, **{name+"_icon": (icons / (variant+"_"+name+".svg")).as_posix()
+                              for name in ("up", "down", "check", "dash", "disabled_check")})
+    return re.sub(r"@([a-z_]+)", lambda match: colors[match.group(1)], sheet)
+
+
+def _apply_palette(widget, gui, colors):
+    p = gui.QPalette(widget.palette())
+    roles = {"Window":"window", "WindowText":"text", "Base":"base",
+             "AlternateBase":"alternate", "Text":"text", "Button":"button",
+             "ButtonText":"text", "Highlight":"accent", "HighlightedText":"accent_ink",
+             "ToolTipBase":"card", "ToolTipText":"text", "Link":"link",
+             "LinkVisited":"link", "Mid":"border", "Midlight":"border",
+             "Light":"card", "Dark":"muted", "PlaceholderText":"muted"}
+    for group in (gui.QPalette.Active, gui.QPalette.Inactive, gui.QPalette.Disabled):
+        for role, name in roles.items():
+            value = getattr(gui.QPalette, role, None)
+            if value is not None:
+                if group == gui.QPalette.Disabled and name in ("text", "muted", "link"):
+                    name = "disabled"
+                p.setColor(group, value, gui.QColor(colors[name]))
+    widget.setPalette(p)
 
 
 def layout_spacing(layout, *, margin=OUTER_MARGIN, spacing=SECTION_GAP):
@@ -62,40 +188,55 @@ def layout_spacing(layout, *, margin=OUTER_MARGIN, spacing=SECTION_GAP):
     return layout
 
 
-def palette_style(widget, sheet):
-    """Refresh a local Qt sheet when FreeCAD changes its application palette.
-
-    Qt5 caches palette() values when polishing a stylesheet. An owned QObject
-    receives the native palette signal; Qt disconnects it when the widget dies.
-    No application event filter, timers, or references to a workspace.
-    """
+def palette_style(widget, sheet, *, surface=False):
+    """Own only this widget; refresh colours on an application theme change."""
     from ..commands.workspace_runtime import _qt
-    core, _, qt = _qt()
+    core, gui, qt = _qt()
     app = qt.QApplication.instance()
     watcher = getattr(widget, "_bendseq_palette_style", None)
+
+    def apply(owner, template, is_surface):
+        colors = theme_colors()
+        if is_surface and gui is not None:
+            _apply_palette(owner, gui, colors)
+        owner.setStyleSheet(_render(template, colors))
+
     if watcher is not None:
         watcher.sheet = sheet
-        widget.setStyleSheet(sheet)
+        watcher.surface = surface
+        apply(widget, sheet, surface)
         return
-    widget.setStyleSheet(sheet)
+    apply(widget, sheet, surface)
     if app is None or not hasattr(app, "paletteChanged"):
         return
 
     class PaletteStyle(core.QObject):
-        def __init__(self, owner, text):
+        def __init__(self, owner, text, is_surface):
             super().__init__(owner)
             self.sheet = text
+            self.surface = is_surface
 
         @core.Slot()
         def refresh(self):
             owner = self.parent()
             if owner is not None:
-                owner.setStyleSheet("")
-                owner.setStyleSheet(self.sheet)
+                apply(owner, self.sheet, self.surface)
 
-    watcher = PaletteStyle(widget, sheet)
+    watcher = PaletteStyle(widget, sheet, surface)
     widget._bendseq_palette_style = watcher
     app.paletteChanged.connect(watcher.refresh)
+
+
+def theme_surface(root):
+    """Paint a local, self-contained surface even under a conflicting host QSS."""
+    from ..commands.workspace_runtime import _qt
+    core, _, qt = _qt()
+    if not isinstance(getattr(qt, "QWidget", None), type):
+        return root
+    root.setProperty("bendseqSurface", True)
+    root.setAttribute(core.Qt.WA_StyledBackground, True)
+    palette_style(root, SURFACE_STYLE, surface=True)
+    return root
 
 
 def style_card(frame):
@@ -127,9 +268,11 @@ def style_action(button, primary=False, compact=False):
         font = button.font()
         font.setBold(True)
         button.setFont(font)
-        if hasattr(button, "isDefault"):
+        if button.text():
             palette_style(button, PRIMARY_STYLE)
-    elif hasattr(button, "isDefault") and not compact and not button.styleSheet():
+        else:
+            palette_style(button, SECONDARY_STYLE)
+    elif not button.styleSheet():
         palette_style(button, SECONDARY_STYLE)
     if not button.toolTip():
         button.setToolTip(button.text())
@@ -158,10 +301,10 @@ def style_group(box):
     # painting (including check indicators) remains untouched.
     title_height = box.fontMetrics().height() + 6
     palette_style(box,
-        "QGroupBox {border: 1px solid palette(midlight); border-radius: 8px;"
+        "QGroupBox {background: @card; color: @text; border: 1px solid @border; border-radius: 10px;"
         f" margin-top: {title_height}px; padding-top: 2px;" + "}"
         "QGroupBox::title {subcontrol-origin: margin; subcontrol-position: top left;"
-        " left: 2px; padding: 1px 0; font-weight: bold; color: palette(window-text);}"
+        " left: 2px; padding: 1px 0; font-weight: bold; color: @text; background: transparent;}"
     )
     return box
 
@@ -180,6 +323,7 @@ def style_surface(qt, root, *, primary=None, margin=OUTER_MARGIN):
     Preserve explicitly configured controls, scene views, widget ownership,
     signal connections and keyboard shortcuts. No filters or timers.
     """
+    theme_surface(root)
     if root.layout() is not None:
         layout_spacing(root.layout(), margin=margin)
     for form in root.findChildren(qt.QFormLayout):

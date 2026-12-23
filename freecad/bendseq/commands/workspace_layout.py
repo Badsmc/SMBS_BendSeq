@@ -43,8 +43,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self.task_progress.setFixedHeight(max(5, self.fontMetrics().height() // 3))
             from ..ui.pressbrake_theme import palette_style
             palette_style(self.task_progress,
-                "QProgressBar {background: palette(midlight); border: none; border-radius: 2px;}"
-                "QProgressBar::chunk {background: palette(highlight); border-radius: 2px;}"
+                "QProgressBar {background: @border; border: none; border-radius: 2px;}"
+                "QProgressBar::chunk {background: @accent; border-radius: 2px;}"
             )
             self.task_progress.setRange(0, 100)
             self.task_progress.setValue(0)
@@ -54,11 +54,11 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             self._task_status_chip.setProperty("state", "ready")
             palette_style(self._task_status_chip,
                 "QLabel#SMBS_StatusChip {padding: 3px 7px; border-radius: 6px;"
-                "border: 1px solid palette(mid);}"
-                'QLabel#SMBS_StatusChip[state="running"] {border: 1px solid palette(highlight);}'
+                "background: @card; color: @text; border: 1px solid @border;}"
+                'QLabel#SMBS_StatusChip[state="running"] {border: 1px solid @accent;}'
                 'QLabel#SMBS_StatusChip[state="warning"], QLabel#SMBS_StatusChip[state="unverified"]'
-                ' {border: 1px solid #d99014;}'
-                'QLabel#SMBS_StatusChip[state="error"] {border: 1px solid #e45449;}'
+                ' {border: 1px solid @warning;}'
+                'QLabel#SMBS_StatusChip[state="error"] {border: 1px solid @danger;}'
             )
             self._task_progress_caption = QtWidgets.QLabel("0%", self)
             self._task_progress_caption.setObjectName("SMBS_SectionCaption")
@@ -615,6 +615,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             )
             root.addWidget(self.show_task_panel_btn)
             self.show_task_panel_btn.hide()
+            from ..ui.pressbrake_theme import theme_surface
+            theme_surface(self)
             self._apply_svg_button_icons()
             controls.currentChanged.connect(
                 lambda *_: self._on_task_status_change(self.status.text())

@@ -25,9 +25,19 @@ def is_dark_theme() -> bool:
         palette = window.palette() if window is not None else app.palette()
     except (ImportError, AttributeError, RuntimeError):
         palette = app.palette()
-    color = palette.window().color()
-    luminance = (299 * color.red() + 587 * color.green() + 114 * color.blue()) / 1000
-    return luminance < 128
+    # During workbench startup the main window may not yet expose a valid
+    # palette. Fall back to the application, not an arbitrary foreground role.
+    try:
+        color = palette.window().color()
+        luminance = (299 * color.red() + 587 * color.green() + 114 * color.blue()) / 1000
+        return luminance < 128
+    except (AttributeError, RuntimeError, TypeError):
+        try:
+            color = app.palette().window().color()
+            return (299 * color.red() + 587 * color.green() + 114 * color.blue()) / 1000 < 128
+        except (AttributeError, RuntimeError, TypeError):
+            return False
+
 
 
 def icon_path(name: str) -> Path:

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .localization import tr
-from .pressbrake_theme import layout_spacing, style_form, style_group, SECTION_PADDING
+from .pressbrake_theme import layout_spacing, style_form, style_group, SECTION_PADDING, theme_surface
 
 
 def scroll_page(qt, title):
@@ -14,6 +14,7 @@ def scroll_page(qt, title):
     layout = qt.QVBoxLayout(body)
     layout_spacing(layout, spacing=SECTION_PADDING)
     page.setWidget(body)
+    theme_surface(page)
     return page, layout
 
 

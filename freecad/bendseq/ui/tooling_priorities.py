@@ -141,4 +141,6 @@ def priorities_dialog(panel, core, qt):
         else:
             actions.addWidget(button)
     layout.addStretch(1)
+    from .pressbrake_theme import style_surface
+    style_surface(qt, dialog)
     return dialog

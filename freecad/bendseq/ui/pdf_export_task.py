@@ -39,7 +39,7 @@ def build_pdf_preferences():
     layout = qt.QVBoxLayout(page)
     from .preference_layout import check, group, note, row, scroll_page
     tabs = qt.QTabWidget()
-    from .pressbrake_theme import style_tabs, layout_spacing, style_action
+    from .pressbrake_theme import style_tabs, layout_spacing, style_action, theme_surface
     layout_spacing(layout)
     style_tabs(tabs)
     tabs.setElideMode(core.Qt.ElideRight)
@@ -197,6 +197,7 @@ def build_pdf_preferences():
             return
         prefs.setValue("pdf/options_v4", json.dumps(asdict(options)))
 
+    theme_surface(page)
     return page, load_settings, save_settings
 
 

@@ -14,7 +14,7 @@ class UnifiedUI(unittest.TestCase):
 
     def test_scoped_theme_and_roles(self):
         C, G, W = self.qt()
-        from freecad.bendseq.ui.pressbrake_theme import style_surface, style_action, OUTER_MARGIN
+        from freecad.bendseq.ui.pressbrake_theme import style_surface, style_action, OUTER_MARGIN, theme_colors
         before = self.app.styleSheet()
         other = W.QWidget()
         outside = W.QPushButton("Outside", other)
@@ -41,8 +41,8 @@ class UnifiedUI(unittest.TestCase):
         self.assertEqual(self.app.styleSheet(), before)
         self.assertFalse(outside.styleSheet())
         self.assertEqual(save.objectName(), "KeepThisName")
-        self.assertIn("palette(highlighted-text)", save.styleSheet())
-        self.assertNotIn("palette(highlighted-text)", box.button(W.QDialogButtonBox.Cancel).styleSheet())
+        self.assertIn(theme_colors()["primary_ink"], save.styleSheet())
+        self.assertNotEqual(save.styleSheet(), box.button(W.QDialogButtonBox.Cancel).styleSheet())
         self.assertEqual(outer.contentsMargins().left(), OUTER_MARGIN)
         self.assertTrue(tabs.documentMode())
         self.assertTrue(tree.alternatingRowColors())
@@ -70,7 +70,7 @@ class UnifiedUI(unittest.TestCase):
             self.assertFalse(dialog.grab().isNull())
             rendered = save.grab().toImage()
             self.assertEqual(rendered.pixelColor(5, rendered.height()//2),
-                             palette.color(G.QPalette.Active, G.QPalette.Highlight))
+                             G.QColor(theme_colors()["primary"]))
         dialog.close()
         # Deleting a styled control also retires its QObject listener. A later
         # palette change cannot touch a dead widget.
@@ -83,6 +83,75 @@ class UnifiedUI(unittest.TestCase):
         self.assertEqual(destroyed, [True])
         self.app.setPalette(original_palette)
         self.app.processEvents()
+
+    def test_conflicting_host_styles_have_readable_local_surfaces(self):
+        C, G, W = self.qt()
+        from freecad.bendseq.ui.pressbrake_theme import style_surface, theme_colors, section_card, LIGHT, DARK
+        original = G.QPalette(self.app.palette())
+        old_qss = self.app.styleSheet()
+        self.addCleanup(self.app.setPalette, original)
+        self.addCleanup(self.app.setStyleSheet, old_qss)
+        # Reproduce an inherited stylesheet with bright backgrounds and white text.
+        self.app.setStyleSheet("QWidget {background: white; color: white;}"
+                               "QLineEdit, QComboBox, QPushButton {background: white; color: white;}")
+        dialog = W.QDialog()
+        self.addCleanup(dialog.deleteLater)
+        layout = W.QVBoxLayout(dialog)
+        card, content = section_card(C, W, "Section")
+        layout.addWidget(card)
+        label = W.QLabel("Readable label")
+        content.addWidget(label)
+        entry = W.QLineEdit("Editable value")
+        content.addWidget(entry)
+        button = W.QPushButton("Apply")
+        content.addWidget(button)
+        combo = W.QComboBox()
+        combo.addItems(["Selection", "Another"])
+        content.addWidget(combo)
+        tabs = W.QTabWidget()
+        child = W.QWidget()
+        tabs.addTab(child, "Tab")
+        content.addWidget(tabs)
+        table = W.QTableWidget(1, 1)
+        table.setItem(0, 0, W.QTableWidgetItem("Cell"))
+        table.selectRow(0)
+        content.addWidget(table)
+        style_surface(W, dialog, primary=button)
+        for dark in (False, True):
+            with self.subTest(dark=dark):
+                pal = G.QPalette(original)
+                pal.setColor(G.QPalette.Window, G.QColor("#202124" if dark else "#ffffff"))
+                self.app.setPalette(pal)
+                dialog.resize(400, 420)
+                dialog.show()
+                self.app.processEvents()
+                colors = DARK if dark else LIGHT
+                def pixel(widget, x=6, y=8):
+                    return widget.grab().toImage().pixelColor(x, y).name()
+                self.assertEqual(pixel(dialog, 2, 2), colors["window"].lower())
+                self.assertEqual(pixel(card), colors["card"].lower())
+                self.assertEqual(pixel(entry, entry.width()-12), colors["base"].lower())
+                self.assertEqual(pixel(tabs, tabs.width()-8, 8), colors["window"].lower())
+                self.assertEqual(pixel(button, 8, button.height()//2), colors["primary"].lower())
+                self.assertEqual(label.palette().color(G.QPalette.WindowText).name(), colors["text"].lower())
+                self.assertEqual(entry.palette().color(G.QPalette.Text).name(), colors["text"].lower())
+        self.assertIn("color: white", self.app.styleSheet())
+        dialog.close()
+
+    def test_theme_pairs_meet_contrast(self):
+        from freecad.bendseq.ui.pressbrake_theme import LIGHT, DARK
+        def luminance(value):
+            v = [int(value[i:i+2],16)/255 for i in (1,3,5)]
+            return sum(w*(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4)
+                       for w,x in zip((.2126,.7152,.0722),v))
+        for colors in (LIGHT,DARK):
+            for fg,bg in (("text","window"),("text","card"),("text","base"),
+                          ("text","alternate"),("text","button"),("muted","window"),
+                          ("disabled","alternate"),("accent_ink","accent"),
+                          ("primary_ink","primary"),("primary_ink","primary_hover"),
+                          ("link","card"),("warning","card"),("danger","card")):
+                a,b=sorted((luminance(colors[fg]),luminance(colors[bg])))
+                self.assertGreaterEqual((b+.05)/(a+.05),4.5,(fg,bg,colors))
 
     def test_preferences_fit_all_catalogs(self):
         try:

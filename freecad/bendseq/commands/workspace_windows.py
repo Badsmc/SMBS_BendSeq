@@ -373,6 +373,8 @@ def show_workspace_controls(workspace, tab=None):
     ):
         child.show()
 
+    from ..ui.pressbrake_theme import theme_surface
+    theme_surface(form)
     panel = _SMBSNativeTaskPanel(workspace, form)
     workspace._native_task_panel = panel
     try:
