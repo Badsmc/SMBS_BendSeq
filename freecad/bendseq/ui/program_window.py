@@ -67,6 +67,8 @@ def _make_window(panel, C, W):
     tabs, strip, root = panel._viewer_tabs, panel._sequence_strip, panel._program_root
     index = root.indexOf(strip)
     reopen = W.QPushButton(tr("bend_program")+" ↗", panel)
+    from .pressbrake_theme import style_action
+    style_action(reopen)
     set_action_icon(reopen, "btn_program.svg")
     root.insertWidget(index, reopen)
     reopen.hide()
@@ -77,8 +79,9 @@ def _make_window(panel, C, W):
             self.setObjectName("BendSeq_ProgramWindow")
             self.setAutoFillBackground(True)
             self.setWindowIcon(action_icon("btn_program.svg"))
-            from .pressbrake_theme import layout_spacing
+            from .pressbrake_theme import layout_spacing, theme_surface
             self.body = layout_spacing(W.QVBoxLayout(self))
+            theme_surface(self)
             self.resize(1140,740)
 
         def attach(self):

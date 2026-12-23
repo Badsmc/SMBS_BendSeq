@@ -99,7 +99,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 self._preview_3d.hide()
             else:
                 views.addTab(self._preview_3d, action_icon("btn_coin3d_tab.svg"), "Coin3D")
-            self._flat_view = Canvas(bend_click_callback=self._select_flat_bend)
+            self._flat_view = Canvas(bend_click_callback=self._select_flat_bend,
+                                     bend_theme_callback=self._draw_flat_pattern)
             self._flat_view.setObjectName("SMBS_FlatPattern_ManualOrder")
             self._create_flat_scene()
             views.addTab(self._flat_view, action_icon("btn_flat_sequence_tab.svg"), tr("flat_pattern_sequence"))
@@ -405,59 +406,151 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
             set_action_icon(select_lines, "btn_select_bend_lines.svg")
             select_lines.setToolTip(tr("select_bend_lines_edit_order"))
-            sequence = QtWidgets.QWidget()
-            strip = QtWidgets.QHBoxLayout(sequence)
+            class SequenceStrip(QtWidgets.QWidget):
+                def resizeEvent(strip_widget, event):
+                    super().resizeEvent(event)
+                    refresh = getattr(strip_widget, "_refresh_width", None)
+                    if refresh:
+                        refresh()
+            sequence = SequenceStrip()
+            sequence.setObjectName("SMBS_SequenceControls")
+            sequence_layout = QtWidgets.QVBoxLayout(sequence)
+            sequence_layout.setContentsMargins(0, 0, 0, 0)
+            sequence_layout.setSpacing(6)
+            strip = QtWidgets.QHBoxLayout()
             strip.setContentsMargins(0, 0, 0, 0)
+            strip.setSpacing(6)
+            sequence_layout.addLayout(strip)
             strip.addWidget(select_lines)
             select_lines.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
             select_lines.setText(tr("sequence"))
             select_lines.setMaximumWidth(360)
-            style_action(select_lines, compact=True)
+            style_action(select_lines, primary=True, compact=True)
+
+            # Reordering a committed order and choosing a fresh order are
+            # different modes. The old arrows exited selection unexpectedly.
+            review_controls = QtWidgets.QWidget()
+            review_layout = QtWidgets.QHBoxLayout(review_controls)
+            review_layout.setContentsMargins(0, 0, 0, 0)
+            review_layout.setSpacing(4)
+            for button in (self.move_up_btn, self.move_down_btn, self.restore_order_btn):
+                review_layout.addWidget(button)
+            strip.addWidget(review_controls)
+
             edit_controls = QtWidgets.QWidget()
             edit_layout = QtWidgets.QHBoxLayout(edit_controls)
             edit_layout.setContentsMargins(0, 0, 0, 0)
-            edit_layout.setSpacing(3)
-            for button in (self.move_up_btn, self.move_down_btn,
-                           self.restore_order_btn, self.manual_undo_btn):
-                edit_layout.addWidget(button)
+            edit_layout.setSpacing(4)
             cancel_edit = QtWidgets.QPushButton(tr("cancel"))
             set_action_icon(cancel_edit, "btn_cancel_editing.svg")
-            edit_layout.addWidget(cancel_edit)
+            for button, hint in (
+                (self.manual_undo_btn, tr("undo_last_line")),
+                (self.manual_clear_btn, tr("clear")),
+                (cancel_edit, tr("cancel_editing")),
+            ):
+                edit_layout.addWidget(button)
+                button.setText("")
+                button.setAccessibleName(hint)
+                button.setToolTip(hint)
+                button.setMinimumWidth(32)
+                button.setMaximumWidth(44)
+                button.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
+                style_action(button, compact=True)
             for button, hint in (
                 (self.move_up_btn, tr("move_up")),
                 (self.move_down_btn, tr("move_down")),
                 (self.restore_order_btn, tr("restore_order")),
-                (self.manual_undo_btn, tr("undo_last_line")),
-                (cancel_edit, tr("cancel_editing")),
             ):
-                style_action(button, compact=True)
                 button.setText("")
                 button.setAccessibleName(hint)
                 button.setToolTip(hint)
-                button.setMinimumWidth(24)
-                button.setMaximumWidth(16777215)
-                button.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
-                                     QtWidgets.QSizePolicy.Fixed)
-                edit_layout.setStretch(edit_layout.indexOf(button), 1)
+                button.setMinimumWidth(32)
+                button.setMaximumWidth(44)
+                style_action(button, compact=True)
             strip.addWidget(edit_controls)
+            count = QtWidgets.QLabel()
+            count.setObjectName("SMBS_SequenceCount")
+            from ..ui.pressbrake_theme import heading
+            heading(count)
+            count.setWordWrap(False)
+            strip.addWidget(count)
             strip.addStretch()
+            fit_flat = style_action(QtWidgets.QToolButton(), compact=True)
+            fit_flat.setAccessibleName(tr("fit"))
+            fit_flat.setToolTip(tr("fit"))
+            set_action_icon(fit_flat, "btn_fit_view.svg")
+            fit_flat.clicked.connect(lambda *_: self._flat_view.reset_camera())
+            strip.addWidget(fit_flat)
+            hint = QtWidgets.QLabel()
+            hint.setObjectName("SMBS_SequenceHint")
+            hint.setWordWrap(True)
+            sequence_layout.addWidget(hint)
             root.addWidget(sequence)
             self._sequence_strip, self._program_root = sequence, root
             edit_controls.hide()
             playback_buttons = (self.reset_btn, self.prev_step_btn,
                                 self.play_btn, self.next_step_btn)
 
+            def refresh_sequence_strip():
+                editing = self._manual_selection_enabled
+                session = self.session
+                total = len(session.bend_order) if session is not None else 0
+                selected = (len(self._manual_sequence_prefix) if editing else
+                            len(getattr(self, "_flat_drawn_operation_ids", ())))
+                if not editing and session is not None and session.controller.has_stages:
+                    total = len(session.controller.operation_steps)
+                count.setText(f"{selected} / {total}" if total else "—")
+                count.setAccessibleName(tr("flat_sequence_count", selected=selected, total=total))
+                review_controls.setVisible(not editing)
+                edit_controls.setVisible(editing)
+                self.manual_undo_btn.setEnabled(editing and selected > 0)
+                self.manual_clear_btn.setEnabled(editing and selected > 0)
+                if editing:
+                    key = "flat_sequence_complete" if total and selected == total else "flat_sequence_choose"
+                else:
+                    key = "flat_sequence_review"
+                hint.setText(tr(key))
+                hint.setVisible(bool(total))
+                fit_flat.setEnabled(bool(total))
+                select_lines.setEnabled(not editing or bool(total))
+                refresh = getattr(sequence, "_refresh_width", None)
+                if refresh:
+                    refresh()
+            self._refresh_sequence_strip = refresh_sequence_strip
+
+            def refresh_strip_width():
+                # Keep text visible on normal program windows and collapse to
+                # tooltipped icons when long labels no longer fit.
+                labels = ((self.manual_undo_btn, tr("undo_line")),
+                          (self.manual_clear_btn, tr("clear")),
+                          (cancel_edit, tr("cancel")))
+                fm = sequence.fontMetrics()
+                needed = 420 + sum(fm.horizontalAdvance(text) + 32 for _, text in labels)
+                expanded = sequence.width() >= needed
+                for button, text in labels:
+                    value = text if expanded else ""
+                    if button.text() != value:
+                        button.setMaximumWidth(16777215 if expanded else 44)
+                        button.setText(value)
+                if self.session is not None:
+                    selected = len(self._manual_sequence_prefix) if self._manual_selection_enabled else len(getattr(self,"_flat_drawn_operation_ids", ()))
+                    total = (len(self.session.controller.operation_steps) if self.session.controller.has_stages
+                             and not self._manual_selection_enabled else len(self.session.bend_order))
+                    count.setText(tr("flat_sequence_count", selected=selected, total=total) if expanded else f"{selected} / {total}")
+            sequence._refresh_width = refresh_strip_width
+
             def close_sequence_edit_controls():
                 self._sequence_backup = None
                 # Only lightweight widget state, safe during FAST commit.
                 self._manual_selection_enabled = False
-                edit_controls.hide()
                 select_lines.setText(tr("sequence"))
                 select_lines.setAccessibleName(tr("select_bend_lines_edit_order"))
                 set_action_icon(select_lines, "btn_select_bend_lines.svg")
                 select_lines.setToolTip(tr("select_bend_lines_edit_order"))
+                self._flat_view.set_bend_editing(False)
                 for button in playback_buttons:
                     button.show()
+                refresh_sequence_strip()
 
             self._close_sequence_edit_controls = close_sequence_edit_controls
 
@@ -470,25 +563,28 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                     self._draw_flat_pattern(reset_camera=False)
 
             def open_sequence_edit_controls():
-                edit_controls.show()
-                select_lines.setText(tr("apply_bend_sequence"))
+                select_lines.setText(tr("apply"))
                 select_lines.setAccessibleName(tr("apply_bend_sequence"))
                 set_action_icon(select_lines, "btn_apply.svg")
                 select_lines.setToolTip(tr("apply_bend_sequence"))
                 for button in playback_buttons:
                     button.hide()
                 self._update_operations_visual_state()
+                refresh_sequence_strip()
 
             self._open_sequence_edit_controls = open_sequence_edit_controls
 
             def toggle_sequence():
-                if not edit_controls.isHidden():
+                if self._manual_selection_enabled:
                     finish_sequence(cancel=False)
                 else:
                     self.activate_manual_mode()
 
             select_lines.clicked.connect(toggle_sequence)
             cancel_edit.clicked.connect(lambda: finish_sequence(cancel=True))
+            # The clear action was previously trapped in a hidden panel.
+            set_action_icon(self.manual_clear_btn, "btn_clear_order.svg")
+            refresh_sequence_strip()
             # One shared collision navigator follows the Mesh result across pages.
             self.mesh_show_collision_btn = style_action(
                 QtWidgets.QPushButton(tr("show_collision_in_3d"), self), compact=True,

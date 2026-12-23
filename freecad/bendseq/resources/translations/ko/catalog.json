@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "선택한 절곡: {selected}/{total}",
+  "flat_sequence_choose": "원하는 순서로 점선 또는 라벨을 클릭하세요. 공구 자동 선택에는 모든 절곡을 선택해야 합니다.",
+  "flat_sequence_complete": "모든 절곡에 번호가 지정되었습니다. 적용하여 순서를 확인하세요.",
+  "flat_sequence_review": "번호는 절곡 순서를 나타내며 충돌 검사 결과가 아닙니다. 편집하려면 순서를 선택하세요.",
   "flat_source": "원본",
   "flat_exclude": "클릭하여 제외 / 복원",
   "flat_manual": "두께, 반경, K 및 각도를 확인하세요.",

@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Wybrane gięcia: {selected} z {total}",
+  "flat_sequence_choose": "Klikaj linie przerywane lub etykiety w wybranej kolejności. Wybierz wszystkie gięcia do automatycznego doboru narzędzi.",
+  "flat_sequence_complete": "Wszystkie gięcia ponumerowane. Zastosuj, aby potwierdzić kolejność.",
+  "flat_sequence_review": "Numery oznaczają kolejność gięć, nie wynik kontroli kolizji. Wybierz Sekwencja, aby edytować.",
   "flat_source": "Źródło",
   "flat_exclude": "Kliknij, aby wykluczyć / przywrócić",
   "flat_manual": "Sprawdź grubość, promień, K i kąty.",

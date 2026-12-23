@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Dobras selecionadas: {selected} de {total}",
+  "flat_sequence_choose": "Clique nas linhas tracejadas ou etiquetas na ordem desejada. Selecione todas as dobras para a seleção automática de ferramentas.",
+  "flat_sequence_complete": "Todas as dobras numeradas. Aplique para confirmar a ordem.",
+  "flat_sequence_review": "Os números mostram a ordem das dobras, não as colisões. Selecione Sequência para editar.",
   "flat_source": "Origem",
   "flat_exclude": "Excluir / restaurar com clique",
   "flat_manual": "Verifique espessura, raio, K e ângulos.",

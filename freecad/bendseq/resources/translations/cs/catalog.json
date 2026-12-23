@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Vybrané ohyby: {selected} z {total}",
+  "flat_sequence_choose": "Klikněte na čárkované čáry nebo popisky v požadovaném pořadí. Pro automatický výběr nástrojů zvolte všechny ohyby.",
+  "flat_sequence_complete": "Všechny ohyby očíslovány. Potvrďte pořadí tlačítkem Použít.",
+  "flat_sequence_review": "Čísla označují pořadí ohybů, nikoli výsledek kontroly kolizí. Pro úpravu zvolte Sekvence.",
   "flat_source": "Zdroj",
   "flat_exclude": "Kliknutím vyřadit / vrátit",
   "flat_manual": "Zkontrolujte tloušťku, poloměr, K a úhly.",

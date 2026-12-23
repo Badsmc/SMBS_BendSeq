@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Gewählte Biegungen: {selected} von {total}",
+  "flat_sequence_choose": "Gestrichelte Linien oder Beschriftungen in gewünschter Reihenfolge anklicken. Für die automatische Werkzeugwahl alle Biegungen wählen.",
+  "flat_sequence_complete": "Alle Biegungen nummeriert. Mit Anwenden die Reihenfolge bestätigen.",
+  "flat_sequence_review": "Nummern zeigen die Biegereihenfolge, nicht den Kollisionsstatus. Zum Ändern Reihenfolge wählen.",
   "flat_source": "Quelle",
   "flat_exclude": "Per Klick ausschließen / wiederherstellen",
   "flat_manual": "Dicke, Radius, K und Winkel prüfen.",

@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "選択した曲げ: {selected}/{total}",
+  "flat_sequence_choose": "希望する順序で破線またはラベルをクリックします。工具の自動選択にはすべての曲げを選択してください。",
+  "flat_sequence_complete": "すべての曲げに番号が付きました。適用して順序を確定します。",
+  "flat_sequence_review": "番号は曲げ順序を表し、干渉チェック結果ではありません。編集するには順序を選択します。",
   "flat_source": "入力元",
   "flat_exclude": "クリックで除外・復元",
   "flat_manual": "板厚、半径、K、角度を確認してください。",

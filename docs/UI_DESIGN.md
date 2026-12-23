@@ -29,3 +29,11 @@ to owned widgets, never the application or simulation render loop.
   normal text pairs must have at least 4.5:1 contrast. Preserve clear checkmarks
   and spinner arrows in both themes.
   Test collision evidence/plan persistence independently of visible status.
+
+- The flat-pattern editor follows the same theme in its own drawing palette.
+  Dashed blue axes remain unnumbered; solid teal numbered badges show the
+  assigned order and amber highlights the active/last selection. These colours
+  do not represent collision evidence. Labels retain their screen size and
+  stagger along crowded axes. Selection uses the nearest axis in viewport pixels
+  or an explicit badge. The edit bar exposes the count, Undo, Clear, Cancel,
+  Apply and Fit without changing the saved sequence or collision semantics.

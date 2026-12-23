@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "已选折弯：{selected}/{total}",
+  "flat_sequence_choose": "按所需顺序点击虚线或标签。自动选模需要选择所有折弯。",
+  "flat_sequence_complete": "所有折弯均已编号。点击应用确认顺序。",
+  "flat_sequence_review": "编号表示折弯顺序，而非碰撞检查结果。选择顺序进行编辑。",
   "flat_source": "来源",
   "flat_exclude": "单击排除或恢复",
   "flat_manual": "检查厚度、半径、K 和角度。",

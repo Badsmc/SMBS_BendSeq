@@ -34,11 +34,20 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
     class Canvas(QtWidgets.QGraphicsView):
         """2D/3D zoomable viewer; optional 3D orbit controlled by parent Panel."""
 
-        def __init__(self, parent=None, bend_click_callback=None):
+        def __init__(self, parent=None, bend_click_callback=None, bend_theme_callback=None):
             super().__init__(parent)
             self._bend_click_callback = bend_click_callback
-            color = self.palette().window().color()
-            self.setBackgroundBrush(QtGui.QBrush(color.darker(108) if color.lightness() > 200 else color))
+            from .flat_pattern import flat_colors
+            self.setBackgroundBrush(QtGui.QBrush(QtGui.QColor(flat_colors()["canvas"])))
+            self._bend_theme_callback = bend_theme_callback
+            self._bend_targets = ()
+            self._bend_editing = False
+            self.setMouseTracking(True)
+            self.viewport().setMouseTracking(True)
+            app = QtWidgets.QApplication.instance()
+            if app is not None and hasattr(app, "paletteChanged"):
+                app.paletteChanged.connect(self._refresh_bend_theme)
+            self.setFrameShape(QtWidgets.QFrame.NoFrame)
             self.setRenderHint(QtGui.QPainter.Antialiasing, True)
             self.setDragMode(QtWidgets.QGraphicsView.ScrollHandDrag)
             self.setTransformationAnchor(QtWidgets.QGraphicsView.AnchorUnderMouse)
@@ -54,6 +63,66 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                 tr("scroll_to_zoom_drag_with_the_middle_button_or")
             )
 
+        @QtCore.Slot()
+        def _refresh_bend_theme(self):
+            if self._bend_theme_callback is not None:
+                self._bend_theme_callback()
+
+        def set_bend_targets(self, targets, editing):
+            self._bend_targets = tuple(targets)
+            self.set_bend_editing(editing)
+
+        def set_bend_editing(self, editing):
+            self._bend_editing = bool(editing)
+            if not editing:
+                self.viewport().unsetCursor()
+
+        def bend_at(self, pos):
+            """Badges are explicit targets; lines use nearest screen-space axis.
+
+            Cosmetic QGraphicsLineItem hit shapes otherwise vary with zoom
+            and overlapping invisible strokes can select an adjacent bend.
+            """
+            for item in self.items(pos):
+                if item.data(1) == "bend_badge":
+                    return item.data(0)
+            best = None
+            best_distance = 9.0 ** 2
+            transform = self.viewportTransform()
+            for bend_id, line in self._bend_targets:
+                a, b = transform.map(line.p1()), transform.map(line.p2())
+                dx, dy = b.x()-a.x(), b.y()-a.y()
+                px, py = pos.x()-a.x(), pos.y()-a.y()
+                denominator = dx*dx + dy*dy
+                t = max(0., min(1., (px*dx+py*dy)/denominator)) if denominator else 0.
+                d2 = (px-t*dx)**2 + (py-t*dy)**2
+                if d2 <= best_distance and (best is None or d2 < best_distance):
+                    best, best_distance = bend_id, d2
+            return best
+
+        def layout_bend_badges(self):
+            """Stagger crowded labels along their own bend axis in screen space."""
+            if not getattr(self, "_bend_targets", ()) or self.scene() is None:
+                return
+            badges = {item.data(0): item for item in self.scene().items()
+                      if item.data(1) == "bend_badge"}
+            occupied = []
+            for bend_id, line in self._bend_targets:
+                badge = badges.get(bend_id)
+                if badge is None:
+                    continue
+                chosen = line.pointAt(.5)
+                candidates = [badge.pos(), *(line.pointAt(f) for f in (.5, .32, .68, .16, .84))]
+                for point in candidates:
+                    screen = self.mapFromScene(point)
+                    candidate = badge.boundingRect().translated(screen.x(), screen.y())
+                    if not any(candidate.adjusted(-3,-3,3,3).intersects(rect) for rect in occupied):
+                        chosen = point
+                        break
+                badge.setPos(chosen)
+                screen = self.mapFromScene(chosen)
+                occupied.append(badge.boundingRect().translated(screen.x(), screen.y()))
+
         def reset_camera(self):
             scene = self.scene()
             if scene is None or scene.sceneRect().isEmpty():
@@ -61,6 +130,7 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
             self._zoom_steps = 0.0
             self.resetTransform()
             self.fitInView(scene.sceneRect(), QtCore.Qt.KeepAspectRatio)
+            self.layout_bend_badges()
             # Explicit Fit establishes a new camera selected by the user.
             # Never auto-fit it again during bending or a viewport resize.
             self._user_camera_modified = True
@@ -97,6 +167,7 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                 return
             self.scale(1.15 ** steps, 1.15 ** steps)
             self._zoom_steps = next_steps
+            self.layout_bend_badges()
             self._user_camera_modified = True
             event.accept()
 
@@ -115,16 +186,13 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                 self.setCursor(QtCore.Qt.ClosedHandCursor)
                 event.accept()
                 return
-            if (self._bend_click_callback is not None
+            if (self._bend_click_callback is not None and self._bend_editing
                     and event.button() == QtCore.Qt.LeftButton):
-                item = self.itemAt(event.pos())
-                while item is not None:
-                    bend_id = item.data(0)
-                    if isinstance(bend_id, str) and bend_id.startswith("B"):
-                        self._bend_click_callback(bend_id)
-                        event.accept()
-                        return
-                    item = item.parentItem()
+                bend_id = self.bend_at(event.pos())
+                if bend_id is not None:
+                    self._bend_click_callback(bend_id)
+                    event.accept()
+                    return
             super().mousePressEvent(event)
 
         def mouseMoveEvent(self, event):
@@ -143,6 +211,11 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                         self._user_camera_modified = True
                 event.accept()
                 return
+            if self._bend_editing:
+                if self.bend_at(event.pos()) is not None:
+                    self.viewport().setCursor(QtCore.Qt.PointingHandCursor)
+                else:
+                    self.viewport().unsetCursor()
             super().mouseMoveEvent(event)
 
         def mouseReleaseEvent(self, event):
@@ -160,6 +233,7 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
             if not self._user_camera_modified and self.scene() is not None:
                 if not self.scene().sceneRect().isEmpty():
                     self.fitInView(self.scene().sceneRect(), QtCore.Qt.KeepAspectRatio)
+            self.layout_bend_badges()
 
     class TaskLabel(QtWidgets.QLabel):
         def __init__(self, workspace, message):

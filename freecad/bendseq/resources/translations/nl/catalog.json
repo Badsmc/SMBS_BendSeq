@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Geselecteerde buigingen: {selected} van {total}",
+  "flat_sequence_choose": "Klik op stippellijnen of labels in de gewenste volgorde. Selecteer alle buigingen voor automatische gereedschapskeuze.",
+  "flat_sequence_complete": "Alle buigingen genummerd. Pas toe om de volgorde te bevestigen.",
+  "flat_sequence_review": "Nummers tonen de buigvolgorde, niet de botsingsstatus. Kies Volgorde om te bewerken.",
   "flat_source": "Bron",
   "flat_exclude": "Met klik uitsluiten / herstellen",
   "flat_manual": "Controleer dikte, straal, K en hoeken.",

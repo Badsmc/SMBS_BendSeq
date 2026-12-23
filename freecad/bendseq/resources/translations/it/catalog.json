@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Pieghe selezionate: {selected} di {total}",
+  "flat_sequence_choose": "Fare clic sulle linee tratteggiate o sulle etichette nell’ordine desiderato. Selezionare tutte le pieghe per la scelta automatica degli utensili.",
+  "flat_sequence_complete": "Tutte le pieghe numerate. Applicare per confermare l’ordine.",
+  "flat_sequence_review": "I numeri indicano l’ordine di piega, non le collisioni. Selezionare Sequenza per modificare.",
   "flat_source": "Origine",
   "flat_exclude": "Escludi / ripristina con clic",
   "flat_manual": "Controlla spessore, raggio, K e angoli.",

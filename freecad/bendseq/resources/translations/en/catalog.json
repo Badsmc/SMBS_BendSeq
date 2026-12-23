@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Selected bends: {selected} of {total}",
+  "flat_sequence_choose": "Click dashed lines or labels in the desired order. Select every bend for Auto Tooling.",
+  "flat_sequence_complete": "All bends numbered. Apply to confirm the order.",
+  "flat_sequence_review": "Numbers show the bend order, not collision status. Select Sequence to edit.",
   "flat_source": "Source",
   "flat_exclude": "Exclude / restore by click",
   "flat_manual": "Check thickness, radius, K and angles.",

@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Plis sélectionnés : {selected} sur {total}",
+  "flat_sequence_choose": "Cliquer sur les lignes pointillées ou les étiquettes dans l’ordre souhaité. Sélectionner tous les plis pour le choix automatique des outils.",
+  "flat_sequence_complete": "Tous les plis sont numérotés. Appliquer pour confirmer l’ordre.",
+  "flat_sequence_review": "Les numéros indiquent l’ordre des plis, pas les collisions. Choisir Séquence pour modifier.",
   "flat_source": "Source",
   "flat_exclude": "Exclure / rétablir par clic",
   "flat_manual": "Vérifiez épaisseur, rayon, K et angles.",

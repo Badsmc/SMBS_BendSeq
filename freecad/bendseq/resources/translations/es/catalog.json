@@ -1,4 +1,8 @@
 {
+  "flat_sequence_count": "Pliegues seleccionados: {selected} de {total}",
+  "flat_sequence_choose": "Haz clic en las líneas discontinuas o etiquetas en el orden deseado. Selecciona todos los pliegues para la selección automática de herramientas.",
+  "flat_sequence_complete": "Todos los pliegues numerados. Pulsa Aplicar para confirmar el orden.",
+  "flat_sequence_review": "Los números muestran el orden de plegado, no las colisiones. Selecciona Secuencia para editar.",
   "flat_source": "Origen",
   "flat_exclude": "Excluir / restaurar al pulsar",
   "flat_manual": "Revise espesor, radio, K y ángulos.",
