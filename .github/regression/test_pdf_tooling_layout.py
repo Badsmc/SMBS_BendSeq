@@ -150,7 +150,7 @@ class PdfToolingLayout(TestCase):
             rows=bend_rows(panel)
             with patch("freecad.bendseq.ui.pdf_tooling_layout.layout_image",wraps=layout_image) as render:
                 export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=PdfOptions())
-                self.assertEqual([call.args[2].station for call in render.call_args_list],[-50.,150.,-50.,150.,-50.,150.])
+                self.assertEqual([call.args[2].station for call in render.call_args_list],[-50.,150.])
                 self.assertTrue(all(call.args[2].segments for call in render.call_args_list))
             self.assertTrue(outfile.read_bytes().startswith(b"%PDF"))
             if shutil.which("pdfinfo"):
@@ -165,6 +165,16 @@ class PdfToolingLayout(TestCase):
                                 if line.startswith("Pages:"))
                 self.assertEqual(count(legacy),4)
                 self.assertEqual(count(outfile),3)
+                if shutil.which("pdftotext"):
+                    extracted=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                    first=extracted.split("\f")[0]
+                    self.assertIn("B01, B03, B05",first)
+                    self.assertIn("B02, B04, B06",first)
+                    self.assertIn("R01",first)
+                    self.assertIn("R02",first)
+                    self.assertEqual(extracted.count("Модель станины недоступна"),1)
+                    self.assertEqual(extracted.count("При укорочении оснастки"),1)
+                    self.assertEqual(extracted.count("Контакт с упором не подтверждён"),1)
                 large=Path(root)/"large.pdf"
                 mono=Path(root)/"mono.pdf"
                 with patch("freecad.bendseq.ui.localization.interface_language",return_value="ru"):
@@ -177,7 +187,7 @@ class PdfToolingLayout(TestCase):
                     def max_word_height(path):
                         xml=ET.fromstring(subprocess.check_output(["pdftotext","-bbox",str(path),"-"]))
                         return max(float(w.attrib["yMax"])-float(w.attrib["yMin"])
-                                   for w in xml.iter() if w.tag.endswith("word") and w.text=="190.00")
+                                   for w in xml.iter() if w.tag.endswith("word") and w.text is not None and w.text.rstrip("*")=="190.00")
                     self.assertGreater(max_word_height(large),max_word_height(outfile)*1.15)
                     for path in (large,mono):
                         content=subprocess.check_output(["pdftotext","-layout",str(path),"-"]).decode()

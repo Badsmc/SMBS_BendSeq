@@ -147,7 +147,7 @@ def layout_text(layout, *, include_ids=True):
     """Printable coordinates even where small sections cannot fit a graphical label."""
     rows = []
     a,b=layout.bend_span
-    rows.append(f"X₀ = {_mm(layout.station,True)} mm · {tr('bend')} {_mm(b-a)} mm: {_mm(b,True)} … {_mm(a,True)}")
+    rows.append(f"X₀ = {_mm(layout.station,True)} {tr('unit_mm')} · {tr('bend')} {_mm(b-a)} {tr('unit_mm')}: {_mm(b,True)} … {_mm(a,True)}")
     for kind in ("punch","die"):
         parts = sorted((p for p in layout.segments if p.kind==kind and p.active),
                        key=lambda p:p.centre,reverse=True)
@@ -177,7 +177,7 @@ def layout_text(layout, *, include_ids=True):
         spans=sorted(layout.clamps,reverse=True)
         widths={round(b-a,6) for a,b in spans}
         if len(widths)==1:
-            rows.append(f"{tr('clamps')} · {_mm(next(iter(widths)))} mm @ "+", ".join(_mm((a+b)/2,True) for a,b in spans))
+            rows.append(f"{tr('clamps')} · {_mm(next(iter(widths)))} {tr('unit_mm')} @ "+", ".join(_mm((a+b)/2,True) for a,b in spans))
         else:
             rows.append(f"{tr('clamps')}: "+" | ".join(f"{_mm(b-a)} @ {_mm((a+b)/2,True)}" for a,b in spans))
     return tuple(rows)
@@ -246,7 +246,7 @@ def layout_image(core,gui,data,width=640,*,compact=False):
             painter.setBrush(gui.QBrush(gui.QColor("#F6F8FB")))
             painter.drawRoundedRect(rect,5,5)
             painter.setPen(ink)
-            painter.drawText(core.QRectF(x0+5,2,plot_width-10,16),core.Qt.AlignCenter,title)
+            painter.drawText(core.QRectF(x0+5,2,plot_width-10,16),core.Qt.AlignCenter,painter.fontMetrics().elidedText(title,core.Qt.ElideRight,int(plot_width-10)))
             left,right=x0+7,x0+plot_width-7
             scale=(right-left)/max(1e-6,hi-lo)
             # Invert the horizontal dimension exactly like the Stations view.
@@ -300,7 +300,7 @@ def layout_image(core,gui,data,width=640,*,compact=False):
                 if lo <= x <= hi:
                     pen=gui.QPen(gui.QColor(color),1,core.Qt.DashLine)
                     painter.setPen(pen)
-                    painter.drawLine(core.QPointF(px(x),sy(22)),core.QPointF(px(x),sy(110)))
+                    painter.drawLine(core.QPointF(px(x),max(19,sy(22))),core.QPointF(px(x),sy(110)))
             painter.setPen(gui.QPen(gui.QColor("#75899D"),1))
             painter.drawLine(core.QPointF(left,sy(116)),core.QPointF(right,sy(116)))
             marks=[hi,lo]

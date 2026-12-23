@@ -112,7 +112,7 @@ def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active
         if inset and not section_inset:
             # All part faces in an export scene come from this sheet. The
             # surface join is layer-local, so its depth order is unchanged.
-            views.append((428, 172, part_extent, [f for f in ordered if face_layer(f) == "part"]))
+            views.append((428, 172, _extent(sheet_faces,axis), [f for f in ordered if face_layer(f) == "part"]))
         styles = {}
         for offset, width, bounds, visible in views:
             left, top, right, bottom = bounds
@@ -324,7 +324,7 @@ def _bend_direction(angle):
     return "—"
 
 
-def _flat_pattern_image(session, operations, core, gui):
+def _flat_pattern_image(session, operations, core, gui, *, include_legend=True):
     """Draw the same unfolded contours and bend axes used by TechDraw export."""
     contours = getattr(session.unfold_data, "flat_contours", None)
     if contours is not None:
@@ -336,17 +336,17 @@ def _flat_pattern_image(session, operations, core, gui):
     axes = {op.bend_id: session.fold_state.bends[op.bend_id].axis_xyz for op in operations}
     points = [p for ring in rings for p in ring]
     points.extend((p[0], p[1]) for axis in axes.values() for p in axis)
-    height = max(610, len(operations)*54 + 50)
+    height = max(610, len(operations)*54 + 50) if include_legend else 560
     image = gui.QImage(1400, height, gui.QImage.Format_RGB32)
     image.fill(gui.QColor("white"))
     if not points:
         return image
     xs, ys = zip(*points)
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    scale = min(900 / max(1, max(xs) - min(xs)), (height - 110) / max(1, max(ys) - min(ys)))
+    scale = min((900 if include_legend else 1300) / max(1, max(xs) - min(xs)), (height - 110) / max(1, max(ys) - min(ys)))
 
     def point(p):
-        return core.QPointF(510 + (p[0] - cx)*scale, height/2 - (p[1] - cy)*scale)
+        return core.QPointF((510 if include_legend else 700) + (p[0] - cx)*scale, height/2 - (p[1] - cy)*scale)
 
     colors = bend_colors(operations)
     painter = gui.QPainter(image)
@@ -358,8 +358,9 @@ def _flat_pattern_image(session, operations, core, gui):
         for bid, axis in axes.items():
             painter.setPen(gui.QPen(gui.QColor(colors[bid]), 4, core.Qt.DashLine))
             painter.drawLine(point(axis[0]), point(axis[1]))
-        painter.setPen(gui.QPen(gui.QColor("#d6e0ec"), 2))
-        painter.drawLine(1020, 20, 1020, height-20)
+        if include_legend:
+            painter.setPen(gui.QPen(gui.QColor("#d6e0ec"), 2))
+            painter.drawLine(1020, 20, 1020, height-20)
         font = painter.font()
         font.setPixelSize(25)
         font.setBold(True)
@@ -375,7 +376,7 @@ def _flat_pattern_image(session, operations, core, gui):
             pos = next((q for q in candidates if available(q)), None)
             if pos is None:
                 anchor = candidates[0]
-                pos = min((core.QPointF(x, y) for x in range(30, 995, 54)
+                pos = min((core.QPointF(x, y) for x in range(30, 995 if include_legend else 1370, 54)
                            for y in range(30, height-25, 54) if available(core.QPointF(x, y))),
                           key=lambda q: (q.x()-anchor.x())**2 + (q.y()-anchor.y())**2,
                           default=anchor)
@@ -383,25 +384,27 @@ def _flat_pattern_image(session, operations, core, gui):
                 painter.drawLine(anchor, pos)
             placed.append(pos)
             y = 52 + (number-1)*54
-            for center in (pos, core.QPointF(1064, y)):
+            for center in ((pos, core.QPointF(1064, y)) if include_legend else (pos,)):
                 painter.setPen(gui.QPen(gui.QColor("white"), 3))
                 painter.setBrush(ink)
                 painter.drawEllipse(center, 25, 25)
                 painter.drawText(core.QRectF(center.x()-25, center.y()-25, 50, 50),
                                  core.Qt.AlignCenter, str(number))
-            painter.setPen(ink)
-            painter.drawText(core.QRectF(1100, y-24, 292, 48), core.Qt.AlignVCenter | core.Qt.AlignLeft,
-                             f"{op.operation_id}   {op.target_angle_deg:+.2f}°   {_bend_direction(op.target_angle_deg)}")
+            if include_legend:
+                painter.setPen(ink)
+                painter.drawText(core.QRectF(1100, y-24, 292, 48), core.Qt.AlignVCenter | core.Qt.AlignLeft,
+                                 f"{op.operation_id}   {op.target_angle_deg:+.2f}°   {_bend_direction(op.target_angle_deg)}")
     finally:
         painter.end()
     return image
 
 
-def _flat_html(session, operations, core, gui, diagrams):
-    image = _flat_pattern_image(session, operations, core, gui)
+def _flat_html(session, operations, core, gui, diagrams, *, include_legend=True):
+    image = _flat_pattern_image(session, operations, core, gui, include_legend=include_legend)
     diagrams.append(("smbs-flat.png", image))
-    return (f'<h1>{tr("pdf_content_flat_pattern")} · {tr("pdf_operations")}: {len(operations)}</h1>'
-            f'<p><img width="650" height="{image.height()*650/image.width():.0f}" src="smbs-flat.png"></p>')
+    title=(f'<h1>{tr("pdf_content_flat_pattern")} · {tr("pdf_operations")}: {len(operations)}</h1>'
+           if include_legend else f'<h2>{tr("pdf_content_flat_pattern")}</h2>')
+    return title+f'<p align="center"><img width="650" height="{image.height()*650/image.width():.0f}" src="smbs-flat.png"></p>'
 
 
 
@@ -870,6 +873,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         raise ValueError(tr("pdf_select_section"))
     positions_per_page,large_first = options.positions_per_page,options.large_first
     dense = positions_per_page >= 3 and not options.landscape and not large_first
+    revised = dense and options.includes("reference")
     if isinstance(positions_per_page, bool) or not isinstance(positions_per_page, int) or not 1 <= positions_per_page <= 10:
         raise ValueError("positions_per_page must be an integer from 1 to 10")
     session = workspace.session
@@ -985,6 +989,19 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     gauges = []
     folded_lengths = []
     include_flange = options.includes("folded_edge_length")
+    if revised:
+        from .pdf_operator_sheet import (PrintOperation, WarningRegistry, LayoutRegistry, ToolLegend,
+            metadata_html, summary_tables, group_blocks, operator_card, overview_sheets, append_notes)
+        print_records=[]
+        warning_registry=WarningRegistry()
+        layout_registry=LayoutRegistry()
+        def add_warnings(record, messages):
+            entries=list(record.warnings)
+            for msg,confirmed in messages:
+                item=warning_registry.add(record.op.operation_id,msg,confirmed)
+                if item is not None and item not in entries:
+                    entries.append(item)
+            record.warnings=tuple(entries)
     mark("setup")
     for index, (operation, row) in enumerate(zip(operations, rows[:len(operations)], strict=True)):
         bid = operation.bend_id
@@ -1041,6 +1058,26 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                         panel=flange.panel if flange else None,
                         neighbour=flange.neighbour if flange else None,
                         variable=flange.variable if flange else None)
+        if revised:
+            record=PrintOperation(operation,tooling,stop_info,flat,folded_length,reverse,initial_angle,
+                                  options=options,axis=state.bends[bid].axis_xyz)
+            print_records.append(record)
+            if stop_info.note:
+                add_warnings(record,[(stop_info.note,False)])
+            evidence=hits_by_operation.get(operation.operation_id,())
+            if evidence:
+                confirmed=sum(not h.get("conditional") for h in evidence)
+                rejected_label=(" · "+tr("pdf_rejected")) if operation.operation_id in rejected else ""
+                record.hit_label=(tr("collision") if confirmed else tr("pdf_conditional"))+rejected_label
+                source=tr("collision_check")+rejected_label
+                if any(h.get("phase")=="APPROACH" and h.get("fraction")==0 for h in evidence):
+                    source+=" · "+tr("pdf_initial_overlap")
+                add_warnings(record,[(" · ".join((source,_counts(confirmed,len(evidence)),tr("pdf_evidence"))),bool(confirmed))])
+            if not cards:
+                from .pdf_bend_table import _clamp_note
+                add_warnings(record,[(_clamp_note(tooling),False)])
+                if not paired:
+                    add_warnings(record,[(tr("pdf_missing_tools"),False)])
         if not cards:
             continue
         placements = []
@@ -1171,12 +1208,15 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             try:
                 layout_data = collect_layout(tooling, dist(*state.bends[bid].axis_xyz),
                                              clamp_spans, ram_width, meshes)
-                image_width = 355 if dense else 960 if wide else 640
-                layout_resource = f"smbs-layout-{index}.png"
-                layout_view, image_height = layout_image(qt_core, gui, layout_data, image_width, compact=dense)
-                diagrams.append((layout_resource, layout_view))
-                tooling_layout = (layout_resource, image_width, image_height,
-                                  layout_notes(layout_data), layout_text(layout_data, include_ids=not card_options.includes("tool_details")))
+                if revised:
+                    record.group=layout_registry.add(operation.operation_id,layout_data)
+                else:
+                    image_width = 355 if dense else 960 if wide else 640
+                    layout_resource = f"smbs-layout-{index}.png"
+                    layout_view, image_height = layout_image(qt_core, gui, layout_data, image_width, compact=dense)
+                    diagrams.append((layout_resource, layout_view))
+                    tooling_layout = (layout_resource, image_width, image_height,
+                                      layout_notes(layout_data), layout_text(layout_data, include_ids=not card_options.includes("tool_details")))
                 if dense and stack and card_options.includes("tool_details") and tooling.length_override_mm is None:
                     identities = {tr(kind): stack.layout.name + " · " + " / ".join(dict.fromkeys(
                         p.tool for p in stack.layout.active(kind))) for kind in ("punch", "die")}
@@ -1185,12 +1225,41 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 # Never turn invalid machine positions into a plausible drawing.
                 card_warnings = [*card_warnings, tr("tool_layout") + " · " + tr("pdf_unavailable")]
                 debug_event("PDF_TOOL_LAYOUT_UNAVAILABLE", operation=operation.operation_id, reason=str(exc))
-        html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, card_options,
-                               conditional=mark_label(marks, tr, tooling) if marks else "", hits=operation_hits,
-                               rejected_tool=operation.operation_id in rejected,
-                               section_note=section_note, warnings=card_warnings, wide=wide,
-                               dimension_name=dimension_name, tooling_layout=tooling_layout, dense=dense)
-        pages.append((html, (x, y, width, height), 1000 if wide else 670))
+        if revised:
+            record.options=card_options
+            record.dimension_name=dimension_name
+            record.section_note=section_note
+            record.tool_details=tuple((label,value) for label,value in details
+                                      if not label.startswith(("F · ","S · ","L · ")))
+            messages=[(msg,False) for msg in card_warnings]
+            conditional=mark_label(marks,tr,tooling) if marks else ""
+            if conditional:
+                messages.append((conditional+" · "+tr("pdf_amber"),False))
+            add_warnings(record,messages)
+        else:
+            html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, card_options,
+                                   conditional=mark_label(marks, tr, tooling) if marks else "", hits=operation_hits,
+                                   rejected_tool=operation.operation_id in rejected,
+                                   section_note=section_note, warnings=card_warnings, wide=wide,
+                                   dimension_name=dimension_name, tooling_layout=tooling_layout, dense=dense)
+            pages.append((html, (x, y, width, height), 1000 if wide else 670))
+    if revised:
+        from .pdf_tooling_layout import layout_image
+        legend=ToolLegend(diagrams,options,qt_core,gui,_COLORS)
+        for record in print_records:
+            record.tool_codes=legend.for_operation(record)
+        common_clamps=layout_registry.common_clamps()
+        for group in layout_registry.groups:
+            resource=f"smbs-layout-{group.code}.png"
+            image,h=layout_image(qt_core,gui,group.data,330,compact=True)
+            diagrams.append((resource,image))
+            group.image=(resource,330,h)
+        if options.includes("cards"):
+            colors=bend_colors(operations)
+            for i,record in enumerate(print_records,1):
+                html=operator_card(i,len(print_records),record,colors,_bend_direction,warning_registry,
+                                   bool(record.group and len(record.group.operations)>1),common_clamps)
+                pages.append((html,None,available_width-12))
     mark("operation_cards")
     collision_pages = []
     if options.shows("collision"):
@@ -1223,14 +1292,42 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
 
     reference = []
     mark("collision_pages")
-    flat = _flat_html(session, operations, qt_core, gui, diagrams) if options.includes("flat_pattern") else ""
-    if options.includes("reference"):
+    flat = _flat_html(session, operations, qt_core, gui, diagrams, include_legend=not revised) if options.includes("flat_pattern") else ""
+    overview=[]
+    print_notes=[]
+    if revised:
+        drawing=Path(suggested_pdf_path(workspace)).stem
+        heading=metadata_html(session,drawing,len(operations))
+        heading+=f'<p class="muted">{escape(tr("pdf_print_see_summary"))}</p>'
+        overview.append(heading+flat)
+        overview.extend(summary_tables(print_records,options,_bend_direction,warning_registry))
+        library=list(legend.blocks())
+        if common_clamps:
+            codes=", ".join(g.code for g in layout_registry.groups)
+            clamp_line=f'<p><b>{escape(tr("pdf_print_common_clamps"))} ({escape(codes)}):</b> {escape(common_clamps)}</p>'
+            if library:
+                library[-1]+=clamp_line
+            else:
+                library.append(clamp_line)
+        overview.extend(library)
+        overview.extend(group_blocks(layout_registry.groups,common_clamps))
+        note=[]
+        if any(r.gauge.nominal and r.gauge.stop is not None for r in print_records):
+            note.append("* — "+tr("pdf_contact_unconfirmed"))
+        note.append("— — "+tr("pdf_print_missing_value"))
+        if include_flange:
+            note.append(tr("pdf_flange_note"))
+        note.append(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))
+        print_notes.append('<p class="muted">'+" · ".join(escape(n) for n in note)+'</p>')
+        print_notes.extend(warning_registry.blocks([r.op.operation_id for r in print_records]))
+        flat=""
+    elif options.includes("reference"):
         drawing = Path(suggested_pdf_path(workspace)).stem
         reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
                                     diagrams, options, qt_core, gui, _COLORS, _bend_direction,
                                      folded_lengths=folded_lengths, flat_lengths=flat_lengths))
 
-    if not reference and not pages:
+    if not revised and not reference and not pages:
         from .pdf_bend_table import gauge_only_tables
         gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else (),
                                               flat_lengths if include_flange else ()))
@@ -1246,6 +1343,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     reference=[html_for(html,options) for html in reference]
     gauge_pages=[html_for(html,options) for html in gauge_pages]
     flat=html_for(flat,options)
+    overview=[html_for(html,options) for html in overview]
+    print_notes=[html_for(html,options) for html in print_notes]
     mark("overview_and_resources")
     destination = Path(path).absolute()
     with TemporaryDirectory(dir=destination.parent) as tmp:
@@ -1256,7 +1355,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         writer.setTitle(tr("bend_instructions") + " · " + session.part_label)
         full = (0, 0, available_width, available_height)
         sheets = []
-        if reference:
+        if revised:
+            sheets.extend(overview_sheets(overview,available_width,available_height,document))
+        elif reference:
             cols = reference_columns(len(operations), options.landscape, options.text_scale)
             text_width = reference_width(cols, options.landscape)
             table = "".join(reference)
@@ -1292,10 +1393,13 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             sheets.append([(flat, full, 670)])
         sheets.extend([(html, full, 670)] for html in gauge_pages)
         if dense and pages:
-            page_note = '<p class="muted">' + escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))
-            if include_flange:
-                page_note += ' · ' + escape(tr("pdf_flange_note"))
-            page_note += '</p>'
+            if revised:
+                page_note='<p class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>'
+            else:
+                page_note = '<p class="muted">' + escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))
+                if include_flange:
+                    page_note += ' · ' + escape(tr("pdf_flange_note"))
+                page_note += '</p>'
             sheets.extend(_dense_card_layout(pages, available_width, available_height, document, positions_per_page, html_for(page_note,options)))
         else:
             sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
@@ -1303,6 +1407,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             sheets.extend(_collision_layout(collision_pages, available_width, available_height, document))
         else:
             sheets.extend([(html, full, 670)] for html in collision_pages)
+        if revised:
+            footer=html_for('<p class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>',options)
+            append_notes(sheets,print_notes,available_width,available_height,document,replace_footer=footer)
         painter = gui.QPainter(writer)
         if not painter.isActive():
             raise OSError(tr("could_not_save_the_pdf"))
