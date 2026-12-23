@@ -991,7 +991,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     include_flange = options.includes("folded_edge_length")
     if revised:
         from .pdf_operator_sheet import (PrintOperation, WarningRegistry, LayoutRegistry, ToolLegend,
-            metadata_html, summary_tables, group_blocks, operator_card, overview_sheets, append_notes)
+            metadata_html, summary_tables, operator_card, overview_sheets, append_notes)
         print_records=[]
         warning_registry=WarningRegistry()
         layout_registry=LayoutRegistry()
@@ -1231,6 +1231,13 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             record.section_note=section_note
             record.tool_details=tuple((label,value) for label,value in details
                                       if not label.startswith(("F · ","S · ","L · ")))
+            if record.group:
+                # The map already prints active segment coordinates and IDs.
+                # Add descriptive profile names only when they differ from those IDs.
+                record.tool_details=tuple((tr(kind),profile.name) for kind in ("punch","die")
+                    if card_options.includes("tool_details") and card_options.shows(kind)
+                    and (profile:=getattr(tooling,kind,None)) is not None
+                    and profile.name!=profile.tool_id)
             messages=[(msg,False) for msg in card_warnings]
             conditional=mark_label(marks,tr,tooling) if marks else ""
             if conditional:
@@ -1257,8 +1264,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if options.includes("cards"):
             colors=bend_colors(operations)
             for i,record in enumerate(print_records,1):
-                html=operator_card(i,len(print_records),record,colors,_bend_direction,warning_registry,
-                                   bool(record.group and len(record.group.operations)>1),common_clamps)
+                html=operator_card(i,len(print_records),record,colors,_bend_direction,warning_registry)
                 pages.append((html,None,available_width-12))
     mark("operation_cards")
     collision_pages = []
@@ -1310,7 +1316,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             else:
                 library.append(clamp_line)
         overview.extend(library)
-        overview.extend(group_blocks(layout_registry.groups,common_clamps))
         note=[]
         if any(r.gauge.nominal and r.gauge.stop is not None for r in print_records):
             note.append("* — "+tr("pdf_contact_unconfirmed"))

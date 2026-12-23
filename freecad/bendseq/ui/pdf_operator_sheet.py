@@ -269,27 +269,6 @@ def summary_tables(records, options, direction, warning_registry):
         yield f'<h2>{escape(tr("pdf_print_summary"))} · {escape(tr("unit_mm"))}</h2>'+_table(headers,rows,widths)
 
 
-def layout_block(group, *, common_clamps=False):
-    from .pdf_tooling_layout import layout_text,layout_notes
-    name,w,h=group.image
-    positions=layout_text(group.data,include_ids=True)
-    if common_clamps and group.data.clamps:
-        positions=positions[:-1]
-    return (f'<b>{escape(tr("tool_layout"))} {group.code}</b> · {escape(", ".join(group.operations))}<br>'
-            f'<span class="muted">{escape(layout_notes(group.data))}</span><br>'
-            f'<img width="{w}" height="{h}" src="{name}"><br>'
-            '<span class="muted">'+"<br>".join(escape(row) for row in positions)+'</span>')
-
-
-def group_blocks(groups, common_clamps):
-    repeated=[g for g in groups if len(g.operations)>1]
-    for i in range(0,len(repeated),2):
-        html=f'<h2>{escape(tr("pdf_print_shared_layouts"))}</h2><table width="100%" cellspacing="2" cellpadding="1"><tr>'
-        for g in repeated[i:i+2]:
-            html+=f'<td width="50%" valign="top">{layout_block(g,common_clamps=bool(common_clamps))}</td>'
-        yield html+"</tr></table>"
-
-
 def overview_sheets(blocks,width,height,document):
     """Measure whole sections and only shrink modestly; repeat table headers by strip."""
     tw=width-12
@@ -315,8 +294,9 @@ def overview_sheets(blocks,width,height,document):
         start=end
 
 
-def operator_card(number,total,record,colors,direction,registry,shared_layout,common_clamps):
-    """Information hierarchy: operation, setup numbers, then illustrations."""
+def operator_card(number,total,record,colors,direction,registry):
+    """A complete, independently readable operation; reuse images, not instructions."""
+    from .pdf_tooling_layout import layout_text, layout_notes
     r=record
     opt=r.options
     op=r.op
@@ -332,60 +312,57 @@ def operator_card(number,total,record,colors,direction,registry,shared_layout,co
         status_ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
         marks=f'<b style="color:{status_ink}">{escape(r.hit_label)}</b> '+marks
     group_label=f'{escape(tr("tool_layout"))} {r.group.code}' if r.group else ""
-    html=(f'<table width="100%" cellspacing="0" cellpadding="3" bgcolor="#eaf3ff"><tr>'
-          f'<td><b style="color:{ink};font-size:18px">■ {number:02d}/{total:02d} · {escape(op.operation_id)}</b></td>'
-          f'<td><b style="font-size:17px">{escape(angle)} {escape(direction(op.target_angle_deg))}</b></td>'
+    html=(f'<table width="100%" cellspacing="0" cellpadding="4" bgcolor="#eaf3ff"><tr>'
+          f'<td><b style="color:{ink};font-size:20px">■ {number:02d}/{total:02d} · {escape(op.operation_id)}</b></td>'
+          f'<td><b style="font-size:19px">{escape(angle)} {escape(direction(op.target_angle_deg))}</b></td>'
           f'<td align="right"><b>{group_label}</b> {marks}</td></tr></table>')
     s,z,x=gauge_values(r.gauge)
-    metrics=[(tr("part_rotation"),f"{180 if r.reverse else 0}°"),("S",s),("Z",z),("X",x)]
+    metrics=[("S",s),("Z",z),("X",x)]
     if opt.includes("folded_edge_length"):
         metrics.extend((("F",_value(r.flat)),("L",_value(r.folded))))
-    html+='<table width="100%" cellspacing="0" cellpadding="3" bgcolor="#f4f7fa"><tr>'
+    metrics.append((tr("part_rotation"),f"{180 if r.reverse else 0}°"))
+    html+='<table width="100%" cellspacing="0" cellpadding="4" bgcolor="#f4f7fa"><tr>'
     for label,value in metrics:
+        number_color = "color:#804500;" if value.endswith("*") else "color:#485e72;" if value=="—" else ""
         html+=(f'<td align="center"><span class="muted">{escape(label + ", " + tr("unit_mm") if label in ("S","Z","X","F","L") else label)}</span><br>'
-               f'<b style="font-size:16px;font-family:monospace">{_number(value)}</b></td>')
+               f'<b style="{number_color}font-size:19px;font-family:monospace">{escape(value)}</b></td>')
     html+='</tr></table>'
+    # Always print the measurement meanings locally; missing is never a zero.
+    captions=["S: "+tr("pdf_stop_distance")]
+    if opt.includes("folded_edge_length"):
+        captions.extend(("F: "+tr("flat_flange_mm"),"L: "+tr("pdf_outside")))
+    html+='<p class="muted">'+escape(" · ".join(captions))+'</p>'
+    if r.gauge.nominal and r.gauge.stop is not None:
+        html+=f'<p><b style="color:#804500">* {escape(tr("pdf_print_stop_unverified"))}</b></p>'
     if r.group:
-        a,b=r.group.data.bend_span
-        html+=f'<p><b>{r.group.code}</b> · X₀ = {r.group.data.station:+g} · {escape(tr("bend"))} {b-a:g} {escape(tr("unit_mm"))}: {b:+g} … {a:+g}'
-        if r.tool_codes:
-            html+=" · "+escape(" / ".join(r.tool_codes))
-        if r.group.data.virtual:
-            html+=" · "+escape(tr("virtual"))
-        elif r.group.data.nominal:
-            html+=" · "+escape(tr("pdf_nominal"))
-        html+='</p>'
+        # Draw this operation's real setup even if another operation uses exactly the
+        # same assembly. The resource is shared in the PDF, not the printed card.
+        data=r.group.data
+        name,w,h=r.group.image
+        rows=layout_text(data,include_ids=True)
+        html+=f'<p><b>{escape(rows[0])}</b> · {escape(layout_notes(data))}</p>'
+        html+='<table width="100%" cellpadding="2" cellspacing="0"><tr>'
+        html+=f'<td width="50%" valign="top"><img width="{w}" height="{h}" src="{name}"></td>'
+        html+='<td width="50%" valign="top"><span>'+"<br>".join(escape(row) for row in rows[1:])+'</span></td></tr></table>'
+        if r.tool_details:
+            html+='<p>'+" · ".join(f'<b>{escape(label)}:</b> {escape(value)}' for label,value in r.tool_details)+'</p>'
     elif r.tool_details:
         html+='<p>'+" · ".join(f'<b>{escape(label)}:</b> {escape(value)}' for label,value in r.tool_details)+'</p>'
-    # Headings and pictures are separate rows rather than a line break in a cell.
     pictures=[(tr("pdf_content_"+key),f"smbs-{number-1}-{key}.png") for key in ("before","after") if opt.includes(key)]
-    def pictures_html(width, *, dimensions=False):
-        if not pictures and not (dimensions and r.dimension_name):
-            return ""
-        nodes=[(label,name,width,width*9//20) for label,name in pictures]
-        if dimensions and r.dimension_name:
-            nodes.append(("S / L",r.dimension_name,width,round(width*82/290)))
-        res='<table width="100%" cellspacing="2" cellpadding="0"><tr>'
-        for title,_,_,_ in nodes:
-            res+=f'<td align="center" valign="bottom"><b>{escape(title)}</b></td>'
-        res+='</tr><tr>'
-        for _,name,w,h in nodes:
-            res+=f'<td align="center" valign="top"><img width="{w}" height="{h}" src="{name}"></td>'
-        return res+'</tr></table>'
-    if r.group and not shared_layout:
-        axial=layout_block(r.group,common_clamps=bool(common_clamps))
-        html+='<table width="100%" cellspacing="2" cellpadding="0"><tr><td width="50%" valign="top">'+axial+'</td>'
-        html+='<td width="50%" valign="top">'+pictures_html(166 if len(pictures)==2 else 332)
-        if r.dimension_name:
-            html+=f'<p align="center"><img width="332" height="94" src="{r.dimension_name}"></p>'
-        html+='</td></tr></table>'
-    else:
-        count=len(pictures)+bool(r.dimension_name)
-        html+=pictures_html(220 if count==3 else 325 if count==2 else 430,dimensions=True)
+    if pictures:
+        width=325 if len(pictures)==2 else 430
+        html+='<table width="100%" cellspacing="2" cellpadding="0"><tr>'
+        for title,_ in pictures:
+            html+=f'<td align="center" valign="bottom"><b>{escape(title)}</b></td>'
+        html+='</tr><tr>'
+        for _,name in pictures:
+            html+=f'<td align="center" valign="top"><img width="{width}" height="{width*9//20}" src="{name}"></td>'
+        html+='</tr></table>'
+    if r.dimension_name:
+        html+=f'<p align="center"><img width="430" height="122" src="{r.dimension_name}"></p>'
     if r.section_note:
         html+=f'<p class="muted">{escape(r.section_note)}</p>'
     return html
-
 
 def append_notes(sheets,blocks,width,height,document,*,replace_footer=None):
     """Use unused space after the last operation; otherwise add readable notes pages."""

@@ -164,12 +164,20 @@ class PdfToolingLayout(TestCase):
                                 subprocess.check_output(["pdfinfo",str(path)]).decode().splitlines()
                                 if line.startswith("Pages:"))
                 self.assertEqual(count(legacy),4)
-                self.assertEqual(count(outfile),3)
+                self.assertGreaterEqual(count(outfile),4)
                 if shutil.which("pdftotext"):
                     extracted=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
                     first=extracted.split("\f")[0]
-                    self.assertIn("B01, B03, B05",first)
-                    self.assertIn("B02, B04, B06",first)
+                    # Every operation carries its own actual layout, even when
+                    # the renderer caches the two identical image resources.
+                    import re
+                    cards=[card for page in extracted.split("\f")
+                           for card in re.split(r"\b\d{2}/06\s*· B\d{2}",page)[1:]]
+                    self.assertEqual(len(cards),6)
+                    for i,card in enumerate(cards):
+                        self.assertIn("X₀ = -50" if i%2==0 else "X₀ = +150",card)
+                        self.assertIn("SMBS_DEMO_P30",card)
+                        self.assertIn("SMBS_DEMO_V12",card)
                     self.assertIn("R01",first)
                     self.assertIn("R02",first)
                     self.assertEqual(extracted.count("Модель станины недоступна"),1)

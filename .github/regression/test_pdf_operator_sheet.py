@@ -49,7 +49,7 @@ class PrintSheet(TestCase):
         html=next(summary_tables([r],r.options,lambda _: "Up",warns))
         for value in ("89.56*","27.42","20.19","W01","-100.00, +100.00"):
             self.assertIn(value,html)
-        card=operator_card(1,1,r,{"B01":"#1261bd"},lambda _: "Up",warns,False,"")
+        card=operator_card(1,1,r,{"B01":"#1261bd"},lambda _: "Up",warns)
         self.assertIn("W01",card)
         self.assertNotIn("Unique warning",card)
         self.assertIn("89.56*",card)
@@ -72,3 +72,22 @@ class PrintSheet(TestCase):
         self.assertEqual(len(sheets),2)
         self.assertEqual(sheets[0][-1][0],footer)
         self.assertEqual(sheets[1][0][0],"long")
+
+    def test_repeated_layout_is_printed_in_every_card(self):
+        group=LayoutRegistry().add("B01",self.layout())
+        group.operations.append("B02")
+        group.image=("shared.png",330,100)
+        warnings=WarningRegistry()
+        options=PdfOptions()
+        for i,bid in enumerate(group.operations,1):
+            op=NS(bend_id=bid,operation_id=bid,target_angle_deg=90,kind="SINGLE")
+            r=PrintOperation(op,NS(),PdfGauge(),20,22,False,0,group=group,options=options)
+            html=operator_card(i,2,r,{bid:"#1261bd"},lambda _: "Up",warnings)
+            for value in (bid,"shared.png","X₀ = +60","P1","D1","150 mm","smbs-%d-before.png"%(i-1),"smbs-%d-after.png"%(i-1)):
+                self.assertIn(value,html)
+            self.assertNotIn("B01, B02",html)
+        options.content.update(before=False,after=False,tool_layout=False)
+        r.group=None
+        html=operator_card(2,2,r,{"B02":"#1261bd"},lambda _: "Up",warnings)
+        for value in ("shared.png","smbs-1-before.png","smbs-1-after.png"):
+            self.assertNotIn(value,html)
