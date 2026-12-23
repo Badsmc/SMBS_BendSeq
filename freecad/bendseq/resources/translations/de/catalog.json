@@ -618,6 +618,7 @@
   "operation_cost": "Betriebskosten ",
   "operation_identity_mismatch": "Unstimmigkeiten bei der Betriebskennung.",
   "operation_no": "Betriebsnummer.",
+  "pdf_operations_per_page_hint": "Maximum im kompakten Hochformat. Lange Anweisungen benötigen für gute Lesbarkeit weniger Vorgänge pro Seite.",
   "operations_per_page": "Operationen pro Seite",
   "operator_backgauge_feed_direction_pending": "Betreiber ← / Hinteranschlag → / Futterrichtung noch ausstehend",
   "operator_backgauge_no_part_loaded": "Betreiber ← / Hinteranschlag → / Kein Teil geladen",

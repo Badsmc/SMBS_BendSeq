@@ -618,6 +618,7 @@
   "operation_cost": "业务费用 ",
   "operation_identity_mismatch": "操作身份不匹配 。",
   "operation_no": "行动号。",
+  "pdf_operations_per_page_hint": "紧凑纵向排版中的最大数量。较长的操作说明会自动减少每页工序数，以保持可读性。",
   "operations_per_page": "每页业务",
   "operator_backgauge_feed_direction_pending": "运算符 QQ / 后挡料 + / 进料方向待定",
   "operator_backgauge_no_part_loaded": "运算符 QQ / 后挡料 − 未装入部件",

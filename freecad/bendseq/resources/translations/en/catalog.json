@@ -618,6 +618,7 @@
   "operation_cost": "Operation cost ",
   "operation_identity_mismatch": "Operation identity mismatch.",
   "operation_no": "Operation no.",
+  "pdf_operations_per_page_hint": "Maximum in compact portrait mode. Long instructions use fewer operations per page to remain readable.",
   "operations_per_page": "Operations per page",
   "operator_backgauge_feed_direction_pending": "Operator ← / Backgauge → / Feed direction pending",
   "operator_backgauge_no_part_loaded": "Operator ← / Backgauge → / No part loaded",

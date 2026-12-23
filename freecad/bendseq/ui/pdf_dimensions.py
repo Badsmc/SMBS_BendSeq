@@ -49,8 +49,10 @@ def flange_section(faces, placement, reference, length):
     return (lines, end, 0., height) if lines else None
 
 
-def dimension_image(core, gui, setup, folded, nominal):
+def dimension_image(core, gui, setup, folded, nominal, *, compact=False):
     """Draw extension lines, arrowheads and endpoints on two independent detail views."""
+    if compact:
+        return _compact_dimensions(core, gui, setup, folded, nominal)
     image = gui.QImage(1280, 288, gui.QImage.Format_RGB32)
     image.fill(gui.QColor("#ffffff"))
     painter = gui.QPainter(image)
@@ -105,6 +107,58 @@ def dimension_image(core, gui, setup, folded, nominal):
             if not i and nominal:
                 caption += " *"
             painter.drawText(core.QRectF(0, 112, 320, 28), core.Qt.AlignCenter, caption)
+            painter.restore()
+    finally:
+        painter.end()
+    return image
+
+
+def _compact_dimensions(core, gui, setup, folded, nominal):
+    """Two genuinely redrawn close-ups, with unscaled labels at final print size."""
+    image = gui.QImage(870,246,gui.QImage.Format_RGB32)
+    image.fill(gui.QColor("white"))
+    painter = gui.QPainter(image)
+    try:
+        painter.scale(3,3)
+        painter.setRenderHint(gui.QPainter.Antialiasing)
+        font=gui.QFont("sans-serif")
+        font.setPixelSize(12)
+        font.setBold(True)
+        painter.setFont(font)
+        for i, section in enumerate((setup,folded)):
+            painter.save()
+            painter.translate(i*145,0)
+            painter.fillRect(core.QRectF(1,0,143,82),gui.QColor("#F3F6FA"))
+            code = "L" if i else "S"
+            ink=gui.QColor("#006854" if i else "#844100" if nominal else "#105fb7")
+            if section:
+                lines,end,z0,z1=section
+                scale=min(97/max(end,.001),34/max(abs(z1-z0),.01))
+                origin=72.5-end*scale/2
+                def point(x,z):
+                    return core.QPointF(origin+x*scale,25-(z-(z0+z1)/2)*scale)
+                painter.setClipRect(4,4,137,48)
+                painter.setPen(gui.QPen(gui.QColor("#354b60"),1.35))
+                for a,b in lines:
+                    painter.drawLine(point(*a),point(*b))
+                painter.setClipping(False)
+                p,q=point(0,z0),point(end,z1)
+                painter.setPen(gui.QPen(ink,1,core.Qt.DashLine))
+                for r in (p,q):
+                    painter.drawLine(r,core.QPointF(r.x(),58))
+                if not i:
+                    painter.setPen(gui.QPen(ink,2,core.Qt.DashLine if nominal else core.Qt.SolidLine))
+                    painter.drawLine(core.QPointF(q.x(),q.y()-7),core.QPointF(q.x(),q.y()+7))
+                painter.setPen(gui.QPen(ink,1.3))
+                painter.drawLine(core.QPointF(p.x(),55),core.QPointF(q.x(),55))
+                for r,sign in ((p,1),(q,-1)):
+                    for dy in (-2.5,2.5):
+                        painter.drawLine(core.QPointF(r.x(),55),core.QPointF(r.x()+sign*min(5.,end*scale/3),55+dy))
+                caption=f"{code} {end:.2f} {tr('unit_mm')}" + (" *" if not i and nominal else "")
+            else:
+                caption=code+" —"
+            painter.setPen(ink)
+            painter.drawText(core.QRectF(0,62,145,20),core.Qt.AlignCenter,caption)
             painter.restore()
     finally:
         painter.end()

@@ -618,6 +618,7 @@
   "operation_cost": "Costo di funzionamento ",
   "operation_identity_mismatch": "L'identita' operativa mismatch.",
   "operation_no": "Operazione n.",
+  "pdf_operations_per_page_hint": "Massimo in modalità verticale compatta. Le istruzioni lunghe usano meno operazioni per pagina per rimanere leggibili.",
   "operations_per_page": "Operazioni per pagina",
   "operator_backgauge_feed_direction_pending": "Operatore ← / Registro posteriore → / Direzione di alimentazione in attesa",
   "operator_backgauge_no_part_loaded": "Operatore ← / Registro posteriore → / Nessuna parte caricata",

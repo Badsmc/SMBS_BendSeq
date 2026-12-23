@@ -160,14 +160,16 @@ def layout_text(layout, *, include_ids=True):
             if p.stock_mm is not None and abs(p.stock_mm-p.length)>1e-6:
                 size += f" ({tr('virtual')} / {_mm(p.stock_mm)})"
             value=f"{size} @ {_mm(p.centre,True)}"
-            if p.reverse:
-                value+=" ↻180°"
+            if kind=="punch":
+                value+=f" · {180 if p.reverse else 0}°"
             if p.cut_side:
                 # Cutout sides are defined in machine X, which is reflected
                 # in the operator view. Explicit signs avoid a left/right ambiguity.
                 value+=f" · X{'−' if p.cut_side=='left' else '+'} {_mm(p.cut_mm)}"
             if p.other_cut_mm:
                 value+=f" · X+ {_mm(p.other_cut_mm)}"
+            if len({part.tool for part in parts}) > 1:
+                value=p.tool + " · " + value
             tokens.append(value)
         ids=" · "+" / ".join(dict.fromkeys(p.tool for p in parts)) if include_ids else ""
         rows.append(f"{tr(kind)}{ids}: "+" | ".join(tokens))
@@ -208,22 +210,24 @@ def _ranges(data):
     return ((tr("pdf_layout_overview"),wide),)
 
 
-def layout_image(core,gui,data,width=640):
+def layout_image(core,gui,data,width=640,*,compact=False):
     """Render a compact, print-colour overview and enlarged setup, without extra CAD work."""
-    height=142
+    height=100 if compact else 142
     image=gui.QImage(width*2,height*2,gui.QImage.Format_ARGB32)
     image.fill(gui.QColor("#FFFFFF"))
     painter=gui.QPainter(image)
     painter.scale(2,2)
     painter.setRenderHint(gui.QPainter.Antialiasing,True)
     base=gui.QFont("sans-serif")
-    base.setPixelSize(13)
+    base.setPixelSize(11 if compact else 13)
     painter.setFont(base)
     ink=gui.QColor("#1F3448")
     colors={"clamp":"#A6B4C4","punch":"#F5BB69","die":"#83CEC2"}
     edge={"clamp":"#627387","punch":"#A25C0B","die":"#18766A"}
-    label_width=104
-    yrows={"clamp":(27,16),"punch":(47,20),"die":(88,20)}
+    label_width=72 if compact else 104
+    def sy(v):
+        return v*height/142
+    yrows={"clamp":(sy(27),sy(16)),"punch":(sy(47),sy(20)),"die":(sy(88),sy(20))}
     labels=(("clamp",tr("clamps"),32),("punch",tr("punch"),54),
             ("axis",tr("bend"),75),("die",tr("die"),95))
     panels=_ranges(data)
@@ -233,7 +237,7 @@ def layout_image(core,gui,data,width=640):
         # Shared row labels preserve a single coordinate frame in both views.
         for _,label,y in labels:
             painter.setPen(ink)
-            painter.drawText(core.QRectF(1,y-6,label_width-6,16),core.Qt.AlignVCenter,
+            painter.drawText(core.QRectF(1,sy(y)-6,label_width-6,16),core.Qt.AlignVCenter,
                              painter.fontMetrics().elidedText(label,core.Qt.ElideRight,label_width-6))
         for index,(title,(lo,hi)) in enumerate(panels):
             x0=label_width+index*(plot_width+gutter)
@@ -242,7 +246,7 @@ def layout_image(core,gui,data,width=640):
             painter.setBrush(gui.QBrush(gui.QColor("#F6F8FB")))
             painter.drawRoundedRect(rect,5,5)
             painter.setPen(ink)
-            painter.drawText(core.QRectF(x0+5,4,plot_width-10,18),core.Qt.AlignCenter,title)
+            painter.drawText(core.QRectF(x0+5,2,plot_width-10,16),core.Qt.AlignCenter,title)
             left,right=x0+7,x0+plot_width-7
             scale=(right-left)/max(1e-6,hi-lo)
             # Invert the horizontal dimension exactly like the Stations view.
@@ -288,17 +292,17 @@ def layout_image(core,gui,data,width=640):
             a,b=max(a,lo),min(b,hi)
             if b>a:
                 painter.setPen(gui.QPen(gui.QColor("#156CC1"),2.5))
-                painter.drawLine(core.QPointF(px(b),76),core.QPointF(px(a),76))
+                painter.drawLine(core.QPointF(px(b),sy(76)),core.QPointF(px(a),sy(76)))
                 for x in (a,b):
-                    painter.drawLine(core.QPointF(px(x),72),core.QPointF(px(x),80))
+                    painter.drawLine(core.QPointF(px(x),sy(72)),core.QPointF(px(x),sy(80)))
             # Machine zero and selected bend center are separate references.
             for x,color in ((0.,"#738394"),(data.station,"#156CC1")):
                 if lo <= x <= hi:
                     pen=gui.QPen(gui.QColor(color),1,core.Qt.DashLine)
                     painter.setPen(pen)
-                    painter.drawLine(core.QPointF(px(x),22),core.QPointF(px(x),110))
+                    painter.drawLine(core.QPointF(px(x),sy(22)),core.QPointF(px(x),sy(110)))
             painter.setPen(gui.QPen(gui.QColor("#75899D"),1))
-            painter.drawLine(core.QPointF(left,116),core.QPointF(right,116))
+            painter.drawLine(core.QPointF(left,sy(116)),core.QPointF(right,sy(116)))
             marks=[hi,lo]
             if lo < data.station < hi:
                 marks.append(data.station)
@@ -311,9 +315,9 @@ def layout_image(core,gui,data,width=640):
                 pos=max(x0+3,min(px(x)-w/2,x0+plot_width-w-3))
                 if any(pos < end+3 and pos+w > start-3 for start,end in used):
                     continue
-                painter.drawLine(core.QPointF(px(x),113),core.QPointF(px(x),120))
+                painter.drawLine(core.QPointF(px(x),sy(113)),core.QPointF(px(x),sy(120)))
                 painter.setPen(ink)
-                painter.drawText(core.QRectF(pos,121,w,16),core.Qt.AlignCenter,label)
+                painter.drawText(core.QRectF(pos,sy(121),w,14 if compact else 16),core.Qt.AlignCenter,label)
                 used.append((pos,pos+w))
     finally:
         painter.end()

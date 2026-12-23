@@ -618,6 +618,7 @@
   "operation_cost": "가동 비용 ",
   "operation_identity_mismatch": "가동 정체성 mismatch.",
   "operation_no": "가동 아니.",
+  "pdf_operations_per_page_hint": "세로 방향의 조밀한 레이아웃에서 최대 개수입니다. 긴 지침은 읽기 쉽도록 페이지당 공정 수를 줄입니다.",
   "operations_per_page": "페이지 당 작업",
   "operator_backgauge_feed_direction_pending": "운영자 ← / 백게이지 → / 급식 방향 보류",
   "operator_backgauge_no_part_loaded": "운영자 ← / 백게이지 → / 부품로드 없음",

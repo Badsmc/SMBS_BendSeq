@@ -618,6 +618,7 @@
   "operation_cost": "運用コスト ",
   "operation_identity_mismatch": "操作IDの不一致。",
   "operation_no": "操作いいえ。",
+  "pdf_operations_per_page_hint": "コンパクトな縦向きレイアウトでの最大数です。長い指示は読みやすさを保つため、ページ当たりの工程数を減らします。",
   "operations_per_page": "ページごとの操作",
   "operator_backgauge_feed_direction_pending": "オペレータ ← / バックゲージ → / 送り方向の保留",
   "operator_backgauge_no_part_loaded": "オペレータ ← / バックゲージ → / 一部負荷なし",

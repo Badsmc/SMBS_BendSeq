@@ -618,6 +618,7 @@
   "operation_cost": "Вес операции ",
   "operation_identity_mismatch": "Нарушена идентификация операции.",
   "operation_no": "№ операции",
+  "pdf_operations_per_page_hint": "Максимум в компактной книжной вёрстке. Длинные карты автоматически занимают больше места, чтобы сохранить читаемость.",
   "operations_per_page": "Количество операций на странице",
   "operator_backgauge_feed_direction_pending": "Оператор ← | Упор → | Подача: пока не определена",
   "operator_backgauge_no_part_loaded": "Оператор ← | Упор → | Деталь не загружена",

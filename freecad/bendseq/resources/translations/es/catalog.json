@@ -618,6 +618,7 @@
   "operation_cost": "Gastos de funcionamiento ",
   "operation_identity_mismatch": "Operación desajuste de identidad.",
   "operation_no": "Operación No.",
+  "pdf_operations_per_page_hint": "Máximo en modo vertical compacto. Las instrucciones largas usan menos operaciones por página para conservar la legibilidad.",
   "operations_per_page": "Operaciones por página",
   "operator_backgauge_feed_direction_pending": "Operador ← Tope trasero → / Dirección de alimentación pendiente",
   "operator_backgauge_no_part_loaded": "Operador ← Tope trasero → / Ninguna parte cargada",

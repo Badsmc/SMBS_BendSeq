@@ -618,6 +618,7 @@
   "operation_cost": "Exploitatiekosten ",
   "operation_identity_mismatch": "Operatie-identiteit klopt niet.",
   "operation_no": "Operatie nr.",
+  "pdf_operations_per_page_hint": "Maximum in compacte staande indeling. Lange instructies gebruiken minder bewerkingen per pagina voor de leesbaarheid.",
   "operations_per_page": "Verrichtingen per pagina",
   "operator_backgauge_feed_direction_pending": "Exploitant ← / Achteraanslag → / Voerrichting in afwachting",
   "operator_backgauge_no_part_loaded": "Exploitant ← / Achteraanslag → / Geen deel geladen",

@@ -618,6 +618,7 @@
   "operation_cost": "Custo de exploração ",
   "operation_identity_mismatch": "Desvio de identidade da operação.",
   "operation_no": "Operação no.",
+  "pdf_operations_per_page_hint": "Máximo no modo vertical compacto. As instruções longas usam menos operações por página para manter a legibilidade.",
   "operations_per_page": "Operações por página",
   "operator_backgauge_feed_direction_pending": "Operador ← / Batente traseiro → / Direção de alimentação pendente",
   "operator_backgauge_no_part_loaded": "Operador ← / Batente traseiro → / Nenhuma parte carregada",

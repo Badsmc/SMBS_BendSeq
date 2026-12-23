@@ -618,6 +618,7 @@
   "operation_cost": "Coût de fonctionnement ",
   "operation_identity_mismatch": "Erreur d'identité de l'opération.",
   "operation_no": "Opération no.",
+  "pdf_operations_per_page_hint": "Maximum en mode portrait compact. Les instructions longues utilisent moins d’opérations par page pour rester lisibles.",
   "operations_per_page": "Opérations par page",
   "operator_backgauge_feed_direction_pending": "Opérateur ← / Butée arrière → / Direction d'alimentation en attente",
   "operator_backgauge_no_part_loaded": "Opérateur ← / Butée arrière → / Aucune pièce chargée",

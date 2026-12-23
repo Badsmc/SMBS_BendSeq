@@ -97,11 +97,12 @@ def _extent(faces, axis):
 
 
 def _diagram(core, gui, faces, extent, part_extent, axis, *, sheet_faces, active_bend, options, section=None):
-    image = gui.QImage(600, 270, gui.QImage.Format_RGB32)
+    image = gui.QImage(1200, 540, gui.QImage.Format_RGB32)
     image.fill(gui.QColor("#f3f6fa"))
     painter = gui.QPainter(image)
     try:
         painter.setRenderHint(gui.QPainter.Antialiasing)
+        painter.scale(2, 2)
         section_inset = options.includes("part_inset") and options.right_view == "section"
         inset = options.includes("part_inset") and options.shows("part") and bool(sheet_faces)
         ordered = sorted(flat_surfaces(visible_faces(faces, options)),
@@ -403,23 +404,132 @@ def _flat_html(session, operations, core, gui, diagrams):
 
 
 _PDF_STYLE = """
-body, td, th { font-family: sans-serif; font-size: 14px; color: #192633; }
-h1 { font-size: 25px; margin: 0 0 10px 0; }
-h2 { font-size: 17px; margin: 10px 0 4px 0; color: #155da5; }
-p { margin: 4px 0; }
-.muted { color: #485e72; font-size: 13px; }
+body, td, th { font-family: sans-serif; font-size: 13px; color: #192633; }
+h1 { font-size: 25px; margin: 0 0 7px 0; }
+h2 { font-size: 17px; margin: 6px 0 2px 0; color: #155da5; }
+p { margin: 2px 0; }
+.muted { color: #485e72; font-size: 12px; }
 th { background-color: #e5eef9; color: #174e82; }
 """
 
 
 def _notice(message, *, confirmed=False):
     bg, ink = ("#ffebe8", "#a12419") if confirmed else ("#fff2d6", "#804500")
-    return (f'<table width="100%" cellspacing="0" cellpadding="6" bgcolor="{bg}">'
+    return (f'<table width="100%" cellspacing="0" cellpadding="2" bgcolor="{bg}">'
             f'<tr><td style="color:{ink}"><b>{escape(message)}</b></td></tr></table>')
 
 
+def _dense_operation_html(index, total, operation, initial_angle, reverse, details, options,
+                          *, notices, dimension_name, tooling_layout, section_note):
+    """Fixed-width print strip: data, axial tooling map, and three parallel views."""
+    target = operation.target_angle_deg
+    header = (f'<table width="100%" cellspacing="0" cellpadding="3" bgcolor="#EAF3FF"><tr>'
+              f'<td style="font-size:17px;color:#105fb7"><b>{index+1:02d}/{total:02d} · {escape(operation.operation_id)}</b></td>'
+              f'<td>{escape(_stage_name(operation))}</td>'
+              f'<td style="font-size:16px"><b>{initial_angle:+.2f}° → {target:+.2f}°</b></td>'
+              f'<td><b>{escape(_bend_direction(target))}</b></td>'
+              f'<td>{escape(tr("part_rotation"))}: <b>{180 if reverse else 0}°</b></td></tr></table>')
+    html = header
+    metrics = [(label, value) for label,value in details if label.startswith(("F · ", "S · ", "L · "))]
+    tools = [(label,value) for label,value in details if (label,value) not in metrics]
+    if metrics:
+        short = [(label,value) for label,value in metrics if not label.startswith("S · ")]
+        stop = [(label,value) for label,value in metrics if label.startswith("S · ")]
+        if short:
+            html += '<p bgcolor="#F4F7FA">' + ' &nbsp; · &nbsp; '.join(
+                f'<span class="muted">{escape(label)}</span>: <b style="font-size:15px">{escape(value)}</b>'
+                for label,value in short) + '</p>'
+        for label,value in stop:
+            html += f'<p><span class="muted">{escape(label)}</span>: <b style="font-size:14px">{escape(value)}</b></p>'
+    if tools:
+        html += '<p>' + ' &nbsp; | &nbsp; '.join(f'<b>{escape(label)}:</b> {escape(value)}' for label,value in tools) + '</p>'
+    html += notices
+    axial = ""
+    if options.includes("tool_layout") and tooling_layout is not None:
+        name, width, height, note, positions = tooling_layout
+        axial = (f'<b>{escape(tr("tool_layout"))}</b> · <span class="muted">{escape(note)}</span><br>'
+                 f'<img width="{width}" height="{height}" src="{name}"><br>'
+                 '<span class="muted">' + '<br>'.join(escape(row) for row in positions) + '</span>')
+    pictures = [(tr(title), f"smbs-{index}-{key}.png")
+                for key,title in (("before","pdf_content_before"),("after","pdf_content_after"))
+                if options.includes(key)]
+    if axial and (pictures or dimension_name):
+        html += '<table width="100%" cellspacing="2" cellpadding="0"><tr><td width="55%" valign="top">' + axial + '</td>'
+        html += '<td width="45%" valign="middle" align="center">'
+        if pictures:
+            w = 145 if len(pictures)==2 else 290
+            html += '<table cellspacing="1" cellpadding="0"><tr>'
+            for title,name in pictures:
+                html += (f'<td align="center"><b>{escape(title)}</b><br>'
+                         f'<img width="{w}" height="{w*9//20}" src="{name}"></td>')
+            html += '</tr></table>'
+        if dimension_name:
+            html += f'<img width="290" height="82" src="{dimension_name}">'
+        html += '</td></tr></table>'
+    else:
+        html += axial
+        if pictures or dimension_name:
+            html += '<table width="100%" cellspacing="2" cellpadding="0"><tr>'
+            for title,name in pictures:
+                html += (f'<td align="center"><b>{escape(title)}</b><br>'
+                         f'<img width="220" height="99" src="{name}"></td>')
+            if dimension_name:
+                html += f'<td align="center"><img width="220" height="62" src="{dimension_name}"></td>'
+            html += '</tr></table>'
+    if section_note:
+        html += f'<p class="muted">{escape(section_note)}</p>'
+    return html
+
+
+def _dense_card_layout(cards, width, height, document, maximum, note):
+    """Use measured translated content, not a fixed count or arbitrary tiny font.
+    Keep each operation whole. A complex card may reduce the count on that page.
+    """
+    text_width = width - 12
+    def measure(html):
+        document.setTextWidth(text_width)
+        document.setHtml("<html><body>" + html + "</body></html>")
+        return max(1., document.size().height())
+    footer_height = measure(note) + 10 if note else 0
+    sizes = [measure(html) for html, _, _ in cards]
+    start = 0
+    while start < len(cards):
+        count = min(maximum, len(cards)-start)
+        # 0.86 is the lowest accepted common scale for a multi-card page:
+        # 13px body ~= 8.4pt in the printed A4, with larger critical values.
+        while count > 1 and sum(sizes[start:start+count])*.86 + count*10 + footer_height > height:
+            count -= 1
+        heights = sizes[start:start+count]
+        scale = min(1., (height-footer_height-count*10)/sum(heights))
+        y, sheet = 0., []
+        for (html, _, _), h in zip(cards[start:start+count], heights):
+            slot_h = h*scale + 10
+            sheet.append((html,(0.,y,width,slot_h),text_width))
+            y += slot_h
+        if note:
+            sheet.append((note,(0.,height-footer_height,width,footer_height),text_width))
+        yield sheet
+        start += count
+
+
 def _operation_html(index, total, operation, initial_angle, reverse, details, options,
-                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False, dimension_name=None, tooling_layout=None):
+                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False, dimension_name=None, tooling_layout=None, dense=False):
+    notices = ""
+    if conditional:
+        notices += _notice(conditional + " · " + tr("pdf_amber"))
+    if hits:
+        count = sum(not hit.get("conditional") for hit in hits)
+        source = tr("collision_check") + (" · " + tr("pdf_rejected") if rejected_tool else "")
+        if any(h.get("phase") == "APPROACH" and h.get("fraction") == 0 for h in hits):
+            source += " · " + tr("pdf_initial_overlap")
+        notices += _notice(" · ".join((source, _counts(count, len(hits)), tr("pdf_evidence"))),
+                        confirmed=bool(count))
+    if warnings:
+        notices += _notice(" ".join(warnings))
+    if dense:
+        return _dense_operation_html(index,total,operation,initial_angle,reverse,details,options,
+                                     notices=notices,dimension_name=dimension_name,
+                                     tooling_layout=tooling_layout,section_note=section_note)
     target = operation.target_angle_deg
     compact = options.positions_per_page == 2 and wide
     if compact:
@@ -465,18 +575,6 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
             html += '</table>'
         if dimension_name:
             html += f'<p align="center"><img width="640" height="144" src="{dimension_name}"></p>'
-    notices = ""
-    if conditional:
-        notices += _notice(conditional + " · " + tr("pdf_amber"))
-    if hits:
-        count = sum(not hit.get("conditional") for hit in hits)
-        source = tr("collision_check") + (" · " + tr("pdf_rejected") if rejected_tool else "")
-        if any(h.get("phase") == "APPROACH" and h.get("fraction") == 0 for h in hits):
-            source += " · " + tr("pdf_initial_overlap")
-        notices += _notice(" · ".join((source, _counts(count, len(hits)), tr("pdf_evidence"))),
-                        confirmed=bool(count))
-    if warnings:
-        notices += _notice(" ".join(warnings))
     if compact and dimension_name:
         html += (f'<table width="100%" cellspacing="2"><tr><td width="66%">'
                  f'<img width="640" height="144" src="{dimension_name}"></td>'
@@ -770,6 +868,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if not options.has_content():
         raise ValueError(tr("pdf_select_section"))
     positions_per_page,large_first = options.positions_per_page,options.large_first
+    dense = positions_per_page >= 3 and not options.landscape and not large_first
     if isinstance(positions_per_page, bool) or not isinstance(positions_per_page, int) or not 1 <= positions_per_page <= 10:
         raise ValueError("positions_per_page must be an integer from 1 to 10")
     session = workspace.session
@@ -868,7 +967,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     native_by_length = OrderedDict()
     layout = gui.QPageLayout(
         gui.QPageSize(gui.QPageSize.A4), gui.QPageLayout.Landscape if options.landscape else gui.QPageLayout.Portrait,
-        qt_core.QMarginsF(12, 12, 12, 12), gui.QPageLayout.Millimeter)
+        qt_core.QMarginsF(*((9, 9, 9, 9) if dense else (12, 12, 12, 12))), gui.QPageLayout.Millimeter)
     available = layout.paintRectPixels(96)
     available_width, available_height = available.width(), available.height() - 66
     pages = []
@@ -957,7 +1056,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             if setup_view or folded_view:
                 dimension_name = f"smbs-dim-{index}.png"
                 diagrams.append((dimension_name, dimension_image(
-                    qt_core, gui, setup_view, folded_view, stop_info.nominal)))
+                    qt_core, gui, setup_view, folded_view, stop_info.nominal, compact=dense)))
         stations, stop = stop_info.stations, stop_info.stop
         axis = ((0, station-length/2, 0), (0, station+length/2, 0))
         length = tooling.length_override_mm or length
@@ -1068,12 +1167,16 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             try:
                 layout_data = collect_layout(tooling, dist(*state.bends[bid].axis_xyz),
                                              clamp_spans, ram_width, meshes)
-                image_width = 960 if wide else 640
+                image_width = 355 if dense else 960 if wide else 640
                 layout_resource = f"smbs-layout-{index}.png"
-                layout_view, image_height = layout_image(qt_core, gui, layout_data, image_width)
+                layout_view, image_height = layout_image(qt_core, gui, layout_data, image_width, compact=dense)
                 diagrams.append((layout_resource, layout_view))
                 tooling_layout = (layout_resource, image_width, image_height,
                                   layout_notes(layout_data), layout_text(layout_data, include_ids=not card_options.includes("tool_details")))
+                if dense and stack and card_options.includes("tool_details") and tooling.length_override_mm is None:
+                    identities = {tr(kind): stack.layout.name + " · " + " / ".join(dict.fromkeys(
+                        p.tool for p in stack.layout.active(kind))) for kind in ("punch", "die")}
+                    details = [(label, identities.get(label, value)) for label,value in details]
             except (ValueError, TypeError, AttributeError, ArithmeticError, RuntimeError) as exc:
                 # Never turn invalid machine positions into a plausible drawing.
                 card_warnings = [*card_warnings, tr("tool_layout") + " · " + tr("pdf_unavailable")]
@@ -1082,7 +1185,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                conditional=mark_label(marks, tr, tooling) if marks else "", hits=operation_hits,
                                rejected_tool=operation.operation_id in rejected,
                                section_note=section_note, warnings=card_warnings, wide=wide,
-                               dimension_name=dimension_name, tooling_layout=tooling_layout)
+                               dimension_name=dimension_name, tooling_layout=tooling_layout, dense=dense)
         pages.append((html, (x, y, width, height), 1000 if wide else 670))
     mark("operation_cards")
     collision_pages = []
@@ -1108,7 +1211,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             except _CAD_ERRORS as exc:
                 collision_pages.append(f'<h1>{tr("pdf_evidence")} · {escape(str(hit.get("operation","")))}</h1>'
                                        f'<p>{tr("pdf_unavailable")}: {escape(tr_message(exc))}</p>')
-        if not collision_pages and pages and positions_per_page == 2:
+        if not collision_pages and pages and (positions_per_page == 2 or dense):
             html, slot, tw = pages[-1]
             pages[-1] = (html + _notice(tr("pdf_no_findings")), slot, tw)
         elif not collision_pages:
@@ -1162,8 +1265,15 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         elif flat:
             sheets.append([(flat, full, 670)])
         sheets.extend([(html, full, 670)] for html in gauge_pages)
-        sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
-        if positions_per_page == 2 and not options.landscape and options.group_collisions:
+        if dense and pages:
+            page_note = '<p class="muted">' + escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))
+            if include_flange:
+                page_note += ' · ' + escape(tr("pdf_flange_note"))
+            page_note += '</p>'
+            sheets.extend(_dense_card_layout(pages, available_width, available_height, document, positions_per_page, page_note))
+        else:
+            sheets.extend(pages[i:i+positions_per_page] for i in range(0, len(pages), positions_per_page))
+        if (positions_per_page == 2 or dense) and not options.landscape and options.group_collisions:
             sheets.extend(_collision_layout(collision_pages, available_width, available_height, document))
         else:
             sheets.extend([(html, full, 670)] for html in collision_pages)

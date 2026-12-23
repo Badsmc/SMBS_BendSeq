@@ -129,9 +129,9 @@ class PdfToolingLayout(TestCase):
             lib=ToolLibrary25D(root)
             profiles,counts=stock(lib)
             cfg=ClampConfig.from_defaults(tuple(range(-900,901,200)))
-            corners=[(0,0),(90,0),(90,205),(0,205),(0,0)]
-            lines=list(zip(corners,corners[1:]))+[((x,0),(x,205)) for x in (20,50)]
-            session=build_session("Layout probe",lines,{4:90.,5:-65.},1.5,1.5,.4)
+            corners=[(0,0),(210,0),(210,205),(0,205),(0,0)]
+            lines=list(zip(corners,corners[1:]))+[((x,0),(x,205)) for x in (20,50,80,110,140,170)]
+            session=build_session("Layout probe",lines,{i: (90. if i%2==0 else -65.) for i in range(4,10)},1.5,1.5,.4)
             setups={}
             panel=NS(session=session,tool_library=lib,tooling_setup=ToolingSetup2D(),
                      backgauge_model=None,cycle_config=CycleConfig(),_project_clamp_config=cfg,
@@ -139,7 +139,7 @@ class PdfToolingLayout(TestCase):
                      _effective_operation_orientation_map=dict,_bound_smbs_document=lambda:None,
                      _rear_frame_for_preview=lambda i:None,_backgauge_preview_position=lambda i:None,
                      _operation_tools=lambda:setups)
-            for op,x in zip(session.controller.operation_steps,(-50.,150.)):
+            for op,x in zip(session.controller.operation_steps,(-50.,150.,-50.,150.,-50.,150.)):
                 pieces=tuple(replace(p,x=x-50 if p.side=="left" else x+50 if p.side=="right" else x)
                              for p in counts)
                 layout=Station(op.operation_id,x,cfg.centres_mm,pieces)
@@ -149,10 +149,22 @@ class PdfToolingLayout(TestCase):
             outfile=Path(root)/"layout.pdf"
             rows=bend_rows(panel)
             with patch("freecad.bendseq.ui.pdf_tooling_layout.layout_image",wraps=layout_image) as render:
-                export_bend_instructions_pdf(panel,str(outfile),C,G,rows)
-                self.assertEqual([call.args[2].station for call in render.call_args_list],[-50.,150.])
+                export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=PdfOptions())
+                self.assertEqual([call.args[2].station for call in render.call_args_list],[-50.,150.,-50.,150.,-50.,150.])
                 self.assertTrue(all(call.args[2].segments for call in render.call_args_list))
             self.assertTrue(outfile.read_bytes().startswith(b"%PDF"))
+            if shutil.which("pdfinfo"):
+                legacy=Path(root)/"paired.pdf"
+                with patch("freecad.bendseq.ui.localization.interface_language",return_value="ru"):
+                    export_bend_instructions_pdf(panel,str(legacy),C,G,rows,
+                                                 options=PdfOptions(positions_per_page=2))
+                    export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=PdfOptions())
+                def count(path):
+                    return next(int(line.split(":")[1]) for line in
+                                subprocess.check_output(["pdfinfo",str(path)]).decode().splitlines()
+                                if line.startswith("Pages:"))
+                self.assertEqual(count(legacy),4)
+                self.assertEqual(count(outfile),3)
             self.assertFalse(any(session.fold_state.angles.values()))
             if shutil.which("pdftotext"):
                 text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()

@@ -618,6 +618,7 @@
   "operation_cost": "Koszty operacyjne ",
   "operation_identity_mismatch": "Niedopasowanie tożsamości operacji.",
   "operation_no": "Operacja nr.",
+  "pdf_operations_per_page_hint": "Maksimum w kompaktowym układzie pionowym. Długie instrukcje zajmują mniej operacji na stronie, aby zachować czytelność.",
   "operations_per_page": "Operacje na stronę",
   "operator_backgauge_feed_direction_pending": "Operator ← / Zderzak tylny → / Kierunek podawania oczekujący",
   "operator_backgauge_no_part_loaded": "Operator ← / Zderzak tylny → / Brak części załadowanych",
