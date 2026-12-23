@@ -13,8 +13,8 @@ class DensePrint(TestCase):
         def read(version, count, **kw):
             values={f"pdf/options_v{version}":dumps(asdict(PdfOptions(positions_per_page=count, **kw)))}
             return pdf_options(NS(value=lambda key,default,**_:values.get(key,default))).positions_per_page
-        self.assertEqual(PdfOptions().positions_per_page,3)
-        self.assertEqual(read(4,2),3)
+        self.assertEqual(PdfOptions().positions_per_page,2)
+        self.assertEqual(read(4,2),2)
         self.assertEqual(read(4,2,landscape=True),2)
         self.assertEqual(read(4,1),1)
         self.assertEqual(read(5,2),2)

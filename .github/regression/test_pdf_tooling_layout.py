@@ -223,3 +223,29 @@ class PdfToolingLayout(TestCase):
             with patch("freecad.bendseq.ui.pdf_tooling_layout.layout_image") as render:
                 export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=options)
                 render.assert_not_called()
+            table_only=PdfOptions()
+            table_only.content.update(cards=False,flat_pattern=False)
+            with patch("freecad.bendseq.ui.bend_instructions_pdf._diagram") as render:
+                export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=table_only)
+                render.assert_not_called()
+            if shutil.which("pdftotext"):
+                out=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                self.assertIn("190.00*",out)
+                self.assertIn("835",out)
+                self.assertNotIn("01/06",out)
+            cards_only=PdfOptions(positions_per_page=2)
+            cards_only.content.update(reference=False,flat_pattern=False)
+            export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=cards_only)
+            if shutil.which("pdftotext"):
+                out=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                self.assertIn("01/06",out)
+                self.assertIn("06/06",out)
+                self.assertNotIn("Operation summary",out)
+                self.assertIn("[W01]",out)
+            for preset in (PdfOptions(landscape=True,positions_per_page=2),
+                           PdfOptions(positions_per_page=1)):
+                export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=preset)
+                if shutil.which("pdftotext"):
+                    out=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                    self.assertIn("01/06",out)
+                    self.assertIn("06/06",out)

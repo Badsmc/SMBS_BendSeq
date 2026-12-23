@@ -87,6 +87,7 @@ class PrintOperation:
     group: LayoutGroup | None = None
     warnings: tuple = ()
     tool_codes: tuple = ()
+    tool_cells: dict = field(default_factory=dict)
     tool_details: tuple = ()
     dimension_name: str | None = None
     section_note: str = ""
@@ -116,7 +117,7 @@ def _number(value, *, bold=False):
 def _table(headers, rows, widths):
     html='<table width="100%" cellspacing="0" cellpadding="3"><tr>'
     for title,w in zip(headers,widths):
-        html+=f'<th width="{w}%" align="center">{title}</th>'
+        html+=f'<th width="{w}%" align="center" style="font-size:11px">{title}</th>'
     html+='</tr>'
     for i,cells in enumerate(rows):
         html+=f'<tr bgcolor="{"#f0f4f9" if i%2==0 else "#ffffff"}">'
@@ -193,6 +194,7 @@ class ToolLegend:
                     code=self.code(kind,piece.tool,piece.tool,angle=piece_angle)
                     if code not in codes:
                         codes.append(code)
+            record.tool_cells[kind] = tuple(codes)
             result.extend(codes or ["—"])
         return tuple(result)
 
@@ -211,63 +213,77 @@ class ToolLegend:
             yield html+"</table>"
 
 
-def summary_tables(records, options, direction, warning_registry):
+def _segment_summary(record, kind):
+    """Report stock lengths, not stretched virtual preview bands."""
+    from .pdf_tooling_layout import _mm
+    setup=record.setup
+    stack=getattr(setup,"station_layout",None)
+    pieces=((p.length,p.side,p.cut) for p in stack.layout.active(kind)) if stack else _stock_parts(setup,kind,record.axis)
+    quantities={}
+    for length,side,cut in pieces:
+        token=_mm(length)+(f" (X{'−' if side=='left' else '+'}{_mm(cut)})" if side else "")
+        quantities[token]=quantities.get(token,0)+1
+    # The per-operation axial diagram still carries the actual order and X.
+    # Consolidating equal stock sizes keeps a long assembly's summary readable.
+    return " + ".join(f"{n}×{token}" if n>1 else token for token,n in quantities.items()) or "—"
+
+
+def summary_tables(records, options, direction, warning_registry, legend=None):
+    """One operation per row, ten explicit columns in the normal preset.
+
+    Use the actual mounted section image, tool identity and nominal stock.
+    Images are shared resources; a missing profile never invents geometry.
+    """
     if not records:
         return
-    operations=[r.op for r in records]
-    inks=bend_colors(operations)
-    # A full row is never broken between sheets; repeated column names on each strip.
-    capacity=max(4, int((15 if options.landscape else 12)*min(1.,100/options.text_scale)))
+    inks=bend_colors([r.op for r in records])
+    columns=[("id","№ / ID",8),("angle",tr("bend_angle"),9),("direction",tr("bend_direction"),12)]
+    if options.includes("folded_edge_length"):
+        columns.append(("flat","F · "+tr("flat_flange_mm"),10))
+    columns.append(("s","S · "+tr("pdf_stop_distance"),12))
+    if options.includes("folded_edge_length"):
+        columns.append(("folded","L · "+tr("pdf_outside"),10))
+    for kind in ("punch","die"):
+        if options.includes("tool_details") and options.shows(kind):
+            columns.append((kind,tr(kind),11))
+    for kind in ("punch","die"):
+        if options.includes("segment_text") and options.shows(kind):
+            columns.append((kind+"_segments",tr("segments")+"\n"+tr(kind),11))
+    weights=sum(n for _,_,n in columns)
+    headers=[escape(t).replace("\n","<br>") for _,t,_ in columns]
+    widths=[round(100*n/weights,2) for _,_,n in columns]
+    images={code:img for code,img in legend.entries.values()} if legend else {}
+    capacity=max(3,int((6 if not options.landscape else 4)*min(1.,100/options.text_scale)))
     for start in range(0,len(records),capacity):
         rows=[]
         for number,r in enumerate(records[start:start+capacity],start+1):
             s,z,x=gauge_values(r.gauge)
-            angle=f"{r.op.target_angle_deg:+.2f}°"
-            orient=f"{180 if r.reverse else 0}°"
-            identity=f'<b style="color:{inks[r.op.bend_id]}">■ {number:02d} {escape(r.op.operation_id)}</b>'
+            identity=f'<b style="color:{inks[r.op.bend_id]}">■ {number:02d}<br>{escape(r.op.operation_id)}</b>'
             marks=warning_registry.markers(r.warnings)
             if marks:
                 identity+=f'<br>{marks}'
             if r.hit_label:
                 ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
                 identity+=f'<br><b style="color:{ink}">{escape(r.hit_label)}</b>'
-            setup=" · ".join(filter(None,(r.group.code if r.group else "", " / ".join(r.tool_codes))))
-            if not r.group and options.includes("tool_details"):
-                if getattr(r.setup,"station_xm_mm",0.):
-                    setup+=f" · X₀={r.setup.station_xm_mm:+g}"
-                if options.includes("segment_text"):
-                    parts=[]
-                    stack=getattr(r.setup,"station_layout",None)
-                    for kind in ("punch","die"):
-                        if not options.shows(kind):
-                            continue
-                        if stack:
-                            desc=" / ".join(f"{p.tool} {p.length:g} @ {p.x:+g}"+(f" {tr(p.side)} {p.cut:g}" if p.side else "") for p in stack.layout.active(kind))
-                        else:
-                            # Preserve nominal stock lengths, no fabricated positions.
-                            desc=" + ".join(f"{a:g}"+(f" ({tr(b)} {c:g})" if b else "") for a,b,c in _stock_parts(r.setup,kind,r.axis))
-                        if desc:
-                            parts.append(desc)
-                    if parts:
-                        setup += " · " + " / ".join(parts)
-            row=[(identity,"left"),(f'<b>{escape(direction(r.op.target_angle_deg))} {angle}</b><br>{escape(tr("part_rotation"))}: {orient}',"left")]
-            if options.includes("folded_edge_length"):
-                row.append((_number(_value(r.flat)),"right"))
-            row.extend([(_number(s,bold=True),"right"),(_number(z),"right"),(_number(x),"right")])
-            if options.includes("folded_edge_length"):
-                row.append((_number(_value(r.folded),bold=True),"right"))
-            row.append((escape(setup) or "—","center"))
-            rows.append(row)
-        headers=["№ / ID",escape(tr("bend_angle"))]
-        widths=[17,22]
-        if options.includes("folded_edge_length"):
-            headers.append("F");widths.append(8)
-        headers+=["S","Z","X"];widths += [11,10,12]
-        if options.includes("folded_edge_length"):
-            headers.append("L");widths.append(8)
-        headers.append(escape(tr("tool_layout")));widths.append(12 if options.includes("folded_edge_length") else 28)
+            angle=f"{r.op.target_angle_deg:+.2f}°"
+            if r.op.kind!="SINGLE":
+                angle=f"{r.initial:+.2f}° → {angle}"
+            cells={"id":(identity,"left"),"angle":(_number(angle,bold=True),"right"),
+                   "direction":(escape(direction(r.op.target_angle_deg)),"center"),
+                   "flat":(_number(_value(r.flat)),"right"),"s":(_number(s,bold=True),"right"),
+                   "folded":(_number(_value(r.folded),bold=True),"right")}
+            for kind in ("punch","die"):
+                codes=r.tool_cells.get(kind,())
+                labels=[]
+                for code in codes:
+                    img=images.get(code,"")
+                    labels.append((img+"<br>" if img else "")+escape(code))
+                # The actual identifier is in the legend and repeated on cards.
+                cells[kind]=("<br>".join(labels) or "—","center")
+                if options.includes("segment_text") and options.shows(kind):
+                    cells[kind+"_segments"]=(escape(_segment_summary(r,kind)),"center")
+            rows.append([cells[key] for key,_,_ in columns])
         yield f'<h2>{escape(tr("pdf_print_summary"))} · {escape(tr("unit_mm"))}</h2>'+_table(headers,rows,widths)
-
 
 def overview_sheets(blocks,width,height,document):
     """Measure whole sections and only shrink modestly; repeat table headers by strip."""
@@ -295,7 +311,11 @@ def overview_sheets(blocks,width,height,document):
 
 
 def operator_card(number,total,record,colors,direction,registry):
-    """A complete, independently readable operation; reuse images, not instructions."""
+    """User's paired card: metrics, views left, setup right, axial map below.
+
+    Natural-height text is measured before pagination, so long tool names,
+    translated warnings and complex assemblies cannot overlap the diagrams.
+    """
     from .pdf_tooling_layout import layout_text, layout_notes
     r=record
     opt=r.options
@@ -311,57 +331,65 @@ def operator_card(number,total,record,colors,direction,registry):
     if r.hit_label:
         status_ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
         marks=f'<b style="color:{status_ink}">{escape(r.hit_label)}</b> '+marks
-    group_label=f'{escape(tr("tool_layout"))} {r.group.code}' if r.group else ""
     html=(f'<table width="100%" cellspacing="0" cellpadding="4" bgcolor="#eaf3ff"><tr>'
-          f'<td><b style="color:{ink};font-size:20px">■ {number:02d}/{total:02d} · {escape(op.operation_id)}</b></td>'
-          f'<td><b style="font-size:19px">{escape(angle)} {escape(direction(op.target_angle_deg))}</b></td>'
-          f'<td align="right"><b>{group_label}</b> {marks}</td></tr></table>')
+          f'<td><b style="color:{ink};font-size:19px">■ {number:02d}/{total:02d} · {escape(op.operation_id)}</b></td>'
+          f'<td align="right"><b style="font-size:19px">{escape(angle)} {escape(direction(op.target_angle_deg))}</b></td></tr></table>')
     s,z,x=gauge_values(r.gauge)
-    metrics=[("S",s),("Z",z),("X",x)]
+    metrics=[("S",s)]
     if opt.includes("folded_edge_length"):
         metrics.extend((("F",_value(r.flat)),("L",_value(r.folded))))
     metrics.append((tr("part_rotation"),f"{180 if r.reverse else 0}°"))
-    html+='<table width="100%" cellspacing="0" cellpadding="4" bgcolor="#f4f7fa"><tr>'
+    html+='<table width="100%" cellspacing="2" cellpadding="3"><tr>'
     for label,value in metrics:
         number_color = "color:#804500;" if value.endswith("*") else "color:#485e72;" if value=="—" else ""
-        html+=(f'<td align="center"><span class="muted">{escape(label + ", " + tr("unit_mm") if label in ("S","Z","X","F","L") else label)}</span><br>'
-               f'<b style="{number_color}font-size:19px;font-family:monospace">{escape(value)}</b></td>')
+        html+=(f'<td bgcolor="#f1f5f9" align="center"><span class="muted">{escape(label + ", " + tr("unit_mm") if label in ("S","F","L") else label)}</span><br>'
+               f'<b style="{number_color}font-size:18px;font-family:monospace">{escape(("S = " if label=="S" else "")+value)}</b></td>')
     html+='</tr></table>'
-    # Always print the measurement meanings locally; missing is never a zero.
     captions=["S: "+tr("pdf_stop_distance")]
     if opt.includes("folded_edge_length"):
         captions.extend(("F: "+tr("flat_flange_mm"),"L: "+tr("pdf_outside")))
     html+='<p class="muted">'+escape(" · ".join(captions))+'</p>'
-    if r.gauge.nominal and r.gauge.stop is not None:
-        html+=f'<p><b style="color:#804500">* {escape(tr("pdf_print_stop_unverified"))}</b></p>'
-    if r.group:
-        # Draw this operation's real setup even if another operation uses exactly the
-        # same assembly. The resource is shared in the PDF, not the printed card.
-        data=r.group.data
-        name,w,h=r.group.image
-        rows=layout_text(data,include_ids=True)
-        html+=f'<p><b>{escape(rows[0])}</b> · {escape(layout_notes(data))}</p>'
-        html+='<table width="100%" cellpadding="2" cellspacing="0"><tr>'
-        html+=f'<td width="50%" valign="top"><img width="{w}" height="{h}" src="{name}"></td>'
-        html+='<td width="50%" valign="top"><span>'+"<br>".join(escape(row) for row in rows[1:])+'</span></td></tr></table>'
-        if r.tool_details:
-            html+='<p>'+" · ".join(f'<b>{escape(label)}:</b> {escape(value)}' for label,value in r.tool_details)+'</p>'
-    elif r.tool_details:
-        html+='<p>'+" · ".join(f'<b>{escape(label)}:</b> {escape(value)}' for label,value in r.tool_details)+'</p>'
     pictures=[(tr("pdf_content_"+key),f"smbs-{number-1}-{key}.png") for key in ("before","after") if opt.includes(key)]
+    left=""
     if pictures:
-        width=325 if len(pictures)==2 else 430
-        html+='<table width="100%" cellspacing="2" cellpadding="0"><tr>'
-        for title,_ in pictures:
-            html+=f'<td align="center" valign="bottom"><b>{escape(title)}</b></td>'
-        html+='</tr><tr>'
-        for _,name in pictures:
-            html+=f'<td align="center" valign="top"><img width="{width}" height="{width*9//20}" src="{name}"></td>'
-        html+='</tr></table>'
+        width=154 if len(pictures)==2 else 308
+        left+='<table width="100%" cellspacing="0" cellpadding="1"><tr>'
+        for title,name in pictures:
+            left+=f'<td align="center" valign="top"><b>{escape(title)}</b><br><img width="{width}" height="{width*9//20}" src="{name}"></td>'
+        left+='</tr></table>'
     if r.dimension_name:
-        html+=f'<p align="center"><img width="430" height="122" src="{r.dimension_name}"></p>'
+        left+=f'<p align="center"><img width="312" height="88" src="{r.dimension_name}"></p>'
     if r.section_note:
-        html+=f'<p class="muted">{escape(r.section_note)}</p>'
+        left+=f'<p class="muted">{escape(r.section_note)}</p>'
+    right=""
+    if r.group:
+        data=r.group.data
+        rows=layout_text(data,include_ids=opt.includes("tool_details"))
+        for kind,row in zip(("punch","die"),rows[1:3]):
+            if opt.shows(kind) and (opt.includes("tool_details") or opt.includes("segment_text")):
+                if not opt.includes("segment_text"):
+                    row=row.split(": ",1)[0]
+                right+=f'<p>{escape(row)}</p>'
+        if len(rows)>3 and opt.shows("clamps"):
+            right+=f'<p>{escape(rows[3])}</p>'
+        if r.tool_details:
+            right+='<p>'+" · ".join(f'<b>{escape(label)}:</b> {escape(value)}' for label,value in r.tool_details)+'</p>'
+        right+=f'<p><b>{escape(rows[0])}</b> · {escape(r.group.code)}</p>'
+        right+=f'<p class="muted">{escape(layout_notes(data))}</p>'
+    elif r.tool_details:
+        right+='<p>'+" · ".join(f'<b>{escape(label)}:</b> {escape(value)}' for label,value in r.tool_details)+'</p>'
+    if r.gauge.nominal and r.gauge.stop is not None:
+        right+=f'<p><b style="color:#804500">* {escape(tr("pdf_print_stop_unverified"))}</b></p>'
+    if marks:
+        right+=f'<p>{marks}</p>'
+    if left and right:
+        html+=f'<table width="100%" cellspacing="2" cellpadding="1"><tr><td width="49%" valign="top">{left}</td><td width="51%" valign="top">{right}</td></tr></table>'
+    else:
+        html+=left+right
+    if r.group and opt.includes("tool_layout"):
+        name,w,h=r.group.image
+        display_width=650
+        html+=f'<p align="center"><img width="{display_width}" height="{round(h*display_width/w)}" src="{name}"></p>'
     return html
 
 def append_notes(sheets,blocks,width,height,document,*,replace_footer=None):

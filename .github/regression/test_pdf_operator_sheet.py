@@ -47,13 +47,52 @@ class PrintSheet(TestCase):
         warns=WarningRegistry()
         r.warnings=(warns.add("B01","Unique warning"),)
         html=next(summary_tables([r],r.options,lambda _: "Up",warns))
-        for value in ("89.56*","27.42","20.19","W01","-100.00, +100.00"):
+        for value in ("89.56*","27.42","20.19","W01"):
             self.assertIn(value,html)
         card=operator_card(1,1,r,{"B01":"#1261bd"},lambda _: "Up",warns)
         self.assertIn("W01",card)
         self.assertNotIn("Unique warning",card)
         self.assertIn("89.56*",card)
         self.assertIn("27.42",card)
+
+    def test_summary_has_ten_columns_and_real_profile_images(self):
+        from unittest.mock import patch
+        op=NS(bend_id="B01",operation_id="B01",target_angle_deg=-45,kind="SINGLE")
+        r=PrintOperation(op,NS(),PdfGauge(),8.65,10.,True,0,options=PdfOptions())
+        r.tool_cells={"punch":("P01",),"die":("D01",)}
+        legend=NS(entries={1:("P01",'<img src="p.png">'),2:("D01",'<img src="d.png">')})
+        with patch("freecad.bendseq.ui.pdf_operator_sheet._stock_parts",side_effect=[((100.,"left",10.),),((835.,"",0.),)]):
+            html=next(summary_tables([r],r.options,lambda _: "Down",WarningRegistry(),legend))
+        self.assertEqual(html.count("<th "),10)
+        for value in ("p.png","d.png","-45.00°","Down","100 (X−10)","835","8.65","10.00"):
+            self.assertIn(value,html)
+        r.options.content.update(tool_details=False,segment_text=False,folded_edge_length=False)
+        html=next(summary_tables([r],r.options,lambda _: "Down",WarningRegistry(),legend))
+        self.assertEqual(html.count("<th "),4)
+        self.assertNotIn("p.png",html)
+
+    def test_flat_portrait_rotates_long_side_without_mutating_axes(self):
+        try:
+            from freecad.bendseq.commands.workspace_runtime import _qt
+            C,G,W=_qt()
+        except ImportError:
+            self.skipTest("Qt required")
+        app=W.QApplication.instance() or W.QApplication([])
+        from freecad.bendseq.ui.bend_instructions_pdf import _flat_pattern_image
+        outline=((0,0),(40,0),(40,240),(0,240))
+        axis=((0,100,0),(40,100,0))
+        op=NS(bend_id="B01",operation_id="B01",target_angle_deg=90)
+        session=NS(unfold_data=NS(),panel_build=NS(outline_vertices_xy=outline),
+                   fold_state=NS(bends={"B01":NS(axis_xyz=axis)}))
+        img=_flat_pattern_image(session,[op],C,G,include_legend=False)
+        # Outline ink is distinct from bend colours: compare its projected spans.
+        pts=[(x,y) for y in range(0,img.height(),2) for x in range(0,img.width(),2)
+             if img.pixelColor(x,y).name()=="#24374b"]
+        self.assertTrue(pts)
+        xs,ys=zip(*pts)
+        self.assertGreater(max(xs)-min(xs),4*(max(ys)-min(ys)))
+        self.assertEqual(session.fold_state.bends["B01"].axis_xyz,axis)
+        self.assertEqual(session.panel_build.outline_vertices_xy,outline)
 
     def test_notes_use_free_space_or_separate_sheet_without_losing_content(self):
         class Doc:

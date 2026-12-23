@@ -23,16 +23,12 @@ def pdf_options(prefs):
         stored = (current or previous or prefs.value("pdf/options_v3", "", type=str)
                   or prefs.value("pdf/options_v2", "", type=str))
         saved = (PdfOptions.from_saved(json.loads(stored)) if stored else
-                 PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",3,type=int))),
+                 PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",2,type=int))),
                             large_first=prefs.value("pdf/large_first",False,type=bool)))
         # Move the old single-card default to paired sheets. A deliberate
         # choice of one in the new settings must survive subsequent launches.
         if not current and not previous and saved.positions_per_page == 1:
             saved = replace(saved, positions_per_page=2)
-        # Migrate the ordinary portrait two-card preset to the denser default.
-        # Keep explicit single-card, landscape and large-first layouts.
-        if not current and previous and saved.positions_per_page == 2 and not saved.landscape and not saved.large_first:
-            saved = replace(saved, positions_per_page=3)
     except (ValueError, TypeError, KeyError):
         saved = PdfOptions()
     return saved

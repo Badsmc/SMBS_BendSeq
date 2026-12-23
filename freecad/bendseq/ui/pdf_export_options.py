@@ -18,7 +18,7 @@ class PdfOptions:
     visible: dict = field(default_factory=lambda: DEFAULT_VISIBLE.copy())
     transparency: dict = field(default_factory=lambda: DEFAULT_TRANSPARENCY.copy())
     content: dict = field(default_factory=lambda: DEFAULT_CONTENT.copy())
-    positions_per_page: int = 3
+    positions_per_page: int = 2
     large_first: bool = False
     punch_segments: bool = True
     die_segments: bool = True

@@ -336,12 +336,25 @@ def _flat_pattern_image(session, operations, core, gui, *, include_legend=True):
     axes = {op.bend_id: session.fold_state.bends[op.bend_id].axis_xyz for op in operations}
     points = [p for ring in rings for p in ring]
     points.extend((p[0], p[1]) for axis in axes.values() for p in axis)
-    height = max(610, len(operations)*54 + 50) if include_legend else 560
+    if points and not include_legend:
+        xx,yy=zip(*points)
+        span=sorted((max(xx)-min(xx),max(yy)-min(yy)))
+        height=max(300,min(680,round(1300*span[0]/max(1.,span[1])+110)))
+    else:
+        height=max(610,len(operations)*54+50) if include_legend else 560
     image = gui.QImage(1400, height, gui.QImage.Format_RGB32)
     image.fill(gui.QColor("white"))
     if not points:
         return image
     xs, ys = zip(*points)
+    # Rotate only the printed projection, not the model or bend sequence.
+    if max(ys)-min(ys) > max(xs)-min(xs):
+        def rotate(p):
+            return (-p[1],p[0])
+        rings=[tuple(rotate(p) for p in ring) for ring in rings]
+        axes={bid:tuple(rotate(p) for p in axis) for bid,axis in axes.items()}
+        points=[rotate(p) for p in points]
+        xs,ys=zip(*points)
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     scale = min((900 if include_legend else 1300) / max(1, max(xs) - min(xs)), (height - 110) / max(1, max(ys) - min(ys)))
 
@@ -872,8 +885,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if not options.has_content():
         raise ValueError(tr("pdf_select_section"))
     positions_per_page,large_first = options.positions_per_page,options.large_first
-    dense = positions_per_page >= 3 and not options.landscape and not large_first
-    revised = dense and options.includes("reference")
+    revised = not large_first and (options.includes("reference") or options.includes("cards"))
+    dense = revised or (positions_per_page >= 3 and not options.landscape and not large_first)
     if isinstance(positions_per_page, bool) or not isinstance(positions_per_page, int) or not 1 <= positions_per_page <= 10:
         raise ValueError("positions_per_page must be an integer from 1 to 10")
     session = workspace.session
@@ -1258,9 +1271,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         common_clamps=layout_registry.common_clamps()
         for group in layout_registry.groups:
             resource=f"smbs-layout-{group.code}.png"
-            image,h=layout_image(qt_core,gui,group.data,330,compact=True)
+            image,h=layout_image(qt_core,gui,group.data,650,compact=True)
             diagrams.append((resource,image))
-            group.image=(resource,330,h)
+            group.image=(resource,650,h)
         if options.includes("cards"):
             colors=bend_colors(operations)
             for i,record in enumerate(print_records,1):
@@ -1305,10 +1318,12 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         drawing=Path(suggested_pdf_path(workspace)).stem
         heading=metadata_html(session,drawing,len(operations))
         heading+=f'<p class="muted">{escape(tr("pdf_print_see_summary"))}</p>'
-        overview.append(heading+flat)
-        overview.extend(summary_tables(print_records,options,_bend_direction,warning_registry))
-        library=list(legend.blocks())
-        if common_clamps:
+        if options.includes("reference") or flat:
+            overview.append(heading+flat)
+        if options.includes("reference"):
+            overview.extend(summary_tables(print_records,options,_bend_direction,warning_registry,legend))
+        library=list(legend.blocks()) if options.includes("reference") else []
+        if common_clamps and options.includes("reference"):
             codes=", ".join(g.code for g in layout_registry.groups)
             clamp_line=f'<p><b>{escape(tr("pdf_print_common_clamps"))} ({escape(codes)}):</b> {escape(common_clamps)}</p>'
             if library:
