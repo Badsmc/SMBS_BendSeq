@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "模具布置（正视图）",
+  "pdf_layout_operator": "操作员视角 · +X 在左侧 · 尺寸单位 mm",
+  "pdf_layout_virtual": "虚拟布置；使用前核实实际模具库存和安装。",
+  "pdf_layout_overview": "总览",
+  "pdf_layout_detail": "折弯区域",
   "flat_sequence_count": "已选折弯：{selected}/{total}",
   "flat_sequence_choose": "按所需顺序点击虚线或标签。自动选模和碰撞检查使用相同的已选顺序。",
   "sequence_check_scope": "范围：{selected}/{total} 道工序。其余工序未修改、未检查。",

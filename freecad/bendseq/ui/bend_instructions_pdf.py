@@ -419,7 +419,7 @@ def _notice(message, *, confirmed=False):
 
 
 def _operation_html(index, total, operation, initial_angle, reverse, details, options,
-                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False, dimension_name=None):
+                    *, conditional="", hits=(), rejected_tool=False, section_note="", warnings=(), wide=False, dimension_name=None, tooling_layout=None):
     target = operation.target_angle_deg
     compact = options.positions_per_page == 2 and wide
     if compact:
@@ -483,6 +483,11 @@ def _operation_html(index, total, operation, initial_angle, reverse, details, op
                  f'<td valign="middle">{notices}</td></tr></table>')
     else:
         html += notices
+    if options.includes("tool_layout") and tooling_layout is not None:
+        name, width, height, note, positions = tooling_layout
+        html += f'<h2>{escape(tr("tool_layout"))}</h2><p class="muted">{escape(note)}</p>'
+        html += f'<p align="center"><img width="{width}" height="{height}" src="{name}"></p>'
+        html += '<p class="muted">' + '<br>'.join(escape(row) for row in positions) + '</p>'
     views = [(key, tr(title)) for key, title in (("before", "setup_before_bending"),
                                                  ("after", "shape_after_bending")) if options.includes(key)]
     paired = wide and len(views) == 2
@@ -956,6 +961,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         stations, stop = stop_info.stations, stop_info.stop
         axis = ((0, station-length/2, 0), (0, station+length/2, 0))
         length = tooling.length_override_mm or length
+        meshes = ()
         if not paired:
             scenes = (before, after)
             marks = None
@@ -1056,11 +1062,27 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                      available_width, available_height, large_first=large_first)
         x, y, width, height = slots[index-start]
         wide = width > height and options.includes("before") and options.includes("after")
+        tooling_layout = None
+        if card_options.includes("tool_layout"):
+            from .pdf_tooling_layout import collect_layout, layout_image, layout_text, layout_notes
+            try:
+                layout_data = collect_layout(tooling, dist(*state.bends[bid].axis_xyz),
+                                             clamp_spans, ram_width, meshes)
+                image_width = 960 if wide else 640
+                layout_resource = f"smbs-layout-{index}.png"
+                layout_view, image_height = layout_image(qt_core, gui, layout_data, image_width)
+                diagrams.append((layout_resource, layout_view))
+                tooling_layout = (layout_resource, image_width, image_height,
+                                  layout_notes(layout_data), layout_text(layout_data, include_ids=not card_options.includes("tool_details")))
+            except (ValueError, TypeError, AttributeError, ArithmeticError, RuntimeError) as exc:
+                # Never turn invalid machine positions into a plausible drawing.
+                card_warnings = [*card_warnings, tr("tool_layout") + " · " + tr("pdf_unavailable")]
+                debug_event("PDF_TOOL_LAYOUT_UNAVAILABLE", operation=operation.operation_id, reason=str(exc))
         html = _operation_html(index, len(operations), operation, initial_angle, reverse, details, card_options,
                                conditional=mark_label(marks, tr, tooling) if marks else "", hits=operation_hits,
                                rejected_tool=operation.operation_id in rejected,
                                section_note=section_note, warnings=card_warnings, wide=wide,
-                               dimension_name=dimension_name)
+                               dimension_name=dimension_name, tooling_layout=tooling_layout)
         pages.append((html, (x, y, width, height), 1000 if wide else 670))
     mark("operation_cards")
     collision_pages = []

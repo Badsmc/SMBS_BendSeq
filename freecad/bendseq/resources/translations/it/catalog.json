@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Disposizione utensili (vista frontale)",
+  "pdf_layout_operator": "Vista operatore · +X a sinistra · misure in mm",
+  "pdf_layout_virtual": "Disposizione virtuale; verificare disponibilità e montaggio reali.",
+  "pdf_layout_overview": "Panoramica",
+  "pdf_layout_detail": "Zona di piega",
   "flat_sequence_count": "Pieghe selezionate: {selected} di {total}",
   "flat_sequence_choose": "Fare clic sulle linee tratteggiate o sulle etichette nell’ordine desiderato. La scelta automatica degli utensili e il controllo delle collisioni usano la stessa sequenza.",
   "sequence_check_scope": "Ambito: {selected} operazioni su {total}. Le restanti rimangono invariate e non verificate.",

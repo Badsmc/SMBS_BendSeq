@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Disposição das ferramentas (vista frontal)",
+  "pdf_layout_operator": "Vista do operador · +X à esquerda · medidas em mm",
+  "pdf_layout_virtual": "Disposição virtual; verificar o stock e a montagem reais.",
+  "pdf_layout_overview": "Vista geral",
+  "pdf_layout_detail": "Zona de dobra",
   "flat_sequence_count": "Dobras selecionadas: {selected} de {total}",
   "flat_sequence_choose": "Clique nas linhas tracejadas ou etiquetas na ordem desejada. A seleção automática de ferramentas e a verificação de colisões usam a mesma sequência.",
   "sequence_check_scope": "Âmbito: {selected} de {total} operações. As restantes não são alteradas nem verificadas.",

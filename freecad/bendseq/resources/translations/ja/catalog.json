@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "工具配置（正面図）",
+  "pdf_layout_operator": "作業者視点 · +X は左 · 寸法 mm",
+  "pdf_layout_virtual": "仮想配置。実際の工具在庫と取り付けを確認してください。",
+  "pdf_layout_overview": "全体図",
+  "pdf_layout_detail": "曲げ領域",
   "flat_sequence_count": "選択した曲げ: {selected}/{total}",
   "flat_sequence_choose": "希望する順序で破線またはラベルをクリックします。工具の自動選択と干渉チェックは同じ選択順序を使用します。",
   "sequence_check_scope": "対象：{total} 工程中 {selected} 工程。残りは変更もチェックもされません。",

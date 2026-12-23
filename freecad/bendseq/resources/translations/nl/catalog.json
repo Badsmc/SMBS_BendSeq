@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Gereedschapsopstelling (vooraanzicht)",
+  "pdf_layout_operator": "Bedienersaanzicht · +X links · maten in mm",
+  "pdf_layout_virtual": "Virtuele opstelling; controleer werkelijke segmenten en montage.",
+  "pdf_layout_overview": "Overzicht",
+  "pdf_layout_detail": "Buigzone",
   "flat_sequence_count": "Geselecteerde buigingen: {selected} van {total}",
   "flat_sequence_choose": "Klik op stippellijnen of labels in de gewenste volgorde. Automatische gereedschapskeuze en botsingscontrole gebruiken dezelfde volgorde.",
   "sequence_check_scope": "Bereik: {selected} van {total} bewerkingen. De overige blijven ongewijzigd en ongecontroleerd.",

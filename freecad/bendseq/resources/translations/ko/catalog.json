@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "공구 배치 (정면도)",
+  "pdf_layout_operator": "작업자 시점 · +X는 왼쪽 · 치수 mm",
+  "pdf_layout_virtual": "가상 배치입니다. 실제 공구 재고와 장착을 확인하세요.",
+  "pdf_layout_overview": "전체 보기",
+  "pdf_layout_detail": "절곡 구역",
   "flat_sequence_count": "선택한 절곡: {selected}/{total}",
   "flat_sequence_choose": "원하는 순서로 점선 또는 라벨을 클릭하세요. 공구 자동 선택과 충돌 검사는 같은 선택 순서를 사용합니다.",
   "sequence_check_scope": "범위: 전체 {total}개 중 {selected}개 공정. 나머지는 변경하거나 검사하지 않습니다.",

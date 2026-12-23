@@ -7,7 +7,7 @@ DEFAULT_TRANSPARENCY = dict(part=0, punch=0, die=0, frame=65, clamps=0, gauge=0,
 DEFAULT_VISIBLE = dict.fromkeys(LAYERS, True)
 DEFAULT_VISIBLE["collision"] = False
 SECTIONS = ("flat_pattern", "reference", "cards")
-CONTENT = SECTIONS + ("tool_details", "segment_text", "folded_edge_length",
+CONTENT = SECTIONS + ("tool_details", "segment_text", "tool_layout", "folded_edge_length",
            "before", "after", "part_inset", "bend_axis", "gauge_text")
 DEFAULT_CONTENT = dict.fromkeys(CONTENT, True)
 
@@ -57,6 +57,7 @@ class PdfOptions:
         # The old switch controlled a different measurement (shortest pitch).
         content.pop("calculated_flange", None)
         content.setdefault("folded_edge_length", DEFAULT_CONTENT["folded_edge_length"])
+        content.setdefault("tool_layout", DEFAULT_CONTENT["tool_layout"])
         options = cls(**dict(data, content=content))
         if (old_table or overview) and not options.has_content():
             # A saved table-only preset should still produce a useful document.

@@ -1,0 +1,165 @@
+"""Axial setup diagrams use assigned tooling, not rejected trial geometry."""
+from dataclasses import asdict,replace
+from types import SimpleNamespace as NS
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+from freecad.bendseq.bcode import Piece,Station
+from freecad.bendseq.core.kinematics2d.tooling_assembly import ToolAssembly
+from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D
+from freecad.bendseq.ui.pdf_tooling_layout import collect_layout,layout_text,layout_notes,layout_image
+from freecad.bendseq.ui.pdf_export_options import PdfOptions
+
+
+class PdfToolingLayout(TestCase):
+    def profile(self,id,length=100,reverse=False):
+        return NS(tool_id=id,name=id,length_mm=length,punch_reversed=reverse)
+
+    def test_explicit_station_includes_inactive_tools_and_own_clamps(self):
+        pieces=(Piece("punch","P1",250,100,True,"left",15),
+                Piece("punch","P1",350,100,True,"right",20),
+                Piece("die","D1",300,400),
+                Piece("punch","P2",-300,100),
+                Piece("die","D2",-300,200))
+        station=Station("S1",300,(-300,300),pieces)
+        asm=ToolAssembly(200,((200,300),(300,400)),((100,500),),
+                         ((-375,-225),(225,375)))
+        setup=ToolingSetup2D(punch=self.profile("P1",reverse=True),die=self.profile("D1",400),
+                             station_layout=NS(layout=station),tool_assembly=asm,station_xm_mm=300)
+        result=collect_layout(setup,200,((-75,75),),1000)
+        self.assertEqual(result.clamps,asm.clamp_spans_xm)
+        self.assertEqual(result.bend_span,(200,400))
+        self.assertEqual([(p.tool,p.start,p.end,p.active) for p in result.segments],
+                         [("P2",-350,-250,False),("P1",200,300,True),("P1",300,400,True),
+                          ("D2",-400,-200,False),("D1",100,500,True)])
+        self.assertEqual([(p.cut_side,p.cut_mm,p.reverse) for p in result.segments[1:3]],
+                         [("left",15,True),("right",20,True)])
+        self.assertFalse(result.virtual or result.nominal)
+        self.assertIn("X₀ = +300",layout_text(result)[0])
+        self.assertNotIn("P2",layout_text(result)[1])
+        self.assertIn("100 @ +350",layout_text(result)[1])
+        self.assertIn("150 mm @ +300, -300",layout_text(result)[-1])
+
+    def test_legacy_and_virtual_spans_not_confused(self):
+        punch,die=self.profile("P"),self.profile("D",835)
+        setup=ToolingSetup2D(punch=punch,die=die,station_xm_mm=-50,
+                             punch_section_offsets_xm=(-150,-50),die_section_offsets_xm=(0,))
+        layout=collect_layout(setup,200)
+        self.assertTrue(layout.nominal)
+        self.assertEqual([(p.start,p.end) for p in layout.segments],[(-200,-100),(-100,0),(-417.5,417.5)])
+        virtual=ToolingSetup2D(punch=punch,die=die,station_xm_mm=-50,
+                              match_active_bend_length=True,length_override_mm=205,
+                              die_length_override_mm=835,virtual_segments=(((100,"left",10),(100,"right",10)),()))
+        layout=collect_layout(virtual,205)
+        self.assertTrue(layout.virtual)
+        self.assertEqual(layout.bend_span,(-152.5,52.5))
+        self.assertEqual([(p.start,p.end,p.stock_mm) for p in layout.segments],
+                         [(-152.5,-50,100),(-50,52.5,100),(-467.5,367.5,None)])
+        self.assertIn("102.5",layout_text(layout)[1])
+        self.assertIn("100",layout_text(layout)[1])
+        with patch("freecad.bendseq.ui.localization.interface_language",return_value="en"):
+            self.assertIn("virtual",layout_notes(layout).lower())
+
+    def test_native_spans_win_over_nominal_and_preserve_both_cutouts(self):
+        setup=ToolingSetup2D(punch=self.profile("P"),die=self.profile("D",835))
+        native=(("punch",NS(sections=[NS(span_xm=(-20,70))],span_xm=(-20,70)),()),
+                ("die",NS(sections=[],span_xm=(-401,401)),()))
+        layout=collect_layout(setup,90,native_meshes=native)
+        self.assertFalse(layout.nominal)
+        self.assertEqual([(p.start,p.end) for p in layout.segments],[(-20,70),(-401,401)])
+        asm=ToolAssembly(90,((-20,70),),((-401,401),),((-75,75),),(10,15))
+        layout=collect_layout(replace(setup,tool_assembly=asm),90)
+        self.assertEqual((layout.segments[0].cut_mm,layout.segments[0].other_cut_mm),(10,15))
+        self.assertIn("15",layout_text(layout)[1])
+
+    def test_pdf_option_migration_and_disable(self):
+        data=asdict(PdfOptions())
+        del data["content"]["tool_layout"]
+        options=PdfOptions.from_saved(data)
+        self.assertTrue(options.includes("tool_layout"))
+        options.content["tool_layout"]=False
+        self.assertFalse(PdfOptions.from_saved(asdict(options)).includes("tool_layout"))
+
+    def test_operator_view_positive_machine_x_is_left(self):
+        try:
+            from freecad.bendseq.commands.workspace_runtime import _qt
+            C,G,W = _qt()
+        except ImportError:
+            self.skipTest("Qt host unavailable")
+        app=W.QApplication.instance() or W.QApplication([])
+        setup=ToolingSetup2D(punch=self.profile("P"),die=self.profile("D",800),
+                             tool_assembly=ToolAssembly(800,((200,300),),((-400,400),),()))
+        data=collect_layout(setup,800,ram_width=1000)
+        img,_=layout_image(C,G,data,640)
+        # Orange punch fill lies entirely to the left of the machine centre.
+        # Layout image paints at 2x; sample the interior of its punch row.
+        matches=[x for x in range(img.width()) if img.pixelColor(x,116).name()=="#f5bb69"]
+        self.assertTrue(matches)
+        self.assertLess(max(matches),2*(104+(640-104-2)/2))
+
+    def test_native_pdf_uses_each_operations_offset_and_keeps_layout_optional(self):
+        try:
+            import FreeCAD
+            import Part
+            from freecad.bendseq.commands.workspace_runtime import _qt
+            C,G,W=_qt()
+        except ImportError:
+            self.skipTest("Native FreeCAD required")
+        app=W.QApplication.instance() or W.QApplication([])
+        from freecad.bendseq.bcode.stations import compile_station,stock
+        from freecad.bendseq.core.kinematics2d.parametric_tool import starter_recipes
+        from freecad.bendseq.integration.parametric_tool_native import create_tool,ToolLibrary25D
+        from freecad.bendseq.core.kinematics2d.segment_assembly_planner import write_inventory
+        from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
+        from freecad.bendseq.integration.dxf_manual import build_session
+        from freecad.bendseq.core.kinematics2d.press_cycle import CycleConfig
+        from freecad.bendseq.ui.bend_information import bend_rows
+        from freecad.bendseq.ui.bend_instructions_pdf import export_bend_instructions_pdf
+        import shutil,subprocess
+        with TemporaryDirectory() as root:
+            for recipe in starter_recipes():
+                if recipe.tool_id not in {"SMBS_DEMO_P30","SMBS_DEMO_V12"}:
+                    continue
+                path=create_tool(recipe,root)
+                rows=([dict(length_mm=100,quantity=1,cutout_side=side,cutout_mm=10,
+                            cutout_bottom_mm=8,cutout_top_mm=40) for side in ("left","right")]
+                      if recipe.tool_id=="SMBS_DEMO_P30" else [dict(length_mm=835,quantity=1)])
+                write_inventory(path,rows)
+            lib=ToolLibrary25D(root)
+            profiles,counts=stock(lib)
+            cfg=ClampConfig.from_defaults(tuple(range(-900,901,200)))
+            corners=[(0,0),(90,0),(90,205),(0,205),(0,0)]
+            lines=list(zip(corners,corners[1:]))+[((x,0),(x,205)) for x in (20,50)]
+            session=build_session("Layout probe",lines,{4:90.,5:-65.},1.5,1.5,.4)
+            setups={}
+            panel=NS(session=session,tool_library=lib,tooling_setup=ToolingSetup2D(),
+                     backgauge_model=None,cycle_config=CycleConfig(),_project_clamp_config=cfg,
+                     _virtual_clamps=lambda:cfg,_manual_sequence_prefix=(),
+                     _effective_operation_orientation_map=dict,_bound_smbs_document=lambda:None,
+                     _rear_frame_for_preview=lambda i:None,_backgauge_preview_position=lambda i:None,
+                     _operation_tools=lambda:setups)
+            for op,x in zip(session.controller.operation_steps,(-50.,150.)):
+                pieces=tuple(replace(p,x=x-50 if p.side=="left" else x+50 if p.side=="right" else x)
+                             for p in counts)
+                layout=Station(op.operation_id,x,cfg.centres_mm,pieces)
+                with patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(7.5,0.)):
+                    setups[op.operation_id]=compile_station(panel,op,layout,
+                                            resources=((cfg,1965.),(profiles,counts)))
+            outfile=Path(root)/"layout.pdf"
+            rows=bend_rows(panel)
+            with patch("freecad.bendseq.ui.pdf_tooling_layout.layout_image",wraps=layout_image) as render:
+                export_bend_instructions_pdf(panel,str(outfile),C,G,rows)
+                self.assertEqual([call.args[2].station for call in render.call_args_list],[-50.,150.])
+                self.assertTrue(all(call.args[2].segments for call in render.call_args_list))
+            self.assertTrue(outfile.read_bytes().startswith(b"%PDF"))
+            self.assertFalse(any(session.fold_state.angles.values()))
+            if shutil.which("pdftotext"):
+                text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                self.assertIn("X₀ = -50",text)
+                self.assertIn("X₀ = +150",text)
+            options=PdfOptions()
+            options.content["tool_layout"]=False
+            with patch("freecad.bendseq.ui.pdf_tooling_layout.layout_image") as render:
+                export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=options)
+                render.assert_not_called()

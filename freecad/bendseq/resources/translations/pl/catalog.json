@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Rozmieszczenie narzędzi (widok z przodu)",
+  "pdf_layout_operator": "Widok operatora · +X po lewej · wymiary w mm",
+  "pdf_layout_virtual": "Układ wirtualny; sprawdź rzeczywiste segmenty i montaż.",
+  "pdf_layout_overview": "Widok ogólny",
+  "pdf_layout_detail": "Strefa gięcia",
   "flat_sequence_count": "Wybrane gięcia: {selected} z {total}",
   "flat_sequence_choose": "Klikaj linie przerywane lub etykiety w wybranej kolejności. Automatyczny dobór narzędzi i kontrola kolizji używają tej samej sekwencji.",
   "sequence_check_scope": "Zakres: {selected} z {total} operacji. Pozostałe pozostają bez zmian i bez weryfikacji.",

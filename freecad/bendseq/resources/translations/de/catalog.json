@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Werkzeuganordnung (Vorderansicht)",
+  "pdf_layout_operator": "Bedieneransicht · +X links · Maße in mm",
+  "pdf_layout_virtual": "Virtuelle Anordnung; tatsächlichen Bestand und Montage prüfen.",
+  "pdf_layout_overview": "Übersicht",
+  "pdf_layout_detail": "Biegebereich",
   "flat_sequence_count": "Gewählte Biegungen: {selected} von {total}",
   "flat_sequence_choose": "Gestrichelte Linien oder Beschriftungen in gewünschter Reihenfolge anklicken. Automatische Werkzeugwahl und Kollisionsprüfung nutzen dieselbe gewählte Reihenfolge.",
   "sequence_check_scope": "Umfang: {selected} von {total} Operationen. Die übrigen bleiben unverändert und ungeprüft.",

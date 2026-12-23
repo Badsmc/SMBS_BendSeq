@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Rozmístění nástrojů (pohled zepředu)",
+  "pdf_layout_operator": "Pohled obsluhy · +X vlevo · rozměry v mm",
+  "pdf_layout_virtual": "Virtuální sestava; ověřte skutečné segmenty a montáž.",
+  "pdf_layout_overview": "Přehled",
+  "pdf_layout_detail": "Zóna ohybu",
   "flat_sequence_count": "Vybrané ohyby: {selected} z {total}",
   "flat_sequence_choose": "Klikněte na čárkované čáry nebo popisky v požadovaném pořadí. Automatický výběr nástrojů i kontrola kolizí používají stejnou sekvenci.",
   "sequence_check_scope": "Rozsah: {selected} z {total} operací. Zbývající zůstávají beze změny a bez kontroly.",

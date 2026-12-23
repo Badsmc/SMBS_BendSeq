@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Disposición de herramientas (vista frontal)",
+  "pdf_layout_operator": "Vista del operario · +X a la izquierda · medidas en mm",
+  "pdf_layout_virtual": "Disposición virtual; verificar las existencias y el montaje reales.",
+  "pdf_layout_overview": "Vista general",
+  "pdf_layout_detail": "Zona de plegado",
   "flat_sequence_count": "Pliegues seleccionados: {selected} de {total}",
   "flat_sequence_choose": "Haz clic en las líneas discontinuas o etiquetas en el orden deseado. La selección automática de herramientas y la comprobación de colisiones usan la misma secuencia.",
   "sequence_check_scope": "Alcance: {selected} de {total} operaciones. Las demás no se modifican ni se comprueban.",

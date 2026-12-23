@@ -66,7 +66,7 @@ def build_pdf_preferences():
     empty_notice = note(qt, "pdf_select_section")
     sections.addRow(empty_notice)
     _, details_form = group(qt, document, tr("information"))
-    for key in ("folded_edge_length", "tool_details", "segment_text"):
+    for key in ("folded_edge_length", "tool_details", "segment_text", "tool_layout"):
         content[key] = check(qt, "pdf_content_" + key)
         details_form.addRow(content[key])
     document.addStretch()
@@ -152,6 +152,7 @@ def build_pdf_preferences():
         large.setEnabled(cards and count.value() > 1)
         for key in ("before", "after"):
             content[key].setEnabled(cards)
+        content["tool_layout"].setEnabled(cards)
         content["tool_details"].setEnabled(table or cards)
         content["segment_text"].setEnabled(table or (cards and content["tool_details"].isChecked()))
         content["bend_axis"].setEnabled(images or evidence)

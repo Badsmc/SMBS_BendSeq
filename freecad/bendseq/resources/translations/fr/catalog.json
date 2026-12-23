@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Disposition des outils (vue de face)",
+  "pdf_layout_operator": "Vue opérateur · +X à gauche · dimensions en mm",
+  "pdf_layout_virtual": "Disposition virtuelle ; vérifier le stock et le montage réels.",
+  "pdf_layout_overview": "Vue générale",
+  "pdf_layout_detail": "Zone de pliage",
   "flat_sequence_count": "Plis sélectionnés : {selected} sur {total}",
   "flat_sequence_choose": "Cliquer sur les lignes pointillées ou les étiquettes dans l’ordre souhaité. Le choix automatique des outils et le contrôle des collisions utilisent la même séquence.",
   "sequence_check_scope": "Périmètre : {selected} opérations sur {total}. Les autres restent inchangées et non vérifiées.",

@@ -1,4 +1,9 @@
 {
+  "pdf_content_tool_layout": "Tooling arrangement (front view)",
+  "pdf_layout_operator": "Operator view · +X on the left · dimensions in mm",
+  "pdf_layout_virtual": "Virtual layout; verify physical stock and mounting before use.",
+  "pdf_layout_overview": "Overview",
+  "pdf_layout_detail": "Bending zone",
   "flat_sequence_count": "Selected bends: {selected} of {total}",
   "flat_sequence_choose": "Click dashed lines or labels in the desired order. Auto Tooling and Collision check use the same selected sequence.",
   "sequence_check_scope": "Scope: {selected} of {total} operations. Remaining operations are unchanged and unchecked.",
