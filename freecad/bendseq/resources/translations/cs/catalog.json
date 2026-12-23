@@ -628,7 +628,7 @@
   "pdf_print_common_clamps": "Společné upínače",
   "pdf_print_missing_value": "Hodnota není dostupná — ověřte výkres nebo nastavení",
   "pdf_print_stop_unverified": "Kontakt dorazu nepotvrzen",
-  "pdf_print_see_summary": "Před ohýbáním si přečtěte poznámky ke kódům W a rozměrům na konci dokumentu.",
+  "pdf_print_see_summary": "Před ohýbáním si přečtěte varování a poznámky k rozměrům na konci dokumentu.",
   "pdf_appearance": "Vzhled",
   "pdf_text_scale": "Velikost textu dokumentu",
   "pdf_font_family": "Rodina písma",

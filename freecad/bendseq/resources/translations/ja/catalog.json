@@ -628,7 +628,7 @@
   "pdf_print_common_clamps": "共通クランプ",
   "pdf_print_missing_value": "値なし — 図面または設定を確認",
   "pdf_print_stop_unverified": "バックゲージ接触未確認",
-  "pdf_print_see_summary": "曲げ前に文末の W コードと寸法の注記を確認してください。",
+  "pdf_print_see_summary": "曲げ前に文末の警告と寸法の注記を確認してください。",
   "pdf_appearance": "外観",
   "pdf_text_scale": "文書の文字サイズ",
   "pdf_font_family": "フォントファミリー",

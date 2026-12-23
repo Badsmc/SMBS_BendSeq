@@ -628,7 +628,7 @@
   "pdf_print_common_clamps": "Gemeinsame Spannstellen",
   "pdf_print_missing_value": "Wert nicht verfügbar — Zeichnung oder Einrichtung prüfen",
   "pdf_print_stop_unverified": "Anschlagkontakt nicht bestätigt",
-  "pdf_print_see_summary": "Vor dem Biegen die W-Codes und Maßhinweise am Dokumentende lesen.",
+  "pdf_print_see_summary": "Vor dem Biegen die Warnungen und Maßhinweise am Dokumentende lesen.",
   "pdf_appearance": "Darstellung",
   "pdf_text_scale": "Textgröße des Dokuments",
   "pdf_font_family": "Schriftfamilie",

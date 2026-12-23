@@ -31,12 +31,13 @@ class PrintSheet(TestCase):
         a=r.add("B01","Warning")
         self.assertIs(a,r.add("B03","Warning"))
         b=r.add("B02","Warning",True)
-        self.assertNotEqual(a.code,b.code)
+        self.assertIsNot(a,b)
         self.assertEqual(a.operations,["B01","B03"])
-        self.assertIn("#a12419",r.markers((b,)))
         text="".join(r.blocks(("B01","B02","B03")))
         self.assertIn("B01, B03",text)
         self.assertIn("B02",text)
+        self.assertIn("#a12419",text)
+        self.assertNotIn("[W",text)
 
     def test_structured_values_keep_stars_and_missing_values_distinct(self):
         gauge=PdfGauge(BackgaugePosition2D(89.56,0.75),(-100.,100.),nominal=True)
@@ -47,10 +48,12 @@ class PrintSheet(TestCase):
         warns=WarningRegistry()
         r.warnings=(warns.add("B01","Unique warning"),)
         html=next(summary_tables([r],r.options,lambda _: "Up",warns))
-        for value in ("89.56*","27.42","20.19","W01"):
+        for value in ("89.56*","27.42","20.19"):
             self.assertIn(value,html)
         card=operator_card(1,1,r,{"B01":"#1261bd"},lambda _: "Up",warns)
-        self.assertIn("W01",card)
+        self.assertNotIn("[W",card)
+        self.assertNotIn("[W",html)
+        self.assertIn("Unique warning","".join(warns.blocks(("B01",))))
         self.assertNotIn("Unique warning",card)
         self.assertIn("89.56*",card)
         self.assertIn("27.42",card)
@@ -61,11 +64,20 @@ class PrintSheet(TestCase):
         r=PrintOperation(op,NS(),PdfGauge(),8.65,10.,True,0,options=PdfOptions())
         r.tool_cells={"punch":("P01",),"die":("D01",)}
         legend=NS(entries={1:("P01",'<img src="p.png">'),2:("D01",'<img src="d.png">')})
-        with patch("freecad.bendseq.ui.pdf_operator_sheet._stock_parts",side_effect=[((100.,"left",10.),),((835.,"",0.),)]):
+        with patch("freecad.bendseq.ui.pdf_operator_sheet._stock_parts",side_effect=[((100.,"left",10.),(100.,"right",10.)),((835.,"",0.),)]):
             html=next(summary_tables([r],r.options,lambda _: "Down",WarningRegistry(),legend))
         self.assertEqual(html.count("<th "),10)
-        for value in ("p.png","d.png","-45.00°","Down","100 (X−10)","835","8.65","10.00"):
+        for value in ("p.png","d.png","-45.00°","Down","100","835","8.65","10.00"):
             self.assertIn(value,html)
+        self.assertEqual(html.count(">■</span>100"),2)
+        self.assertIn("#d95c38",html)
+        self.assertIn("#fad138",html)
+        self.assertNotIn("X−10",html)
+        self.assertNotIn("X+10",html)
+        # Disabling segment colours leaves the actual lengths and quantities.
+        from freecad.bendseq.ui.pdf_operator_sheet import _segment_summary
+        with patch("freecad.bendseq.ui.pdf_operator_sheet._stock_parts",return_value=((100.,"left",10.),(100.,"right",10.))):
+            self.assertEqual(_segment_summary(r,"punch",replace(r.options,punch_segments=False)),"100 + 100")
         r.options.content.update(tool_details=False,segment_text=False,folded_edge_length=False)
         html=next(summary_tables([r],r.options,lambda _: "Down",WarningRegistry(),legend))
         self.assertEqual(html.count("<th "),4)

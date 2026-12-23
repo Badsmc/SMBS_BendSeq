@@ -10,7 +10,6 @@ from .pdf_folded_dimension import folded_length_text
 
 @dataclass
 class PrintWarning:
-    code: str
     text: str
     confirmed: bool
     operations: list = field(default_factory=list)
@@ -25,15 +24,11 @@ class WarningRegistry:
             return None
         key = (str(text), bool(confirmed))
         if key not in self.items:
-            self.items[key] = PrintWarning(f"W{len(self.items)+1:02d}",key[0],key[1])
+            self.items[key] = PrintWarning(key[0],key[1])
         entry = self.items[key]
         if operation not in entry.operations:
             entry.operations.append(operation)
         return entry
-
-    def markers(self, entries):
-        return " ".join(f'<b style="color:{"#a12419" if e.confirmed else "#804500"}">[{e.code}]</b>'
-                        for e in {e.code:e for e in entries}.values())
 
     def blocks(self, all_ids):
         entries=list(self.items.values())
@@ -42,7 +37,7 @@ class WarningRegistry:
             for e in entries[start:start+5]:
                 ops=tr("pdf_print_all_operations") if set(e.operations)==set(all_ids) else ", ".join(e.operations)
                 color="#a12419" if e.confirmed else "#804500"
-                html+=f'<p><b style="color:{color}">[{e.code}] · {escape(ops)}</b> — {escape(e.text)}</p>'
+                html+=f'<p><b style="color:{color}">{escape(ops)}</b> — {escape(e.text)}</p>'
             yield html
 
 
@@ -213,19 +208,25 @@ class ToolLegend:
             yield html+"</table>"
 
 
-def _segment_summary(record, kind):
-    """Report stock lengths, not stretched virtual preview bands."""
+def _segment_summary(record, kind, options):
+    """Use actual stock sizes and the existing 3D segment colour key.
+
+    Orientation, end cutouts and coordinates remain in the detailed card.
+    Do not merge identical lengths: each physical section has its own swatch.
+    """
     from .pdf_tooling_layout import _mm
+    from .tool_segment_display import segment_color
     setup=record.setup
     stack=getattr(setup,"station_layout",None)
-    pieces=((p.length,p.side,p.cut) for p in stack.layout.active(kind)) if stack else _stock_parts(setup,kind,record.axis)
-    quantities={}
-    for length,side,cut in pieces:
-        token=_mm(length)+(f" (X{'−' if side=='left' else '+'}{_mm(cut)})" if side else "")
-        quantities[token]=quantities.get(token,0)+1
-    # The per-operation axial diagram still carries the actual order and X.
-    # Consolidating equal stock sizes keeps a long assembly's summary readable.
-    return " + ".join(f"{n}×{token}" if n>1 else token for token,n in quantities.items()) or "—"
+    pieces=(p.length for p in stack.layout.active(kind)) if stack else (a for a,_,_ in _stock_parts(setup,kind,record.axis))
+    values=[]
+    for index,length in enumerate(pieces):
+        token=escape(_mm(length))
+        if getattr(options,kind+"_segments"):
+            color="#%02x%02x%02x" % tuple(round(c*255) for c in segment_color(kind,index))
+            token=f'<span style="color:{color}">■</span>{token}'
+        values.append(token)
+    return " + ".join(values) or "—"
 
 
 def summary_tables(records, options, direction, warning_registry, legend=None):
@@ -259,9 +260,6 @@ def summary_tables(records, options, direction, warning_registry, legend=None):
         for number,r in enumerate(records[start:start+capacity],start+1):
             s,z,x=gauge_values(r.gauge)
             identity=f'<b style="color:{inks[r.op.bend_id]}">■ {number:02d}<br>{escape(r.op.operation_id)}</b>'
-            marks=warning_registry.markers(r.warnings)
-            if marks:
-                identity+=f'<br>{marks}'
             if r.hit_label:
                 ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
                 identity+=f'<br><b style="color:{ink}">{escape(r.hit_label)}</b>'
@@ -281,7 +279,7 @@ def summary_tables(records, options, direction, warning_registry, legend=None):
                 # The actual identifier is in the legend and repeated on cards.
                 cells[kind]=("<br>".join(labels) or "—","center")
                 if options.includes("segment_text") and options.shows(kind):
-                    cells[kind+"_segments"]=(escape(_segment_summary(r,kind)),"center")
+                    cells[kind+"_segments"]=(_segment_summary(r,kind,options),"center")
             rows.append([cells[key] for key,_,_ in columns])
         yield f'<h2>{escape(tr("pdf_print_summary"))} · {escape(tr("unit_mm"))}</h2>'+_table(headers,rows,widths)
 
@@ -327,10 +325,10 @@ def operator_card(number,total,record,colors,direction,registry):
         stage={"PREBEND":"prebend","FINISH":"finish_bend"}.get(op.kind)
         if stage:
             angle+=" · "+tr(stage)
-    marks=registry.markers(r.warnings)
+    marks=""
     if r.hit_label:
         status_ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
-        marks=f'<b style="color:{status_ink}">{escape(r.hit_label)}</b> '+marks
+        marks=f'<b style="color:{status_ink}">{escape(r.hit_label)}</b>'
     html=(f'<table width="100%" cellspacing="0" cellpadding="4" bgcolor="#eaf3ff"><tr>'
           f'<td><b style="color:{ink};font-size:19px">■ {number:02d}/{total:02d} · {escape(op.operation_id)}</b></td>'
           f'<td align="right"><b style="font-size:19px">{escape(angle)} {escape(direction(op.target_angle_deg))}</b></td></tr></table>')

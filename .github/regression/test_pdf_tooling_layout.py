@@ -180,6 +180,8 @@ class PdfToolingLayout(TestCase):
                         self.assertIn("SMBS_DEMO_V12",card)
                     self.assertIn("R01",first)
                     self.assertIn("R02",first)
+                    self.assertNotIn("[W01]",extracted)
+                    self.assertNotIn("[W02]",extracted)
                     self.assertEqual(extracted.count("Модель станины недоступна"),1)
                     self.assertEqual(extracted.count("При укорочении оснастки"),1)
                     self.assertEqual(extracted.count("Контакт с упором не подтверждён"),1)
@@ -241,7 +243,8 @@ class PdfToolingLayout(TestCase):
                 self.assertIn("01/06",out)
                 self.assertIn("06/06",out)
                 self.assertNotIn("Operation summary",out)
-                self.assertIn("[W01]",out)
+                self.assertNotIn("[W01]",out)
+                self.assertIn("Warnings and checks",out)
             for preset in (PdfOptions(landscape=True,positions_per_page=2),
                            PdfOptions(positions_per_page=1)):
                 export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=preset)
