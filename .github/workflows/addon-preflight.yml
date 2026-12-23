@@ -50,3 +50,8 @@ jobs:
           cp .github/regression/test_*.py tests/
           python scripts/addon_preflight.py
           python -m unittest discover -s tests -v
+      - name: Record deterministic performance probe (no wall-time assertions)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        env:
+          PYTHONPATH: .
+        run: python .github/benchmarks/performance_probe.py

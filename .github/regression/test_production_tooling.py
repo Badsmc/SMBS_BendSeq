@@ -220,3 +220,47 @@ class ProductionTools(TestCase):
             os.utime(stock, ns=(old.st_atime_ns,old.st_mtime_ns))
             self.assertEqual(stock.stat().st_size, old.st_size)
             self.assertEqual(layout(tool, 167, punch=False), ((100., "", 0), (100., "", 0)))
+
+    def test_repeated_die_stock_length_is_solved_once_despite_preference_change(self):
+        from freecad.bendseq.core.kinematics2d import virtual_segments
+        stock = [dict(length_mm=50, quantity=2)]
+        calls = []
+        def check(session, cycle, ops, operation_tools, **kw):
+            op, = ops
+            die = operation_tools[op].die.tool_id
+            calls.append((op, die))
+            return stock_fixture.usable([{"tool": "die"}] if op == "A" and die == "D1" else [])
+        with patch.object(virtual_segments, 'inventory', return_value=("LOADED", "", stock)), \
+             patch.object(auto, '_die_layouts', wraps=auto._die_layouts) as solve:
+            plan, blocked, errors = self.run_plan(check)
+        self.assertFalse(blocked or errors)
+        self.assertEqual(solve.call_count, 1)
+        self.assertEqual(next(die for op, die in calls if op == "B"), "D2")
+        self.assertTrue(all(setup.die.tool_id == "D2" for setup in plan.values()))
+
+    def test_rejected_alternate_axis_has_explanation_even_without_preview(self):
+        reasons, previews = {}, {}
+        def check(session, cycle, ops, operation_tools, **kw):
+            op, = ops
+            if cycle.loading_orientation_by_bend[op]:
+                return stock_fixture.usable([dict(tool="punch", phase="BENDING", component="panel")])
+            return dict(stock_fixture.usable(), unresolved=[dict(reason="incomplete")])
+        plan, blocked, errors = self.run_plan(check, reasons=reasons, rejected=previews)
+        self.assertFalse(plan or previews)
+        self.assertEqual(set(errors), set("ABC"))
+        for op in "ABC":
+            self.assertEqual(len(reasons[op]), 1)  # equivalent candidate causes aggregated
+            message, = reasons[op]
+            self.assertIn("P / D1", message)
+            self.assertIn("180°", message)
+            self.assertIn("panel", message)
+
+    def test_no_valid_tool_reports_missing_kind(self):
+        from freecad.bendseq.ui.localization import tr
+        self.tools = [self.p]
+        reasons = {}
+        plan, blocked, errors = self.run_plan(lambda *_a, **_kw: self.fail("screen without die"), reasons=reasons)
+        self.assertFalse(plan or errors)
+        self.assertEqual(blocked, list("ABC"))
+        for op in blocked:
+            self.assertIn(tr("die"), next(iter(reasons[op])))

@@ -7,6 +7,12 @@
 - Share the station model across playback, collision sampling, PDF, FCStd and recovery.
 - Validate machine travel where known, supports, joints, available stock, handed cutouts and working spans.
 - Report formed-bend overlap height on die approach. Recheck all imported operations locally.
+- Bind generated B-Code and native operation assignments to matching tool profile, CAD and stock fingerprints; reject modified or missing assets instead of silently substituting geometry. Original native CAD files are still required.
+- Reuse numeric backgauge projections for unchanged preceding fold states; edits invalidate dependent projections without treating old collision evidence as clearance.
+- Keep sampled collision traversal exact while rejecting disjoint component/chunk bounding boxes before triangle tests. Bound retained numeric poses and PDF mesh resources.
+- Reuse validated stock metadata and die-length layouts; report the rejection reasons for alternate operation orientations.
+- Share cutout bounds between DXF and Unfold grouping, retaining exact material-gap checks, and cover a 52-hole regression.
+- Add a repeatable performance probe for startup imports, numeric Mesh, stock selection, and partial backgauge recalculation. The probe checks identical outcomes, not unstable wall-time thresholds.
 
 ## 0.2.3 — 2026-12-20
 

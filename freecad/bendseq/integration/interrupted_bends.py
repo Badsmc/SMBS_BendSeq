@@ -23,6 +23,10 @@ def join_slots(records, holes, *, members=None):
         else:
             groups.append([r])
     merged, removed, slots, probes = {}, set(), {}, {}
+    # Native BoundBox computes geometry on access. Reuse the same immutable
+    # cutout bounds across every gap, but still require the exact OCC common.
+    holes = tuple(holes)
+    hole_bounds = tuple(hole.BoundBox for hole in holes) if any(len(g) > 1 for g in groups) else ()
     for group in groups:
         if len(group)<2:
             continue
@@ -56,8 +60,10 @@ def join_slots(records, holes, *, members=None):
                 hits = []
                 if key(b)-key(a) >= 1e-6:
                     gap = Part.makeLine(App.Vector(*a[:2],0), App.Vector(*b[:2],0))
-                    hits = [i for i,h in enumerate(holes) if h.BoundBox.intersect(gap.BoundBox)
-                            and abs(h.common(gap).Length-gap.Length) < min(1e-5, gap.Length/2)]
+                    bounds, length = gap.BoundBox, gap.Length
+                    hits = [i for i,(h, box) in enumerate(zip(holes, hole_bounds))
+                            if box.intersect(bounds)
+                            and abs(h.common(gap).Length-length) < min(1e-5, length/2)]
                 if len(hits) == 1:
                     slots[hits[0]] = holes[hits[0]]
                 else:

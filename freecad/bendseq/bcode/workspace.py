@@ -39,11 +39,33 @@ def current(panel):
     return bindings(panel)[0]
 
 
-def assignments(panel):
+def assignments(panel, *, verify=False):
     if not hasattr(panel, "_recovery_ready"):
         return getattr(panel, "_station_tools", getattr(panel, "_operation_tools", dict))()
+    from .tool_references import ToolBindingError, verify_live
     try:
-        return bindings(panel)[1]
+        program, tools = bindings(panel)
+        if verify:
+            verify_live(program, tools, panel.tooling_setup)
+        return tools
+    except ToolBindingError as exc:
+        # Never leave previous clearance evidence visible for changed stock.
+        panel._operation_checks = {}
+        panel._bcode_motion = {}
+        panel._mesh_collision_identity = None
+        panel._mesh_collision_hits = ()
+        panel._latest_mesh_collision = None
+        button = getattr(panel, "mesh_show_collision_btn", None)
+        if button is not None:
+            button.hide()
+        if verify:
+            raise
+        # Table/preview reads remain lightweight and can show the old binding
+        # for diagnosis. Explicit check/export/play paths reject it.
+        status = getattr(panel, "status", None)
+        if status is not None:
+            status.setText("B-Code · " + str(exc))
+        return panel._station_tools()
     except ValueError:
         # Keep unavailable stock visible for diagnosis, never substitute a tool.
         return panel._station_tools()

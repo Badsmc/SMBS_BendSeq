@@ -158,8 +158,15 @@ def build(page, panel, C, G, W):
             with Path(path).open("rb") as stream:
                 display(loads(stream.read(LIMIT+1)),0,True)
 
+    def verified_live_program():
+        from ..bcode.workspace import bindings
+        from ..bcode.tool_references import verify_live
+        program, tools = bindings(panel)
+        verify_live(program, tools, panel.tooling_setup)
+        return program
+
     def save(ext):
-        value = collect() if page.dirty else generate(panel)
+        value = collect() if page.dirty else verified_live_program()
         chooser = W.QFileDialog(page,tr("save"))
         chooser.setAcceptMode(W.QFileDialog.AcceptSave)
         chooser.setNameFilter("B-Code (*."+ext+")")
@@ -188,6 +195,7 @@ def build(page, panel, C, G, W):
                 raise ValueError(tr("smbs_json_was_not_embedded_in_the_fcstd",
                                     error=getattr(panel,"_smbs_auto_embed_error","FCStd")))
             if not page.dirty:
+                verified_live_program()
                 page.status.setText("✓ "+panel._persist_manual_check_to_fcstd())
                 return
         value = collect()

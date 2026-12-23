@@ -153,6 +153,10 @@ def tool_reference(profile, *, legacy_metrics=False):
 
 def matches_tool_reference(profile, reference):
     """Accept old source-path fingerprints only for SHA-verified migrated files."""
+    if isinstance(reference, dict) and "binding" in reference:
+        from ..bcode.tool_references import FORMAT, reference as portable_reference
+        return (profile is not None and reference["binding"] == FORMAT
+                and portable_reference(profile) == reference)
     if tool_reference(profile) == reference or tool_reference(profile, legacy_metrics=True) == reference:
         return True
     from freecad.bendseq.user_data_migration import previous_paths
@@ -585,7 +589,14 @@ def decode_snapshot(raw):
         if "station" in row:
             from ..bcode import Station
             try:
-                Station.from_dict(row["station"])
+                layout = Station.from_dict(row["station"])
+                if "station_refs" in row:
+                    from ..bcode.validator import tool_references
+                    refs = row["station_refs"]
+                    tool_references(refs)
+                    if any((kind, key) not in {(p.kind, p.tool) for p in layout.pieces}
+                           for kind, table in refs.items() for key in table):
+                        raise ValueError("Invalid station tool reference")
                 if not row["pinned"] or row["virtual"] or "supported_stock" in row or "punch_layout" in row:
                     raise ValueError("Ambiguous station")
             except ValueError as exc:

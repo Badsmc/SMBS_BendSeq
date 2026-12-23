@@ -65,18 +65,22 @@ def backgauge_preview_mixin(_warn):
                     previous[op.bend_id] = op.target_angle_deg
             key = (id(session), tuple(steps), tuple(strokes.items()), finger_count, model.fixed_spacing_mm,
                    tuple(sorted(orientations.items())), x_limits, bounds,
-                   frozenset(self._fast_advisory_orientation_keys))
+                   frozenset(self._fast_advisory_orientation_keys), only)
             cached = self._machine_gauge_envelope_cache
             if cached is not None and cached[0] == key:
                 return cached[1]
             from freecad.bendseq.core.kinematics2d.gauge_preview import (
-                sequenced_gauge_envelopes,
+                GaugeProjectionCache, sequenced_gauge_envelopes,
             )
+            projection_cache = getattr(self, "_gauge_projection_cache", None)
+            if projection_cache is None:
+                projection_cache = self._gauge_projection_cache = GaugeProjectionCache()
             lower = {}
             values, errors = sequenced_gauge_envelopes(
                 session, start_strokes=strokes, lower_by_bend=lower, gauge_bounds=bounds, finger_count=finger_count, spacing_mm=model.fixed_spacing_mm,
                 reverse_axis_by_bend=orientations, x_limits=x_limits,
                 rear_frame_bend_ids=self._fast_advisory_orientation_keys, only_operation=only,
+                projection_cache=projection_cache,
             )
             self._machine_gauge_envelope_cache = (key, (values, lower))
             for bend_id, reason in errors.items():
@@ -175,6 +179,9 @@ def backgauge_preview_mixin(_warn):
                 id(session), order, id(model), index,
                 tuple(sorted(orientations.items())),
                 frozenset(self._fast_advisory_orientation_keys),
+                tuple(sorted((op, tuple(sorted(axes.items()))) for op, axes in
+                             getattr(self, "_program_meta", {}).get("axes", {}).items())),
+                getattr(self, "_trial_operation", None),
             )
             try:
                 bounds = self._gauge_limit_geometry(index, tooling)

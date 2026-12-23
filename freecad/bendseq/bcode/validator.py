@@ -41,6 +41,24 @@ def station(layout):
         layout.active(kind)
 
 
+def tool_references(refs):
+    from .tool_references import FORMAT, KINDS
+    require(isinstance(refs, dict) and set(refs) <= set(KINDS), "TOOL_REFS")
+
+    def checksum(value, optional=False):
+        return isinstance(value, str) and ((optional and not value) or
+               (len(value) == 64 and all(c in "0123456789abcdef" for c in value)))
+
+    for kind, table in refs.items():
+        require(isinstance(table, dict) and len(table) <= 8192, "TOOL_REFS · " + kind)
+        for key, row in table.items():
+            require(label(key) and key and isinstance(row, dict) and
+                    set(row) == {"binding", "id", "name", "profile_sha256", "cad_sha256", "stock_sha256"}
+                    and row["binding"] == FORMAT and row["id"] == key and label(row["name"])
+                    and checksum(row["profile_sha256"]) and checksum(row["cad_sha256"], True)
+                    and checksum(row["stock_sha256"], True), "TOOL_REFS · " + str(key))
+
+
 def validate(program):
     require(program.units == "MM" and program.version == "1.0", "UNITS MM · B-CODE 1.0")
     require(all(map(label, (program.geometry,program.material,program.machine))), "HEADER")
@@ -55,6 +73,7 @@ def validate(program):
     require(isinstance(weights, dict) and
             all(label(k) and number(v) and 0 <= v <= 100000 for k, v in weights.items())
             and weights.get("rotation_deadband_deg", 0) < 180, "OPTIONS · operation_weights")
+    tool_references(program.tool_refs)
     names = set()
     for layout in program.stations:
         station(layout)

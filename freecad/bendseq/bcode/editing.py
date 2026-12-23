@@ -15,10 +15,11 @@ def decimal(text, name):
     return value
 
 
-def invalidate(program):
+def invalidate(program, start=0):
     # A changed operation may also change downstream poses and gauge samples.
-    return replace(program, operations=tuple(
-        replace(op, collision="UNCHECKED", gauge_sample={}, setup={}) for op in program.operations))
+    # The preceding, unchanged draft observations are still useful history.
+    return replace(program, operations=program.operations[:start] + tuple(
+        replace(op, collision="UNCHECKED", gauge_sample={}, setup={}) for op in program.operations[start:]))
 
 
 def update(program, index, fields, layouts, material, machine):
@@ -42,9 +43,10 @@ def update(program, index, fields, layouts, material, machine):
     rows = list(program.operations)
     rows[index] = op
     used = {s.station for s in rows}
+    stations = tuple(s for name,s in layouts.items() if name in used)
+    start = index if (material, machine, stations) == (program.material, program.machine, program.stations) else 0
     return validate(invalidate(replace(program, operations=tuple(rows),
-                   stations=tuple(s for name,s in layouts.items() if name in used),
-                   material=material, machine=machine)))
+                   stations=stations, material=material, machine=machine), start))
 
 
 def move(program, index, delta):
@@ -53,4 +55,4 @@ def move(program, index, delta):
     if not 0 <= target < len(rows):
         return program
     rows[target], rows[index] = rows[index], rows[target]
-    return validate(invalidate(replace(program, operations=tuple(rows))))
+    return validate(invalidate(replace(program, operations=tuple(rows)), min(index, target)))

@@ -74,3 +74,34 @@ class InterruptedBends(TestCase):
         with self.assertRaises(ValueError):
             join_outline([((0,0),(40,0)), ((40,0),(40,10)),
                           ((40,10),(0,10)), ((0,10),(0,4))], tolerance=.01)
+
+    def test_many_cutouts_share_one_axis_and_keep_mixed_profiles_separate(self):
+        try:
+            import FreeCAD as App
+            import Part
+        except ImportError:
+            self.skipTest("FreeCAD required")
+        from freecad.bendseq.integration.interrupted_bends import join_slots
+        from freecad.bendseq.integration.flat_input import prepare_axes
+        from freecad.bendseq.integration.sheetmetal_unfold_reader import BendRecord2D
+        width = 4.
+        holes = [Part.makePlane(10., width, App.Vector(15., 4.*(2*i+1), 0.)) for i in range(52)]
+        # 53 material fragments with 52 genuine gaps.
+        records = [BendRecord2D(f"B{i+1:02}",90.,90.,1.,width,
+                               (20.,8.*i,0.),(20.,8.*i+width,0.),1.5,.4,1.,2.5)
+                   for i in range(53)]
+        rows, slots, probes = join_slots(records,holes)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(len(slots),52)
+        self.assertEqual(rows[0].length_mm,420.)
+        self.assertIn(rows[0].bend_id,probes)
+        # Reconstruct a grouped Unfold line through the exact shared path.
+        axes, bends, cutouts, _ = prepare_axes([((20.,0.),(20.,420.))], {0:90.},
+                                               1.5, 1., .4, {0:(1.,.4,True)}, holes)
+        self.assertEqual(axes, (((20.,0.),(20.,420.)),))
+        self.assertEqual(len(bends),1)
+        self.assertEqual(len(cutouts),52)
+        records[26] = replace(records[26], fold_angle_deg=-90.)
+        mixed, _, _ = join_slots(records,holes)
+        self.assertEqual(len(mixed),3)
+        self.assertEqual([r.fold_angle_deg for r in mixed],[90.,-90.,90.])

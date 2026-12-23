@@ -43,6 +43,7 @@ def _observed(panel,index):
 def generate(panel, *, resolved=None):
     from .runtime import machine_settings
     from .setup_snapshot import snapshot, collision_rows
+    from .tool_references import capture, ToolBindingError
     from ..commands.operation_storage import assignment_settings, UnavailablePair
     session = panel.session
     table = resolved if resolved is not None else getattr(panel,"_station_tools",panel._operation_tools)()
@@ -55,6 +56,7 @@ def generate(panel, *, resolved=None):
         checked = {}
     previous = {}
     row_cache = {}
+    refs, ref_memo, ref_files = {}, {}, {}
     rotations = panel._effective_operation_orientation_map()
     extra = getattr(panel, "_program_meta", {})
     steps, layouts = [], {}
@@ -65,6 +67,8 @@ def generate(panel, *, resolved=None):
         key = (id(setup), op in panel._operation_overrides)
         if key not in row_cache:
             row_cache[key] = assignment_settings(setup, key[1])
+            capture((setup.punch, setup.die, *getattr(getattr(setup, "station_layout", None), "profiles", ())),
+                    refs, ref_memo, ref_files)
         row = row_cache[key]
         station = ""
         if getattr(setup, "station_layout", None):
@@ -103,8 +107,28 @@ def generate(panel, *, resolved=None):
         options["operation_weights"] = dict(panel._operation_weights)
     if hasattr(panel, "retract_warning_checkbox"):
         options["retract_warning"] = panel.retract_warning_checkbox.isChecked()
-    return validate(Program(tuple(steps), tuple(layouts.values()), thickness=zone.thickness_mm,
+    # An edit unrelated to tooling must not silently bless changed assets of
+    # the same live profile objects. Explicit tool reselection binds new objects.
+    prior_session, prior_refs, token = getattr(panel, "_bcode_profile_bindings", (None, {}, None))
+    if prior_session is not session:
+        token = object()
+    else:
+        for key, (profile, ref) in ref_memo.items():
+            prior = prior_refs.get(key)
+            inherited = getattr(profile, "_bendseq_bcode_binding", None)
+            if ((prior is not None and prior[0] is profile and prior[1] != ref)
+                    or (isinstance(inherited, tuple) and inherited[0] is token and inherited[1] != ref)):
+                raise ToolBindingError("Missing or modified profile: " + ref["id"] + " · reselect tool")
+    program = validate(Program(tuple(steps), tuple(layouts.values()), thickness=zone.thickness_mm,
                             kfactor=zone.k_factor_ansi, material=extra.get("material",""),
-                            options=options, cycle=cycle, clamps=clamps.to_dict() if clamps else {},
+                            options=options, tool_refs=refs, cycle=cycle, clamps=clamps.to_dict() if clamps else {},
                             geometry=signature(session), machine=extra.get("machine","OFFLINE"),
                             gauge=panel.backgauge_model.to_dict() if panel.backgauge_model else {}))
+    for profile, ref in ref_memo.values():
+        # Mounting copies inherit this private token; fresh library loads do not.
+        try:
+            profile._bendseq_bcode_binding = token, ref
+        except (AttributeError, TypeError):
+            pass
+    panel._bcode_profile_bindings = session, ref_memo, token
+    return program

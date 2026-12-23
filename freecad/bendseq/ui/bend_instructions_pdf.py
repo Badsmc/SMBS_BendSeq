@@ -1,4 +1,5 @@
 """Standalone operator sheets for the current SMBS bend sequence."""
+from collections import OrderedDict
 from dataclasses import replace
 from html import escape
 from .operator_view import project as _project, depth
@@ -204,7 +205,26 @@ def _cached_meshes(cache, tooling, length):
         elif getattr(tooling, "station_layout", None):
             del cache[key]
             raise ValueError(tr("stock_or_clamps_changed_calculate_the_layout_again"))
-    return cache[key]
+    result = cache[key]
+    # The export may contain hundreds of different lengths/stations. Native
+    # tessellations need not outlive the last few cards; exact results are
+    # recreated on an eviction. Existing callers may supply a plain dict.
+    if isinstance(cache, OrderedDict):
+        cache.move_to_end(key)
+        while cache and (len(cache) > 8 or
+                         sum(len(triangles) for meshes in cache.values()
+                             for _, _, triangles in meshes) > 180000):
+            cache.popitem(last=False)
+    return result
+
+
+def _card_tool_meshes(cache, tooling, length, options):
+    # Hidden ordinary tools need no tessellation. Explicit station assemblies
+    # still validate native stock; collision samples use the independent
+    # complete evidence renderer below.
+    if options.shows("punch") or options.shows("die") or getattr(tooling, "station_layout", None):
+        return _cached_meshes(cache, tooling, length)
+    return ()
 
 
 def _tools_for_diagram(tooling, length, ram_z, native_meshes):
@@ -764,7 +784,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     document.setDefaultTextOption(text_options)
     manual = replace(workspace.tooling_setup, visible=True)
     from ..bcode.workspace import assignments
-    assigned = dict(assignments(workspace))
+    assigned = dict(assignments(workspace, verify=True))
     rejected = getattr(workspace, "_collision_preview_tools", {})
     warnings = []
     frame = beam = None
@@ -840,7 +860,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         bed_faces = bed_at(bed_z)
         return bed_faces, bed_z, punch_outline, punch_top
 
-    native_by_length = {}
+    native_by_length = OrderedDict()
     layout = gui.QPageLayout(
         gui.QPageSize(gui.QPageSize.A4), gui.QPageLayout.Landscape if options.landscape else gui.QPageLayout.Portrait,
         qt_core.QMarginsF(12, 12, 12, 12), gui.QPageLayout.Millimeter)
@@ -944,9 +964,12 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             scenes = (before, after)
             marks = None
         else:
-            meshes = _cached_meshes(native_by_length, tooling, length)
+            show_tools = options.shows("punch") or options.shows("die")
+            meshes = _card_tool_meshes(native_by_length, tooling, length, options)
             marks = punch_marks(tooling, length) if options.shows("punch") else None
-            section_preview = suggested_sections(workspace, length) if not assigned and not marks and not tooling.match_active_bend_length else None
+            section_preview = (suggested_sections(workspace, length)
+                               if show_tools and not assigned and not marks
+                               and not tooling.match_active_bend_length else None)
             gauge_faces = tuple(face for x in stations
                                 for face in _mesh_faces(gauge, "gauge", (stop.s_mm, x, stop.z_mm))
                                 ) if gauge and stop_info.draw_cad and stop is not None else ()
@@ -955,10 +978,12 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 beam_z = ram_z + punch_top + clamp_height if punch_outline else bed_z + rest_z
                 mounts = beam_at(beam_z)
                 clamps = _operation_clamps(tooling,clamp_spans,clamp_height,clamp_depth,beam_z) if options.shows("clamps") else ()
-                tools = (build_tool_preview_faces(
-                    tooling, active_bend_length_mm=length, punch_ram_z_mm=ram_z,
-                    section_preview=section_preview,
-                ) if section_preview else _tools_for_diagram(tooling, length, ram_z, meshes))
+                tools = ()
+                if show_tools:
+                    tools = (build_tool_preview_faces(
+                        tooling, active_bend_length_mm=length, punch_ram_z_mm=ram_z,
+                        section_preview=section_preview,
+                    ) if section_preview else _tools_for_diagram(tooling, length, ram_z, meshes))
                 scenes.append((*bed_faces, *mounts, *clamps, *tools, *gauge_faces, *sheet))
         extent = _scene_extent(scenes,(before,after),axis,options)
         part_extent = _extent((*before, *after), axis)
@@ -1142,6 +1167,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         with output.open("rb") as stream:
             if stream.read(5) != b"%PDF-":
                 raise OSError(tr("could_not_save_the_pdf"))
+        assignments(workspace, verify=True)
         output.replace(destination)
     mark("write_pdf")
     if is_debug_log_enabled():

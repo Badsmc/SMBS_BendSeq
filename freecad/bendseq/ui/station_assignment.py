@@ -21,7 +21,8 @@ def selected_steps(panel, timeline, targets):
 def prepare(panel, steps, layout):
     if not layout.row("punch") or not layout.row("die"):
         raise ValueError(tr("select_a_punch_and_die_first"))
-    resources = machine(panel), stock(panel.tool_library)
+    resources = machine(panel), stock(panel.tool_library,
+                                     selected=((p.kind, p.tool) for p in layout.pieces))
     updates = {}
     for step in steps:
         try:

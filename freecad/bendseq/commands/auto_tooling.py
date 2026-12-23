@@ -1,5 +1,5 @@
 """On-demand library selection for the fixed manual operation timeline."""
-from collections import deque
+from collections import deque, OrderedDict
 from copy import copy
 from dataclasses import replace
 from math import dist
@@ -49,11 +49,16 @@ def _die_layouts(dies, inventory_by_id, length, limit):
         if layouts[key]:
             result[die.tool_id] = layouts[key]
 
+    return _rank_die_layouts(dies, result, length), result
+
+
+def _rank_die_layouts(dies, layouts, length):
+    # Sorting is stable: the caller's currently preferred die breaks ties.
     def rank(die):
-        parts = result.get(die.tool_id, ())
+        parts = layouts.get(die.tool_id, ())
         total = sum(size for size, _, _ in parts)
         return not parts, total < length-1e-6, abs(total-length), len(parts)
-    return sorted(dies, key=rank), result
+    return sorted(dies, key=rank)
 
 
 def _resources(stage):
@@ -199,7 +204,7 @@ def _supported_stock_setups(base, punch, die, length, clamps, layout_cache):
     if not all(path and str(path).lower().endswith(".fcstd") for path in (p_source, d_source)):
         return
     p_path, d_path = map(relocated_path, (p_source, d_source))
-    key = p_path, length
+    key = p_path, length, clamps
     if key not in layout_cache:
         stock = {}
         # A cutout-only segment must not be used as if it were full-length.
@@ -449,7 +454,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     bend_lengths = [dist(*session.fold_state.bends[s.bend_id].axis_xyz) for s in steps]
     from ..core.kinematics2d.virtual_segments import inventory
     die_stock = {}
-    die_cache = {}
+    die_cache = OrderedDict()
     narrow_cache = {}
     if base.match_active_bend_length:
         for die in dies:
@@ -490,7 +495,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             cycles[not initial] = alternate
         conditional_example = None
         example = None
-        def record(punch, die, result, detail=""):
+        rejection_kinds = set()
+        def record(punch, die, result, detail="", *, findings=()):
             if reasons is not None and isinstance(detail, dict):
                 from ..ui.operation_checks import failure_text
                 message = failure_text(result, length, detail)
@@ -498,6 +504,19 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     reasons.setdefault(op, {})[message] = None
             if reasons is not None and result == "NATIVE_STOCK_COVERAGE":
                 reasons.setdefault(op, {})[tr("stock_for_length_missing", length=length)] = None
+            if reasons is not None and findings:
+                from ..ui.operation_checks import verdict
+                # The 3D preview remains tied to the initial loading. Report
+                # alternate-axis rejection evidence separately, at most one
+                # example for each direction, collision class, tool and phase.
+                for hit in findings:
+                    kind = (reverse, result, hit.get("tool"), hit.get("phase"))
+                    if kind in rejection_kinds:
+                        continue
+                    rejection_kinds.add(kind)
+                    evidence = verdict((hit,))[1]
+                    prefix = f"{punch.tool_id} / {die.tool_id} · {tr('part_rotation')} {180 if reverse else 0}°"
+                    reasons.setdefault(op, {})[f"{prefix} · {evidence}"] = None
             elapsed = perf_counter() - started
             extra = {}
             if profile is not None:
@@ -518,6 +537,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             continue
         debug_event("AUTO_TOOLING_SCOPE", operation=op, pinned=bool(fixed),
                     candidate_pairs=1 if fixed else len(dies)*len(punches))
+        if not fixed and reasons is not None and (not dies or not punches):
+            for kind, available in (("punch", punches), ("die", dies)):
+                if not available:
+                    reasons.setdefault(op, {})[tr(kind) + " · " + tr("auto_tooling_failed")] = None
         narrow = {}
         if not fixed and not base.tool_assembly and getattr(clamps, "centres_mm", ()):
             for tool in punches:
@@ -556,10 +579,15 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
             candidates = [p for p in punches if narrow.get(p.tool_id, float("inf")) <= shortest+1e-6]
         ordered_dies, lower_by_id = dies, {}
         if die_stock and not fixed:
-            cache_key = (length, tuple(d.tool_id for d in dies))
-            if cache_key not in die_cache:
-                die_cache[cache_key] = _die_layouts(dies, die_stock, length, limits[1])
-            ordered_dies, lower_by_id = die_cache[cache_key]
+            # Stock is fixed for this run, but preference order changes after
+            # successful trials. Solve each length once, then rank stably.
+            if length not in die_cache:
+                _, die_cache[length] = _die_layouts(dies, die_stock, length, limits[1])
+                if len(die_cache) > 32:
+                    die_cache.popitem(last=False)
+            die_cache.move_to_end(length)
+            lower_by_id = die_cache[length]
+            ordered_dies = _rank_die_layouts(dies, lower_by_id, length)
         # Try normal pairs across all dies first. Exhaust the approved short
         # stock window before enumerating much longer shifted assemblies.
         neighbours = [bend_lengths[i] for i in (index-1, index+1)
@@ -737,10 +765,11 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                                 punch_spans_xm=setup.punch_section_spans_xm,
                                 die_spans_xm=setup.die_section_spans_xm)
                     screen = mesh_steps if background else screen_mesh_sequence
-                    previous_hits = sheet_samples.hits
-                    previous_skips = sheet_samples.skips.copy()
-                    previous_crossings = sheet_samples.crossing_hits
-                    previous_occ = sheet_samples.occ_calls, sheet_samples.occ_hits.copy(), sheet_samples.occ_seconds
+                    if profile is not None:
+                        previous_hits = sheet_samples.hits
+                        previous_skips = sheet_samples.skips.copy()
+                        previous_crossings = sheet_samples.crossing_hits
+                        previous_occ = sheet_samples.occ_calls, sheet_samples.occ_hits.copy(), sheet_samples.occ_seconds
                     report = screen(
                         session, cycles[reverse], (op,), start_index=index, operation_tools={op: setup},
                         budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
@@ -754,7 +783,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     continue
                 rejected_early = (fixed is None and report.get("reason") == "FIRST_CONFIRMED_COLLISION"
                                   and bool(report["findings"]) and not report["unresolved"])
-                if is_debug_log_enabled():
+                if profile is not None:
                     debug_event("AUTO_TOOLING_SCREEN", operation=op, reverse_axis=reverse, punch=punch.tool_id,
                                 die=die.tool_id, punch_angle_deg=punch_angle(punch), samples=report["samples"],
                                 rejected_early=rejected_early,
@@ -810,7 +839,11 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     if can_reverse:
                         flipped = oriented_punch(punch, not punch.punch_reversed)
                         queue.appendleft((flipped, replace(setup, punch=flipped), False, reverse))
-                    record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL")
+                    findings = ()
+                    if reasons is not None:
+                        findings = tuple(report["findings"]) + tuple(
+                            dict(hit, conditional=True) for hit in report["conditional_findings"])
+                    record(punch, die, "COLLISION" if report["findings"] else "CONDITIONAL", findings=findings)
                     continue
                 record(punch, die, "CLEAR")
                 if can_reverse and selected_orientations is not None and len(steps) > 1:
@@ -959,6 +992,12 @@ def run(panel, QtCore, QtWidgets):
     if not steps or (not panel.session.controller.has_stages and prefix != tuple(panel.session.bend_order)):
         box.warning(panel, title, tr("auto_tooling_order"))
         return
+    from ..bcode.workspace import assignments
+    try:
+        assignments(panel, verify=True)
+    except (ValueError, OSError) as exc:
+        box.warning(panel, title, str(exc))
+        return
     from .screen_job import start_screen_job
     start_screen_job(panel, QtCore, QtWidgets, title, len(steps),
                      lambda job: _run_selection(panel, QtCore, QtWidgets, title, steps, job))
@@ -967,7 +1006,6 @@ def run(panel, QtCore, QtWidgets):
 def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     from ..ui.mesh_preferences import mesh_defaults, shortfall_limits, shortfall_warning
     box = QtWidgets.QMessageBox
-
     def progress(index, op, punch, die):
         panel.status.setText(f"{title} {index+1}/{len(steps)} · {op} · {punch_label(punch)} / {die.name}")
         job.progress(index, panel.status.text())

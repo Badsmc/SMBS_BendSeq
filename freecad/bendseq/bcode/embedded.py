@@ -7,6 +7,7 @@ from .interpreter import prepare_timeline
 from .parser import loads
 from .runtime import resolve_settings
 from .validator import require
+from .tool_references import subset
 
 
 def project(payload, session):
@@ -38,23 +39,34 @@ def project(payload, session):
                    backgauge=program.gauge or None)
     if program.clamps:
         tooling["clamps"] = program.clamps
-    stations = {s.name: s.to_dict() for s in program.stations}
+    stations = {s.name: s for s in program.stations}
     rows = {}
     for op in ops:
         saved = tooling.get("operations", {}).get(op.id)
-        if saved is None:
+        refs = subset(program.tool_refs, op, stations.get(op.station))
+        # Older programs retain their original native bindings. New programs
+        # can restore implicit/default operations from the authoritative B-Code.
+        bound = {kind: refs.get(kind, {}).get(getattr(op, kind)) for kind in ("punch", "die")}
+        if saved is None and not all(bound.values()):
             require(not op.pinned, op.id + " · missing assignment")
             continue
-        row = dict(saved)
+        row = dict(saved or {})
         for kind in ("punch", "die"):
-            require((row.get(kind) or {}).get("id", "") == getattr(op, kind),
-                    op.id + " · " + kind)
-        for field in ("station", "supported_stock", "punch_layout", "automatic_loading"):
+            if saved is not None:
+                require((row.get(kind) or {}).get("id", "") == getattr(op, kind),
+                        op.id + " · " + kind)
+            if bound[kind] is not None:
+                row[kind] = bound[kind]
+        for field in ("station", "station_refs", "supported_stock", "punch_layout", "automatic_loading"):
             row.pop(field, None)
         row.update(pinned=op.pinned, punch_reversed=op.reverse, virtual=op.virtual,
                    length_mm=op.length, die_length_mm=op.die_length)
         if op.station:
-            row["station"] = stations[op.station]
+            row["station"] = stations[op.station].to_dict()
+            if refs:
+                row["station_refs"] = refs
+            elif saved is not None and saved.get("station_refs"):
+                row["station_refs"] = saved["station_refs"]
         for field in ("supported_stock", "punch_layout"):
             if field in op.segments:
                 row[field] = op.segments[field]

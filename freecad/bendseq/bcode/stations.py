@@ -1,6 +1,6 @@
 """Resolve portable layouts against local stock and physical clamp geometry."""
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from math import dist
 
 from .model import Piece, Station
@@ -21,15 +21,21 @@ class BoundStation:
     sources: tuple
     shortfall: tuple
     die_envelope: tuple = ()
+    profiles: tuple = field(default=(), compare=False, hash=False, repr=False)
 
     def row(self, kind):
         paths = dict(self.sources)
         return tuple((p, paths[p]) for p in self.layout.row(kind))
 
 
-def stock(library):
+def stock(library, *, selected=None):
     profiles, available = {}, Counter()
-    for profile in library.list_tools():
+    # Explicit assignment reads just the requested catalogue entries afresh.
+    # An editor listing can still use the existing library cache.
+    tools = (library.list_tools() if selected is None else
+             (library.load_tool(name, kind.upper(), use_cache=False)
+              for kind, name in sorted(set(selected))))
+    for profile in tools:
         if _source_path(profile) is None:
             continue
         kind = profile.kind.value.lower()
@@ -126,7 +132,7 @@ def compile_station(panel, step, layout, *, resources=None):
     envelope = _die_envelope(tools,tools[rows["die"][0]])
     return replace(panel.tooling_setup, punch=oriented_punch(tools[active], active.reverse),
                    die=tools[rows["die"][0]], tool_assembly=assembly, visible=True,
-                   station_layout=BoundStation(layout, fixed, tuple(sources), tuple(shortfalls), envelope),
+                   station_layout=BoundStation(layout, fixed, tuple(sources), tuple(shortfalls), envelope, tuple(tools.values())),
                    aligned=False, aligned_bend_id=None, active_bend_length_mm=length,
                    station_xm_mm=layout.origin, match_active_bend_length=False,
                    punch_section_offsets_xm=(), die_section_offsets_xm=(), virtual_segments=(),

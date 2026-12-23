@@ -5,7 +5,8 @@ from functools import lru_cache
 
 from ..core.kinematics2d.punch_orientation import oriented_punch
 from ..core.kinematics2d.tooling_25d import ToolKind, ToolingError, ToolingSetup2D, ValidationStatus
-from ..integration.fcstd_session_store import tool_reference, matches_tool_reference
+from ..integration.fcstd_session_store import matches_tool_reference
+from ..bcode.tool_references import reference as tool_reference
 
 
 @dataclass
@@ -35,16 +36,26 @@ def assignment_row(setup, pinned, *, reference=None):
     if isinstance(setup, UnavailablePair) and setup.saved_row is not None:
         return dict(setup.saved_row)
     if reference is None:
-        reference = tool_reference
+        reference = lambda profile: tool_reference(profile) if profile is not None else None
     row = assignment_settings(setup, pinned)
     row.update(punch=reference(setup.punch), die=reference(setup.die))
     if getattr(setup, "station_layout", None):
         row["station"] = setup.station_layout.layout.to_dict()
+        refs = {}
+        for profile in setup.station_layout.profiles:
+            kind = profile.kind.value.lower()
+            ref = reference(profile)
+            table = refs.setdefault(kind, {})
+            if profile.tool_id in table and table[profile.tool_id] != ref:
+                raise ValueError("Conflicting station tool revisions: " + profile.tool_id)
+            table[profile.tool_id] = ref
+        if refs:
+            row["station_refs"] = refs
     return row
 
 
 def assignment_settings(setup, pinned):
-    """Portable operation fields. Only native storage needs CAD fingerprints."""
+    """Shared assignment fields; references are captured separately."""
     row = dict(pinned=pinned,
                 punch_reversed=bool(getattr(setup.punch, "punch_reversed", False)),
                 virtual=bool(setup.match_active_bend_length),
@@ -66,6 +77,15 @@ def assignment_settings(setup, pinned):
 
 def capture(panel):
     tools = panel._operation_tools()  # Never persist rejected preview geometry.
+    prior_session, prior_refs, token = getattr(panel, "_bcode_profile_bindings", (None, {}, None))
+    if prior_session is panel.session and hasattr(panel, "_station_tools"):
+        # If B-Code is temporarily incomplete, retain all originally bound
+        # operations, including effective defaults, in the recovery envelope.
+        tools = dict(panel._station_tools())
+        base = panel.tooling_setup
+        if base.punch is not None and base.die is not None:
+            for step in panel.session.controller.operation_steps:
+                tools.setdefault(step.operation_id, base)
     references = {}
 
     def reference(profile):
@@ -75,7 +95,15 @@ def capture(panel):
         # a fingerprint across saves, even if the tool ID is unchanged.
         key = id(profile)
         if key not in references:
-            references[key] = tool_reference(profile)
+            prior = prior_refs.get(key)
+            inherited = getattr(profile, "_bendseq_bcode_binding", None)
+            if prior_session is panel.session and prior is not None and prior[0] is profile:
+                references[key] = prior[1]
+            elif (prior_session is panel.session and isinstance(inherited, tuple)
+                  and inherited[0] is token):
+                references[key] = inherited[1]
+            else:
+                references[key] = tool_reference(profile)
         return references[key].copy()
 
     rows = {}
@@ -95,6 +123,8 @@ def restore(panel, rows, warnings):
     from ..core.kinematics2d.developer_debug_log import debug_event
 
     profiles = {}
+    checked_refs = set()
+    checked_station_refs = set()
 
     @lru_cache(maxsize=1)
     def clamps():
@@ -117,9 +147,12 @@ def restore(panel, rows, warnings):
         profile = profiles[key]
         if mounting is not None:
             profile = oriented_punch(profile, mounting)
-        if (profile.validation_status == ValidationStatus.INVALID
-                or not matches_tool_reference(profile, ref)):
-            raise ValueError("Missing or modified profile: " + ref["id"])
+        checked = (key, mounting, tuple(sorted(ref.items())))
+        if checked not in checked_refs:
+            if (profile.validation_status == ValidationStatus.INVALID
+                    or not matches_tool_reference(profile, ref)):
+                raise ValueError("Missing or modified profile: " + ref["id"])
+            checked_refs.add(checked)
         return profile
 
     for step in panel.session.controller.operation_steps:
@@ -141,6 +174,9 @@ def restore(panel, rows, warnings):
             length = dist(*panel.session.fold_state.bends[step.bend_id].axis_xyz)
             if "station" in row:
                 from ..bcode.stations import compile_station, Station, stock, machine
+                for kind, table in row.get("station_refs", {}).items():
+                    for ref in table.values():
+                        load(ref, ToolKind(kind.upper()))
                 if "station_resources" not in layout_cache:
                     layout_cache["station_resources"] = machine(panel), stock(panel.tool_library)
                 layout = Station.from_dict(row["station"])
@@ -149,6 +185,20 @@ def restore(panel, rows, warnings):
                     station_cache[key] = compile_station(panel, step, layout,
                                                          resources=layout_cache["station_resources"])
                 setup = replace(station_cache[key])
+                from ..bcode.tool_references import verify
+                if row.get("station_refs"):
+                    seen = set()
+                    for profile in setup.station_layout.profiles:
+                        kind = profile.kind.value.lower()
+                        expected = row["station_refs"].get(kind, {}).get(profile.tool_id)
+                        if expected is not None and (kind, profile.tool_id) not in seen:
+                            check = (id(profile), tuple(sorted(expected.items())))
+                            if check not in checked_station_refs:
+                                verify(profile, expected)
+                                checked_station_refs.add(check)
+                            seen.add((kind, profile.tool_id))
+                    if seen != {(kind, name) for kind, table in row["station_refs"].items() for name in table}:
+                        raise ValueError("Missing station tool binding")
                 if (setup.punch.tool_id != punch.tool_id or setup.die.tool_id != die.tool_id or
                         setup.punch.punch_reversed != punch.punch_reversed):
                     raise ValueError("Station profile changed")
@@ -189,7 +239,9 @@ def restore(panel, rows, warnings):
             if row["pinned"]:
                 manual[op] = UnavailablePair(saved_row=row, match_active_bend_length=row["virtual"])
             else:
-                automatic[op] = empty
+                # Preserve the binding for a later recovery, not an empty row
+                # which could silently inherit a newly edited global default.
+                automatic[op] = UnavailablePair(saved_row=row, match_active_bend_length=row["virtual"])
     panel._automatic_loading = {op: row["automatic_loading"] for op, row in rows.items()
                                 if "automatic_loading" in row}
     panel._operation_overrides = manual

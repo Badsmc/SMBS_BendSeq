@@ -60,3 +60,29 @@ class SearchEfficiency(TestCase):
         profile.to_dict.return_value = {"length": 101}
         self.assertNotEqual(capture(panel)["A"], first["A"])
         self.assertEqual(profile.to_dict.call_count, 2)
+
+    def test_inventory_parse_cache_keeps_rows_private_and_checks_contents(self):
+        import os
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as root:
+            source = Path(root) / "D.FCStd"
+            sidecar = source.with_suffix(".tooling.json")
+            raw = json.dumps({"metadata": {"segments": [{"length_mm": 100, "quantity": 2}]}})
+            sidecar.write_text(raw, encoding="utf-8")
+            before = sidecar.stat()
+            planner._cached_positions.cache_clear()
+            rows = planner.read_positions(source)
+            rows[0]["quantity"] = 999
+            self.assertEqual(planner.read_positions(source)[0]["quantity"], 2)
+            self.assertEqual(planner._cached_positions.cache_info().hits, 1)
+            sidecar.write_text(raw.replace(': 2}', ': 3}'), encoding="utf-8")
+            os.utime(sidecar, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertEqual(sidecar.stat().st_size, before.st_size)
+            self.assertEqual(planner.read_positions(source)[0]["quantity"], 3)
+            sidecar.write_text(' ' * 17000 + raw, encoding="utf-8")
+            cached = planner._cached_positions.cache_info()
+            self.assertEqual(planner.read_positions(source)[0]["quantity"], 2)
+            self.assertEqual(planner._cached_positions.cache_info(), cached)
+            planner._cached_positions.cache_clear()

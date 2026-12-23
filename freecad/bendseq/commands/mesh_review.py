@@ -218,6 +218,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
 
         def _mesh_check_steps(self, job):
             from ..core.kinematics2d.mesh_sequence_screen import mesh_steps
+            from ..bcode.workspace import assignments
+            tools = assignments(self, verify=True)
             cycle = self._ensure_press_cycle_controller()
             operations = self.session.controller.operation_steps
             prefix = tuple(self._manual_sequence_prefix)
@@ -238,8 +240,6 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
 
             from ..ui.program_window import draft_notice
             notice = draft_notice(self)
-            from ..bcode.workspace import assignments
-            tools = assignments(self)
             from ..core.kinematics2d.developer_debug_log import is_debug_log_enabled
             if is_debug_log_enabled():
                 _desktop_debug_event("MESH_STATIONS", operations=[s.operation_id for s in operations],
@@ -257,6 +257,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 operation_tools=tools, virtual_clamps=self._virtual_clamps(),
             )
             yield None  # Deliver any cancellation queued during the last CAD call.
+            # Geometry or stock may be edited externally while a job runs.
+            assignments(self, verify=True)
             job.before_commit()
             self._latest_mesh_collision = latest_collision
             _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)

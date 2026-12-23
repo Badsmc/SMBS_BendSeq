@@ -140,7 +140,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                 self.select_punch(None)
                 return
             try:
-                prof = self.tool_library.load_tool(str(tid), ToolKind.PUNCH)
+                prof = self.tool_library.load_tool(str(tid), ToolKind.PUNCH, use_cache=False)
                 self.select_punch(prof)
             except ToolingError as exc:
                 self.status.setText(tr_message(exc))
@@ -151,7 +151,7 @@ def tool_selection_mixin(QtWidgets, _warn):
                 self.select_die(None)
                 return
             try:
-                prof = self.tool_library.load_tool(str(tid), ToolKind.DIE)
+                prof = self.tool_library.load_tool(str(tid), ToolKind.DIE, use_cache=False)
                 self.select_die(prof)
             except ToolingError as exc:
                 self.status.setText(tr_message(exc))

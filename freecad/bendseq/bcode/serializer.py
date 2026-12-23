@@ -4,7 +4,7 @@ from .validator import validate
 
 HEADER = {"VERSION":"version","UNITS":"units","MACHINE":"machine","MATERIAL":"material",
           "THICKNESS":"thickness","KFACTOR":"kfactor","GEOMETRY":"geometry","BACKGAUGE":"gauge","CLAMPS":"clamps","CYCLE":"cycle",
-          "OPTIONS":"options"}
+          "OPTIONS":"options", "TOOL_REFS":"tool_refs"}
 FIELDS = {"LINE":"bend","STAGE":"stage","ANGLE":"angle","ROTATE":"rotate","PUNCH":"punch",
           "DIE":"die","REVERSE":"reverse","STATION":"station","TOOL_LENGTH":"length",
           "DIE_LENGTH":"die_length","PINNED":"pinned","VIRTUAL":"virtual","SEGMENTS":"segments",

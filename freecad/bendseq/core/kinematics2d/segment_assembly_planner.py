@@ -11,6 +11,7 @@ import math
 import os
 from dataclasses import dataclass, replace
 from itertools import combinations, pairwise
+from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -89,11 +90,23 @@ def read_positions(fcstd_path):
     sidecar = fcstd_path.with_suffix(".tooling.json")
     if not sidecar.is_file():
         return []
-    data = json.loads(sidecar.read_text(encoding="utf-8"))
+    # Read actual bytes every time: neither mtime nor file size proves stock
+    # unchanged. Cache only small sidecars and return fresh mutable rows.
+    raw = sidecar.read_text(encoding="utf-8")
+    decode = _cached_positions if len(raw) <= 16_384 else _decode_positions
+    return [dict(row) for row in decode(raw)]
+
+
+def _decode_positions(raw):
+    data = json.loads(raw)
     metadata = data.get("metadata") if isinstance(data, dict) else None
     if metadata is not None and not isinstance(metadata, dict):
         raise AssemblyPlanningError("metadata must be an object")
-    return _position_rows((metadata or {}).get("segments", []))
+    return tuple(tuple(row.items()) for row in _position_rows((metadata or {}).get("segments", [])))
+
+
+# Bound retained source text to 64 × 16 KiB characters plus decoded rows.
+_cached_positions = lru_cache(maxsize=64)(_decode_positions)
 
 
 def read_inventory(fcstd_path):

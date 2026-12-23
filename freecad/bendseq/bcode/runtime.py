@@ -37,6 +37,8 @@ def bind(panel,cycle):
     """Compile once on Play, reuse native tooling instead of reopening CAD files per frame."""
     from .workspace import bindings
     program, tools = bindings(panel)
+    from .tool_references import verify_live
+    verify_live(program, tools, panel.tooling_setup)
     ops = program.operations
     require([op.step() for op in ops] == list(panel.session.controller.operation_snapshot()),
             "B-Code · timeline")

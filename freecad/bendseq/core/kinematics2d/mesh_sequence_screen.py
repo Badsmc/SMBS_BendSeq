@@ -271,6 +271,9 @@ def _panel_meshes(session, state, check_budget, prisms=None):
         if not facets:
             raise ValueError("Empty mesh for panel " + panel.panel_id)
         points = tuple((float(v.x), float(v.y), float(v.z)) for v in vertices)
+        facets = tuple(tuple(facet) for facet in facets)
+        if any(len(facet) != 3 or any(not 0 <= i < len(points) for i in facet) for facet in facets):
+            raise ValueError("Invalid mesh facets for panel " + panel.panel_id)
         meshes[panel.panel_id] = (points, facets)
     if set(meshes) != set(state.graph.panels):
         raise ValueError("Mesh panel geometry does not match the workpiece")
@@ -282,6 +285,7 @@ class SheetSamples:
     def __init__(self):
         self.poses = {}
         self.remaining = 24000
+        self.remaining_vertices = 72000
         self.hits = 0
         kinds = ("punch", "die", "clamps")
         self.crossings = {k: {} for k in kinds}
@@ -300,20 +304,47 @@ class SheetSamples:
         return sample
 
     def remember(self, key, sample):
-        if sample and len(self.poses) < 12 and len(sample) <= self.remaining and key not in self.poses:
+        vertices = getattr(sample, "vertex_count", 3*len(sample))
+        if (sample and len(self.poses) < 12 and len(sample) <= self.remaining
+                and vertices <= self.remaining_vertices and key not in self.poses):
             self.poses[key] = sample
             self.remaining -= len(sample)
+            self.remaining_vertices -= vertices
 
 
-def _sheet_triangles(session, cycle, panel_meshes, placement):
+@dataclass(frozen=True)
+class _SheetPart:
+    component: str
+    points: tuple
+    facets: tuple
+    bounds: tuple
+
+
+@dataclass(frozen=True)
+class _SheetSample:
+    """Indexed numeric mesh; transform vertices once, keep faces as indices."""
+    parts: tuple
+    component_bounds: tuple
+    triangle_count: int
+    vertex_count: int
+
+    def __len__(self):
+        return self.triangle_count
+
+    def __iter__(self):
+        for part in self.parts:
+            for i, j, k in part.facets:
+                yield part.component, (part.points[i], part.points[j], part.points[k])
+
+
+def _sheet_geometry(session, cycle, panel_meshes, placement):
     from freecad.bendseq.ui.tool_cap_triangulation import triangulate_tool_cap
 
     state = cycle.sequence.fold_state
     for panel_id, (points, facets) in panel_meshes.items():
         transform = state.transforms[panel_id]
         placed = tuple(placement.apply(transform.point(p)) for p in points)
-        for facet in facets:
-            yield panel_id, tuple(placed[i] for i in facet)
+        yield panel_id, placed, facets
 
     faces = build_sheet_preview_faces(
         state, {} if panel_meshes else session.panel_vertices_xy,
@@ -338,8 +369,62 @@ def _sheet_triangles(session, cycle, panel_meshes, placement):
             indices = triangulate_tool_cap(
                 tuple((p[axes[0]], 0., p[axes[1]]) for p in vertices)
             )
-        for triple in indices:
-            yield face.identifier, tuple(vertices[i] for i in triple)
+        yield face.identifier, vertices, tuple(indices)
+
+
+@dataclass(frozen=True)
+class _SheetGeometry:
+    """One traversal of grouped facets, also iterable as the flat mesh stream."""
+    chunks: object
+
+    def __iter__(self):
+        for component, points, facets in self.chunks:
+            for i, j, k in facets:
+                yield component, (points[i], points[j], points[k])
+
+
+def _sheet_triangles(session, cycle, panel_meshes, placement):
+    return _SheetGeometry(_sheet_geometry(session, cycle, panel_meshes, placement))
+
+
+def _sheet_sample(session, cycle, panel_meshes, placement, check_budget):
+    """Build bounds once per pose, before expanding any candidate triangles.
+
+    Include even unused vertices in the bounds (conservative), but use only
+    facet vertices for the actual intersection and loading-reach calculations.
+    No OCC or Qt objects are retained in the sample.
+    """
+    source = _sheet_triangles(session, cycle, panel_meshes, placement)
+    if not isinstance(source, _SheetGeometry):
+        # A caller supplying a flat triangle stream can still use the same
+        # screen; preserve its traversal order without requiring indexed data.
+        triangles = []
+        for item in source:
+            check_budget()
+            triangles.append(item)
+            if len(triangles) % 2048 == 0:
+                yield None
+        return tuple(triangles)
+    parts, boxes = [], {}
+    triangles = vertices = 0
+    for component, points, facets in source.chunks:
+        check_budget()
+        if not facets:
+            continue
+        # Do not let non-finite geometry evade broad phase tests.
+        if not all(isfinite(c) for p in points for c in p):
+            raise ValueError("Invalid sheet mesh: " + component)
+        bounds = _bounds(points)
+        old = boxes.get(component, bounds)
+        boxes[component] = tuple((min(a, c), max(b, d)) for (a, b), (c, d) in zip(old, bounds))
+        parts.append(_SheetPart(component, points, facets, bounds))
+        triangles += len(facets)
+        vertices += len(points)
+        # Yield between large parts rather than materialising every triangle.
+        if len(facets) >= 2048 or len(parts) % 32 == 0:
+            yield None
+    check_budget()
+    return _SheetSample(tuple(parts), tuple(boxes.items()), triangles, vertices)
 
 
 def _confirm_crossing(session, state, component, placement, tool_shape, prisms, check_budget, end_zone_length=None, min_overlap_mm3=1e-4, *, pose_shapes=None):
@@ -406,6 +491,41 @@ def _crossing_pairs(triangles, trees, reported, stroke, deadline, cancelled, *, 
 
     pairs = []
     tested = set(reported)
+    if isinstance(triangles, _SheetSample):
+        # Translate the sheet interval by the same subtraction used by the
+        # narrow phase, not the tool by addition (rounding at touching bounds).
+        def possible(box, tree, travel):
+            return _overlaps((box[0], box[1], (box[2][0]-travel, box[2][1]-travel)), tree.bounds)
+
+        candidates = {}
+        for component, bounds in triangles.component_bounds:
+            check()
+            candidates[component] = tuple((kind, tree, travel) for kind, tree in trees
+                if (kind, component) not in tested
+                for travel in (stroke if kind in ("punch", "clamps") else 0.,)
+                if possible(bounds, tree, travel))
+        index = 0
+        for part in triangles.parts:
+            check()
+            component = part.component
+            active = tuple((kind, tree, travel) for kind, tree, travel in candidates[component]
+                           if (kind, component) not in tested and possible(part.bounds, tree, travel))
+            if active:
+                points = part.points
+                remaining = len(active)
+                for offset, (i, j, k) in enumerate(part.facets):
+                    check()
+                    triangle = points[i], points[j], points[k]
+                    for kind, tree, travel in active:
+                        pair = kind, component
+                        if pair not in tested and _crosses_tool(triangle, tree, travel, check):
+                            tested.add(pair)
+                            pairs.append((index+offset, pair) if indexed else pair)
+                            remaining -= 1
+                    if not remaining:
+                        break
+            index += len(part.facets)
+        return pairs
     for index, (component, triangle) in enumerate(triangles):
         check()
         for kind, tree in trees:
@@ -710,16 +830,9 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         if sheet_samples is not None:
                             sample = sheet_samples.get(pose)
                         if sample is None:
-                            triangles = []
-                            for item in _sheet_triangles(session, cycle, panel_meshes, placement):
-                                check_budget()
-                                triangles.append(item)
-                                if len(triangles) % 2048 == 0:
-                                    yield None
-                            if not triangles:
+                            sample = yield from _sheet_sample(session, cycle, panel_meshes, placement, check_budget)
+                            if not sample:
                                 raise ValueError("Empty sheet mesh: " + operation_id)
-                            sample = tuple(triangles)
-                            del triangles
                             check_budget()
                             if sheet_samples is not None:
                                 sheet_samples.remember(pose, sample)

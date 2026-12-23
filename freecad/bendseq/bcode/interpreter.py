@@ -13,11 +13,16 @@ def _assignments(panel, session, program, clamps=None):
     from ..core.kinematics2d.tooling_25d import ToolKind
     from ..core.kinematics2d.punch_orientation import oriented_punch
     from ..integration.fcstd_session_store import tool_reference
+    from .tool_references import subset
     library = panel.tool_library
     profiles, rows = {}, {}
     layouts = {s.name:s for s in program.stations}
 
     def ref(kind, name, rev=False):
+        expected = program.tool_refs.get(kind.value.lower(), {}).get(name)
+        if expected is not None:
+            # The restore path verifies the actual library before any live edits.
+            return expected
         key = (kind,name,rev)
         if key not in profiles:
             profile = library.load_tool(name, kind, use_cache=False)
@@ -39,7 +44,8 @@ def _assignments(panel, session, program, clamps=None):
             require(not op.segments and op.length is None and op.die_length is None and
                     (not upper or (upper, lower, op.reverse) == (punch.tool, die.tool, punch.reverse)),
                     op.id+" · STATION")
-            row.update(station=layout.to_dict(), pinned=True, virtual=False, punch_reversed=punch.reverse)
+            row.update(station=layout.to_dict(), pinned=True, virtual=False, punch_reversed=punch.reverse,
+                       station_refs=subset(program.tool_refs, op, layout))
             upper, lower = punch.tool, die.tool
         row.update(punch=ref(ToolKind.PUNCH,upper,row["punch_reversed"]), die=ref(ToolKind.DIE,lower))
         rows[op.id] = row

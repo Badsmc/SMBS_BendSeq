@@ -14,6 +14,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             if getattr(self, "_program_window", None) is not None:
                 self._program_window.close()
             self._compiled_bcode = self._bcode_seen = self._timeline_digest = None
+            self._bcode_profile_bindings = (None, {}, None)
             self._sequence_backup = None
             self._operation_checks = {}
             self._check_gauge = None
@@ -26,6 +27,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._collision_display_active = False
             self.mesh_show_collision_btn.hide()
             self._machine_gauge_envelope_cache = None
+            self._gauge_projection_cache = None
             self._ergonomic_loading_cache_key = None
             self._ergonomic_loading_cache = {}
             self._ergonomic_loading_cache_status = "NO_PART"

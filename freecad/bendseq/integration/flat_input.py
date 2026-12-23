@@ -144,6 +144,7 @@ def prepare_axes(lines, angles, thickness, radius, k, profiles, holes, *, compac
     from .sheetmetal_unfold_reader import BendRecord2D
     from math import copysign
     records = []
+    hole_bounds = None
     for n,(index,angle) in enumerate(angles.items(),1):
         a,b = lines[index]
         inner,factor,split = profiles.get(index,(radius,k,False))
@@ -156,9 +157,15 @@ def prepare_axes(lines, angles, thickness, radius, k, profiles, holes, *, compac
             import Part
             line = Part.makeLine(App.Vector(*a,0),App.Vector(*b,0))
             parts = [line]
-            for hole in holes:
-                if line.BoundBox.intersect(hole.BoundBox):
-                    parts = [e for part in parts for e in part.cut(hole).Edges]
+            line_bounds = line.BoundBox
+            if hole_bounds is None:
+                hole_bounds = tuple((hole, hole.BoundBox) for hole in holes)
+            for hole, bounds in hole_bounds:
+                if line_bounds.intersect(bounds):
+                    # Only fragments that might meet this cutout enter OCC;
+                    # keep separated material segments in their original order.
+                    parts = [edge for part in parts
+                             for edge in (part.cut(hole).Edges if part.BoundBox.intersect(bounds) else (part,))]
             if len(parts)>1:
                 for j,edge in enumerate(parts):
                     u,v = (tuple(vertex.Point) for vertex in edge.Vertexes)

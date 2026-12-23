@@ -5,6 +5,7 @@ The separate flat-pattern dimension measures the nominal local flange.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from math import dist, hypot, isfinite
 
 from .backgauge_2d import BackgaugePosition2D
@@ -219,9 +220,50 @@ def centered_gauge_stations(faces, count, spacing_mm=0.0, *, window=None, min_de
     return fallback
 
 
+class GaugeProjectionCache:
+    """Bounded numeric approach projections, local to one loaded geometry.
+
+    No native shapes or collision verdicts are cached. A different prefix
+    angle, active stroke, orientation or finger geometry misses naturally.
+    """
+    def __init__(self, maximum=128, plane_budget=8192):
+        self.maximum = maximum
+        self.plane_budget = plane_budget
+        self._geometry = None
+        self._rows = OrderedDict()
+        self._planes = 0
+
+    def bind(self, session, meshes):
+        geometry = (session.graph, session.panel_vertices_xy, meshes)
+        if self._geometry is None or any(a is not b for a, b in zip(self._geometry, geometry)):
+            self._rows.clear()
+            self._planes = 0
+            self._geometry = geometry
+
+    def get(self, key):
+        value = self._rows.get(key)
+        if value is not None:
+            self._rows.move_to_end(key)
+        return value
+
+    def remember(self, key, value):
+        cost = len(value[1])
+        if cost > self.plane_budget or self.maximum <= 0:
+            return
+        old = self._rows.pop(key, None)
+        if old is not None:
+            self._planes -= len(old[1])
+        while self._rows and (len(self._rows) >= self.maximum or self._planes + cost > self.plane_budget):
+            _, removed = self._rows.popitem(last=False)
+            self._planes -= len(removed[1])
+        self._rows[key] = value
+        self._planes += cost
+
+
 def sequenced_gauge_envelopes(session, *, finger_count,
                               reverse_axis_by_bend, rear_frame_bend_ids=(), spacing_mm=0.0, x_limits=None,
-                              lower_by_bend=None, gauge_bounds=(), start_strokes=None, only_operation=None):
+                              lower_by_bend=None, gauge_bounds=(), start_strokes=None, only_operation=None,
+                              projection_cache=None):
     """Calculate automatic stations and their rear envelopes for each bend."""
     from .panel_kinematics import FoldState
     from .preview_mesh_3d import build_sheet_preview_faces
@@ -235,6 +277,9 @@ def sequenced_gauge_envelopes(session, *, finger_count,
 
     state = FoldState(session.graph, session.fixed_panel)
     targets, errors = {}, {}
+    meshes = getattr(getattr(session, "unfold_data", None), "panel_meshes", None)
+    if projection_cache is not None:
+        projection_cache.bind(session, meshes)
     steps = getattr(getattr(session, "controller", None), "operation_steps", ())
     timeline = ((op.operation_id, op.bend_id, op.target_angle_deg) for op in steps) if steps else (
         (bid, bid, state.bends[bid].angle_deg) for bid in order)
@@ -250,19 +295,34 @@ def sequenced_gauge_envelopes(session, *, finger_count,
             stroke = (start_strokes or {}).get(op_id)
             if stroke is None:
                 stroke = operation_start_stroke(state, bend_id, state.angles[bend_id], None)
+            rear_frame = op_id in rear_frame_bend_ids
+            reverse = bool(reverse_axis_by_bend.get(op_id, reverse_axis_by_bend.get(bend_id, False)))
+            cache_key = (session.fixed_panel, op_id, bend_id, float(target), tuple(state.angles.items()),
+                         stroke, rear_frame, reverse, finger_count, spacing_mm,
+                         tuple(x_limits) if x_limits else None, tuple(gauge_bounds or ()),
+                         lower_by_bend is not None)
+            cached = projection_cache.get(cache_key) if projection_cache is not None else None
+            if cached is not None:
+                targets[op_id], planes = cached
+                if lower_by_bend is not None and gauge_bounds:
+                    lower_by_bend[op_id] = planes
+                if only_operation is not None:
+                    break
+                state.set_angle(bend_id, float(target))
+                continue
             placement = compute_machine_pose(
                 state, bend_id,
                 support_plane_zm=bend_support_plane_zm(zone.outer_radius_mm, stroke),
                 phase="APPROACH",
                 rear_panel_vertices_xy=(
-                    session.panel_vertices_xy if op_id in rear_frame_bend_ids else None
+                    session.panel_vertices_xy if rear_frame else None
                 ),
-                reverse_axis=bool(reverse_axis_by_bend.get(op_id, reverse_axis_by_bend.get(bend_id, False))),
+                reverse_axis=reverse,
             )
             faces = build_sheet_preview_faces(
                 state, session.panel_vertices_xy, bend_id, None,
                 machine_placement=placement,
-                panel_meshes=getattr(getattr(session, "unfold_data", None), "panel_meshes", None),
+                panel_meshes=meshes,
             )
             half = dist(*bend.axis_xyz)/2
             window = (-half, half)
@@ -273,10 +333,13 @@ def sequenced_gauge_envelopes(session, *, finger_count,
             targets[op_id] = (stations, tuple(
                 gauge_rear_envelope_from_faces(faces, station) for station in stations
             ))
+            planes = ()
             if lower_by_bend is not None and gauge_bounds:
                 from .gauge_seating import lower_planes
-                lower_by_bend[op_id] = lower_planes(
+                planes = lower_by_bend[op_id] = lower_planes(
                     faces, stations, targets[op_id][1], zone.half_width_mm, gauge_bounds)
+            if projection_cache is not None:
+                projection_cache.remember(cache_key, (targets[op_id], planes))
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             errors[op_id] = str(exc)
         if only_operation is not None:

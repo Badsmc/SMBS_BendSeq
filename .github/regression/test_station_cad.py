@@ -90,6 +90,17 @@ class InstalledRows(TestCase):
                 self.assertTrue(facets)
                 self.assertEqual(tool.span_xm,trees[name][0].span_xm)
             warnings = []
-            restore(panel,{"B01":assignment_row(setup,True)},warnings)
+            saved = assignment_row(setup,True)
+            self.assertEqual(set(saved["station_refs"]["punch"]), {"SMBS_DEMO_P88", "SMBS_DEMO_P30"})
+            self.assertEqual(set(saved["station_refs"]["die"]), {"SMBS_DEMO_V10", "SMBS_DEMO_V12"})
+            restore(panel,{"B01":saved},warnings)
             self.assertFalse(warnings)
             self.assertEqual(panel._operation_overrides["B01"].station_layout.layout,mixed)
+            # The neighbouring die is outside the working run but still blocks
+            # geometry; a same-ID inventory edit must not be silently rebound.
+            neighbour = next(p for p in setup.station_layout.profiles if p.tool_id == "SMBS_DEMO_V12")
+            from pathlib import Path
+            write_inventory(Path(neighbour.source_file), [dict(length_mm=835, quantity=2)])
+            restore(panel, {"B01": saved}, warnings)
+            self.assertTrue(any("modified profile: SMBS_DEMO_V12" in w for w in warnings))
+            self.assertFalse(panel._operation_overrides["B01"].visible)

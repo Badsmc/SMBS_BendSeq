@@ -1,0 +1,54 @@
+# Development performance checks (Dev-V0.3.4)
+
+This is an offline planning tool. Sampling does not certify continuous trajectories
+or machine safety. Recheck edited programs and actual machine setups.
+
+## Reproduce
+
+From the repository root, run:
+
+```bash
+PYTHONPATH=. python .github/benchmarks/performance_probe.py
+```
+
+The development-only script reports median times and, for the numeric Mesh
+representation, additional Python memory over pre-existing vertices and indices.
+CI records the same probe in the Linux/Python 3.12 job. It compares exact numeric
+results, does not impose a wall-clock threshold, and does not ship with the
+installation ZIP. No external files are required. The synthetic Auto Tooling
+fixture uses mocked deterministic screening decisions and checks the same selected
+die for every operation; it does not measure native collision confirmation.
+
+For a local diagnostic JSON containing `PART_GEOMETRY_LOADED`:
+
+```bash
+PYTHONPATH=. python .github/benchmarks/performance_probe.py --log /path/to/debug.json
+```
+
+This reconstructs numeric panel outlines and signed bend parameters. It does not
+reconstruct missing CAD holes, verified tooling, machine settings, or original
+pick order. It is not a replay of a verified production program. The output
+contains no source paths or coordinates.
+
+## Native acceptance
+
+Use the same FreeCAD version, input FCStd, tool library, cycle configuration,
+operation order, tolerances and machine profile for both revisions. Measure cold
+startup and loaded workbench startup separately; the standalone probe measures
+imports, not GUI launch. Check all of the following:
+
+- Open a clean ordinary FCStd without simulator imports; then activate BendSeq.
+- Load an unfold and a fragmented DXF with holes; confirm closed contours, preserved
+  holes and distinct groups for different angles, radii and directions.
+- Use the same representative 10- and 12-bend details and recorded stock. Measure
+  Auto Tooling and Mesh, recording selected tools, placements, sample counts,
+  findings (including pending/unresolved), and time.
+- Modify a late operation, a pre-bend and a gauge setting; compare cached and
+  fresh results, including the F/S/L operator dimensions. Collision status must
+  remain unverified unless checks have been performed on the current revision.
+- Export the same PDF twice, including hidden tooling, and compare the measurements.
+- Save/reopen FCStd, then test sustained simulation and repeated open/close cycles.
+  Record process RSS at comparable checkpoints; Python-only memory is not total RSS.
+
+Keep user models and logs outside the repository. No personal CAD files are
+included in the release.
