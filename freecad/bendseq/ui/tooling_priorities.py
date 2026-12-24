@@ -1,6 +1,7 @@
 """Five-position controls for the active plan's shared operation costs."""
 from ..core.kinematics2d.operation_cost import OperationWeights
 from .localization import tr
+from .native_preferences import save_operation_weights
 from .pressbrake_theme import section_card, style_action
 
 
@@ -126,7 +127,15 @@ def priorities_dialog(panel, core, qt):
             panel.status.setText(tr("stop_the_simulation_or_wait_for_the_check_to"))
             return
         values = {key: slider.value() for key, slider in sliders.items()}
-        panel._operation_weights = adjusted(original, values, reset=reset_requested)
+        try:
+            saved = save_operation_weights(adjusted(original, values, reset=reset_requested), core)
+        except (ValueError, OSError, RuntimeError) as exc:
+            qt.QMessageBox.warning(dialog, tr("error"), str(exc))
+            return
+        panel._operation_weights = saved.copy()
+        # Opening a different FCStd restores that document's own weights if
+        # present. A new part starts from these explicitly applied defaults.
+        panel._default_operation_weights = saved.copy()
         panel.status.setText(tr("priorities_applied"))
         dialog.accept()
 

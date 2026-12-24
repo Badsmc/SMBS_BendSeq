@@ -35,7 +35,7 @@
   "horn_cut": "Évidement",
   "horn_hint": "X indique la largeur de l’évidement latéral. Mesurer Z min et Z max depuis la pointe du poinçon jusqu’aux bords inférieur et supérieur. Sans ces deux hauteurs, vérifier les interférences aux extrémités.",
   "tooling_priorities": "Priorités de sélection des outils",
-  "tooling_priorities_tip": "Déplacez vers la droite pour éviter davantage cette action. Le niveau 3 est la valeur par défaut. Les changements s’appliquent à la prochaine sélection pour cette pièce.",
+  "tooling_priorities_tip": "Déplacez vers la droite pour éviter davantage cette action. Le niveau 3 est le réglage d’origine. Appliquer enregistre les priorités pour la prochaine sélection et comme valeurs par défaut pour les nouvelles pièces ; les projets enregistrés gardent leurs propres valeurs.",
   "priorities_applied": "Priorités enregistrées pour la prochaine sélection des outils.",
   "tooling_penalty": "Pénalité totale",
   "priority_punch": "Changement de poinçon",

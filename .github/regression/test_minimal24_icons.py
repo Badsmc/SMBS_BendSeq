@@ -60,6 +60,10 @@ class TestMinimal24Icons(unittest.TestCase):
         for name in ("gui_workbench.svg", "preferences-bendseq.svg"):
             self.assertEqual(ET.parse(theme._ORIGINAL / name).getroot().tag, SVG+"svg")
 
+    def test_preferences_uses_workbench_logo(self):
+        self.assertEqual((theme._ORIGINAL / "preferences-bendseq.svg").read_bytes(),
+                         (theme._ORIGINAL / "gui_workbench.svg").read_bytes())
+
     def test_theme_resolution_and_original_fallback(self):
         for dark in (False, True):
             with patch.object(theme, "is_dark_theme", return_value=dark):

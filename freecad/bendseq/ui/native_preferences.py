@@ -96,3 +96,35 @@ class NativePreferences:
         stored = json.dumps(value, ensure_ascii=False) if kind is list else value
         getattr(group, "Set" + method)(name, stored)
         group.SetBool("Migrated_" + name, True)
+
+
+def load_operation_weights(qt_core=None):
+    """Read the operator's defaults, not the current document's saved plan."""
+    from math import isfinite
+    from ..core.kinematics2d.operation_cost import OperationWeights
+
+    preferences = NativePreferences(qt_core)
+    values = OperationWeights().to_dict()
+    for key, default in values.items():
+        value = preferences.value("operation_weights/" + key, default, type=float)
+        if (isfinite(value) and 0 <= value <= 100000
+                and (key != "rotation_deadband_deg" or value < 180)):
+            values[key] = float(value)
+    return values
+
+
+def save_operation_weights(values, qt_core=None):
+    """Persist explicit Apply as the defaults for new parts and workspaces."""
+    import FreeCAD as App
+    from ..core.kinematics2d.operation_cost import OperationWeights
+
+    values = OperationWeights(**values).to_dict()
+    if any(v > 100000 for v in values.values()):
+        raise ValueError("Invalid operation weights")
+    preferences = NativePreferences(qt_core)
+    for key, value in values.items():
+        preferences.setValue("operation_weights/" + key, value)
+    # FreeCAD otherwise flushes parameters at application shutdown. Apply
+    # should survive a restart even if the current FCStd has not been saved.
+    App.saveParameter()
+    return values

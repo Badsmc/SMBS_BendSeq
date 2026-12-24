@@ -35,7 +35,7 @@
   "horn_cut": "侧切口",
   "horn_hint": "X 为侧切口宽度。Z min 和 Z max 分别为从上模尖端到切口下边和上边的距离。未提供两项高度时，需核查端部干涉。",
   "tooling_priorities": "自动选模优先级",
-  "tooling_priorities_tip": "滑块越靠右，系统越倾向于避免该操作。默认值为第 3 档。更改将在下次为此零件选模时生效。",
+  "tooling_priorities_tip": "滑块越靠右，系统越倾向于避免该操作。出厂默认值为第 3 档。应用后会保存为下次选模和新零件的默认值；已保存的项目保留各自的设置。",
   "priorities_applied": "优先级已保存，下次自动选模时生效。",
   "tooling_penalty": "总惩罚分",
   "priority_punch": "更换上模",

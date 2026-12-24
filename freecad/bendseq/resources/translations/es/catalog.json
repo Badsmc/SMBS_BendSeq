@@ -35,7 +35,7 @@
   "horn_cut": "Escotadura",
   "horn_hint": "X indica el ancho de la escotadura lateral. Mida Z min y Z max desde la punta del punzón hasta los bordes inferior y superior. Sin ambas alturas, revise las interferencias en los extremos.",
   "tooling_priorities": "Prioridades de selección de herramientas",
-  "tooling_priorities_tip": "Deslice a la derecha para evitar más esa acción. El nivel 3 es el predeterminado. Se aplica a la próxima selección para esta pieza.",
+  "tooling_priorities_tip": "Deslice a la derecha para evitar más esa acción. El nivel 3 es el predeterminado de fábrica. Aplicar guarda las prioridades para la próxima selección y como valores predeterminados para piezas nuevas; los proyectos guardados mantienen sus propios valores.",
   "priorities_applied": "Prioridades guardadas para la próxima selección de herramientas.",
   "tooling_penalty": "Penalización total",
   "priority_punch": "Cambio de punzón",

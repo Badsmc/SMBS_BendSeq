@@ -35,7 +35,7 @@
   "horn_cut": "Recorte",
   "horn_hint": "X indica a largura do recorte lateral. Meça Z min e Z max a partir da ponta do punção até às bordas inferior e superior. Sem ambas as alturas, verifique as interferências nas extremidades.",
   "tooling_priorities": "Prioridades de seleção de ferramentas",
-  "tooling_priorities_tip": "Deslize para a direita para evitar mais esta ação. O nível 3 é o padrão. As alterações aplicam-se à próxima seleção para esta peça.",
+  "tooling_priorities_tip": "Deslize para a direita para evitar mais esta ação. O nível 3 é o padrão de fábrica. Aplicar guarda as prioridades para a próxima seleção e como padrão para novas peças; os projetos guardados mantêm os seus próprios valores.",
   "priorities_applied": "Prioridades guardadas para a próxima seleção de ferramentas.",
   "tooling_penalty": "Penalização total",
   "priority_punch": "Troca de punção",

@@ -35,6 +35,8 @@
 
 - Remove the retired planar DFS, unused single-pose/transfer qualification paths, disconnected workspace import/playback helpers, the old PythonOCC FCStd reader and unreferenced action icons. Retain the current FAST beam search, native role resolution, planar replay, collision engine, FCStd migrations and B-Code. No change to active geometric tolerances or tooling acceptance.
 
+- Use the workbench logo for the BendSeq Preferences category. Save applied tooling priorities to native FreeCAD preferences for new parts and restarts, while keeping saved project-specific priorities in FCStd/B-Code. Cancel does not change defaults.
+
 ## 0.2.3 — 2026-12-20
 
 - Activate a SheetMetal unfold separately from simulation. Edit pre-bends and finishing passes in the sequence.

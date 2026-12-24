@@ -12,7 +12,7 @@ The workbench logo is 64px. FreeCAD controls the toolbar size.
 - `minimal24/{light,dark}/status_{fast,mesh}_{running,done,warning,error}.svg`:
   separately replaceable state symbols, with distinct semantic colors.
 - `gui_workbench.svg`: FreeCAD workbench and Addon Manager logo.
-- `preferences-bendseq.svg`: preferences icon.
+- `preferences-bendseq.svg`: preferences category logo, identical to the workbench logo.
 - Existing control and gui filenames are retained for compatibility.
 
 To replace an icon, close FreeCAD, overwrite its SVG file with the same name

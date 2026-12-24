@@ -35,7 +35,7 @@
   "horn_cut": "Aussparung",
   "horn_hint": "X ist die Breite der seitlichen Aussparung. Z min und Z max von der Stempelspitze bis zur Unter- und Oberkante messen. Ohne beide Höhen müssen Überschneidungen am Ende geprüft werden.",
   "tooling_priorities": "Prioritäten der Werkzeugauswahl",
-  "tooling_priorities_tip": "Je weiter rechts, desto stärker wird die Aktion vermieden. Stufe 3 ist Standard. Gilt ab der nächsten Auswahl für dieses Teil.",
+  "tooling_priorities_tip": "Je weiter rechts, desto stärker wird die Aktion vermieden. Stufe 3 ist die Werkseinstellung. Anwenden speichert die Prioritäten für die nächste Auswahl und als Vorgabe für neue Teile; gespeicherte Projekte behalten ihre eigenen Werte.",
   "priorities_applied": "Prioritäten für die nächste Werkzeugauswahl gespeichert.",
   "tooling_penalty": "Gesamtstrafe",
   "priority_punch": "Stempelwechsel",

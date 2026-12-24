@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from freecad.bendseq.feature_flags import is_fast_search_enabled
-from freecad.bendseq.ui.native_preferences import NativePreferences
+from freecad.bendseq.ui.native_preferences import load_operation_weights
 from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.icon_theme import action_icon, set_action_icon
 from freecad.bendseq.core.kinematics2d.developer_debug_log import is_debug_log_enabled
@@ -671,12 +671,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
 
             self.retract_warning_checkbox.hide()
 
-            from freecad.bendseq.core.kinematics2d.operation_cost import OperationWeights
-            preferences = NativePreferences(QtCore)
-            self._operation_weights = {
-                key: float(preferences.value("operation_weights/" + key, default, type=float))
-                for key, default in OperationWeights().to_dict().items()
-            }
+            self._operation_weights = load_operation_weights(QtCore)
 
             if is_debug_log_enabled():
                 self.trace_checkbox = QtWidgets.QCheckBox(self)
