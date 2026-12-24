@@ -39,6 +39,8 @@
 
 - Keep the flat pattern and operation summary together on the first A4 sheet, including landscape, enlarged type and the large-first-card preset. Fit actual profile images and the flat view proportionally before compacting the overview; only an exceptionally long table continues with repeated column headers. Detailed cards and measured values are unchanged.
 
+- Complete the localization audit for all 13 languages: translate remaining operation/evidence states, automatic backgauge choices, program stage tooltips, B-Code validation and dialog errors. Add lazy supplemental catalogs for 804 additional diagnostic messages, preserving technical IDs, numeric values and placeholders; rebuild the Russian Qt catalog without changing program data or collision decisions.
+
 ## 0.2.3 — 2026-12-20
 
 - Activate a SheetMetal unfold separately from simulation. Edit pre-bends and finishing passes in the sequence.

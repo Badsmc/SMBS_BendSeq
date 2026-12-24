@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Upínače se překrývají nebo přesahují dostupný rám stroje.",
   "machine_profile_finger_spacing": "Rozteč prstů (mm)",
   "machine_profile_bend_duration": "Doba ohybu (s; prázdné = automaticky)",
-  "machine_profile_clear_auto": "Tento profil mění upínače. Automatické přiřazení nástrojů bude vymazáno; připnuté se ověří a zachová. Pokračovat?"
+  "machine_profile_clear_auto": "Tento profil mění upínače. Automatické přiřazení nástrojů bude vymazáno; připnuté se ověří a zachová. Pokračovat?",
+  "automatic_selection": "Auto",
+  "preview_refresh_required": "Obnovte 3D náhled",
+  "sampled_clear_short": "Kontrolované polohy bez kolizí",
+  "bcode_invalid_field": "Neplatné nebo chybějící pole B-Code: {field}",
+  "bcode_invalid_operation_field": "{operation} · neplatné pole B-Code: {field}",
+  "bcode_invalid_line": "Řádek {line} · neplatné nebo neočekávané pole {field}",
+  "bcode_timeline_mismatch": "Posloupnost B-Code neodpovídá použitému pořadí ohybů.",
+  "bcode_program_limit": "B-Code překračuje 4 MiB.",
+  "bcode_invalid_number": "Neplatné číslo",
+  "bcode_busy_message": "Před použitím B-Code dokončete aktuální operaci.",
+  "invalid_operation_weights": "Neplatné váhy operací",
+  "diagnostic_section_clear_3d_unverified": "Řez bez kolizí; 3D neověřeno",
+  "diagnostic_coarse_clear_unverified": "Hrubá 3D kontrola neprokázala kolizi; neověřeno",
+  "missing_native_machine_frame_for_collision": "Chybí model CAD rámu stroje pro kontrolu kolizí"
 }

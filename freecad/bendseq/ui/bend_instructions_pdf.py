@@ -18,7 +18,7 @@ from freecad.bendseq.ui.pdf_export_options import (
 from freecad.bendseq.ui.pdf_cross_section import draw_section, section_x
 from freecad.bendseq.ui.tool_segment_display import profile_faces, marked_sections, mark_label, punch_marks, segment_color, suggested_sections
 from freecad.bendseq.ui.coin3d_machine import CLAMP_HEIGHT_MM, load_frame_meshes, load_gauge_mesh
-from freecad.bendseq.ui.localization import phase_label, tr, tr_message
+from freecad.bendseq.ui.localization import component_label, phase_label, tr, tr_message
 from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampValidatorError, load_clamp_config
 from freecad.bendseq.core.kinematics2d.coupled_kinematics_2d import CoupledAirBendingKinematics
 from .pdf_backgauge import PdfGauge, gauge_for_pdf
@@ -764,7 +764,7 @@ def _collision_sheets(workspace, hit, tooling, options, core, gui, diagrams, ind
                                compact=options.positions_per_page == 2 and not options.landscape)
     return [f'<h1>{tr("pdf_evidence")} · {escape(str(hit["operation"]))}</h1>'
             + _notice(status, confirmed=not hit.get("conditional")) +
-            f'<p>{escape(_sample_phase(hit))} · {escape(_tool_name(hit["tool"]))} · {escape(str(hit["component"]))}</p>'
+            f'<p>{escape(_sample_phase(hit))} · {escape(_tool_name(hit["tool"]))} · {escape(component_label(hit["component"]))}</p>'
             f'<p>{tr("pdf_overlap")}: {float(hit["occ_overlap_volume_mm3"]):.6g} {tr("unit_mm")}³ · {tr("pdf_ram")}: {float(hit["ram_z_mm"]):.3f} {tr("unit_mm")}</p>'
             f'<p><img width="600" height="270" src="{name}"></p>'
             f'<p>{escape(overlap_label)} {escape(tr("pdf_sample_note"))} '
@@ -793,7 +793,7 @@ def _finding_tables(group, hit, name, overlap_label, *, compact=False):
             color = "#f2f5f9" if i % 2 else "#ffffff"
             finding, ink = (tr("pdf_conditional"), "#804500") if sample.get("conditional") else (tr("pdf_confirmed"), "#a12419")
             html += (f'<tr bgcolor="{color}"><td>{i}</td><td>{escape(_sample_phase(sample))}</td>'
-                     f'<td>{escape(_tool_name(sample["tool"]))}</td><td>{escape(str(sample["component"]))}</td>'
+                     f'<td>{escape(_tool_name(sample["tool"]))}</td><td>{escape(component_label(sample["component"]))}</td>'
                      f'<td style="color:{ink}"><b>{finding}</b></td>'
                      f'<td>{float(sample["occ_overlap_volume_mm3"]):.6g}</td></tr>')
         sheets.append(html + f'</table><p class="muted">{escape(tr("pdf_clearance_note"))}</p>')

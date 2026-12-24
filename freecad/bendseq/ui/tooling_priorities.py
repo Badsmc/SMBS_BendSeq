@@ -1,6 +1,6 @@
 """Five-position controls for the active plan's shared operation costs."""
 from ..core.kinematics2d.operation_cost import OperationWeights
-from .localization import tr
+from .localization import tr, tr_message
 from .native_preferences import save_operation_weights
 from .pressbrake_theme import section_card, style_action
 
@@ -130,7 +130,7 @@ def priorities_dialog(panel, core, qt):
         try:
             saved = save_operation_weights(adjusted(original, values, reset=reset_requested), core)
         except (ValueError, OSError, RuntimeError) as exc:
-            qt.QMessageBox.warning(dialog, tr("error"), str(exc))
+            qt.QMessageBox.warning(dialog, tr("error"), tr_message(exc))
             return
         panel._operation_weights = saved.copy()
         # Opening a different FCStd restores that document's own weights if

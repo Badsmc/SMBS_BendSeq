@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from freecad.bendseq.icon_theme import set_action_icon
-from freecad.bendseq.ui.localization import tr
+from freecad.bendseq.ui.localization import tr, tr_message
 from freecad.bendseq.ui.parametric_tool_preview import make_preview
 from freecad.bendseq.core.kinematics2d.parametric_tool import starter_recipes, dxf_text
 from freecad.bendseq.core.kinematics2d.parametric_tool_drawing import drawing_model
@@ -207,7 +207,7 @@ def show_generator(parent, library_root, kind, *, on_created):
             drawing_model(recipe)
             created.append(create_tool(recipe, library_root))
         except Exception as exc:
-            qt.QMessageBox.warning(dialog,tr("parametric_tool_generator"),str(exc))
+            qt.QMessageBox.warning(dialog,tr("parametric_tool_generator"),tr_message(exc))
             return
         dialog.accept()
 
@@ -225,7 +225,7 @@ def show_generator(parent, library_root, kind, *, on_created):
             with path.open("x",encoding="ascii") as output:
                 output.write(dxf_text(contour))
         except Exception as exc:
-            qt.QMessageBox.warning(dialog,tr("parametric_export_dxf"),str(exc))
+            qt.QMessageBox.warning(dialog,tr("parametric_export_dxf"),tr_message(exc))
 
     export.clicked.connect(export_dxf)
     buttons.accepted.connect(generate)

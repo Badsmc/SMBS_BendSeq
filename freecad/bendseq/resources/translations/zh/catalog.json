@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "夹具重叠或超出可用机架范围。",
   "machine_profile_finger_spacing": "挡指间距（毫米）",
   "machine_profile_bend_duration": "折弯时长（秒；留空为自动）",
-  "machine_profile_clear_auto": "此配置会更改夹具。自动模具分配将被清除；固定分配将验证并保留。是否继续？"
+  "machine_profile_clear_auto": "此配置会更改夹具。自动模具分配将被清除；固定分配将验证并保留。是否继续？",
+  "automatic_selection": "自动",
+  "preview_refresh_required": "刷新 3D 预览",
+  "sampled_clear_short": "已检查位置无碰撞",
+  "bcode_invalid_field": "B-Code 字段无效或缺失：{field}",
+  "bcode_invalid_operation_field": "{operation} · B-Code 字段无效：{field}",
+  "bcode_invalid_line": "第 {line} 行 · 字段 {field} 无效或意外",
+  "bcode_timeline_mismatch": "B-Code 工序顺序与已应用的折弯顺序不一致。",
+  "bcode_program_limit": "B-Code 超过 4 MiB。",
+  "bcode_invalid_number": "数值无效",
+  "bcode_busy_message": "应用 B-Code 前请结束当前操作。",
+  "invalid_operation_weights": "工序权重无效",
+  "diagnostic_section_clear_3d_unverified": "截面无碰撞；3D 未验证",
+  "diagnostic_coarse_clear_unverified": "粗略 3D 筛查未证实碰撞；尚未验证",
+  "missing_native_machine_frame_for_collision": "缺少用于碰撞检查的机架 CAD 模型"
 }

@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Les pinces se chevauchent ou dépassent du bâti disponible.",
   "machine_profile_finger_spacing": "Écartement des doigts (mm)",
   "machine_profile_bend_duration": "Durée du pliage (s ; vide = automatique)",
-  "machine_profile_clear_auto": "Ce profil modifie les pinces. Les affectations automatiques d'outillage seront effacées ; les affectations fixées sont vérifiées et conservées. Continuer ?"
+  "machine_profile_clear_auto": "Ce profil modifie les pinces. Les affectations automatiques d'outillage seront effacées ; les affectations fixées sont vérifiées et conservées. Continuer ?",
+  "automatic_selection": "Auto",
+  "preview_refresh_required": "Actualiser l’aperçu 3D",
+  "sampled_clear_short": "Positions vérifiées sans collision",
+  "bcode_invalid_field": "Champ B-Code invalide ou manquant : {field}",
+  "bcode_invalid_operation_field": "{operation} · champ B-Code invalide : {field}",
+  "bcode_invalid_line": "Ligne {line} · champ invalide ou inattendu {field}",
+  "bcode_timeline_mismatch": "La séquence B-Code ne correspond pas à l’ordre de pliage appliqué.",
+  "bcode_program_limit": "B-Code dépasse 4 Mio.",
+  "bcode_invalid_number": "Nombre invalide",
+  "bcode_busy_message": "Terminez l’opération en cours avant d’appliquer le B-Code.",
+  "invalid_operation_weights": "Pondérations d’opérations invalides",
+  "diagnostic_section_clear_3d_unverified": "Section sans collision ; 3D non vérifiée",
+  "diagnostic_coarse_clear_unverified": "Aucune collision prouvée par le contrôle 3D grossier ; non vérifié",
+  "missing_native_machine_frame_for_collision": "Modèle CAO du bâti manquant pour le contrôle des collisions"
 }

@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "De klemmen overlappen of steken buiten het beschikbare machineframe uit.",
   "machine_profile_finger_spacing": "Vingerafstand (mm)",
   "machine_profile_bend_duration": "Buigduur (s; leeg = automatisch)",
-  "machine_profile_clear_auto": "Dit profiel wijzigt de klemmen. Automatische gereedschapstoewijzingen worden gewist; vastgezette toewijzingen worden gecontroleerd en behouden. Doorgaan?"
+  "machine_profile_clear_auto": "Dit profiel wijzigt de klemmen. Automatische gereedschapstoewijzingen worden gewist; vastgezette toewijzingen worden gecontroleerd en behouden. Doorgaan?",
+  "automatic_selection": "Auto",
+  "preview_refresh_required": "Vernieuw het 3D-voorbeeld",
+  "sampled_clear_short": "Gecontroleerde posities zonder botsingen",
+  "bcode_invalid_field": "Ongeldig of ontbrekend B-Code-veld: {field}",
+  "bcode_invalid_operation_field": "{operation} · ongeldig B-Code-veld: {field}",
+  "bcode_invalid_line": "Regel {line} · ongeldig of onverwacht veld {field}",
+  "bcode_timeline_mismatch": "De B-Code-volgorde komt niet overeen met de toegepaste buigvolgorde.",
+  "bcode_program_limit": "B-Code is groter dan 4 MiB.",
+  "bcode_invalid_number": "Ongeldig getal",
+  "bcode_busy_message": "Voltooi de huidige bewerking voordat u B-Code toepast.",
+  "invalid_operation_weights": "Ongeldige bewerkingsgewichten",
+  "diagnostic_section_clear_3d_unverified": "Doorsnede zonder botsingen; 3D niet gecontroleerd",
+  "diagnostic_coarse_clear_unverified": "Grove 3D-controle toonde geen botsing aan; niet geverifieerd",
+  "missing_native_machine_frame_for_collision": "CAD-model van het machineframe ontbreekt voor de botsingscontrole"
 }

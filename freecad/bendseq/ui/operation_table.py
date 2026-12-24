@@ -1,7 +1,7 @@
 """Operation table presentation and row actions."""
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..core.kinematics2d.staged_orientation import reverse_axis_for_operation
-from .localization import tr
+from .localization import evidence_label, tr
 from .operation_dimensions import planned_dimensions
 
 
@@ -34,16 +34,16 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             done = self.session.controller.is_bend_completed(b.bend_id)
             is_active = (idx - 1) == self.session.active_bend_index
             if done:
-                status_str = "DONE"
+                status_str = tr("completed")
             elif is_active:
-                status_str = "ACTIVE"
+                status_str = tr("active_bend")
             else:
-                status_str = "IDLE"
+                status_str = tr("waiting")
             if b.bend_id in self._conditional_bends_status:
-                status_str += " [CONDITIONAL]"
+                status_str += " [" + tr("conditional") + "]"
             if b.bend_id in self._manual_3d_verdicts:
                 status_str += " [3D:{}]".format(
-                    self._manual_3d_verdicts[b.bend_id]
+                    evidence_label(self._manual_3d_verdicts[b.bend_id])
                 )
             retract_status = self._manual_retract_verdicts.get(b.bend_id)
             retract_label = {
@@ -67,7 +67,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     cur = self.session.controller.operation_start_deg(idx - 1)
                 status_str = (
                     tr("stage_complete") if done else (tr("active_stage") if is_active else tr("waiting"))
-                ) + " [UNVERIFIED]"
+                ) + " [" + tr("unverified_5f496335") + "]"
             if gauge_note:
                 status_str += " · " + gauge_note
             if flange_warning:

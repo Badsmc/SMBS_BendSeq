@@ -6,7 +6,7 @@ from ..bcode.editing import invalidate, move, update
 from ..bcode.workspace import current as generate
 from ..bcode.interpreter import apply
 from ..bcode.parser import LIMIT
-from .localization import tr, tr_message
+from .localization import bcode_error_text, stage_label, tr
 from .program_fields import Fields
 from .program_tabs import button
 
@@ -80,7 +80,7 @@ def build(page, panel, C, G, W):
             rows.clear()
             for i,op in enumerate(program.operations):
                 rows.addItem(title(i))
-                rows.item(i).setToolTip(f"{op.stage} · {op.punch} / {op.die}")
+                rows.item(i).setToolTip(f"{stage_label(op.stage)} · {op.punch} / {op.die}")
             rows.setCurrentRow(index)
         finally:
             rows.blockSignals(False)
@@ -136,7 +136,7 @@ def build(page, panel, C, G, W):
             rows.blockSignals(True)
             rows.setCurrentRow(index)
             rows.blockSignals(False)
-            page.status.setText("⚠ "+tr_message(exc)[:700])
+            page.status.setText("⚠ "+bcode_error_text(exc)[:700])
             return
         index = target
         fields.load(program,program.operations[index],layouts,catalog)

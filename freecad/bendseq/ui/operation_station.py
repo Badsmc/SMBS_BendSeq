@@ -2,7 +2,7 @@
 from dataclasses import replace
 from math import dist
 
-from .localization import tr
+from .localization import bcode_error_text, tr
 from ..bcode.model import Station
 
 
@@ -55,7 +55,7 @@ def open_station(parent, panel, step, setup, C, G, W):
                 self.status.clear()
                 task()
             except Exception as exc:
-                self.status.setText("⚠ " + str(exc)[:700])
+                self.status.setText("⚠ " + bcode_error_text(exc)[:700])
 
     page = Editor(parent)
     page.setObjectName("SMBS_OperationStation")

@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Zaciski zachodzą na siebie lub wykraczają poza dostępną ramę maszyny.",
   "machine_profile_finger_spacing": "Rozstaw palców (mm)",
   "machine_profile_bend_duration": "Czas gięcia (s; puste = automatycznie)",
-  "machine_profile_clear_auto": "Ten profil zmienia zaciski. Automatyczne przypisania narzędzi zostaną wyczyszczone; przypięte zostaną zweryfikowane i zachowane. Kontynuować?"
+  "machine_profile_clear_auto": "Ten profil zmienia zaciski. Automatyczne przypisania narzędzi zostaną wyczyszczone; przypięte zostaną zweryfikowane i zachowane. Kontynuować?",
+  "automatic_selection": "Auto",
+  "preview_refresh_required": "Odśwież podgląd 3D",
+  "sampled_clear_short": "Sprawdzone pozycje bez kolizji",
+  "bcode_invalid_field": "Nieprawidłowe lub brakujące pole B-Code: {field}",
+  "bcode_invalid_operation_field": "{operation} · nieprawidłowe pole B-Code: {field}",
+  "bcode_invalid_line": "Wiersz {line} · nieprawidłowe lub nieoczekiwane pole {field}",
+  "bcode_timeline_mismatch": "Sekwencja B-Code nie odpowiada zastosowanej kolejności gięcia.",
+  "bcode_program_limit": "B-Code przekracza 4 MiB.",
+  "bcode_invalid_number": "Nieprawidłowa liczba",
+  "bcode_busy_message": "Zakończ bieżącą operację przed zastosowaniem B-Code.",
+  "invalid_operation_weights": "Nieprawidłowe wagi operacji",
+  "diagnostic_section_clear_3d_unverified": "Przekrój bez kolizji; 3D niesprawdzone",
+  "diagnostic_coarse_clear_unverified": "Wstępna kontrola 3D nie potwierdziła kolizji; wynik niezweryfikowany",
+  "missing_native_machine_frame_for_collision": "Brak modelu CAD ramy maszyny do kontroli kolizji"
 }

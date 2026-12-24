@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "I morsetti si sovrappongono o sporgono dal telaio disponibile.",
   "machine_profile_finger_spacing": "Distanza tra dita (mm)",
   "machine_profile_bend_duration": "Durata piega (s; vuoto = automatico)",
-  "machine_profile_clear_auto": "Questo profilo modifica i morsetti. Le assegnazioni automatiche degli utensili verranno cancellate; quelle fissate sono verificate e conservate. Continuare?"
+  "machine_profile_clear_auto": "Questo profilo modifica i morsetti. Le assegnazioni automatiche degli utensili verranno cancellate; quelle fissate sono verificate e conservate. Continuare?",
+  "automatic_selection": "Auto",
+  "preview_refresh_required": "Aggiornare l’anteprima 3D",
+  "sampled_clear_short": "Posizioni verificate senza collisioni",
+  "bcode_invalid_field": "Campo B-Code non valido o mancante: {field}",
+  "bcode_invalid_operation_field": "{operation} · campo B-Code non valido: {field}",
+  "bcode_invalid_line": "Riga {line} · campo non valido o inatteso {field}",
+  "bcode_timeline_mismatch": "La sequenza B-Code non corrisponde all’ordine di piegatura applicato.",
+  "bcode_program_limit": "B-Code supera 4 MiB.",
+  "bcode_invalid_number": "Numero non valido",
+  "bcode_busy_message": "Terminare l’operazione corrente prima di applicare B-Code.",
+  "invalid_operation_weights": "Pesi delle operazioni non validi",
+  "diagnostic_section_clear_3d_unverified": "Sezione senza collisioni; 3D non verificato",
+  "diagnostic_coarse_clear_unverified": "Nessuna collisione dimostrata dal controllo 3D preliminare; non verificato",
+  "missing_native_machine_frame_for_collision": "Modello CAD del telaio mancante per il controllo delle collisioni"
 }

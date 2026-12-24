@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Clamps overlap or extend outside the available machine frame.",
   "machine_profile_finger_spacing": "Finger spacing (mm)",
   "machine_profile_bend_duration": "Bend duration (s; blank = automatic)",
-  "machine_profile_clear_auto": "This profile changes clamps. Automatic tooling assignments will be cleared; pinned assignments are verified and preserved. Continue?"
+  "machine_profile_clear_auto": "This profile changes clamps. Automatic tooling assignments will be cleared; pinned assignments are verified and preserved. Continue?",
+  "automatic_selection": "Auto",
+  "preview_refresh_required": "Refresh the 3D preview",
+  "sampled_clear_short": "Checked positions clear",
+  "bcode_invalid_field": "Invalid or missing B-Code field: {field}",
+  "bcode_invalid_operation_field": "{operation} · invalid B-Code field: {field}",
+  "bcode_invalid_line": "Line {line} · invalid or unexpected field {field}",
+  "bcode_timeline_mismatch": "B-Code timeline does not match the applied bend sequence.",
+  "bcode_program_limit": "B-Code exceeds 4 MiB.",
+  "bcode_invalid_number": "Invalid number",
+  "bcode_busy_message": "Finish the current operation before applying B-Code.",
+  "invalid_operation_weights": "Invalid operation weights",
+  "diagnostic_section_clear_3d_unverified": "Section clear; 3D unverified",
+  "diagnostic_coarse_clear_unverified": "No collision proven by coarse 3D screening; unverified",
+  "missing_native_machine_frame_for_collision": "Missing machine-frame CAD geometry for collision checking"
 }

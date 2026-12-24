@@ -1,5 +1,5 @@
 """Lazy pages share a single live session with the detached program window."""
-from .localization import tr, tr_message
+from .localization import bcode_error_text, tr
 from ..icon_theme import action_icon, set_action_icon
 from .pressbrake_theme import style_action, layout_spacing, style_surface
 
@@ -48,7 +48,7 @@ def install_pages(panel, tabs, C, G, W):
                 self.status.clear()
                 task()
             except Exception as exc:
-                self.status.setText("⚠ "+tr_message(exc)[:700])
+                self.status.setText("⚠ "+bcode_error_text(exc)[:700])
 
         def enter(self,*_):
             if tabs.currentWidget() is not self:
