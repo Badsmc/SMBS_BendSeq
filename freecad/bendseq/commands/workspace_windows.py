@@ -264,6 +264,7 @@ def show_workspace_controls(workspace, tab=None):
         # FreeCAD Tasks already owns this form. Never call showDialog
         # twice or create an extra Qt window simply to switch SMBS pages.
         workspace.show_task_panel_btn.hide()
+        workspace._sync_collision_view_button()
         Gui.Control.showTaskView()
         return panel
     if panel is not None and active:
@@ -353,10 +354,6 @@ def show_workspace_controls(workspace, tab=None):
     footer_layout.addLayout(row)
     footer_layout.addWidget(workspace.task_progress)
     footer_layout.addWidget(workspace.mesh_show_collision_btn)
-    workspace.mesh_show_collision_btn.setVisible(bool(
-        workspace.session is not None and workspace._mesh_collision_hits
-        and getattr(workspace, "_current_mesh_evidence", lambda: workspace._mesh_collision_identity == workspace._mesh_preview_identity())()
-    ))
     workspace.status.setObjectName("SMBS_StatusLabel")
     workspace.status.setWordWrap(True)
     workspace.status.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
@@ -377,6 +374,7 @@ def show_workspace_controls(workspace, tab=None):
     theme_surface(form)
     panel = _SMBSNativeTaskPanel(workspace, form)
     workspace._native_task_panel = panel
+    workspace._sync_collision_view_button()
     try:
         # This opens the actual native FreeCAD Tasks tab, not a new dock.
         native_dialog = Gui.Control.showDialog(panel)

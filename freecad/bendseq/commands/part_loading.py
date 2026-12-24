@@ -32,7 +32,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._mesh_collision_index = None
             self._collision_preview_tools = {}
             self._collision_display_active = False
-            self.mesh_show_collision_btn.hide()
+            getattr(self, "_sync_collision_view_button", self.mesh_show_collision_btn.hide)()
             self._machine_gauge_envelope_cache = None
             self._gauge_projection_cache = None
             self._ergonomic_loading_cache_key = None

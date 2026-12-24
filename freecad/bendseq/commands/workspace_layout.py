@@ -588,7 +588,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             refresh_sequence_strip()
             # One shared collision navigator follows the Mesh result across pages.
             self.mesh_show_collision_btn = style_action(
-                QtWidgets.QPushButton(tr("show_collision_in_3d"), self), compact=True,
+                QtWidgets.QPushButton(tr("mesh_view_mode"), self), compact=True,
             )
             self.mesh_show_collision_btn.setSizePolicy(
                 QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed
@@ -597,8 +597,10 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
                 tr("show_the_next_confirmed_collision_return_to_the_standard")
             )
             self.mesh_show_collision_btn.clicked.connect(self._show_next_mesh_collision)
+            self.mesh_show_collision_btn.setObjectName("SMBS_ShowMeshCollisions")
+            self.mesh_show_collision_btn.setEnabled(False)
             self.mesh_show_collision_btn.hide()
-            self.mesh_show_collision_btn.setAccessibleName(tr("mesh_next_view"))
+            self.mesh_show_collision_btn.setAccessibleName(tr("mesh_view_mode"))
 
             # Retain saved RETRACT options for legacy plans.
             self.retract_warning_checkbox = QtWidgets.QCheckBox(
@@ -718,6 +720,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             controls.currentChanged.connect(
                 lambda *_: self._on_task_status_change(self.status.text())
             )
+            controls.currentChanged.connect(lambda *_: self._sync_collision_view_button())
 
         def open_tooling_settings_dialog(self):
             """Show the single tooling page, without nested tabs."""

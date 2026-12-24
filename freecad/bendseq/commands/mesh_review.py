@@ -184,6 +184,40 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 self._invalidate_mesh_evidence()
                 self._update_operations_visual_state()
 
+        def _sync_collision_view_button(self):
+            """Keep the navigator discoverable in Simulation, even without hits.
+
+            Only published evidence can be viewed; the click handler additionally
+            verifies live geometry and stock before showing a sampled pose.
+            """
+            button = getattr(self, "mesh_show_collision_btn", None)
+            if button is None:
+                return
+            stack = getattr(self, "_task_stack", None)
+            simulation = (stack is not None
+                          and stack.currentWidget() is getattr(self, "_page_simulation", None))
+            available = bool(getattr(self, "session", None) is not None
+                             and getattr(self, "_mesh_collision_hits", ())
+                             and getattr(self, "_mesh_collision_identity", None) is not None)
+            navigating = (available and getattr(self, "_collision_display_active", False)
+                          and getattr(self, "_mesh_collision_index", None) is not None)
+            caption = tr("mesh_next_view" if navigating else "mesh_view_mode")
+            if available and getattr(self, "_collision_preview_tools", None):
+                caption += " · " + tr("rejected")
+            button.setText(caption)
+            button.setAccessibleName(caption)
+            button.setEnabled(available and not getattr(self, "_task_progress_busy", False))
+            button.setToolTip(tr(
+                "show_the_next_confirmed_collision_return_to_the_standard" if available
+                else "there_is_no_saved_3d_collision_to_display"
+                if getattr(self, "_mesh_collision_identity", None) is not None
+                else "run_mesh_again_for_the_current_part_and_tooling"
+            ))
+            if getattr(self, "_native_task_panel", None) is not None and (simulation or available):
+                button.show()
+            else:
+                button.hide()
+
         def _invalidate_mesh_evidence(self):
             self._operation_checks = {}
             self._bcode_motion = {}
@@ -194,9 +228,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             self._collision_preview_tools = {}
             self._mesh_collision_index = None
             self._collision_display_active = False
-            button = getattr(self, "mesh_show_collision_btn", None)
-            if button is not None:
-                button.hide()
+            self._sync_collision_view_button()
             if getattr(self, "_mesh_task_result_identity", None) is not None:
                 self._set_task_result("Mesh", "idle", tr("run_mesh_again_for_the_current_part_and_tooling"))
 
@@ -212,19 +244,14 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             self._collision_preview_tools = preview_tools or {}
             self._mesh_collision_identity = None
             self._mesh_collision_content_identity = None
-            caption = tr("show_collision_in_3d")
-            if preview_tools:
-                caption += " · " + tr("rejected")
-            self.mesh_show_collision_btn.setText(caption)
-            self.mesh_show_collision_btn.setVisible(
-                bool(hits) and self._native_task_panel is not None
-            )
+            self._sync_collision_view_button()
 
         def _publish_mesh_evidence(self):
             self._mesh_collision_identity = self._mesh_preview_identity()
             self._mesh_collision_content_identity = self._mesh_preview_identity(content=True)
             if getattr(self, "_mesh_task_result_identity", None) is not None:
                 self._mesh_task_result_identity = self._mesh_collision_identity
+            self._sync_collision_view_button()
 
         def _mesh_view_groups(self):
             from freecad.bendseq.core.kinematics2d.collision_groups import collision_groups
@@ -233,7 +260,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
 
         def _show_next_mesh_collision(self):
             if not self._current_mesh_evidence(content=True):
-                self.mesh_show_collision_btn.hide()
+                self._invalidate_mesh_evidence()
                 self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
                 return
             if not self._mesh_collision_hits:
@@ -245,9 +272,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             index = 0 if index is None else index + 1
             self._collision_display_active = index < len(self._mesh_view_groups())
             self._mesh_collision_index = index if self._collision_display_active else None
-            self.mesh_show_collision_btn.setText(
-                tr("mesh_next_view") if self._collision_display_active else tr("show_collision_in_3d")
-            )
+            self._sync_collision_view_button()
             self._open_coin_preview()
 
         def _open_mesh_menu(self):

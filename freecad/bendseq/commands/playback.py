@@ -64,6 +64,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             # The last inspection still exists for OCC replay, but the
             # normal animation must remain LIVE until the failing phase.
             self._collision_display_active = False
+            sync_collisions = getattr(self, "_sync_collision_view_button", None)
+            if sync_collisions is not None:
+                sync_collisions()
             if hasattr(self, "manual_show_collision_btn"):
                 self.manual_show_collision_btn.setText(
                     tr("show_collision_in_3d")
@@ -259,6 +262,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 self._show_preview_limit()
                 return
             self._collision_display_active = False
+            sync_collisions = getattr(self, "_sync_collision_view_button", None)
+            if sync_collisions is not None:
+                sync_collisions()
             if (self._machine_pose_fault and
                     self.execution_mode == CycleExecutionMode.FULL_CYCLE):
                 self.status.setText(tr(
@@ -422,6 +428,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                         self._show_first_collision_in_3d()
                     return
             self._collision_display_active = False
+            sync_collisions = getattr(self, "_sync_collision_view_button", None)
+            if sync_collisions is not None:
+                sync_collisions()
             self._stop_timer()
             self._machine_pose_fault = None
             try:
@@ -444,6 +453,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 return
             self._stop_timer()
             self._collision_display_active = False
+            sync_collisions = getattr(self, "_sync_collision_view_button", None)
+            if sync_collisions is not None:
+                sync_collisions()
             self._machine_pose_fault = None
             try:
                 pc = self._ensure_press_cycle_controller()

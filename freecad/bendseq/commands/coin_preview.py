@@ -98,7 +98,7 @@ def coin_preview_mixin(_warn):
                 else:
                     self._mesh_collision_index = None
                     self._collision_display_active = False
-                    self.mesh_show_collision_btn.hide()
+                    self._invalidate_mesh_evidence()
             inspection = (self._collision_inspection
                           if self._collision_display_active and not show_proposal and mesh_hit is None
                           else None)

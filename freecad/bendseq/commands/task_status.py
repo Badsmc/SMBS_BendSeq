@@ -53,6 +53,9 @@ def task_status_mixin(QtCore, QtWidgets):
                 self.task_progress.setRange(0, 100)
                 self._update_task_progress()
             self._on_task_status_change(self.status.text())
+            sync = getattr(self, "_sync_collision_view_button", None)
+            if sync is not None:
+                sync()
 
         def _set_task_result(self, key, state, summary, details="", findings=""):
             if key == "FAST" and not is_fast_search_enabled():

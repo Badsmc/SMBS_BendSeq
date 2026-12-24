@@ -107,7 +107,7 @@ def tool_assembly_mixin(QtWidgets, _warn, embed_task_dialog):
             self._mesh_collision_hits = ()
             self._mesh_collision_index = None
             self._mesh_collision_identity = None
-            self.mesh_show_collision_btn.hide()
+            getattr(self, "_sync_collision_view_button", self.mesh_show_collision_btn.hide)()
             self._clear_manual_check_feedback()
             self._sync_tooling_to_active_bend()
             self.draw()
