@@ -268,3 +268,69 @@ class PdfToolingLayout(TestCase):
                     out=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
                     self.assertIn("01/06",out)
                     self.assertIn("06/06",out)
+
+    def test_native_mixed_tooling_twelve_bends_one_summary(self):
+        try:
+            import FreeCAD
+            import Part
+            from freecad.bendseq.commands.workspace_runtime import _qt
+            C,G,W=_qt()
+        except ImportError:
+            self.skipTest("Native FreeCAD required")
+        import shutil,subprocess,re
+        if not shutil.which("pdftotext"):
+            self.skipTest("PDF text extraction required")
+        app=W.QApplication.instance() or W.QApplication([])
+        from freecad.bendseq.bcode.stations import compile_station,stock
+        from freecad.bendseq.core.kinematics2d.parametric_tool import starter_recipes
+        from freecad.bendseq.integration.parametric_tool_native import create_tool,ToolLibrary25D
+        from freecad.bendseq.core.kinematics2d.segment_assembly_planner import write_inventory
+        from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
+        from freecad.bendseq.integration.dxf_manual import build_session
+        from freecad.bendseq.core.kinematics2d.press_cycle import CycleConfig
+        from freecad.bendseq.ui.bend_information import bend_rows
+        from freecad.bendseq.ui.bend_instructions_pdf import export_bend_instructions_pdf
+        with TemporaryDirectory() as root:
+            kinds={"SMBS_DEMO_P30","SMBS_DEMO_P85","SMBS_DEMO_V12","SMBS_DEMO_V16"}
+            for recipe in starter_recipes():
+                if recipe.tool_id not in kinds:
+                    continue
+                path=create_tool(recipe,root)
+                rows=([dict(length_mm=100,quantity=1,cutout_side=side,cutout_mm=10,
+                            cutout_bottom_mm=8,cutout_top_mm=40) for side in ("left","right")]
+                      if recipe.kind=="punch" else [dict(length_mm=835,quantity=1)])
+                write_inventory(path,rows)
+            lib=ToolLibrary25D(root)
+            profiles,counts=stock(lib)
+            cfg=ClampConfig.from_defaults(tuple(range(-900,901,200)))
+            corners=[(0,0),(400,0),(400,205),(0,205),(0,0)]
+            lines=list(zip(corners,corners[1:]))+[((x,0),(x,205)) for x in range(20,351,30)]
+            session=build_session("Mixed tooling probe",lines,{i:(90. if i%2==0 else -65.) for i in range(4,16)},1.5,1.5,.4)
+            self.assertEqual(len(session.controller.operation_steps),12)
+            setups={}
+            panel=NS(session=session,tool_library=lib,tooling_setup=ToolingSetup2D(),
+                     backgauge_model=None,cycle_config=CycleConfig(),_project_clamp_config=cfg,
+                     _virtual_clamps=lambda:cfg,_manual_sequence_prefix=(),
+                     _effective_operation_orientation_map=dict,_bound_smbs_document=lambda:None,
+                     _rear_frame_for_preview=lambda i:None,_backgauge_preview_position=lambda i:None,
+                     _operation_tools=lambda:setups)
+            for i,op in enumerate(session.controller.operation_steps):
+                x=-50. if i%2==0 else 150.
+                selected={"SMBS_DEMO_P30","SMBS_DEMO_V12"} if i%2==0 else {"SMBS_DEMO_P85","SMBS_DEMO_V16"}
+                pieces=tuple(replace(p,x=x-50 if p.side=="left" else x+50 if p.side=="right" else x)
+                             for p in counts if p.tool in selected)
+                layout=Station(op.operation_id,x,cfg.centres_mm,pieces)
+                with patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(7.5,0.)):
+                    setups[op.operation_id]=compile_station(panel,op,layout,
+                                            resources=((cfg,1965.),(profiles,counts)))
+            outfile=Path(root)/"mixed-summary.pdf"
+            with patch("freecad.bendseq.ui.localization.interface_language",return_value="ru"):
+                export_bend_instructions_pdf(panel,str(outfile),C,G,bend_rows(panel),options=PdfOptions())
+            text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+            self.assertEqual(text.count("Сводка операций · мм"),1)
+            summary=text.split("\f",1)[0]
+            ids=re.findall(r"\bB\d{2}\b",summary)
+            self.assertEqual(ids,[f"B{i:02d}" for i in range(1,13)])
+            for tool in kinds:
+                self.assertIn(tool,text)
+            self.assertFalse(any(session.fold_state.angles.values()))

@@ -1012,7 +1012,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     include_flange = options.includes("folded_edge_length")
     if revised:
         from .pdf_operator_sheet import (PrintOperation, WarningRegistry, LayoutRegistry, ToolLegend,
-            metadata_html, summary_tables, operator_card, overview_sheets, append_notes)
+            metadata_html, build_summary_table, operator_card, summary_overview_sheets, append_notes)
         print_records=[]
         warning_registry=WarningRegistry()
         layout_registry=LayoutRegistry()
@@ -1321,6 +1321,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     mark("collision_pages")
     flat = _flat_html(session, operations, qt_core, gui, diagrams, include_legend=not revised) if options.includes("flat_pattern") else ""
     overview=[]
+    summary=None
     print_notes=[]
     if revised:
         drawing=Path(suggested_pdf_path(workspace)).stem
@@ -1329,7 +1330,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if options.includes("reference") or flat:
             overview.append(heading+flat)
         if options.includes("reference"):
-            overview.extend(summary_tables(print_records,options,_bend_direction,warning_registry,legend))
+            summary=build_summary_table(print_records,options,_bend_direction,warning_registry,legend)
         note=[]
         if any(r.gauge.nominal and r.gauge.stop is not None for r in print_records):
             note.append("* — "+tr("pdf_contact_unconfirmed"))
@@ -1377,7 +1378,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         full = (0, 0, available_width, available_height)
         sheets = []
         if revised:
-            sheets.extend(overview_sheets(overview,available_width,available_height,document))
+            sheets.extend(summary_overview_sheets(overview,summary,available_width,available_height,document,
+                                                  lambda html: html_for(html,options)))
         elif reference:
             cols = reference_columns(len(operations), options.landscape, options.text_scale)
             text_width = reference_width(cols, options.landscape)

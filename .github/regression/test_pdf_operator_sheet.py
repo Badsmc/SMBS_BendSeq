@@ -149,3 +149,54 @@ class PrintSheet(TestCase):
         html=operator_card(2,2,r,{"B02":"#1261bd"},lambda _: "Up",warnings)
         for value in ("shared.png","smbs-1-before.png","smbs-1-after.png"):
             self.assertNotIn(value,html)
+
+    def test_summary_is_one_table_with_tool_changes_and_real_page_breaks(self):
+        from unittest.mock import patch
+        from freecad.bendseq.ui.pdf_operator_sheet import build_summary_table, summary_overview_sheets
+        import re
+        options=PdfOptions()
+        entries={
+            ("punch","P30","P30",0,()):("P01",'<img src="p30.png">'),
+            ("punch","P85","P85",0,()):("P02",'<img src="p85.png">'),
+            ("die","V12","V12",None,()):("D01",'<img src="v12.png">'),
+            ("die","V16","V16",None,()):("D02",'<img src="v16.png">'),
+        }
+        def records(count):
+            result=[]
+            for i in range(1,count+1):
+                bid=f"B{i:02d}"
+                op=NS(bend_id=bid,operation_id=bid,target_angle_deg=90,kind="SINGLE")
+                r=PrintOperation(op,NS(),PdfGauge(),20+i,22+i,False,0,options=options)
+                r.tool_cells={"punch":("P01" if i%2 else "P02",),"die":("D01" if i%2 else "D02",)}
+                result.append(r)
+            return result
+        legend=NS(entries=entries)
+        class Doc:
+            def setTextWidth(self,w): pass
+            def setHtml(self,html):
+                self.h=html.count("<tr")*40+20 if "<table" in html else 300
+            def size(self): return NS(height=lambda:self.h)
+        with patch("freecad.bendseq.ui.pdf_operator_sheet._stock_parts",return_value=((100.,"",0.),)):
+            table=build_summary_table(records(12),options,lambda _: "Up",WarningRegistry(),legend)
+            whole=list(summary_tables(records(12),options,lambda _: "Up",WarningRegistry(),legend))
+            long=build_summary_table(records(40),options,lambda _: "Up",WarningRegistry(),legend)
+        self.assertEqual(len(whole),1)
+        self.assertEqual(whole[0].count("<table"),1)
+        self.assertEqual(whole[0].count("<th "),10)
+        self.assertEqual(whole[0].count("p30.png"),6)
+        self.assertEqual(whole[0].count("p85.png"),6)
+        self.assertEqual(whole[0].count("v12.png"),6)
+        self.assertEqual(whole[0].count("v16.png"),6)
+        for width,height,source,count in ((723,987,table,12),(723,600,long,40)):
+            sheets=list(summary_overview_sheets(["flat"],source,width,height,Doc()))
+            fragments=[html for sheet in sheets for html,_,_ in sheet if "<table" in html]
+            self.assertEqual(sum(f.count("<h2>") for f in fragments),1)
+            self.assertTrue(all(f.count("<th ")==10 for f in fragments))
+            for sheet in sheets:
+                self.assertLessEqual(sum("<table" in h for h,_,_ in sheet),1)
+            ids=re.findall(r'<br>(B\d{2})</b>',"".join(fragments))
+            self.assertEqual(ids,[f"B{i:02d}" for i in range(1,count+1)])
+            if count==12:
+                self.assertEqual(len(sheets),1)
+            else:
+                self.assertGreater(len(sheets),1)

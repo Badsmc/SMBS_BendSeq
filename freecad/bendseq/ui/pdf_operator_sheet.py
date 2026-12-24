@@ -109,12 +109,12 @@ def _number(value, *, bold=False):
     return f'<b{attr}>{text}</b>' if bold or color else text
 
 
-def _table(headers, rows, widths):
+def _table(headers, rows, widths, *, row_offset=0):
     html='<table width="100%" cellspacing="0" cellpadding="3"><tr>'
     for title,w in zip(headers,widths):
         html+=f'<th width="{w}%" align="center" style="font-size:11px">{title}</th>'
     html+='</tr>'
-    for i,cells in enumerate(rows):
+    for i,cells in enumerate(rows,row_offset):
         html+=f'<tr bgcolor="{"#f0f4f9" if i%2==0 else "#ffffff"}">'
         for cell,align in cells:
             html+=f'<td align="{align}" valign="middle">{cell}</td>'
@@ -216,7 +216,21 @@ def _segment_summary(record, kind, options):
     return " + ".join(values) or "—"
 
 
-def summary_tables(records, options, direction, warning_registry, legend=None):
+@dataclass(frozen=True)
+class SummaryTable:
+    title: str
+    headers: tuple
+    rows: tuple
+    widths: tuple
+
+    def html(self, start=0, end=None):
+        # The heading belongs to the logical table, never to the tooling
+        # configuration or a fixed-size batch of rows.
+        heading=f'<h2>{self.title}</h2>' if start==0 else ""
+        return heading+_table(self.headers,self.rows[start:end],self.widths,row_offset=start)
+
+
+def build_summary_table(records, options, direction, warning_registry, legend=None):
     """One operation per row, ten explicit columns in the normal preset.
 
     Use the actual mounted section image, tool identity and nominal stock.
@@ -247,37 +261,44 @@ def summary_tables(records, options, direction, warning_registry, legend=None):
             if angle is not None:
                 label+=f" · {angle}°"
             profiles[code]=(image,escape(label))
-    capacity=max(3,int((6 if not options.landscape else 4)*min(1.,100/options.text_scale)))
-    for start in range(0,len(records),capacity):
-        rows=[]
-        for number,r in enumerate(records[start:start+capacity],start+1):
-            s,z,x=gauge_values(r.gauge)
-            identity=f'<b style="color:{inks[r.op.bend_id]}">■ {number:02d}<br>{escape(r.op.operation_id)}</b>'
-            if r.hit_label:
-                ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
-                identity+=f'<br><b style="color:{ink}">{escape(r.hit_label)}</b>'
-            angle=f"{r.op.target_angle_deg:+.2f}°"
-            if r.op.kind!="SINGLE":
-                angle=f"{r.initial:+.2f}° → {angle}"
-            cells={"id":(identity,"left"),"angle":(_number(angle,bold=True),"right"),
-                   "direction":(escape(direction(r.op.target_angle_deg)),"center"),
-                   "flat":(_number(_value(r.flat)),"right"),"s":(_number(s,bold=True),"right"),
-                   "folded":(_number(_value(r.folded),bold=True),"right")}
-            for kind in ("punch","die"):
-                codes=r.tool_cells.get(kind,())
-                labels=[]
-                for code in codes:
-                    img,label=profiles.get(code,("","—"))
-                    # No duplicate tool reference under the summary. With no
-                    # operation cards, or when a profile is unavailable, the
-                    # real tool label is essential to identify the setup.
-                    labels.append(img+("<br>"+label if img and not options.includes("cards") else "") if img else label)
-                # Full identities and clamp coordinates remain in the cards.
-                cells[kind]=("<br>".join(labels) or "—","center")
-                if options.includes("segment_text") and options.shows(kind):
-                    cells[kind+"_segments"]=(_segment_summary(r,kind,options),"center")
-            rows.append([cells[key] for key,_,_ in columns])
-        yield f'<h2>{escape(tr("pdf_print_summary"))} · {escape(tr("unit_mm"))}</h2>'+_table(headers,rows,widths)
+    rows=[]
+    for number,r in enumerate(records,1):
+        s,z,x=gauge_values(r.gauge)
+        identity=f'<b style="color:{inks[r.op.bend_id]}">■ {number:02d}<br>{escape(r.op.operation_id)}</b>'
+        if r.hit_label:
+            ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
+            identity+=f'<br><b style="color:{ink}">{escape(r.hit_label)}</b>'
+        angle=f"{r.op.target_angle_deg:+.2f}°"
+        if r.op.kind!="SINGLE":
+            angle=f"{r.initial:+.2f}° → {angle}"
+        cells={"id":(identity,"left"),"angle":(_number(angle,bold=True),"right"),
+               "direction":(escape(direction(r.op.target_angle_deg)),"center"),
+               "flat":(_number(_value(r.flat)),"right"),"s":(_number(s,bold=True),"right"),
+               "folded":(_number(_value(r.folded),bold=True),"right")}
+        for kind in ("punch","die"):
+            codes=r.tool_cells.get(kind,())
+            labels=[]
+            for code in codes:
+                img,label=profiles.get(code,("","—"))
+                # No duplicate tool reference under the summary. With no
+                # operation cards, or when a profile is unavailable, the
+                # real tool label is essential to identify the setup.
+                labels.append(img+("<br>"+label if img and not options.includes("cards") else "") if img else label)
+            # Full identities and clamp coordinates remain in the cards.
+            cells[kind]=("<br>".join(labels) or "—","center")
+            if options.includes("segment_text") and options.shows(kind):
+                cells[kind+"_segments"]=(_segment_summary(r,kind,options),"center")
+        rows.append([cells[key] for key,_,_ in columns])
+    return SummaryTable(f'{escape(tr("pdf_print_summary"))} · {escape(tr("unit_mm"))}',
+                        tuple(headers),tuple(rows),tuple(widths))
+
+
+def summary_tables(records, options, direction, warning_registry, legend=None):
+    """Compatibility iterator: one logical table, independent of tool changes."""
+    table=build_summary_table(records,options,direction,warning_registry,legend)
+    if table is not None:
+        yield table.html()
+
 
 def overview_sheets(blocks,width,height,document):
     """Measure whole sections and only shrink modestly; repeat table headers by strip."""
@@ -301,6 +322,63 @@ def overview_sheets(blocks,width,height,document):
             sheet.append((html,(0.,y,width,slot),tw))
             y+=slot
         yield sheet
+        start=end
+
+
+def summary_overview_sheets(blocks,table,width,height,document,style=lambda text:text):
+    """Keep a single continuous summary. Split rows only at real page limits.
+
+    Measure styled tables with the actual Qt font and image resources. Keep a
+    short table together (even when it must move to the next page); if it is
+    longer than a full sheet, continue the same table with column headers
+    only. Never print two summary headings or two strips on one page.
+    """
+    if table is None:
+        yield from overview_sheets(blocks,width,height,document)
+        return
+    tw=width-12
+    def measure(html):
+        document.setTextWidth(tw)
+        document.setHtml("<html><body>"+html+"</body></html>")
+        return max(1.,document.size().height())
+    def fits(sizes):
+        return sum(sizes)*.86+len(sizes)*10 <= height
+    prefix=list(blocks)
+    prefix_sizes=[measure(html) for html in prefix]
+    whole=style(table.html())
+    whole_height=measure(whole)
+    if fits([*prefix_sizes,whole_height]):
+        yield from overview_sheets([*prefix,whole],width,height,document)
+        return
+    if fits([whole_height]):
+        # A single intact table is preferable to an unnecessary page break
+        # within a table that fits a sheet by itself.
+        yield from overview_sheets(prefix,width,height,document)
+        yield from overview_sheets([whole],width,height,document)
+        return
+    start=0
+    count=len(table.rows)
+    while start<count:
+        # Row heights are monotonic under the fixed column policy. Find the
+        # largest complete range that fits this sheet with a readable scale.
+        lo,hi,best=start+1,count,start
+        while lo<=hi:
+            end=(lo+hi)//2
+            html=style(table.html(start,end))
+            if fits([*prefix_sizes,measure(html)]):
+                best=end
+                lo=end+1
+            else:
+                hi=end-1
+        if best==start and prefix:
+            yield from overview_sheets(prefix,width,height,document)
+            prefix,prefix_sizes=[],[]
+            continue
+        # An exceptionally tall single row must still be printed in full.
+        end=max(start+1,best)
+        html=style(table.html(start,end))
+        yield from overview_sheets([*prefix,html],width,height,document)
+        prefix,prefix_sizes=[],[]
         start=end
 
 
