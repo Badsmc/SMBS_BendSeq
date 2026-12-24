@@ -31,6 +31,8 @@
 
 - Keep the collision viewer action visible in Simulation even before a check; enable it only for current published collision evidence, including rejected Auto Tooling trials.
 
+- Reorganize the English and Russian README around the current 0.3.4 workflow, with native FreeCAD 26.3 screenshots, actual operator PDF pages, tested scope and current limitations. Documentation media remains outside the installation archive.
+
 ## 0.2.3 — 2026-12-20
 
 - Activate a SheetMetal unfold separately from simulation. Edit pre-bends and finishing passes in the sequence.

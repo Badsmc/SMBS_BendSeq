@@ -8,6 +8,8 @@
 | [Demo parts](https://github.com/Badsmc/SMBS_BendSeq/blob/b1bacf4cb461516fdc8b8f90ea0d6cbeed863771/demo/README.md) | Optional downloads (not in addon install) |
 | [Parametric tooling](PARAMETRIC_TOOL_GENERATOR.md) | Create punches and dies |
 | [PDF instructions](PDF_TASK_EXPORT.md) | Export settings and illustrations |
+| [Stations, machine profiles and offline B-Code](PROGRAM.md) | Assign stations, portable tools and offline plan data |
+| [Russian overview](../README_RU.md) | Installation and all features in Russian |
 | [Pre-bends and finishing bends](STAGED_PREBEND_SYSTEM.md) | Staged operations |
 | [FCStd sessions](FCSTD_NATIVE_AUTOSAVE.md) | Save and restore project data |
 | [Backgauge travel](BACKGAUGE_Z_TRAVEL.md) | Z travel and die interference |
@@ -22,3 +24,5 @@
 | [Shared machine pose](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/MACHINE_POSE_SINGLE_SOURCE.md) | Placement used by search and simulation |
 | [Addon Index preparation](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/ADDON_INDEX_SUBMISSION.md) | Dependencies and remaining publication steps |
 | [CAD provenance](ASSET_PROVENANCE.md) | Author-confirmed model inventory and licensing |
+| [Performance](PERFORMANCE.md) | Regression probes and measurement |
+| [UI design](UI_DESIGN.md) | Layout and theme conventions |
