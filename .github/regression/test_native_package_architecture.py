@@ -73,7 +73,7 @@ assert commands["SMBS_AutoTooling"].GetResources()["MenuText"]
 assert commands["SMBS_LoadPart"].IsActive()
 assert not commands["SMBS_PressBrake2D"].IsActive()
 for name in ("SMBS_AutoTooling", "SMBS_ToolingTab", "SMBS_ToolLayout",
-             "SMBS_MeshCheck", "SMBS_BendInstructionsPdf", "SMBS_MachineProfiles"):
+             "SMBS_MeshCheck", "SMBS_BendInstructionsPdf", "SMBS_MachineProfiles", "SMBS_FoldingBrake"):
     assert not commands[name].IsActive(), name
 assert ("SMBS_FastSearch" in commands) == wb.is_fast_search_enabled()
 assert commands["SMBS_DxfManual"].IsActive()
@@ -81,11 +81,14 @@ assert "freecad.bendseq.commands.pressbrake_2d" not in sys.modules
 assert commands["SMBS_ToolingPriorities"].GetResources()["MenuText"]
 assert not commands["SMBS_ToolingPriorities"].IsActive()
 assert set(commands) == set(wb.COMMANDS_MAP) - (set() if wb.is_fast_search_enabled() else {"SMBS_FastSearch"})
-assert len(commands) == 19 + int(wb.is_fast_search_enabled()), commands.keys()
+assert len(commands) == 20 + int(wb.is_fast_search_enabled()), commands.keys()
 assert commands["SMBS_About"].IsActive()
 assert commands["SMBS_MachineProfiles"].GetResources()["MenuText"]
 assert "freecad.bendseq.commands.machine_profile_catalog" not in sys.modules
 assert "freecad.bendseq.ui.about" not in sys.modules
+assert commands["SMBS_FoldingBrake"].GetResources()["MenuText"]
+assert "freecad.bendseq.folding_brake.command" not in sys.modules
+assert "freecad.bendseq.folding_brake.geometry" not in sys.modules
 assert "SMBS_MeshCheck" in commands and "SMBS_BendInstructionsPdf" in commands
 assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
 '''

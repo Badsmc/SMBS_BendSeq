@@ -54,6 +54,18 @@ def resolve(data):
     return clamps, gauge, mode, cycle
 
 
+def validate_entry(data):
+    # Existing press records remain byte-compatible. Both machine types
+    # occupy the same named catalogue; neither can be applied to the other.
+    from ..folding_brake.profile import is_folding_record, FoldingProfile
+    return FoldingProfile.from_record(data) if is_folding_record(data) else resolve(data)
+
+
+def is_press_profile(data):
+    from ..folding_brake.profile import is_folding_record
+    return not is_folding_record(data)
+
+
 class Catalogue:
     def __init__(self, path=None):
         self.path = paths.configuration() / "machine_profiles.json" if path is None else path
@@ -76,7 +88,7 @@ class Catalogue:
             raise ValueError(tr("invalid_configuration"))
         for name, profile in rows.items():
             _name(name)
-            resolve(profile)
+            validate_entry(profile)
         return rows
 
     def _write(self, profiles):
@@ -101,8 +113,15 @@ class Catalogue:
 
     def save(self, name, data, *, overwrite=False):
         _name(name)
-        resolve(data)
+        validate_entry(data)
         rows = self.read()
+        if not is_press_profile(data) and all(is_press_profile(row) for row in rows.values()) and self.path.is_file():
+            backup=self.path.with_name(self.path.name+".press-brake-backup")
+            if not backup.exists():
+                with backup.open("xb") as stream:
+                    stream.write(self.path.read_bytes())
+                    stream.flush()
+                    os.fsync(stream.fileno())
         existing = next((key for key in rows if key.casefold() == name.casefold()), None)
         if existing is not None:
             if not overwrite:
@@ -259,7 +278,7 @@ def show(panel, W, catalogue=None):
         W.QMessageBox.warning(dlg, tr("invalid_configuration"), bcode_error_text(exc))
 
     def refresh(select=None):
-        rows = catalogue.read()
+        rows = {name:data for name,data in catalogue.read().items() if is_press_profile(data)}
         combo.clear()
         combo.addItems(sorted(rows, key=str.casefold))
         if select in rows:
@@ -276,7 +295,11 @@ def show(panel, W, catalogue=None):
         if not ok:
             return
         try:
-            overwrite = any(key.casefold() == name.casefold() for key in catalogue.read())
+            all_rows = catalogue.read()
+            existing = next((key for key in all_rows if key.casefold() == name.casefold()),None)
+            if existing is not None and not is_press_profile(all_rows[existing]):
+                raise ValueError(tr("machine_profile_exists"))
+            overwrite = existing is not None
             if overwrite and W.QMessageBox.question(dlg, tr("machine_profiles"),
                     tr("machine_profile_exists"), W.QMessageBox.Yes | W.QMessageBox.No,
                     W.QMessageBox.No) != W.QMessageBox.Yes:

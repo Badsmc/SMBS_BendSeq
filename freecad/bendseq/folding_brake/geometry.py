@@ -1,0 +1,78 @@
+"""One native OCC geometry source for both preview and collision checks.
+Machine geometry is parametric and approximate until measured by the user.
+No document creation, external downloads or changes to the press-brake scene.
+"""
+from ..core.kinematics2d.native_bend_solid_3d import (
+    build_multi_bend_sheet_components, _apply_rigid_transform,
+)
+from ..core.kinematics2d.panel_kinematics import hinge_transform
+
+from .kinematics import placement
+
+
+def _prism(x0,x1,outline):
+    import FreeCAD as App
+    import Part
+    pts=[App.Vector(x0,y,z) for y,z in outline]
+    result=Part.Face(Part.makePolygon(pts+[pts[0]])).extrude(App.Vector(x1-x0,0,0))
+    if result.isNull() or not result.isValid() or not result.isClosed() or result.Volume<=0:
+        raise ValueError("Invalid folding machine geometry")
+    return result
+
+
+def _box(x0,x1,y0,y1,z0,z1):
+    return _prism(x0,x1,((y0,z0),(y1,z0),(y1,z1),(y0,z1)))
+
+
+def machine_shapes(profile,layout,thickness,pose):
+    import FreeCAD as App
+    p=profile
+    xl,xr=-p.width_mm/2,p.width_mm/2
+    z=thickness+pose.clamp_lift_mm
+    shapes=[("bed",_box(xl,xr,-p.bed_depth_mm,0.,-p.bed_height_mm,0.))]
+    for i,(lo,hi) in enumerate(layout.spans):
+        shapes.append((f"finger:{i+1}",_prism(lo,hi,(
+            (-p.finger_depth_mm,z),(0.,z),
+            (-p.finger_top_setback_mm,z+p.finger_height_mm),
+            (-p.finger_depth_mm,z+p.finger_height_mm)))))
+    z+=p.finger_height_mm
+    shapes.append(("clamp_beam",_box(xl,xr,-p.finger_top_setback_mm-p.beam_depth_mm,
+                                   -p.finger_top_setback_mm,z,z+p.beam_height_mm)))
+    moving=_box(xl,xr,p.leaf_gap_mm,p.leaf_gap_mm+p.leaf_depth_mm,-p.leaf_height_mm,0.)
+    hinge=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),
+                          (1.,p.pivot_y_mm,p.pivot_z_mm),pose.leaf_angle_deg)
+    shapes.append(("folding_leaf",_apply_rigid_transform(moving,hinge,App)))
+    # Conservative simple side-housing envelopes. Their dimensions are
+    # profile data, not inferred from a photo or unrelated press frame.
+    for name,l,r in (("frame_left",xl-p.frame_width_mm,xl),("frame_right",xr,xr+p.frame_width_mm)):
+        shapes.append((name,_box(l,r,-p.bed_depth_mm,p.leaf_gap_mm+p.leaf_depth_mm,
+                                 -p.bed_height_mm,p.frame_height_mm)))
+    return tuple(shapes)
+
+
+class Geometry:
+    def __init__(self,session,steps,index,profile,layout,graph=None,prior_layouts=None):
+        from .kinematics import timeline_state
+        self.session=session
+        self.profile=profile
+        self.layout=layout
+        self.bid=steps[index].bend_id
+        self.state=timeline_state(session,steps,index,layout,graph,prior_layouts)
+        self.start=self.state.angles[self.bid]
+        self.target=steps[index].target_angle_deg
+        zone=self.state.bends[self.bid].bend_zone
+        self.thickness=zone.thickness_mm
+        self.pose_transform=placement(self.state,self.bid,layout.part_x_mm)
+        self.panel_cache={}
+        self.zone_cache={}
+
+    def at(self,pose):
+        import FreeCAD as App
+        self.state.set_angle(self.bid,pose.angle_deg)
+        components=build_multi_bend_sheet_components(
+            self.state,self.session.panel_build,segments=32,
+            panel_prism_cache=self.panel_cache,zone_shape_cache=self.zone_cache)
+        sheet=tuple((name,_apply_rigid_transform(shape,self.pose_transform,App))
+                    for name,shape in components.named_shapes())
+        machine=machine_shapes(self.profile,self.layout,self.thickness,pose)
+        return sheet,machine

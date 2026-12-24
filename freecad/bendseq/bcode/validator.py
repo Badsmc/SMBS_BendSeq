@@ -68,7 +68,7 @@ def validate(program):
     require(isinstance(program.gauge,dict) and len(program.stations) <= 512, "BACKGAUGE / STATION")
     require(isinstance(program.clamps,dict) and isinstance(program.cycle,dict), "CLAMPS / CYCLE")
     options = program.options
-    require(isinstance(options, dict) and set(options) <= {"operation_weights", "retract_warning"}
+    require(isinstance(options, dict) and set(options) <= {"operation_weights", "retract_warning", "folding_brake"}
             and type(options.get("retract_warning", False)) is bool, "OPTIONS")
     weights = options.get("operation_weights", {})
     require(isinstance(weights, dict) and
@@ -120,4 +120,7 @@ def validate(program):
                     and (key not in ("X","X1","X2","FORCE","SPEED","DWELL") or v>=0), op.id+" · "+str(key))
     require(closed == set(previous), "Missing FINISH")
     require(names == {op.station for op in program.operations if op.station}, "Unused STATION")
+    if "folding_brake" in options:
+        from ..folding_brake.program import validate_extension
+        validate_extension(program)
     return program

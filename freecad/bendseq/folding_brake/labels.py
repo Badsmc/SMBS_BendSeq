@@ -1,0 +1,19 @@
+"""Translate public diagnostic codes using the existing BendSeq catalogue."""
+from ..ui.localization import tr
+
+
+def status(report):
+    if report is None:return tr("folding_status_unchecked")
+    return tr("folding_status_"+report.status.lower())
+
+
+def details(report):
+    if report is None:return ""
+    out=[]
+    for f in report.findings:
+        label=tr("folding_finding_"+f.code.lower())
+        if f.phase:label+=f" · {tr('folding_phase_'+f.phase.lower())} {f.angle_deg:.1f}°"
+        if f.component:label+=" · "+f.component
+        if f.volume_mm3:label+=f" · {f.volume_mm3:.3g} mm³"
+        out.append(label)
+    return "\n".join(out)

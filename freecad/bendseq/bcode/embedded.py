@@ -55,6 +55,7 @@ def project(payload, session, *, validated_native_geometry=False):
     if "bcode" not in payload:
         return payload
     program = loads(payload["bcode"])
+    require("folding_brake" not in program.options, "Folding program belongs to the folding brake command")
     require(bool(program.geometry), "B-Code · GEOMETRY")
     program = _migrate_legacy_geometry(program, session, validated_native_geometry)
     prepare_timeline(session, program)

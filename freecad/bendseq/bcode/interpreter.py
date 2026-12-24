@@ -91,6 +91,7 @@ def prepare_timeline(session, program):
 def apply(panel, program):
     from ..ui.localization import tr
     validate(program)
+    require("folding_brake" not in program.options, "Use the folding brake command for this program")
     session = panel.session
     require(not panel._task_progress_busy and not panel.playing and not panel._manual_selection_enabled,
             "B-Code · busy")

@@ -199,3 +199,7 @@ To the maximum extent permitted by applicable law, the authors and copyright hol
 By installing or using this Add-on, you acknowledge that it is an auxiliary tool, that its outputs require independent professional verification, and that you are responsible for decisions made using those outputs.
 
 This notice is not individual legal advice.
+
+## Experimental folding brake (development branch)
+
+This branch adds a separate segmented manual folding brake planner using the common bend data, B-Code and machine catalogue. It is a preliminary parametric model, not machine-certified. See [Folding brake guide](docs/FOLDING_BRAKE.md).
