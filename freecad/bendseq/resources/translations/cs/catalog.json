@@ -1383,5 +1383,7 @@
   "folding_rebased": "Pořadí změněno. Odpovídající segmenty zachovány; vše znovu ověřte a uložte.",
   "folding_auto_all": "Vybrat segmenty všech ohybů",
   "folding_finding_prebend_unverified": "Nastavení předohybu neověřeno",
-  "folding_finding_prebend_side": "Dokončení z opačné strany nelze ověřit"
+  "folding_finding_prebend_side": "Dokončení z opačné strany nelze ověřit",
+  "folding_xws070_reference": "Steeltec XWS070 — referenční model (nezměřený)",
+  "folding_finding_reference_geometry": "Geometrie stroje a rozměry segmentů odhadnuty, nezměřeny."
 }

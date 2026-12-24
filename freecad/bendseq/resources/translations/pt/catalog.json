@@ -1383,5 +1383,7 @@
   "folding_rebased": "Sequência alterada. Atribuições compatíveis mantidas; repita as verificações e guarde.",
   "folding_auto_all": "Selecionar segmentos de todas as dobras",
   "folding_finding_prebend_unverified": "Configuração da pré-dobra não verificada",
-  "folding_finding_prebend_side": "Finalização da pré-dobra pelo lado oposto não verificável"
+  "folding_finding_prebend_side": "Finalização da pré-dobra pelo lado oposto não verificável",
+  "folding_xws070_reference": "Steeltec XWS070 — referência (não medida)",
+  "folding_finding_reference_geometry": "Geometria e tamanhos dos dedos estimados, não medidos."
 }

@@ -2,8 +2,8 @@
 
 This development branch is **not the production release**. It adds a distinct
 machine type for a box-and-pan hand brake with a clamping beam and a swivelling
-folding leaf. No assumptions about the actual machine pictured by the user
-are encoded as manufacturer's specifications.
+folding leaf. The optional Steeltec XWS070 reference preset separates published machine
+specifications from illustrative geometry.
 
 ## Start here
 
@@ -23,11 +23,43 @@ are encoded as manufacturer's specifications.
    successful result.
 6. Move the time slider or play the sampled clamp/pickup/fold/return/release
    cycle. The scene can rotate, zoom and fit the entire machine or the work
-   area. Translucent machine context is intentional. Preview and sampled OCC
-   checks consume the very same geometry construction.
+   area. Translucent machine context is intentional. Preview and sampled OCC checks share the sheet and working-axis geometry.
+   The optional XWS070 visual model adds decorative assembly components;
+   these are not independently validated collision envelopes.
 7. Save the folding B-Code into the source Unfold's FCStd properties, then use
    native File → Save. Export/import B-Code and export preliminary PDF cards in
    the folding dialog. Old collision results are not restored as current proof.
+
+## Steeltec XWS070 reference model
+
+Select **Steeltec XWS070 — reference (unmeasured)** from the machine list.
+The native parametric assembly renders the clamp beam, folding leaf, stationary
+frame, segmented fingers, handles, pedal and counterweight in their sampled
+positions. Display meshes for the machine are cached separately from the native
+working geometry to avoid repeated CAD construction during playback.
+
+Published specifications:
+1020 mm working width; maximum 2.5 mm S235JR; maximum fold angle 135°;
+46 mm clamp lift; net mass 285 kg.
+See the [official product listing](https://www.ikh.fi/en/box-and-pan-folder-1020mmx2-5mm-steel-w-stand-xws070)
+and [operator manual](https://cdn.ikh.fi/products/XWS070/file/liitetiedosto1/original/view).
+
+The eleven illustrative finger widths, beam sections, hinge offsets,
+stand and accessory dimensions are not manufacturer CAD data. The reference
+preset is always flagged as unverified, even when sampled checks find no
+interference. A detailed visual assembly is not a detailed collision model.
+
+For a separate native FCStd model, run in FreeCAD's Python console:
+
+```python
+from freecad.bendseq.folding_brake.models.xws070 import make_document
+doc = make_document()
+Gui.activeDocument().activeView().viewAxonometric()
+Gui.activeDocument().activeView().fitAll()
+```
+
+Save the generated document with File → Save As. The static, clamping,
+folding, and pedal assemblies are separate editable groups.
 
 ## Data and architecture
 
@@ -85,7 +117,7 @@ The operating phases and segmented finger selection are consistent with
 typical manufacturer documentation, e.g.
 [Grizzly G0578 manual](https://cdn1.grizzly.com/manuals/g0578_m.pdf).
 That manual is a reference for the type of machine, not a specification of
-the user's unidentified model.
+the XWS070 model.
 
 ## Regression checks
 

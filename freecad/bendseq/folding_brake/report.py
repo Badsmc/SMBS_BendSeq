@@ -13,7 +13,7 @@ from ..ui.operation_dimensions import post_operation_dimension
 from .labels import status, details
 from .kinematics import bend_length,Pose
 from .geometry import Geometry
-from .preview import triangles,image
+from .preview import rows_for_geometry,image
 
 
 def dimension(session,steps,index,profile,layout,prior_layouts=None):
@@ -107,8 +107,7 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                         if options.includes("before"):poses.append((Pose("CLAMP",g.start,0.,0.),tr("pdf_content_before")))
                         if options.includes("after") or not poses:poses.append((Pose("FOLD",g.target,abs(g.target),0.),tr("pdf_content_after")))
                         for j,(pose,caption) in enumerate(poses):
-                            sheet,machine=g.at(pose)
-                            diagram=image(core,gui,triangles(sheet,machine,options),720,300,options)
+                            diagram=image(core,gui,rows_for_geometry(g,pose,options),720,300,options)
                             iw=(w-text_width-20)/len(poses);ih=height-62
                             txt(text_width+8+j*iw,y+32,iw,18,caption,9,True)
                             scaled=diagram.scaled(int(iw),int(ih),core.Qt.KeepAspectRatio,core.Qt.SmoothTransformation)

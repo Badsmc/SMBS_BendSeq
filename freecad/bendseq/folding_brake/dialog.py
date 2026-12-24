@@ -8,10 +8,11 @@ from .segments import FingerLayout,candidates,validate_layout
 from .kinematics import bend_length,cycle,folding_graph
 from .validation import screen,auto_layout
 from .geometry import Geometry
-from .preview import widget,triangles
+from .preview import widget,rows_for_geometry
 from .program import generate,bound
 from .storage import read,stage,export_file,import_file
 from .profile_editor import edit
+from .models.xws070 import REFERENCE_NAME,profile as xws070_profile
 from .labels import status,details
 
 
@@ -96,11 +97,14 @@ def create(panel,core,gui,qt,catalogue=None):
         profile_box.blockSignals(True)
         profile_box.clear()
         profile_box.addItem(tr("folding_example"),None)
+        profile_box.addItem(tr("folding_xws070_reference"),1)
         profiles.clear()
         profiles.update({k:v for k,v in catalogue.read().items() if is_folding_record(v)})
         for key in sorted(profiles,key=str.casefold):profile_box.addItem(key,key)
         if name in profiles and FoldingProfile.from_record(profiles[name])==profile:
             profile_box.setCurrentIndex(profile_box.findData(name))
+        elif name==REFERENCE_NAME and profile==xws070_profile():
+            profile_box.setCurrentIndex(1)
         elif name!="Folding example (unmeasured)":
             profile_box.addItem(name+" · "+tr("folding_embedded_profile"),"embedded")
             profile_box.setCurrentIndex(profile_box.count()-1)
@@ -123,7 +127,7 @@ def create(panel,core,gui,qt,catalogue=None):
         pose=poses[min(slider.value(),len(poses)-1)]
         phase.setText(tr("folding_phase_"+pose.phase.lower())+f" · {pose.angle_deg:+.1f}° · α {pose.leaf_angle_deg:.1f}°")
         try:
-            scene.set_rows(triangles(*current_geom.at(pose)))
+            scene.set_rows(rows_for_geometry(current_geom,pose))
         except (ValueError,RuntimeError,AttributeError,TypeError):
             scene.set_rows(());phase.setText(tr("folding_finding_geometry_unverified"))
             timer.stop()
@@ -159,6 +163,8 @@ def create(panel,core,gui,qt,catalogue=None):
         key=profile_box.currentData()
         if key=="embedded":return
         if key is None:profile=FoldingProfile();name="Folding example (unmeasured)"
+        elif key==1:
+            profile=xws070_profile();name=REFERENCE_NAME;fit_machine.setChecked(True)
         else:profile=FoldingProfile.from_record(profiles[key]);name=key
         layouts.clear();changed();select()
     def edit_selected():
@@ -253,7 +259,9 @@ def create(panel,core,gui,qt,catalogue=None):
         p,ls=bound(session,program)
         profile,name=p,program.machine;layouts.clear();layouts.update(ls);reports.clear()
         material.blockSignals(True);material.setText(program.material);material.blockSignals(False)
-        dirty=False;refresh_profile_box();refresh_table();select()
+        dirty=False;refresh_profile_box();refresh_table()
+        if profile.visual_model=="xws070":fit_machine.setChecked(True)
+        select()
     def load_file():
         path,_=qt.QFileDialog.getOpenFileName(dlg,tr("folding_import_bcode"),"", "B-Code (*.bcode *.json);;All files (*)")
         if not path:return

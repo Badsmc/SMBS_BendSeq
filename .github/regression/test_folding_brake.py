@@ -179,7 +179,7 @@ class Folding(TestCase):
     def test_localization_and_status_keys(self):
         from freecad.bendseq.ui.localization import tr,_catalog,_SUPPORTED
         from dataclasses import fields
-        keys={"folding_field_"+f.name for f in fields(FoldingProfile)}
+        keys={"folding_field_"+f.name for f in fields(FoldingProfile) if f.name not in {"visual_model","geometry_estimated"}}
         keys|={"folding_status_"+s.lower() for s in ("UNCHECKED","SAMPLED_CLEAR","UNVERIFIED","BLOCKED","COLLISION","TIME_LIMIT","CANCELLED")}
         for lang in _SUPPORTED:
             self.assertTrue(keys<=set(_catalog(lang)))

@@ -56,7 +56,14 @@ class FoldingProfile:
     stock: tuple = (FingerStock(10., 4), FingerStock(20., 4), FingerStock(25., 4),
                     FingerStock(50., 4), FingerStock(100., 4), FingerStock(200., 1))
 
+    visual_model: str = "generic"
+    geometry_estimated: bool = False
+
     def __post_init__(self):
+        if self.visual_model not in ("generic","xws070") or type(self.geometry_estimated) is not bool:
+            raise ValueError("Invalid folding visual model")
+        if self.visual_model=="xws070" and not self.geometry_estimated:
+            raise ValueError("Reference geometry is not measured")
         _num(self.width_mm, 20, MAX_WIDTH, "width")
         for key in ("bed_depth_mm","bed_height_mm","finger_depth_mm","finger_height_mm",
                     "beam_depth_mm","beam_height_mm","clamp_opening_mm","leaf_depth_mm",
@@ -90,7 +97,9 @@ class FoldingProfile:
                 or data["kind"]!=KIND or type(data["version"]) is not int or data["version"]!=1):
             raise ValueError("Invalid folding machine profile")
         row=data["geometry"]
-        if not isinstance(row,dict) or set(row)!={f.name for f in fields(cls)}:
+        new={"visual_model","geometry_estimated"}
+        expected={f.name for f in fields(cls)}
+        if not isinstance(row,dict) or not expected-new<=set(row)<=expected:
             raise ValueError("Invalid folding profile geometry")
         stock=row["stock"]
         if not isinstance(stock,(list,tuple)) or len(stock)>MAX_STOCK:

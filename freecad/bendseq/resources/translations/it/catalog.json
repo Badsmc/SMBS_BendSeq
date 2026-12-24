@@ -1383,5 +1383,7 @@
   "folding_rebased": "Sequenza modificata. Assegnazioni compatibili conservate; ripetere i controlli e salvare.",
   "folding_auto_all": "Seleziona segmenti per tutte le pieghe",
   "folding_finding_prebend_unverified": "Configurazione prepiega non verificata",
-  "folding_finding_prebend_side": "Finitura prepiega dal lato opposto non verificabile"
+  "folding_finding_prebend_side": "Finitura prepiega dal lato opposto non verificabile",
+  "folding_xws070_reference": "Steeltec XWS070 — riferimento (non misurato)",
+  "folding_finding_reference_geometry": "Geometria macchina e dimensioni segmenti stimate, non misurate."
 }

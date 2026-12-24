@@ -65,6 +65,7 @@ class Geometry:
         self.pose_transform=placement(self.state,self.bid,layout.part_x_mm)
         self.panel_cache={}
         self.zone_cache={}
+        self.visual_mesh_cache=None
 
     def at(self,pose):
         import FreeCAD as App
@@ -75,4 +76,16 @@ class Geometry:
         sheet=tuple((name,_apply_rigid_transform(shape,self.pose_transform,App))
                     for name,shape in components.named_shapes())
         machine=machine_shapes(self.profile,self.layout,self.thickness,pose)
+        return sheet,machine
+
+    def visual_at(self,pose):
+        """Use the same sheet placement and kinematics, plus optional
+        approximate appearance details. Checks always use at(), never
+        unmeasured decorative geometry.
+        """
+        sheet,machine=self.at(pose)
+        if self.profile.visual_model=="xws070":
+            from .models.xws070 import parts
+            machine=tuple((part.style+":"+part.name,part.shape) for part in
+                          parts(self.profile,self.layout,self.thickness,pose))
         return sheet,machine

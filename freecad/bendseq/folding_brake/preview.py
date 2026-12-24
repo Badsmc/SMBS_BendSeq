@@ -1,4 +1,4 @@
-"""Small rotatable Qt projection of the SAME OCC shapes used by screening."""
+"""Rotatable Qt projection of working geometry and optional reference assembly."""
 from math import cos,sin,radians
 
 from .kinematics import _dot
@@ -13,17 +13,56 @@ def triangles(sheet,machine,options=None):
         for name,shape in objects:
             kind="sheet" if group=="sheet" else name.split(":")[0]
             if kind.startswith("frame"):kind="frame"
-            layer={"sheet":"part","bed":"die","finger":"clamps","clamp_beam":"punch",
-                   "folding_leaf":"die","frame":"frame"}[kind]
+            if kind.startswith("xws_"):
+                from .models.xws070 import STYLES
+                color,layer=STYLES[kind]
+            else:
+                layer={"sheet":"part","bed":"die","finger":"clamps","clamp_beam":"punch",
+                       "folding_leaf":"die","frame":"frame"}[kind]
+                color=COLORS[kind]
             if options is not None and not options.shows(layer):continue
             vertices,facets=shape.tessellate(.35)
             points=tuple((v.x,v.y,v.z) for v in vertices)
-            color=COLORS[kind]
             # Deliberate translucent machine context lets the operator see the
             # sheet behind the leaf. The OCC source is unchanged.
-            base={"frame":135,"bed":155,"folding_leaf":115,"clamp_beam":145,"finger":185}.get(kind,255)
+            base={"frame":135,"bed":155,"folding_leaf":115,"clamp_beam":145,"finger":185,
+                  "xws_body":180,"xws_bed":164,"xws_leaf":150,"xws_clamp":160,"xws_finger":215}.get(kind,255)
             alpha=base if options is None else round(base*options.alpha(layer)/255)
             rows.extend((tuple(points[i] for i in facet),color,alpha) for facet in facets)
+    return tuple(rows)
+
+
+def rows_for_geometry(geometry,pose,options=None):
+    """Reuse a bounded, coarse display mesh for the articulated reference
+    model. Native OCC check shapes and thresholds are unaffected.
+    """
+    sheet,machine=geometry.at(pose)
+    if geometry.profile.visual_model!="xws070":
+        return triangles(sheet,machine,options)
+    from .models.xws070 import parts,STYLES,pedal_transform
+    from .kinematics import Pose
+    from ..core.kinematics2d.panel_kinematics import hinge_transform
+    p=geometry.profile
+    if geometry.visual_mesh_cache is None:
+        cached=[]
+        for part in parts(p,geometry.layout,geometry.thickness,Pose("CLAMP",0.,0.,0.)):
+            verts,facets=part.shape.tessellate(2.0)
+            cached.append((part.group,part.style,tuple((v.x,v.y,v.z) for v in verts),tuple(tuple(f) for f in facets)))
+        geometry.visual_mesh_cache=tuple(cached)
+    leaf=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),
+                         (1.,p.pivot_y_mm,p.pivot_z_mm),pose.leaf_angle_deg)
+    pedal=pedal_transform(p,pose)
+    rows=list(triangles(sheet,(),options))
+    for group,style,points,facets in geometry.visual_mesh_cache:
+        color,layer=STYLES[style]
+        if options is not None and not options.shows(layer):continue
+        base={"xws_body":180,"xws_bed":164,"xws_leaf":150,
+              "xws_clamp":160,"xws_finger":215}.get(style,255)
+        alpha=base if options is None else round(base*options.alpha(layer)/255)
+        if group=="folding":points=tuple(leaf.point(v) for v in points)
+        elif group=="clamping":points=tuple((x,y,z+pose.clamp_lift_mm) for x,y,z in points)
+        elif group=="pedal":points=tuple(pedal.point(v) for v in points)
+        rows.extend((tuple(points[i] for i in facet),color,alpha) for facet in facets)
     return tuple(rows)
 
 

@@ -1383,5 +1383,7 @@
   "folding_rebased": "Volgorde gewijzigd. Overeenkomende segmenten behouden; controleer opnieuw en sla op.",
   "folding_auto_all": "Segmenten voor alle zettingen kiezen",
   "folding_finding_prebend_unverified": "Voorzetting niet geverifieerd",
-  "folding_finding_prebend_side": "Afwerken vanaf andere klemzijde niet verifieerbaar"
+  "folding_finding_prebend_side": "Afwerken vanaf andere klemzijde niet verifieerbaar",
+  "folding_xws070_reference": "Steeltec XWS070 — referentie (niet gemeten)",
+  "folding_finding_reference_geometry": "Machinegeometrie en segmentmaten geschat, niet gemeten."
 }

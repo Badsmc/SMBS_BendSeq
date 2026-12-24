@@ -37,6 +37,8 @@ def limits(session,steps,index,profile,layout,material,graph=None,prior_layouts=
     bend=state.bends[op.bend_id]
     zone=bend.bend_zone
     results=[]
+    if profile.geometry_estimated:
+        results.append(Finding("REFERENCE_GEOMETRY"))
     # Interleaved pre-bends carry a forming-side dependency. Do not claim
     # clearance when the previous partial forming setup is unknown, or
     # when continuing an already partially formed bend from its other side.
@@ -99,7 +101,7 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
         constraints=limits(session,steps,index,profile,layout,material,graph,prior_layouts)
     except (ValueError,TypeError,KeyError):
         return Report("BLOCKED",(Finding("LAYOUT_INVALID"),))
-    if any(f.code not in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED") for f in constraints):
+    if any(f.code not in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in constraints):
         return Report("BLOCKED",constraints)
     if deadline is None:
         deadline=monotonic()+max(.01,seconds)
@@ -159,7 +161,7 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
                 if report.status=="SAMPLED_CLEAR":
                     return layout,report
                 if report.status=="UNVERIFIED" and report.samples and all(
-                        f.code in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED") for f in report.findings):
+                        f.code in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in report.findings):
                     # Geometry tested to completion, but capacity unverified.
                     return layout,report
                 if report.status in ("TIME_LIMIT","CANCELLED"):

@@ -1383,5 +1383,7 @@
   "folding_rebased": "Kolejność zmieniona. Zachowano zgodne segmenty; sprawdź ponownie i zapisz.",
   "folding_auto_all": "Dobierz segmenty wszystkich zagięć",
   "folding_finding_prebend_unverified": "Ustawienie gięcia wstępnego niepotwierdzone",
-  "folding_finding_prebend_side": "Dogięcie od przeciwnej strony niezweryfikowane"
+  "folding_finding_prebend_side": "Dogięcie od przeciwnej strony niezweryfikowane",
+  "folding_xws070_reference": "Steeltec XWS070 — model poglądowy",
+  "folding_finding_reference_geometry": "Geometria maszyny i rozmiary segmentów oszacowane, niezmierzone."
 }

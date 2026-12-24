@@ -1383,5 +1383,7 @@
   "folding_rebased": "Biegefolge geändert. Passende Segmentzuweisungen beibehalten; alle Prüfungen erneut ausführen und speichern.",
   "folding_auto_all": "Segmente für alle Biegungen wählen",
   "folding_finding_prebend_unverified": "Vorbiegeeinrichtung ungeprüft",
-  "folding_finding_prebend_side": "Fertigbiegen von Gegenseite nicht verifizierbar"
+  "folding_finding_prebend_side": "Fertigbiegen von Gegenseite nicht verifizierbar",
+  "folding_xws070_reference": "Steeltec XWS070 — Referenz (unvermessen)",
+  "folding_finding_reference_geometry": "Maschinengeometrie und Segmentgrößen geschätzt, nicht vermessen."
 }

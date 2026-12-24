@@ -1383,5 +1383,7 @@
   "folding_rebased": "顺序已变化。匹配的分段分配已保留；请重新检查并保存。",
   "folding_auto_all": "为全部折弯选择分段",
   "folding_finding_prebend_unverified": "前一预弯装夹未验证",
-  "folding_finding_prebend_side": "无法验证从相反夹紧侧完成预弯"
+  "folding_finding_prebend_side": "无法验证从相反夹紧侧完成预弯",
+  "folding_xws070_reference": "Steeltec XWS070 — 参考模型（未测量）",
+  "folding_finding_reference_geometry": "机床几何和分段尺寸为估计值，未实测。"
 }

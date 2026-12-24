@@ -1383,5 +1383,7 @@
   "folding_rebased": "曲げ順変更。対応するフィンガー割当を保持しました。再確認して明示的に保存してください。",
   "folding_auto_all": "全曲げのセグメント選択",
   "folding_finding_prebend_unverified": "前の予備曲げ段取り未検証",
-  "folding_finding_prebend_side": "反対側からの予備曲げ仕上げは検証不可"
+  "folding_finding_prebend_side": "反対側からの予備曲げ仕上げは検証不可",
+  "folding_xws070_reference": "Steeltec XWS070 — 参考モデル（未測定）",
+  "folding_finding_reference_geometry": "機械形状とフィンガー寸法は推定値であり、未測定です。"
 }

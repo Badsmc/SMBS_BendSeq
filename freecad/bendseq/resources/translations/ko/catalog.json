@@ -1383,5 +1383,7 @@
   "folding_rebased": "순서 변경. 일치하는 핑거 배정을 유지했습니다. 모든 검사를 다시 수행하고 저장하십시오.",
   "folding_auto_all": "모든 절곡의 세그먼트 선택",
   "folding_finding_prebend_unverified": "이전 예비 절곡 설정 미검증",
-  "folding_finding_prebend_side": "반대 고정 측에서 예비 절곡 마무리 검증 불가"
+  "folding_finding_prebend_side": "반대 고정 측에서 예비 절곡 마무리 검증 불가",
+  "folding_xws070_reference": "Steeltec XWS070 — 참고 모델(미측정)",
+  "folding_finding_reference_geometry": "기계 형상과 핑거 치수는 추정값이며 실측되지 않았습니다."
 }
