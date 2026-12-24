@@ -16,13 +16,15 @@
 
 ## Development and publication
 
+The development-only guides, tests and benchmark sources are available in the pinned [development revision](https://github.com/Badsmc/SMBS_BendSeq/tree/dabde66db70d1cc665fc1674e376654a0b0d3846); they are not shipped with main.
+
 | Guide | Contents |
 | --- | --- |
-| [Development and releases](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/DEVELOPMENT.md) | Branches, checks and release workflow |
-| [Native package and acceptance](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/NATIVE_PACKAGE_MIGRATION.md) | Architecture, data migration, testing and rollback |
-| [Native Tasks lifecycle](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/NATIVE_TASKS_LIFETIME.md) | Task ownership and window behavior |
-| [Shared machine pose](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/MACHINE_POSE_SINGLE_SOURCE.md) | Placement used by search and simulation |
-| [Addon Index preparation](https://github.com/Badsmc/SMBS_BendSeq/blob/Dev-0.2.3/docs/ADDON_INDEX_SUBMISSION.md) | Dependencies and remaining publication steps |
+| [Development and releases](https://github.com/Badsmc/SMBS_BendSeq/blob/85d17c317990c9f22a75c4a36a3626a08af05a76/docs/DEVELOPMENT.md) | Branches, checks and release workflow |
+| [Native package and acceptance](https://github.com/Badsmc/SMBS_BendSeq/blob/85d17c317990c9f22a75c4a36a3626a08af05a76/docs/NATIVE_PACKAGE_MIGRATION.md) | Architecture, data migration, testing and rollback |
+| [Native Tasks lifecycle](https://github.com/Badsmc/SMBS_BendSeq/blob/85d17c317990c9f22a75c4a36a3626a08af05a76/docs/NATIVE_TASKS_LIFETIME.md) | Task ownership and window behavior |
+| [Shared machine pose](https://github.com/Badsmc/SMBS_BendSeq/blob/85d17c317990c9f22a75c4a36a3626a08af05a76/docs/MACHINE_POSE_SINGLE_SOURCE.md) | Placement used by search and simulation |
+| [Addon Index preparation](https://github.com/Badsmc/SMBS_BendSeq/blob/85d17c317990c9f22a75c4a36a3626a08af05a76/docs/ADDON_INDEX_SUBMISSION.md) | Dependencies and remaining publication steps |
 | [CAD provenance](ASSET_PROVENANCE.md) | Author-confirmed model inventory and licensing |
-| [Performance](PERFORMANCE.md) | Regression probes and measurement |
-| [UI design](UI_DESIGN.md) | Layout and theme conventions |
+| [Performance](https://github.com/Badsmc/SMBS_BendSeq/blob/dabde66db70d1cc665fc1674e376654a0b0d3846/docs/PERFORMANCE.md) | Regression probes and measurement |
+| [UI design](https://github.com/Badsmc/SMBS_BendSeq/blob/dabde66db70d1cc665fc1674e376654a0b0d3846/docs/UI_DESIGN.md) | Layout and theme conventions |

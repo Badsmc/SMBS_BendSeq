@@ -1,11 +1,13 @@
-# Configurable PDF operator instructions (feature/pdf-task-export)
+# Configurable PDF operator instructions
 
 Configure PDF output in Edit → Preferences → BendSeq → PDF.
 Click Bend plan PDF with a loaded part to choose the destination and generate the file.
-The destination is editable directly; the optional Choose file button invokes
+The destination is editable directly; the optional Choose button invokes
 the native file picker. Existing files require a second explicit Generate click.
 
-- A4 portrait/landscape; 1–10 operations per page; optional large first card.
+- A4 portrait/landscape; 1–10 operations per page; default four compact rounded operation cards; optional large first card. Actual density adapts to keep data and warnings visible.
+- Flat pattern and continuous summary share the first sheet. The layout fits the diagram and profile images to the page; exceptional long tables continue with column headers. Tool changes do not create new tables.
+- Each card has an individual axial tooling map and separate F/S/L readings. Unconfirmed gauge contact retains its * marker; missing values retain a dash. Adjust font family, size (85–140%), colors and monochrome printing in preferences.
 - Overview, flat pattern, bend table, tool sections/names, segment quantities,
   before/after images, separate workpiece inset, bend axis and gauge information.
 - Independent visibility and 0–100% transparency for part, punch, die,
@@ -23,9 +25,7 @@ the native file picker. Existing files require a second explicit Generate click.
   because its exact sample position is not saved.
 - Operator sheets and the export panel use the current FreeCAD interface language. Tool names, operation IDs and drawing names are preserved.
 
-Headless tests cover configuration, alpha/visibility, crop, AABB coordinates,
-stale evidence and legacy startup. Real FreeCAD/Qt PDF rendering, transparency
-appearance, and TaskPanel lifecycle still need interactive acceptance.
+The pinned regression suite covers configuration, alpha/visibility, crop, AABB coordinates, stale evidence, native Qt PDF rendering and first-page layout at enlarged text size and landscape orientation. Test results are not a manufacturing or machine-safety certification.
 
 ## Grouped collision evidence
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.4 — 2026-12-21 (development)
+## 0.3.4 — 2026-12-24
 
 - Open Sequence, Stations and offline B-Code from the Bending program toolbar action.
 - Place clamps and verified library sections along machine X. Assign a layout to one or more passes.
@@ -38,6 +38,8 @@
 - Use the workbench logo for the BendSeq Preferences category. Save applied tooling priorities to native FreeCAD preferences for new parts and restarts, while keeping saved project-specific priorities in FCStd/B-Code. Cancel does not change defaults.
 
 - Keep the flat pattern and operation summary together on the first A4 sheet, including landscape, enlarged type and the large-first-card preset. Fit actual profile images and the flat view proportionally before compacting the overview; only an exceptionally long table continues with repeated column headers. Detailed cards and measured values are unchanged.
+
+- Publish the clean 0.3.4 release: regression and benchmark sources remain in the pinned development revision, and the release CI restores them only after inspecting the installation archive. Keep optional examples, screenshots and developer guides outside main; retain the user documentation, licenses and three runtime machine assets. FAST remains experimental and disabled by default.
 
 ## 0.2.3 — 2026-12-20
 

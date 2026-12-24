@@ -41,12 +41,19 @@ jobs:
                              for name in archive.namelist())
           PYTHON
           python -m compileall -q freecad Init.py InitGui.py
-      - name: Run the pinned Dev-0.2.3 suite against the release
+      - name: Run the pinned regression suites against the release
         env:
           SUITE: 85d17c317990c9f22a75c4a36a3626a08af05a76
+          RELEASE_SUITE: dabde66db70d1cc665fc1674e376654a0b0d3846
         run: |
           git fetch --no-tags --depth=1 origin "$SUITE"
           git restore --source="$SUITE" --worktree -- tests scripts
+          # main ships no test/benchmark source. Restore the exact release
+          # regression revision only after the clean archive was checked.
+          if [ ! -d .github/regression ]; then
+            git fetch --no-tags --depth=1 origin "$RELEASE_SUITE"
+            git restore --source="$RELEASE_SUITE" --worktree -- .github/regression .github/benchmarks
+          fi
           cp .github/regression/test_*.py tests/
           python scripts/addon_preflight.py
           python -m unittest discover -s tests -v
