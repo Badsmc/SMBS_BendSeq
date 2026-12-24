@@ -5,9 +5,9 @@ No document creation, external downloads or changes to the press-brake scene.
 from ..core.kinematics2d.native_bend_solid_3d import (
     build_multi_bend_sheet_components, _apply_rigid_transform,
 )
-from ..core.kinematics2d.panel_kinematics import hinge_transform
+from ..core.kinematics2d.panel_kinematics import hinge_transform, RigidTransform
 
-from .kinematics import placement
+from .kinematics import placement, Pose
 
 
 def _prism(x0,x1,outline):
@@ -66,6 +66,7 @@ class Geometry:
         self.panel_cache={}
         self.zone_cache={}
         self.visual_mesh_cache=None
+        self.machine_cache=None
 
     def at(self,pose):
         import FreeCAD as App
@@ -75,7 +76,19 @@ class Geometry:
             panel_prism_cache=self.panel_cache,zone_shape_cache=self.zone_cache)
         sheet=tuple((name,_apply_rigid_transform(shape,self.pose_transform,App))
                     for name,shape in components.named_shapes())
-        machine=machine_shapes(self.profile,self.layout,self.thickness,pose)
+        # Cache the neutral exact BReps; apply only the two actual rigid
+        # movements. Never change collision tessellation or tolerances.
+        if self.machine_cache is None:
+            self.machine_cache=machine_shapes(self.profile,self.layout,self.thickness,Pose("CLAMP",0.,0.,0.))
+        p=self.profile
+        lift=RigidTransform(translation=(0.,0.,pose.clamp_lift_mm))
+        hinge=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),
+                              (1.,p.pivot_y_mm,p.pivot_z_mm),pose.leaf_angle_deg)
+        machine=tuple((name,_apply_rigid_transform(shape,lift,App)
+                       if (name.startswith("finger:") or name=="clamp_beam") and pose.clamp_lift_mm
+                       else _apply_rigid_transform(shape,hinge,App)
+                       if name=="folding_leaf" and pose.leaf_angle_deg else shape)
+                      for name,shape in self.machine_cache)
         return sheet,machine
 
     def visual_at(self,pose):

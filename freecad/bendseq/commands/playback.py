@@ -18,6 +18,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
     class Playback:
         def simulate_manual_order_unverified(self, *, autoplay=True, show_controls=True):
             """Prepare playback of the manual selection with live OCC evidence if available."""
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.play() if autoplay else mode.select(0)
             if self.session is None:
                 self.status.setText(tr("load_the_part_s_flat_pattern_first"))
                 return
@@ -136,6 +139,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 )
 
         def _configure_for_active_bend(self, *, angle_only=False):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.sync_from_session()
             if self.session is None:
                 return
             target_mag = abs(self.session.target_angle_deg)
@@ -168,6 +174,11 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     or self._staged_dnd_in_progress):
                 return
             idx = self.operations.indexOfTopLevelItem(current)
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                if idx>=0 and idx!=mode.index and not self._manual_selection_enabled:
+                    mode.select(idx)
+                return
             if idx < 0 or idx == self.session.active_bend_index:
                 return
             self._stop_timer()
@@ -188,6 +199,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             # Camera stays fixed; use the explicit Fit control to reframe.
 
         def _on_slider_changed(self, slider_val: int):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.seek(slider_val)
             if self.session is None:
                 return
             target = self.session.target_angle_deg
@@ -206,6 +220,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
 
         def set_angle(self, signed_angle_deg: float):
             """Set the active bend to a signed angle manually (stops auto-playback if active)."""
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.set_angle(signed_angle_deg)
             if self.session is None:
                 return
             self._machine_pose_fault = None
@@ -237,6 +254,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             self.draw()
 
         def reset(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.select(0)
             self._machine_pose_fault = None
             # Reset is preparation for a new playback, not an explicit
             # request to stop recording. Keep the JSONL stream open so
@@ -256,6 +276,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
 
         def play_all(self):
             """Start or restart full bend-sequence playback across all bends."""
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.play()
             if self.session is None:
                 return
             if self._limited_preview_complete():
@@ -323,6 +346,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             _log("Play All started at bend {}".format(self.session.active_bend_id))
 
         def pause(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.pause()
             if self.session is None:
                 return
             self._trace_event("USER_PAUSE")
@@ -337,6 +363,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             _log("Playback paused at {:+.1f} deg".format(self.angle))
 
         def resume(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.play()
             if self.session is None:
                 return
             if self._machine_pose_fault and (
@@ -386,6 +415,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
 
         def _toggle_play_pause(self):
             """Single task-panel control for start, pause and resume."""
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.toggle()
             if self.session is None:
                 return
             st = self.session.playback_status
@@ -397,6 +429,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 self.play_all()
 
         def next_step(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.select(mode.index+1)
             if self.session is None:
                 return
             if self._limited_preview_complete():
@@ -432,6 +467,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             # Camera stays fixed; use the explicit Fit control to reframe.
 
         def previous_step(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.select(mode.index-1)
             if self.session is None:
                 return
             self._stop_timer()
@@ -470,6 +508,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
 
         def advance(self):
             """One Qt tick drives exactly one sequencer/cycle advance."""
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.advance()
             if not self._playback_alive():
                 return
             if self.session is None:

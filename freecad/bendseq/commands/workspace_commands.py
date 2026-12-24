@@ -330,11 +330,11 @@ class BackgaugeCommand:
         }
 
     def IsActive(self):
-        return _has_loaded_part()
+        return _has_loaded_part() and not vars(_loaded_workspace()).get("_folding_mode")
 
     def Activated(self):
         workspace = _loaded_workspace()
-        if workspace is not None:
+        if workspace is not None and not vars(workspace).get("_folding_mode"):
             workspace.open_backgauge_dialog()
 
 
@@ -386,10 +386,10 @@ class FastSearchCommand(_WorkspaceActionCommand):
     icon = "btn_fast.svg"
 
     def IsActive(self):
-        return is_fast_search_enabled() and super().IsActive()
+        return is_fast_search_enabled() and super().IsActive() and not vars(_loaded_workspace()).get("_folding_mode")
 
     def Activated(self):
-        if is_fast_search_enabled():
+        if self.IsActive():
             return super().Activated()
 
 
@@ -397,6 +397,13 @@ class BendInformationCommand(_WorkspaceActionCommand):
     label = "information"
     method = "_show_bend_information"
     icon = "btn_information.svg"
+
+
+    def IsActive(self):
+        return super().IsActive() and not vars(_loaded_workspace()).get("_folding_mode")
+
+    def Activated(self):
+        if self.IsActive():return super().Activated()
 
 
 class BendInstructionsPdfCommand(_WorkspaceActionCommand):
@@ -409,6 +416,13 @@ class ToolingPrioritiesCommand(_WorkspaceActionCommand):
     label = "tooling_priorities"
     method = "_open_tooling_priorities"
     icon = "btn_priorities.svg"
+
+
+    def IsActive(self):
+        return super().IsActive() and not vars(_loaded_workspace()).get("_folding_mode")
+
+    def Activated(self):
+        if self.IsActive():return super().Activated()
 
 
 class AutoToolingCommand(_WorkspaceActionCommand):

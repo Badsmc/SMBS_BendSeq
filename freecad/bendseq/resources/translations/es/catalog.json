@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "Sin colisiones demostradas en el cribado 3D preliminar; no verificado",
   "missing_native_machine_frame_for_collision": "Falta el modelo CAD del bastidor para comprobar colisiones",
   "folding_title": "Plegadora manual de faldón",
-  "folding_tip": "Abrir simulación de plegadora segmentada",
+  "folding_tip": "Seleccionar el modo de plegado manual",
   "folding_warning": "PRELIMINAR — modelo aproximado; verifique de forma independiente dimensiones, capacidad, holguras y montaje real.",
   "folding_transfer_unchecked": "Carga, retirada, recolocación y recuperación elástica no verificadas; holguras solo muestreadas.",
   "folding_profile_edit": "Perfil de plegadora",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "Montaje del prepliegue no verificado",
   "folding_finding_prebend_side": "Acabado del prepliegue desde lado opuesto no verificable",
   "folding_xws070_reference": "Steeltec XWS070 — referencia (sin medir)",
-  "folding_finding_reference_geometry": "Geometría y tamaños de dedos estimados, no medidos."
+  "folding_finding_reference_geometry": "Geometría y tamaños de dedos estimados, no medidos.",
+  "cnc_brake": "Plegadora CNC",
+  "choose_bending_machine": "Elegir plegadora CNC o plegadora manual"
 }

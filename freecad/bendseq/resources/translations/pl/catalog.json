@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "Wstępna kontrola 3D nie potwierdziła kolizji; wynik niezweryfikowany",
   "missing_native_machine_frame_for_collision": "Brak modelu CAD ramy maszyny do kontroli kolizji",
   "folding_title": "Ręczna zaginarka segmentowa",
-  "folding_tip": "Otwórz symulację zaginarki segmentowej",
+  "folding_tip": "Wybierz tryb zaginarki ręcznej",
   "folding_warning": "WSTĘPNE — model przybliżony; niezależnie sprawdź wymiary, wydajność, prześwity i rzeczywiste ustawienie.",
   "folding_transfer_unchecked": "Załadunek, wyjmowanie, przestawianie i sprężynowanie niesprawdzone; tylko próbkowanie prześwitów.",
   "folding_profile_edit": "Profil zaginarki",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "Ustawienie gięcia wstępnego niepotwierdzone",
   "folding_finding_prebend_side": "Dogięcie od przeciwnej strony niezweryfikowane",
   "folding_xws070_reference": "Steeltec XWS070 — model poglądowy",
-  "folding_finding_reference_geometry": "Geometria maszyny i rozmiary segmentów oszacowane, niezmierzone."
+  "folding_finding_reference_geometry": "Geometria maszyny i rozmiary segmentów oszacowane, niezmierzone.",
+  "cnc_brake": "Prasa krawędziowa CNC",
+  "choose_bending_machine": "Wybierz prasę CNC lub zaginarkę ręczną"
 }

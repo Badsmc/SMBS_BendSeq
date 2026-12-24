@@ -248,6 +248,8 @@ class MachineProfilesCommand:
         from .workspace_runtime import _qt
         panel = _loaded_workspace()
         if panel is not None:
+            mode=vars(panel).get("_folding_mode")
+            if mode is not None:return mode.show_tooling()
             show(panel, _qt()[2])
 
 

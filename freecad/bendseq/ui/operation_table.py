@@ -121,6 +121,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     self.operations.blockSignals(signals_were_blocked)
 
         def _update_operations_visual_state(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.refresh_table()
             if (self.session is None or self._closing
                     or self._staged_dnd_in_progress):
                 return

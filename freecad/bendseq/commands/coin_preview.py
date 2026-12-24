@@ -52,6 +52,10 @@ def coin_preview_mixin(_warn):
                 return False
             if not self._playback_alive():
                 return False
+            if self.session is not None and getattr(self,"_machine_mode","cnc") is None:
+                return False
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.render(force=force)
             viewer = self._preview_3d
             if self.session is None:
                 viewer.clear_preview()

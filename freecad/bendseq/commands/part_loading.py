@@ -94,6 +94,8 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                     return
                 self._recovery_timer.stop()
                 self._recovery_ready = False
+            mode=vars(self).get("_folding_mode")
+            if mode is not None and not mode.exit(redraw=False):return
             retire_part_tasks(self)
             self._set_task_result("FAST", "idle", tr("search_has_not_run_for_this_part"))
             self._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
@@ -126,6 +128,9 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 self._activated_unfold = doc.getObject(unfold)
             self._release_part_results()
             self.session = new_session
+            # Preserve the existing restoration code, but defer the native
+            # machine preview until the operator explicitly chooses a machine.
+            self._machine_mode=None
             from .collision_identity import source_stamp
             self._loaded_collision_source_stamp = source_stamp(self)
             # A saved project may override these defaults during restoration below.
@@ -257,6 +262,12 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                                      timed=settings[1], seconds=settings[2], origin=self._plan_origin)
             # Refresh native FreeCAD command availability once a real
             # SheetMetal part is committed, not on mere selection.
+            self._machine_mode=None
+            if hasattr(self,"_task_page_titles"):
+                self._task_page_titles[self._page_simulation]=tr("choose_bending_machine")
+            from ..folding_brake.command import machine_ready
+            machine_ready(self,False)
+            self.status.setText(str(self.status.text())+" · "+tr("choose_bending_machine"))
             Gui.updateGui()
             self.draw()
             self._draw_flat_pattern(reset_camera=True)

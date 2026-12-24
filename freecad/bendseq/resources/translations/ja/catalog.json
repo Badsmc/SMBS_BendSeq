@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "粗い3Dスクリーニングで衝突は立証されていません。未確認",
   "missing_native_machine_frame_for_collision": "干渉チェックに必要な機械フレームの CAD モデルがありません",
   "folding_title": "手動折り曲げ機",
-  "folding_tip": "分割式折り曲げ機のシミュレーションを開く",
+  "folding_tip": "手動折り曲げモードを選択",
   "folding_warning": "暫定結果：近似モデル。使用前に寸法、能力、隙間、実際の段取りを独立して確認してください。",
   "folding_transfer_unchecked": "手動の搬入・取出し・再配置とスプリングバックは未検証。干渉はサンプル位置のみ。",
   "folding_profile_edit": "折り曲げ機プロファイル",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "前の予備曲げ段取り未検証",
   "folding_finding_prebend_side": "反対側からの予備曲げ仕上げは検証不可",
   "folding_xws070_reference": "Steeltec XWS070 — 参考モデル（未測定）",
-  "folding_finding_reference_geometry": "機械形状とフィンガー寸法は推定値であり、未測定です。"
+  "folding_finding_reference_geometry": "機械形状とフィンガー寸法は推定値であり、未測定です。",
+  "cnc_brake": "CNCプレスブレーキ",
+  "choose_bending_machine": "CNCプレスブレーキまたは手動折り曲げ機を選択"
 }

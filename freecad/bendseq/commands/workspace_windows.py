@@ -242,7 +242,7 @@ def show_workspace_controls(workspace, tab=None):
     # Explicit Manual orientation must update the same live viewer pose.
     # Never borrow an unverified 2D heuristic for native 3D validation.
     cycle = getattr(workspace, "press_cycle", None)
-    if (cycle is not None
+    if (vars(workspace).get("_folding_mode") is None and cycle is not None
             and getattr(workspace, "session", None) is not None
             and hasattr(workspace, "_effective_loading_orientation_map")):
         cycle.loading_orientation_by_bend = (

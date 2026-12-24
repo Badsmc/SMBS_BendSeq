@@ -18,6 +18,7 @@ class Finding:
     angle_deg: float = 0.
     component: str = ""
     volume_mm3: float = 0.
+    pose: object = None  # exact sampled pose, not inferred from bend angle
 
 
 @dataclass(frozen=True)
@@ -81,13 +82,13 @@ def _pair(a,b,names,pose,*,frame_contact=False):
         return None
     r=check_pair_clearance(a,b,near_tolerance_mm=0.,volume_tolerance_mm3=1e-4)
     if r.status==CollisionClass.PENETRATION:
-        return Finding("COLLISION",pose.phase,pose.angle_deg,names,r.overlap_volume_mm3)
+        return Finding("COLLISION",pose.phase,pose.angle_deg,names,r.overlap_volume_mm3,pose)
     if r.status in (CollisionClass.INVALID_GEOMETRY,CollisionClass.MISSING_EVIDENCE):
-        return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,names)
+        return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,names,pose=pose)
     if frame_contact and r.status==CollisionClass.TOUCHING:
-        return Finding("FRAME_CONTACT",pose.phase,pose.angle_deg,names)
+        return Finding("FRAME_CONTACT",pose.phase,pose.angle_deg,names,pose=pose)
     if r.status not in (CollisionClass.CLEAR,CollisionClass.NEAR_CONTACT,CollisionClass.TOUCHING):
-        return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,names)
+        return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,names,pose=pose)
     return None
 
 

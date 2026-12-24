@@ -1,0 +1,140 @@
+"""One real BendSeq control surface for CNC and folding modes."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+from freecad.bendseq import workbench as wb
+from freecad.bendseq.folding_brake.kinematics import Pose,cycle
+from freecad.bendseq.folding_brake.workspace import timed_cycle,interpolated_pose
+
+
+class FoldingWorkspaceTests(TestCase):
+    def test_machine_selection_gate_and_localization(self):
+        for command in wb._PART_ACTIONS:
+            self.assertFalse(wb._part_command_active(command,None))
+            self.assertEqual(wb._part_command_active(command,SimpleNamespace(_machine_mode=None)),
+                             command in wb._MACHINE_SELECTORS)
+            self.assertTrue(wb._part_command_active(command,SimpleNamespace(_machine_mode="cnc")))
+            self.assertEqual(wb._part_command_active(command,SimpleNamespace(_machine_mode="folding")),
+                             command not in wb._PRESS_ONLY)
+        from freecad.bendseq.ui.localization import tr,_SUPPORTED
+        for lang in _SUPPORTED:
+            for key in ("cnc_brake","choose_bending_machine","folding_tip"):
+                self.assertNotEqual(tr(key,language=lang),key)
+
+    def test_interpolation_preserves_native_cycle_endpoints(self):
+        for start,target in ((0.,90.),(-30.,-90.),(25.,65.)):
+            path=cycle(start,target,46.)
+            stamps=timed_cycle(path,90.)
+            self.assertEqual(interpolated_pose(path,stamps,stamps[-1]),path[-1])
+            for i,(a,b) in enumerate(zip(path,path[1:])):
+                middle=interpolated_pose(path,stamps,(stamps[i]+stamps[i+1])/2)
+                for key in ("angle_deg","leaf_angle_deg","clamp_lift_mm"):
+                    self.assertAlmostEqual(getattr(middle,key),(getattr(a,key)+getattr(b,key))/2)
+                self.assertEqual(middle.phase,b.phase)
+                self.assertGreaterEqual(middle.leaf_angle_deg,0.)
+
+    def test_native_collision_cache_matches_uncached_machine(self):
+        try:import FreeCAD,Part
+        except ImportError:self.skipTest("Native OCC unavailable")
+        from test_folding_brake import session
+        from freecad.bendseq.folding_brake.geometry import Geometry,machine_shapes
+        from freecad.bendseq.folding_brake.models.xws070 import profile
+        from freecad.bendseq.folding_brake.segments import candidates
+        s=session(native=True);p=profile();layout=next(candidates(p,100))
+        g=Geometry(s,s.controller.operation_steps,0,p,layout)
+        for pose in (Pose("CLAMP",0,0,46),Pose("CLAMP",0,0,0),Pose("FOLD",45,45,0),Pose("FOLD",90,90,0),Pose("RELEASE",90,0,46)):
+            _,cached=g.at(pose)
+            raw=machine_shapes(p,layout,g.thickness,pose)
+            for (name,a),(other,b) in zip(cached,raw):
+                self.assertEqual(name,other)
+                self.assertAlmostEqual(a.Volume,b.Volume,places=5)
+                for field in ("XMin","XMax","YMin","YMax","ZMin","ZMax"):
+                    self.assertAlmostEqual(getattr(a.BoundBox,field),getattr(b.BoundBox,field),places=6)
+
+    def test_native_shared_controls_scene_and_persistence(self):
+        try:
+            import FreeCAD as App,Part
+            from pivy import coin
+            from freecad.bendseq.commands.workspace_runtime import _qt
+            C,G,W=_qt()
+        except (ImportError,OSError):self.skipTest("Native FreeCAD Qt/Coin unavailable")
+        app=W.QApplication.instance()
+        if app is None:self.skipTest("Qt host unavailable")
+        from freecad.bendseq.commands.pressbrake_2d import _PreviewPanel
+        from freecad.bendseq.commands.machine_profile_catalog import Catalogue
+        from freecad.bendseq.integration.dxf_manual import build_session
+        from freecad.bendseq.folding_brake.workspace import FoldingWorkspace
+        from freecad.bendseq.folding_brake.geometry import Geometry
+        from freecad.bendseq.folding_brake.command import CNCBrakeCommand,machine_ready
+        from freecad.bendseq.commands import workspace_commands
+        lines=[((0,0),(240,0)),((240,0),(240,100)),((240,100),(0,100)),((0,100),(0,0)),((60,0),(60,100)),((150,0),(150,100))]
+        s=build_session("Example",lines,{4:90,5:-90},1.5,2.,.4)
+        doc=App.newDocument("FoldIntegratedTest")
+        panel=_PreviewPanel();viewer=panel._preview_3d
+        if not viewer._available:
+            panel.deleteLater();App.closeDocument(doc.Name);self.skipTest("Coin3D unavailable")
+        panel.session=s;panel._activated_unfold=doc.addObject("Part::Feature","Unfold")
+        panel._smbs_document_name=doc.Name;panel._simulation_source=(doc.Name,panel._activated_unfold.Name)
+        panel._program_meta={"material":"S235JR"}
+        panel._machine_mode=None;machine_ready(panel,False)
+        self.assertFalse(panel.play_btn.isEnabled())
+        timer=panel.timer;tree=panel.operations
+        def controls(p,tab=None):
+            if tab is not None:p._task_stack.setCurrentIndex(tab)
+        try:
+            with TemporaryDirectory() as folder,patch.object(viewer,"attach_document"),patch.object(viewer,"show_view"),\
+                 patch.object(viewer,"reset_camera"),patch("freecad.bendseq.commands.workspace_windows.show_workspace_controls",side_effect=controls):
+                mode=FoldingWorkspace(panel,C,G,W,Catalogue(Path(folder)/"profiles.json"))
+                mode.start();machine_ready(panel,True)
+                self.assertIs(panel._preview_3d,viewer);self.assertIs(panel.operations,tree);self.assertIs(panel.timer,timer)
+                self.assertEqual(panel._machine_mode,"folding")
+                self.assertEqual(tree.topLevelItemCount(),2)
+                self.assertEqual(panel._task_stack.currentWidget(),panel._page_simulation)
+                self.assertTrue(panel.play_btn.isEnabled())
+                original_scene=mode.scene.key
+                with patch.object(Geometry,"at",side_effect=AssertionError("OCC on a visual frame")):
+                    for angle in (0.,15.,45.,70.,90.):
+                        signed=angle if mode.geometry.target>0 else -angle
+                        mode.pose=Pose("FOLD",signed,angle,0.)
+                        self.assertTrue(mode.render(force=True),panel.status.text())
+                self.assertEqual(mode.scene.key,original_scene)
+                panel.slider.setValue(500);self.assertGreater(mode.elapsed,0)
+                panel.next_step();self.assertEqual(mode.index,1)
+                panel.previous_step();self.assertEqual(mode.index,0)
+                mode.apply();self.assertTrue(mode.layouts)
+                self.assertTrue(panel._activated_unfold.BendSeqFoldingBCode)
+                panel.play_all();self.assertTrue(timer.isActive())
+                panel.pause();self.assertFalse(timer.isActive())
+                # A confirmed sample must stop the shared playback at its
+                # precise phase (the clamp/fold/return can share angles).
+                from freecad.bendseq.folding_brake.validation import Report,Finding
+                from freecad.bendseq.core.kinematics2d.fold_sequence import PlaybackStatus
+                sample=next(q for q in mode.poses if q.phase=="FOLD")
+                op=mode.steps[mode.index]
+                mode.reports[op.operation_id]=Report("COLLISION",(Finding("COLLISION",sample.phase,sample.angle_deg,"",1.,sample),),1)
+                mode.elapsed=mode.stamps[-1]*.9
+                mode.state=PlaybackStatus.PLAYING
+                from time import monotonic
+                mode.last_tick=monotonic()-.01
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"):
+                    mode.advance()
+                self.assertFalse(timer.isActive())
+                self.assertEqual(mode.pose,sample)
+                self.assertTrue(mode.reviewing)
+                mode.reports.clear();mode.select(0)
+                mode.show_tooling();self.assertEqual(panel._task_stack.currentWidget(),panel._page_tooling)
+                mode.show_simulation();self.assertEqual(panel._task_stack.currentWidget(),panel._page_simulation)
+                with patch.object(workspace_commands,"_loaded_workspace",return_value=panel),\
+                     patch.object(workspace_commands.PressBrake2DCommand,"Activated") as open_view:
+                    CNCBrakeCommand().Activated()
+                    open_view.assert_called_once()
+                self.assertIsNone(panel._folding_mode);self.assertEqual(panel._machine_mode,"cnc")
+                self.assertIs(panel._preview_3d,viewer);self.assertIs(panel.timer,timer)
+                mode=FoldingWorkspace(panel,C,G,W,Catalogue(Path(folder)/"profiles.json"))
+                self.assertTrue(mode.layouts)
+                mode.start()
+                self.assertTrue(mode.exit(redraw=False))
+        finally:
+            panel.timer.stop();viewer.release();panel.deleteLater();App.closeDocument(doc.Name)

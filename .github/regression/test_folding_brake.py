@@ -186,41 +186,20 @@ class Folding(TestCase):
             for key in keys:
                 self.assertNotEqual(tr(key,language=lang),key)
 
-    def test_native_ui_and_pdf(self):
+    def test_native_pdf(self):
         try:
             import FreeCAD as App,Part
             from freecad.bendseq.commands.workspace_runtime import _qt
             core,gui,qt=_qt()
         except ImportError:self.skipTest("Native FreeCAD Qt unavailable")
         if qt.QApplication.instance() is None:self.skipTest("Qt host unavailable")
-        from freecad.bendseq.folding_brake.dialog import create
         from freecad.bendseq.folding_brake.report import export
         from freecad.bendseq.folding_brake.validation import Report
         from freecad.bendseq.ui.pdf_export_options import PdfOptions
-        from freecad.bendseq.ui.localization import tr
-        from freecad.bendseq.commands.machine_profile_catalog import Catalogue
-        s=session(native=True);doc=App.newDocument("FoldDialogTest")
-        panel=qt.QWidget()
-        try:
-            panel.session=s;panel._activated_unfold=doc.addObject("Part::Feature","Unfold")
-            panel._program_meta={"material":"Mild steel"}
-            with TemporaryDirectory() as folder:
-                dlg=create(panel,core,gui,qt,Catalogue(Path(folder)/"profiles.json"))
-                try:
-                    table=dlg.findChild(qt.QTableWidget)
-                    self.assertEqual(table.item(0,0).text(),"B01")
-                    btn=next(b for b in dlg.findChildren(qt.QPushButton) if b.text()==tr("apply"))
-                    btn.click()
-                    self.assertEqual(table.item(0,2).text(),"100")
-                    slider=dlg.findChild(qt.QSlider)
-                    slider.setValue(slider.maximum()//2)
-                    with patch.object(qt.QMessageBox,"information",return_value=qt.QMessageBox.Ok):
-                        next(b for b in dlg.findChildren(qt.QPushButton) if b.text()==tr("folding_save_fcstd")).click()
-                    self.assertTrue(panel._activated_unfold.BendSeqFoldingBCode)
-                    p=FoldingProfile();layout=next(candidates(p,100));target=Path(folder)/"manual.pdf"
-                    export(target,s,s.controller.operation_steps,p,"Example","Mild steel",{"B01":layout},
-                           {"B01":Report("SAMPLED_CLEAR",samples=29)},PdfOptions(),core,gui)
-                    self.assertTrue(target.read_bytes().startswith(b"%PDF-"))
-                    self.assertGreater(target.stat().st_size,5000)
-                finally:dlg.accept();dlg.deleteLater()
-        finally:panel.deleteLater();App.closeDocument(doc.Name)
+        s=session(native=True)
+        with TemporaryDirectory() as folder:
+            p=FoldingProfile();layout=next(candidates(p,100));target=Path(folder)/"manual.pdf"
+            export(target,s,s.controller.operation_steps,p,"Example","Mild steel",{"B01":layout},
+                   {"B01":Report("SAMPLED_CLEAR",samples=29)},PdfOptions(),core,gui)
+            self.assertTrue(target.read_bytes().startswith(b"%PDF-"))
+            self.assertGreater(target.stat().st_size,5000)

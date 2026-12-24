@@ -12,6 +12,7 @@ from freecad.bendseq.core.kinematics2d.press_cycle import (
 def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialog):
     class PressCycleControls:
         def _ensure_press_cycle_controller(self) -> PressCycleController | None:
+            if vars(self).get("_folding_mode") is not None:return None
             if self.session is None:
                 self.press_cycle = None
                 return None
@@ -81,6 +82,8 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                     and self._qt_is_valid(self.timer))
 
         def _stop_timer(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.pause(render=False)
             if not self._playback_alive():
                 return
             self.timer.stop()
@@ -89,6 +92,8 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
             self._sync_playback_buttons()
 
         def _sync_playback_buttons(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.controls()
             if self.session is None:
                 self._update_task_progress()
                 self.play_btn.setText(tr("play"))

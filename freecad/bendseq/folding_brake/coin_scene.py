@@ -1,0 +1,86 @@
+"""Folding machine meshes on the existing Coin3D scene, not a second viewer.
+
+The neutral machine mesh is grouped by rigid assembly and material. A frame
+only updates three matrices. The sheet uses the existing batched preview
+mesh builder; exact OCC screening remains independent from visual LOD.
+"""
+from collections import defaultdict
+
+from ..core.kinematics2d.panel_kinematics import RigidTransform, hinge_transform
+from ..core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
+from ..ui.coin3d_machine import _cad_mesh, _mesh_node
+from ..ui.coin3d_viewer import _sheet_matrix
+from .geometry import machine_shapes
+from .kinematics import Pose
+from .models.xws070 import STYLES, parts, pedal_transform
+from .preview import COLORS
+
+
+def _rgb(value):
+    return tuple(int(value[i:i+2],16)/255 for i in (1,3,5))
+
+
+class FoldingScene:
+    def __init__(self,viewer):
+        self.viewer=viewer
+        self.key=None
+        self.motions={}
+        self.switches={}
+
+    def clear(self):
+        self.viewer._tool_root.removeAllChildren()
+        self.key=None
+        self.motions.clear()
+        self.switches.clear()
+
+    def update(self,profile,layout,thickness,pose,*,frame_visible=True):
+        viewer=self.viewer
+        coin=viewer._coin
+        key=(profile,layout.spans,thickness)
+        if key!=self.key or viewer._tool_root.getNumChildren()==0:
+            # Build the next scene before clearing the current valid scene.
+            neutral=Pose("CLAMP",0.,0.,0.)
+            grouped=defaultdict(list)
+            if profile.visual_model=="xws070":
+                for part in parts(profile,layout,thickness,neutral):
+                    grouped[(part.group,STYLES[part.style][0],STYLES[part.style][1])].append(part.shape)
+            else:
+                for name,shape in machine_shapes(profile,layout,thickness,neutral):
+                    kind=name.partition(":")[0]
+                    if kind.startswith("frame"):kind="frame"
+                    group=("clamping" if kind in ("finger","clamp_beam") else
+                           "folding" if kind=="folding_leaf" else "static")
+                    grouped[(group,COLORS[kind],"frame" if kind=="frame" else "die")].append(shape)
+            root=coin.SoSeparator()
+            motions={}
+            switches={}
+            for (group,color,layer),solids in grouped.items():
+                if group not in motions:
+                    node=coin.SoSeparator()
+                    motion=coin.SoMatrixTransform()
+                    node.addChild(motion)
+                    root.addChild(node)
+                    motions[group]=(node,motion)
+                node=motions[group][0]
+                switch=coin.SoSwitch()
+                switch.whichChild=coin.SO_SWITCH_ALL
+                # Same CAD batching and indexed GPU meshes as press brake.
+                mesh=_cad_mesh(solids,lambda v:(-v.y,v.x,v.z))
+                switch.addChild(_mesh_node(coin,mesh,_rgb(color),.12 if layer=="frame" else 0.))
+                node.addChild(switch)
+                switches.setdefault(layer,[]).append(switch)
+            self.clear()
+            viewer._tool_root.addChild(root)
+            self.motions=motions;self.switches=switches;self.key=key
+        transforms={
+            "clamping":RigidTransform(translation=(0.,0.,pose.clamp_lift_mm)),
+            "folding":hinge_transform((0.,profile.pivot_y_mm,profile.pivot_z_mm),
+                                      (1.,profile.pivot_y_mm,profile.pivot_z_mm),pose.leaf_angle_deg),
+            "pedal":pedal_transform(profile,pose),
+        }
+        for group,tf in transforms.items():
+            if group in self.motions:
+                self.motions[group][1].matrix.setValue(_sheet_matrix(
+                    coin,PlacementTransform3D(tf.rotation,tf.translation)))
+        for switch in self.switches.get("frame",()):
+            switch.whichChild=coin.SO_SWITCH_ALL if frame_visible else coin.SO_SWITCH_NONE

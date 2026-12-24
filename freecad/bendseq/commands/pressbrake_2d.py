@@ -111,6 +111,9 @@ class _SMBSFCStdSaveObserver:
         ):
             return
         panel._pending_embed = None
+        mode=vars(panel).get("_folding_mode")
+        if mode is not None and mode.dirty:
+            mode.save(quiet=True)
         if not getattr(panel, "_smbs_allow_auto_embed", False):
             reason = getattr(panel, "_smbs_auto_embed_error", "")
             if reason:
@@ -334,6 +337,8 @@ class _PreviewPanel:
                 show_bend_information(self, embed_task_dialog)
 
             def _save_bend_instructions_pdf(self):
+                mode=vars(self).get("_folding_mode")
+                if mode is not None:return mode.export_pdf()
                 if self.session is None or self._task_progress_busy:
                     return
                 if activate_task_dialog(self, "pdf_export"):
@@ -360,6 +365,8 @@ class _PreviewPanel:
                                        index, visible_number, _error=_error)
 
             def _update_tooling_status_label(self):
+                mode=vars(self).get("_folding_mode")
+                if mode is not None:return
                 if not self._playback_alive() or not self._qt_is_valid(self.tooling_status):
                     _desktop_debug_event(
                         "TOOLING_STATUS_UPDATE_SKIPPED", reason="host_destroyed",
@@ -412,7 +419,11 @@ class _PreviewPanel:
                 # A failed recovery must leave the panel, timers and draft
                 # alive, as switching parts already does. Disabled recovery
                 # returns None and does not prevent normal close.
+                mode=vars(self).get("_folding_mode")
                 if not prepare_workspace_close(self):
+                    event.ignore()
+                    return
+                if mode is not None and not mode.exit(redraw=False):
                     event.ignore()
                     return
                 if getattr(self, "_program_window", None) is not None:
@@ -495,6 +506,9 @@ class _PreviewPanel:
             def draw(self):
                 if not self._playback_alive():
                     return False
+                if self.session is not None and getattr(self,"_machine_mode","cnc") is None:return True
+                mode=vars(self).get("_folding_mode")
+                if mode is not None:return mode.render()
                 self._refresh_flange_warning()
                 self._update_task_progress()
                 self._update_loading_orientation_label()

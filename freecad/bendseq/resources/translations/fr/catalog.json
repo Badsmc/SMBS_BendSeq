@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "Aucune collision prouvée par le contrôle 3D grossier ; non vérifié",
   "missing_native_machine_frame_for_collision": "Modèle CAO du bâti manquant pour le contrôle des collisions",
   "folding_title": "Plieuse manuelle à tablier",
-  "folding_tip": "Ouvrir la simulation de la plieuse à segments",
+  "folding_tip": "Sélectionner le mode de pliage manuel",
   "folding_warning": "PRÉLIMINAIRE — modèle approché ; vérifier indépendamment dimensions, capacité, dégagements et montage réel.",
   "folding_transfer_unchecked": "Chargement, retrait, repositionnement et retour élastique non vérifiés ; dégagement échantillonné uniquement.",
   "folding_profile_edit": "Profil de plieuse",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "Montage du prépli non vérifié",
   "folding_finding_prebend_side": "Finition du prépli depuis le côté opposé non vérifiable",
   "folding_xws070_reference": "Steeltec XWS070 — référence (non mesurée)",
-  "folding_finding_reference_geometry": "Géométrie machine et tailles des doigts estimées, non mesurées."
+  "folding_finding_reference_geometry": "Géométrie machine et tailles des doigts estimées, non mesurées.",
+  "cnc_brake": "Presse plieuse CNC",
+  "choose_bending_machine": "Choisir une presse plieuse CNC ou une plieuse manuelle"
 }

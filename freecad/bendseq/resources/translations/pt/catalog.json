@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "Nenhuma colisão comprovada na triagem 3D preliminar; não verificado",
   "missing_native_machine_frame_for_collision": "Falta o modelo CAD da estrutura para verificar colisões",
   "folding_title": "Dobradeira manual de avental",
-  "folding_tip": "Abrir simulação da dobradeira segmentada",
+  "folding_tip": "Selecionar o modo de dobragem manual",
   "folding_warning": "PRELIMINAR — modelo aproximado; verifique independentemente dimensões, capacidade, folgas e configuração real.",
   "folding_transfer_unchecked": "Carga, remoção, reposicionamento e retorno elástico não verificados; folga apenas amostrada.",
   "folding_profile_edit": "Perfil de dobradeira",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "Configuração da pré-dobra não verificada",
   "folding_finding_prebend_side": "Finalização da pré-dobra pelo lado oposto não verificável",
   "folding_xws070_reference": "Steeltec XWS070 — referência (não medida)",
-  "folding_finding_reference_geometry": "Geometria e tamanhos dos dedos estimados, não medidos."
+  "folding_finding_reference_geometry": "Geometria e tamanhos dos dedos estimados, não medidos.",
+  "cnc_brake": "Prensa dobradeira CNC",
+  "choose_bending_machine": "Escolher prensa dobradeira CNC ou dobradeira manual"
 }

@@ -1,4 +1,4 @@
-"""Lazy command registration adapter; the native press dialog is unchanged."""
+"""Switch the existing workspace between press and folding machines."""
 from ..ui.localization import tr
 
 
@@ -19,14 +19,56 @@ class FoldingBrakeCommand:
         panel=_loaded_workspace()
         if panel is None:return
         core,gui,qt=_qt()
-        if (panel._task_progress_busy or panel.playing or panel._manual_selection_enabled
-                or draft_notice(panel)):
+        if (panel._task_progress_busy or panel._manual_selection_enabled or draft_notice(panel)):
             qt.QMessageBox.warning(panel,tr("folding_title"),tr("draft_program"))
             return
-        from .dialog import create
         try:
-            dlg=create(panel,core,gui,qt)
-            try:(getattr(dlg,"exec",None) or dlg.exec_)()
-            finally:dlg.deleteLater()
+            if panel.playing:panel.pause()
+            mode=vars(panel).get("_folding_mode")
+            if mode is not None:
+                mode.show_simulation()
+            else:
+                from .workspace import FoldingWorkspace
+                mode=FoldingWorkspace(panel,core,gui,qt)
+                panel._machine_mode="folding"
+                mode.start()
+                machine_ready(panel,True)
         except (RuntimeError,ValueError,TypeError,AttributeError,OSError) as exc:
             qt.QMessageBox.warning(panel,tr("folding_title"),str(exc))
+
+
+def machine_ready(panel,ready):
+    panel._set_playback_controls_enabled(ready)
+    for name in ("operations","_page_simulation","_page_tooling","_sequence_strip"):
+        widget=getattr(panel,name,None)
+        if widget is not None:widget.setEnabled(ready)
+
+
+class CNCBrakeCommand:
+    """Select the original CNC brake; discard no press data or user sequence."""
+    def GetResources(self):
+        from ..icon_theme import icon_path
+        return dict(Pixmap=str(icon_path("gui_workbench.svg")),MenuText=tr("cnc_brake"),ToolTip=tr("cnc_brake"))
+
+    def IsActive(self):
+        from ..commands.workspace_commands import _has_loaded_part
+        return _has_loaded_part()
+
+    def Activated(self):
+        from ..commands.workspace_commands import _loaded_workspace,PressBrake2DCommand
+        panel=_loaded_workspace()
+        if panel is None or panel._task_progress_busy or panel._manual_selection_enabled:return
+        if panel.playing:panel.pause()
+        mode=vars(panel).get("_folding_mode")
+        if mode is not None and not mode.exit(redraw=False):return
+        panel._machine_mode="cnc"
+        panel._task_page_titles[panel._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
+        panel._task_page_titles[panel._page_tooling]=tr("tooling_ab652d22")
+        panel._coin_fold_mesh_key=None
+        panel._populate_operations()
+        panel._ensure_press_cycle_controller()
+        panel._configure_for_active_bend()
+        panel._update_tooling_status_label()
+        machine_ready(panel,True)
+        panel._sync_collision_view_button()
+        PressBrake2DCommand().Activated()

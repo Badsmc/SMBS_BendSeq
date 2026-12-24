@@ -38,6 +38,8 @@ def _tooling_status_text(setup):
 
 def initialize_workspace(self, library_root, QtCore, get_runtime_git_info):
     self.session = None
+    self._machine_mode = None
+    self._folding_mode = None
     self._activating_part = False
     self._activated_unfold = None
     self._simulation_source = None

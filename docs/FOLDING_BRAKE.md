@@ -7,36 +7,43 @@ specifications from illustrative geometry.
 
 ## Start here
 
-1. Activate a SheetMetal Unfold (or the committed DXF part) in PressBrakeSim.
-2. Assign and apply the common bend sequence, including any planned pre-bends.
-3. Choose **Manual folding brake** from the PressBrakeSim toolbar/menu.
-4. Choose or create a machine profile. The unmeasured example is illustrative.
-   Enter measured working width, bed and beam section dimensions, clamp opening,
-   leaf setback, physical pivot Y/Z, frame dimensions, maximum opening angle,
-   minimum grip/flange, nose radius, material-specific thickness rating and
-   the actual segmented finger inventory.
-5. For each operation select the real finger lengths and row/part X, or use
-   automatic selection. It tries bounded, deterministic inventory combinations,
-   both clamped sides and candidate positions. It does not invent fingers or
-   change the assigned bend order. Automatic selection tests candidate clearance;
-   ordinary collision checks only test the assigned layout. A timeout is not a
-   successful result.
-6. Move the time slider or play the sampled clamp/pickup/fold/return/release
-   cycle. The scene can rotate, zoom and fit the entire machine or the work
-   area. Translucent machine context is intentional. Preview and sampled OCC checks share the sheet and working-axis geometry.
-   The optional XWS070 visual model adds decorative assembly components;
-   these are not independently validated collision envelopes.
-7. Save the folding B-Code into the source Unfold's FCStd properties, then use
-   native File → Save. Export/import B-Code and export preliminary PDF cards in
-   the folding dialog. Old collision results are not restored as current proof.
+1. Activate a SheetMetal Unfold or import and commit a DXF part.
+2. Choose **CNC press brake** or **Manual folding brake** in the toolbar.
+   Until a machine is chosen, simulation, tooling, program and checking
+   actions are disabled. The CNC selection restores the existing press
+   interface. The folding selection enables the corresponding folding
+   actions; CNC-only backgauge, punch/die layout, and FAST are not used.
+3. Assign or edit the common bend sequence using the normal bend-program
+   window, including planned pre-bends. The sequence belongs to the part,
+   not to a duplicate folding dialog.
+4. Use **Tooling** to select a folding machine profile and set the real
+   finger segments, row/part X and clamped side for each operation. The
+   operation table, selection, reset, previous/next, play/pause, slider,
+   camera and Fit use the normal Simulation task page and native Coin3D.
+5. The toolbar's **Auto Tooling** searches inventory and tests candidate
+   clearance independently; **Collision check** tests the assigned
+   folding layouts only. Unassigned fingers and incomplete evidence
+   remain explicitly unverified or blocked. Native OCC collision
+   geometry is not replaced by the display approximation.
+6. Move the normal slider or play the clamp/pickup/fold/return/release
+   cycle. The leaf, clamp beam and pedal use persistent Coin3D assembly
+   transforms. The part is drawn with the original indexed panel/bend
+   meshes and adaptive display-only bend resolution. There is no second
+   preview window, software triangle painter or playback timer.
+7. Save the folding B-Code into the source Unfold's FCStd properties,
+   then use native File → Save. Import/export folding B-Code on the
+   Tooling page and export the preliminary PDF using the normal
+   toolbar. Old collision results are not restored as current proof.
 
 ## Steeltec XWS070 reference model
 
 Select **Steeltec XWS070 — reference (unmeasured)** from the machine list.
-The native parametric assembly renders the clamp beam, folding leaf, stationary
+The existing native Coin3D view renders the clamp beam, folding leaf, stationary
 frame, segmented fingers, handles, pedal and counterweight in their sampled
-positions. Display meshes for the machine are cached separately from the native
-working geometry to avoid repeated CAD construction during playback.
+positions. The machine's static and articulated meshes are cached separately from
+exact working geometry. Every animation frame applies the existing GPU
+transform and indexed-face algorithms. For OCC screening the neutral
+working BReps are likewise cached and moved by rigid copies.
 
 Published specifications:
 1020 mm working width; maximum 2.5 mm S235JR; maximum fold angle 135°;
@@ -65,8 +72,8 @@ folding, and pedal assemblies are separate editable groups.
 
 - `freecad/bendseq/folding_brake/` owns only machine-specific functionality.
   Individual modules separate profile/inventory, placement and motion,
-  native geometry, sampled clearance, data binding and storage, preview,
-  PDF, and Qt UI. No import of these solvers during normal workbench startup.
+  native geometry, sampled clearance, data binding and storage, Coin3D
+  scene adapter, PDF, and shared-workspace controller. No import of these solvers during normal workbench startup.
 - The existing SheetMetal panel graph and finite-radius input (thickness,
   radius, K-factor, allowance, holes, bend identity and applied order) are
   canonical. The folding-specific deformation approximation anchors the
@@ -126,3 +133,10 @@ re-rooting, staged folds, inventory and real coverage, shared catalogue,
 portable B-Code, stale geometry/order handling, cancellation, native OCC
 positive/negative collision fixtures, FCStd reopen, and native Qt/PDF.
 All original press-brake modules retain their previous machine semantics.
+
+The shared-workspace regression additionally verifies the unselected/CNC/folding
+command gates, the original single timer and Coin3D scene, row selection,
+slider/play/stop, B-Code persistence, return to CNC, interpolated pose
+endpoints, and equivalence of cached versus freshly constructed OCC
+machine bounds and volume. CPU frame preparation measurements do not
+measure actual on-screen GPU frame rate.

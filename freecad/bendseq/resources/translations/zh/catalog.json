@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "粗略 3D 筛查未证实碰撞；尚未验证",
   "missing_native_machine_frame_for_collision": "缺少用于碰撞检查的机架 CAD 模型",
   "folding_title": "手动折弯机",
-  "folding_tip": "打开分段折弯机模拟",
+  "folding_tip": "选择手动折弯机模式",
   "folding_warning": "初步结果——近似模型；使用前独立核实尺寸、能力、间隙及实际装夹。",
   "folding_transfer_unchecked": "未验证手动装卸、重新定位和回弹；仅采样检查间隙。",
   "folding_profile_edit": "折弯机配置",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "前一预弯装夹未验证",
   "folding_finding_prebend_side": "无法验证从相反夹紧侧完成预弯",
   "folding_xws070_reference": "Steeltec XWS070 — 参考模型（未测量）",
-  "folding_finding_reference_geometry": "机床几何和分段尺寸为估计值，未实测。"
+  "folding_finding_reference_geometry": "机床几何和分段尺寸为估计值，未实测。",
+  "cnc_brake": "数控折弯机",
+  "choose_bending_machine": "选择数控折弯机或手动折弯机"
 }

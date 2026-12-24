@@ -949,7 +949,11 @@ class DxfManualCommand:
                         obj.Visibility = True
                 doc.recompute()
                 trace("load_simulation", document=doc.Name)
-                workspace.load_part(document=doc, selection=[], prepared_session=session)
+                workspace._activating_part=True
+                try:
+                    workspace.load_part(document=doc, selection=[], prepared_session=session)
+                finally:
+                    workspace._activating_part=False
                 if workspace.session is not session:
                     raise RuntimeError(workspace.status.text() or tr("could_not_open_pressbrakesim"))
                 workspace.set_cycle_mode("BEND_ONLY")

@@ -21,6 +21,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                               add_close_button=False)
 
         def _run_auto_tooling(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.check(True)
             from ..ui.program_window import review_draft
             if review_draft(self):
                 return
@@ -78,6 +80,11 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             return {**self._station_defaults, **assigned}
 
         def _edit_operation_tooling(self, op):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:
+                idx=next((i for i,s in enumerate(mode.steps) if s.operation_id==op),None)
+                if idx is not None:mode.select(idx);mode.show_tooling()
+                return
             if self.session is None or self.timer.isActive() or self._task_progress_busy:
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                 return
@@ -185,6 +192,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             Only published evidence can be viewed; the click handler additionally
             verifies live geometry and stock before showing a sampled pose.
             """
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.collision_button()
             button = getattr(self, "mesh_show_collision_btn", None)
             if button is None:
                 return
@@ -254,6 +263,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             return collision_groups(self._mesh_collision_hits,grouped=self._mesh_grouped,operation_order=order)
 
         def _show_next_mesh_collision(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.show_collision()
             if not self._current_mesh_evidence(content=True):
                 self._invalidate_mesh_evidence()
                 self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
@@ -289,6 +300,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             embed_task_dialog(self, dialog, tr("collision_check"), "mesh")
 
         def _run_mesh_sequence_check(self):
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.check(False)
             from ..ui.program_window import draft_notice
             if self.session is None or self.timer.isActive():
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))

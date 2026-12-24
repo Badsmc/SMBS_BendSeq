@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "Keine Kollision in grober 3D-Prüfung nachgewiesen; ungeprüft",
   "missing_native_machine_frame_for_collision": "CAD-Modell des Maschinenrahmens für die Kollisionsprüfung fehlt",
   "folding_title": "Hand-Schwenkbiegemaschine",
-  "folding_tip": "Simulation der Segment-Schwenkbiegemaschine öffnen",
+  "folding_tip": "Manuellen Schwenkbiegemodus wählen",
   "folding_warning": "VORLÄUFIG — angenähertes Maschinen- und Biegemodell; Maße, Kapazität, Freiräume und tatsächliche Einrichtung unabhängig prüfen.",
   "folding_transfer_unchecked": "Manuelles Einlegen, Entnehmen, Umsetzen und Rückfederung ungeprüft; Freigängigkeit nur stichprobenartig.",
   "folding_profile_edit": "Schwenkbiegemaschinenprofil",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "Vorbiegeeinrichtung ungeprüft",
   "folding_finding_prebend_side": "Fertigbiegen von Gegenseite nicht verifizierbar",
   "folding_xws070_reference": "Steeltec XWS070 — Referenz (unvermessen)",
-  "folding_finding_reference_geometry": "Maschinengeometrie und Segmentgrößen geschätzt, nicht vermessen."
+  "folding_finding_reference_geometry": "Maschinengeometrie und Segmentgrößen geschätzt, nicht vermessen.",
+  "cnc_brake": "CNC-Abkantpresse",
+  "choose_bending_machine": "CNC-Abkantpresse oder manuelle Schwenkbiegemaschine wählen"
 }

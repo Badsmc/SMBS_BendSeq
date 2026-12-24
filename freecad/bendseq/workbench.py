@@ -45,6 +45,7 @@ CMD_TOOLING_PRIORITIES = "SMBS_ToolingPriorities"
 CMD_AUTO_TOOLING = "SMBS_AutoTooling"
 CMD_MESH = "SMBS_MeshCheck"
 CMD_FOLDING = "SMBS_FoldingBrake"
+CMD_CNC = "SMBS_CNCBrake"
 
 COMMANDS_MAP = {
     CMD_PRESSBRAKE_2D: ("commands.pressbrake_2d", "PressBrake2DCommand"),
@@ -64,6 +65,7 @@ COMMANDS_MAP = {
     CMD_AUTO_TOOLING: ("commands.pressbrake_2d", "AutoToolingCommand"),
     CMD_MESH: ("commands.pressbrake_2d", "MeshCheckCommand"),
     CMD_FOLDING: ("folding_brake.command", "FoldingBrakeCommand"),
+    CMD_CNC: ("folding_brake.command", "CNCBrakeCommand"),
     CMD_TOOLING: ("commands.tooling", "ToolingCommand"),
     "SMBS_SegmentStock": ("commands.tooling", "SegmentStockCommand"),
     "SMBS_VirtualClamps": ("commands.tooling", "VirtualClampsCommand"),
@@ -90,6 +92,7 @@ _COMMAND_RESOURCES = {
     CMD_AUTO_TOOLING: ("btn_tool_layout.svg", "auto_tooling", "auto_tooling_independent_tip"),
     "SMBS_MeshCheck": ("btn_mesh.svg", "collision_check", "mesh_current_tools_tip"),
     CMD_FOLDING: ("btn_folding_brake.svg", "folding_title", "folding_tip"),
+    CMD_CNC: ("gui_workbench.svg", "cnc_brake", "cnc_brake"),
     "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
     "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
     "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
@@ -100,9 +103,23 @@ _COMMAND_RESOURCES = {
 # The toolbar and menu share FreeCAD commands. Use the same gate before
 # and after their implementations have been imported.
 _PART_ACTIONS = (CMD_PROGRAM, CMD_PRESSBRAKE_2D, CMD_TOOLING_TAB, CMD_TOOLING_PRIORITIES, CMD_AUTO_TOOLING, CMD_MESH,
-                 CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST, CMD_MACHINE_PROFILES, CMD_FOLDING)
+                 CMD_BEND_INSTRUCTIONS_PDF, "SMBS_ToolLayout", CMD_FAST, CMD_MACHINE_PROFILES, CMD_FOLDING, CMD_CNC)
 _PART_COMMANDS = frozenset((*_PART_ACTIONS, CMD_SEQUENCE_CATALOG, CMD_BACKGAUGE,
                             CMD_MANUAL, CMD_SETTINGS, CMD_INFORMATION))
+
+
+_MACHINE_SELECTORS=frozenset((CMD_CNC,CMD_FOLDING))
+_PRESS_ONLY=frozenset((CMD_BACKGAUGE,CMD_FAST,CMD_INFORMATION,CMD_TOOLING_PRIORITIES,"SMBS_ToolLayout"))
+
+
+def _part_command_active(command,workspace):
+    if workspace is None:return False
+    if command in _MACHINE_SELECTORS:return True
+    # Older external workspace mocks/clients are press-only. Actual panels
+    # explicitly set None when a new part is loaded.
+    mode=getattr(workspace,"_machine_mode","cnc")
+    if mode is None:return False
+    return mode!="folding" or command not in _PRESS_ONLY
 
 
 def _refresh_part_actions():
@@ -155,7 +172,8 @@ class _DeferredCommand:
         if self._command in _PART_COMMANDS:
             import sys
             module = sys.modules.get("freecad.bendseq.commands.pressbrake_2d")
-            return bool(module is not None and module._has_loaded_part())
+            if module is None or not module._has_loaded_part():return False
+            return _part_command_active(self._command,module.get_workspace_widget())
         if self._instance is not None:
             return self._instance.IsActive()
         return True
@@ -163,8 +181,9 @@ class _DeferredCommand:
     def Activated(self):
         if self._command == CMD_FAST and not is_fast_search_enabled():
             return
+        if self._command in _PART_COMMANDS and not self.IsActive():return
         result = self._resolve().Activated()
-        if self._command in (CMD_LOAD_PART, CMD_DXF_MANUAL):
+        if self._command in (CMD_LOAD_PART, CMD_DXF_MANUAL,CMD_CNC,CMD_FOLDING):
             _refresh_part_actions()
         return result
 
@@ -350,10 +369,11 @@ class SMBSWorkbench(Workbench):
         # Menu users get the same workflow without needing the toolbar.
         toolbar = [
             CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, "Separator",
+            CMD_CNC, CMD_FOLDING, "Separator",
             CMD_PROGRAM, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF, "Separator",
-            CMD_TOOLING_PRIORITIES, CMD_MACHINE_PROFILES, CMD_FOLDING,
+            CMD_TOOLING_PRIORITIES, CMD_MACHINE_PROFILES,
         ]
         menu = [*toolbar, "Separator", "SMBS_ToolLayout", "Separator", CMD_ABOUT]
         self.appendMenu(self.MenuText, menu)

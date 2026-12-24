@@ -88,11 +88,11 @@ def _make_window(panel, C, W):
             self.setWindowTitle(tr("bend_program")+" · "+panel.session.part_label)
             self.body.addWidget(strip)
             self.body.addWidget(tabs,1)
-            for page in panel._program_pages:
+            for page in (() if vars(panel).get("_folding_mode") is not None else panel._program_pages):
                 if tabs.indexOf(page) < 0:
                     tabs.addTab(page, page.tab_icon, page.tab_title)
             target = getattr(self,"previous",None)
-            tabs.setCurrentWidget(target if target is not None and target.session is panel.session
+            tabs.setCurrentWidget(target if target is not None and tabs.indexOf(target)>=0 and target.session is panel.session
                                   else panel._flat_view)
             strip.setVisible(tabs.currentWidget() is panel._flat_view)
             tabs.show()

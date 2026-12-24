@@ -317,6 +317,17 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                 return
             fm = self.fontMetrics()
             icon = self.style().pixelMetric(QtWidgets.QStyle.PM_SmallIconSize)
+            if getattr(self,"_folding_columns",False):
+                # Same table, reallocated to meaningful folding fields.
+                sizes={3:max(1,min(70,width//5)),4:max(1,min(65,width//5)),
+                       9:max(1,min(42,width//8)),10:max(1,min(88,width//4))}
+                if width>=420:sizes[5]=65
+                sizes[1]=max(1,width-sum(sizes.values()))
+                for col in range(self.columnCount()):
+                    self.setColumnHidden(col,col not in sizes)
+                    if col in sizes:self.setColumnWidth(col,sizes[col])
+                self._keep_horizontal_fixed()
+                return
             # Budget the action cells independently of translated row text.
             actions = 2 * (icon + 10) + 3
             tooling = icon + fm.horizontalAdvance("✓ 180°") + 16

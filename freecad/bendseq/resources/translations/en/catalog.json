@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "No collision proven by coarse 3D screening; unverified",
   "missing_native_machine_frame_for_collision": "Missing machine-frame CAD geometry for collision checking",
   "folding_title": "Manual folding brake",
-  "folding_tip": "Open the segmented folding brake simulation",
+  "folding_tip": "Select the manual folding brake mode",
   "folding_warning": "PRELIMINARY — approximate machine and forming model; verify dimensions, capacity, clearance and actual setup independently before use.",
   "folding_transfer_unchecked": "Manual loading, removal, repositioning and springback are not verified; clearance is sampled only.",
   "folding_profile_edit": "Folding machine profile",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "Previous pre-bend setup unverified",
   "folding_finding_prebend_side": "Cannot verify finishing this pre-bend from the opposite clamping side",
   "folding_xws070_reference": "Steeltec XWS070 — reference (unmeasured)",
-  "folding_finding_reference_geometry": "Machine geometry and finger sizes are estimates, not measured."
+  "folding_finding_reference_geometry": "Machine geometry and finger sizes are estimates, not measured.",
+  "cnc_brake": "CNC press brake",
+  "choose_bending_machine": "Choose CNC press brake or manual folding brake"
 }

@@ -100,6 +100,8 @@ def task_status_mixin(QtCore, QtWidgets):
             """Known geometric bend progress, never DFS search percentage."""
             if getattr(self, "_task_progress_busy", False):
                 return
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.controls()
             session = self.session
             if session is None or not getattr(session, "bend_order", None):
                 self.task_progress.setValue(0)

@@ -719,6 +719,8 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
 
         def open_tooling_settings_dialog(self):
             """Show the single tooling page, without nested tabs."""
+            mode=vars(self).get("_folding_mode")
+            if mode is not None:return mode.show_tooling()
             show_workspace_controls(self, tab=0)
 
         def open_settings_dialog(self):

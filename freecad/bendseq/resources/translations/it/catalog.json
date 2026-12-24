@@ -1306,7 +1306,7 @@
   "diagnostic_coarse_clear_unverified": "Nessuna collisione dimostrata dal controllo 3D preliminare; non verificato",
   "missing_native_machine_frame_for_collision": "Modello CAD del telaio mancante per il controllo delle collisioni",
   "folding_title": "Piegatrice manuale a grembiale",
-  "folding_tip": "Apri simulazione della piegatrice segmentata",
+  "folding_tip": "Selezionare la modalità di piegatura manuale",
   "folding_warning": "PRELIMINARE — modello approssimato; verificare in modo indipendente dimensioni, capacità, giochi e configurazione reale.",
   "folding_transfer_unchecked": "Carico, rimozione, riposizionamento e ritorno elastico non verificati; solo controllo a campioni.",
   "folding_profile_edit": "Profilo piegatrice",
@@ -1385,5 +1385,7 @@
   "folding_finding_prebend_unverified": "Configurazione prepiega non verificata",
   "folding_finding_prebend_side": "Finitura prepiega dal lato opposto non verificabile",
   "folding_xws070_reference": "Steeltec XWS070 — riferimento (non misurato)",
-  "folding_finding_reference_geometry": "Geometria macchina e dimensioni segmenti stimate, non misurate."
+  "folding_finding_reference_geometry": "Geometria macchina e dimensioni segmenti stimate, non misurate.",
+  "cnc_brake": "Pressa piegatrice CNC",
+  "choose_bending_machine": "Scegliere pressa piegatrice CNC o piegatrice manuale"
 }
