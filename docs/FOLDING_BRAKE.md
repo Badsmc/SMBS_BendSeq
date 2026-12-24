@@ -22,7 +22,8 @@ specifications from illustrative geometry.
    camera and Fit use the normal Simulation task page and native Coin3D.
 5. The toolbar's **Auto Tooling** searches inventory and tests candidate
    clearance independently; **Collision check** tests the assigned
-   folding layouts only. Unassigned fingers and incomplete evidence
+   folding layouts only. Auto Tooling uses one shared configured time budget;
+   unfinished operations remain unverified. Unassigned fingers and incomplete evidence
    remain explicitly unverified or blocked. Native OCC collision
    geometry is not replaced by the display approximation. Within one loading
    orientation, a confirmed positive overlap with the full-width extruded
@@ -113,6 +114,8 @@ folding, and pedal assemblies are separate editable groups.
   No fictitious punch, die or backgauge is shown. By default operation cards
   draw the working geometric envelopes without decorative reference-machine
   accessories; enable fit-to-machine to include the full reference model.
+  The section view uses native working sections; confirmed collision cards
+  include the exact recorded angle and a highlighted overlap section when visible.
   The native viewer caches the rigid machine meshes and updates only changed
   poses; unchanged saved folding snapshots do not dirty the FCStd.
 

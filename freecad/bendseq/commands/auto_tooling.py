@@ -519,7 +519,7 @@ def _minimize_changes(steps, choices):
 
 def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, clamps=None, *, previews=None, alternatives=None, rejected=None, stock_failures=None, reasons=None, pinned=None, clamp_previews=None, background=False, limits=(0., 0.),
                      selected_orientations=None, locked_orientations=(), gauge=None, metrics=None, weights=None,
-                     search_base=None):
+                     search_base=None, deadline=None):
     run_start = perf_counter()
     totals = {}
     _resources("start")
@@ -561,6 +561,16 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         clamps = configured_clamps
         preview_minimum = 0
         op = step.operation_id
+        # The GUI budget applies to the whole independent search, not to
+        # every candidate. Allocate the remaining time fairly so one bend
+        # cannot consume all available time before later bends are visited.
+        now = perf_counter()
+        if deadline is not None and now >= deadline:
+            incomplete[op] = tr("auto_tooling_timeout")
+            continue
+        op_deadline = None if deadline is None else now + (deadline-now)/(len(steps)-index)
+        def timed_out():
+            return op_deadline is not None and perf_counter() >= op_deadline
         sheet_samples = SheetSamples()
         blocked_dies = {}
         screens = _CandidateScreens()
@@ -716,6 +726,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         pending_stock = {}
         eligible = (fixed.die,) if fixed else ordered_dies
         for phase, die in ((r, d) for r in ("normal", "short", "shift") for d in eligible):
+            if timed_out():
+                error=tr("auto_tooling_timeout")
+                break
             retrying = phase != "normal"
             if retrying and die.tool_id not in pending_stock:
                 continue
@@ -737,6 +750,9 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                 pending_stock[die.tool_id] = supported_stock, shorter
                 retry_queue = ()
             while queue or retry_queue:
+                if timed_out():
+                    error=tr("auto_tooling_timeout")
+                    break
                 from_fallback = not queue
                 if not queue:
                     if op in chosen:
@@ -911,9 +927,13 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         pruned += 1
                     else:
                         # Tier 4: numeric broad phase + native Mesh/OCC.
+                        if timed_out():
+                            error=tr("auto_tooling_timeout")
+                            break
+                        remaining = budget if op_deadline is None else min(budget,max(.001,op_deadline-perf_counter()))
                         report = screen(
                             session, cycles[reverse], (op,), start_index=index, operation_tools={op: setup},
-                            budget_seconds=budget, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
+                            budget_seconds=remaining, min_overlap_mm3=overlap, panel_geometry=panel_geometry,
                             sheet_samples=sheet_samples, profile=profile, virtual_clamps=clamps,
                             stop_on_collision=fixed is None)
                         if background:
@@ -1227,6 +1247,8 @@ def run(panel, QtCore, QtWidgets):
 
 def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     from ..ui.mesh_preferences import mesh_defaults, shortfall_limits, shortfall_warning
+    budget, overlap = mesh_defaults()
+    deadline=perf_counter()+budget
     box = QtWidgets.QMessageBox
     def progress(index, op, punch, die):
         panel.status.setText(f"{title} {index+1}/{len(steps)} · {op} · {punch_label(punch)} / {die.name}")
@@ -1273,7 +1295,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     search_cycle.tooling = search_cycle.manual_tooling = search_base
     search_cycle.assisted_retract_preview_bends = set()
     chosen, blocked, incomplete = yield from _selection_steps(
-        panel.session, search_cycle, steps, tools, *mesh_defaults(), progress,
+        panel.session, search_cycle, steps, tools, budget, overlap, progress,
         panel._virtual_clamps(),
         rejected=previews, alternatives=alternatives, reasons=reasons,
         # Independent Auto never mounts a one-clamp proposal. Reject the
@@ -1281,7 +1303,7 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         background=True,
         limits=shortfall_limits(), selected_orientations=selected_orientations,
         locked_orientations=locked, gauge=gauge, metrics=metrics, weights=weights,
-        search_base=search_base)
+        search_base=search_base, deadline=deadline)
     yield None  # Deliver any cancellation queued during the last CAD call.
     if candidates_revision != catalogue_revision(panel.tool_library, tools):
         raise ValueError(tr("part_sequence_or_tooling_has_changed"))

@@ -112,3 +112,92 @@ def image(core,gui,rows,width=960,height=360,options=None):
               monochrome=bool(options and options.monochrome),focus=not (options and options.fit_machine),background="#ffffff")
     finally:artist.end()
     return out
+
+def section_image(core,gui,geometry,pose,options,*,finding=None,width=720,height=300):
+    """Native cross-section through the working region at the sampled pose.
+
+    This is a print-only section: full-width decorative solids do not obscure
+    the sheet and neither screen tessellation nor the collision oracle changes.
+    For a confirmed positive overlap draw its actual section, not a fabricated
+    collision box. A contact or a missed section is still reported in text.
+    """
+    import FreeCAD as App, Part
+    sheet,machine=geometry.at(pose)
+    x=geometry.layout.part_x_mm
+    overlap=None
+    if finding is not None and finding.component:
+        shapes=dict((*sheet,*machine))
+        names=finding.component.split(" / ",1)
+        if len(names)==2 and all(n in shapes for n in names):
+            a,b=(shapes[n] for n in names)
+            first=max(a.BoundBox.XMin,b.BoundBox.XMin)
+            last=min(a.BoundBox.XMax,b.BoundBox.XMax)
+            if first<=last:x=(first+last)/2.
+            if finding.volume_mm3>0:
+                try:
+                    overlap=a.common(b)
+                    if not overlap.isNull() and overlap.Volume>0:
+                        bounds=overlap.BoundBox
+                        x=(bounds.XMin+bounds.XMax)/2.
+                except (RuntimeError,ValueError):pass
+    visible=[]
+    for group,objects in (("machine",machine),("sheet",sheet)):
+        for name,shape in objects:
+            kind="sheet" if group=="sheet" else name.split(":")[0]
+            if kind.startswith("frame"):kind="frame"
+            layer={"sheet":"part","bed":"die","finger":"clamps","clamp_beam":"punch",
+                   "folding_leaf":"die","frame":"frame"}[kind]
+            if options.shows(layer):visible.append((shape,COLORS[kind],options.alpha(layer),kind=="sheet"))
+    boxes=[shape.BoundBox for _,shape in sheet]
+    # Compare working-region profiles without zooming out to the full stand.
+    ymin=min(b.YMin for b in boxes);ymax=max(b.YMax for b in boxes)
+    zmin=min(b.ZMin for b in boxes);zmax=max(b.ZMax for b in boxes)
+    pad=max(12.,.12*max(ymax-ymin,zmax-zmin,1.))
+    ymin-=pad;ymax+=pad;zmin-=pad;zmax+=pad
+    if options.fit_machine:
+        for shape,_,_,_ in visible:
+            bb=shape.BoundBox
+            if bb.XMin-1e-6<=x<=bb.XMax+1e-6:
+                ymin=min(ymin,bb.YMin);ymax=max(ymax,bb.YMax)
+                zmin=min(zmin,bb.ZMin);zmax=max(zmax,bb.ZMax)
+    all_bounds=[shape.BoundBox for shape,_,_,_ in visible]
+    y0=min([ymin]+[b.YMin for b in all_bounds])-1.
+    y1=max([ymax]+[b.YMax for b in all_bounds])+1.
+    z0=min([zmin]+[b.ZMin for b in all_bounds])-1.
+    z1=max([zmax]+[b.ZMax for b in all_bounds])+1.
+    corners=[App.Vector(x,y,z) for y,z in ((y0,z0),(y1,z0),(y1,z1),(y0,z1),(y0,z0))]
+    plane=Part.Face(Part.makePolygon(corners))
+    out=gui.QImage(width,height,gui.QImage.Format_RGB32);out.fill(gui.QColor("#ffffff"))
+    painter=gui.QPainter(out)
+    painter.setRenderHint(gui.QPainter.Antialiasing)
+    scale=min((width-18)/max(1.,ymax-ymin),(height-18)/max(1.,zmax-zmin))
+    def point(v):return core.QPointF(width/2+(v.y-(ymin+ymax)/2)*scale,
+                                    height/2-(v.z-(zmin+zmax)/2)*scale)
+    def draw(shape,color,alpha,outline):
+        bb=shape.BoundBox
+        if not (bb.XMin-1e-6<=x<=bb.XMax+1e-6):return
+        cross=shape.common(plane)
+        path=gui.QPainterPath()
+        path.setFillRule(core.Qt.OddEvenFill)
+        for face in cross.Faces:
+            for wire in face.Wires:
+                vertices=wire.discretize(Deflection=.25)
+                if len(vertices)<3:continue
+                path.moveTo(point(vertices[0]))
+                for v in vertices[1:]:path.lineTo(point(v))
+                path.closeSubpath()
+        c=gui.QColor(color)
+        if options.monochrome:
+            grey=round(.299*c.red()+.587*c.green()+.114*c.blue())
+            c=gui.QColor(grey,grey,grey)
+        c.setAlpha(alpha)
+        painter.setBrush(c)
+        painter.setPen(gui.QPen(gui.QColor("#c5221f" if not options.monochrome else "#222222"),2.2) if color=="#e22b22" else gui.QPen(gui.QColor("#28323a"),1.4) if outline else gui.QPen(gui.QColor("#6b7880"),.8))
+        painter.drawPath(path)
+    try:
+        # Machine underneath, sheet overlaid with a crisp contour.
+        for shape,color,alpha,outline in visible:draw(shape,color,alpha,outline)
+        if overlap is not None and not overlap.isNull() and options.shows("collision"):
+            draw(overlap,"#e22b22",max(165,options.alpha("collision")),True)
+    finally:painter.end()
+    return out

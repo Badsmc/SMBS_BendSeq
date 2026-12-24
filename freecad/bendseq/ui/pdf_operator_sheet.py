@@ -246,8 +246,8 @@ def build_summary_table(records, options, direction, warning_registry, legend=No
         return
     inks=bend_colors([r.op for r in records])
     large=options.text_scale>=125
-    columns=[("id","№ / ID",8),("angle",tr("bend_angle"),12 if large else 9),
-             ("direction",tr("bend_direction"),11 if large else 12)]
+    columns=[("id","№ / ID",8),("angle",tr("bend_angle"),13 if large else 11),
+             ("direction",tr("bend_direction"),13)]
     if options.includes("folded_edge_length"):
         columns.append(("flat","F · "+tr("flat_flange_mm"),10))
     columns.append(("s","S · "+tr("pdf_stop_distance"),12))
@@ -279,7 +279,7 @@ def build_summary_table(records, options, direction, warning_registry, legend=No
         angle=f"{r.op.target_angle_deg:+.2f}°"
         if r.op.kind!="SINGLE":
             angle=f"{r.initial:+.2f}° → {angle}"
-        cells={"id":(identity,"left"),"angle":(_number(angle,bold=True),"right"),
+        cells={"id":(identity,"left"),"angle":(f'<span style="font-size:11px">{_number(angle,bold=True)}</span>',"right"),
                "direction":(escape(direction(r.op.target_angle_deg)),"center"),
                "flat":(_number(_value(r.flat)),"right"),"s":(_number(s,bold=True),"right"),
                "folded":(_number(_value(r.folded),bold=True),"right")}

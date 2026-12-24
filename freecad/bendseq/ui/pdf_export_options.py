@@ -107,14 +107,32 @@ def visible_faces(faces, options):
     return tuple(face for face in faces if options.shows(face_layer(face)))
 
 
+def current_collision_evidence(workspace):
+    """Fresh, content-verified evidence; an empty hit list is not proof alone."""
+    if workspace.session is None or getattr(workspace, "_mesh_collision_identity", None) is None:
+        return False
+    current = getattr(workspace, "_current_mesh_evidence", None)
+    return bool(current(content=True) if current is not None else
+                workspace._mesh_collision_identity == workspace._mesh_preview_identity())
+
+
 def current_collision_hits(workspace):
     """Only evidence from the unchanged current setup; never reuse stale hits."""
-    if workspace.session is None or getattr(workspace, "_mesh_collision_identity", None) is None:
-        return ()
-    current = getattr(workspace, "_current_mesh_evidence", None)
-    if not (current(content=True) if current is not None else workspace._mesh_collision_identity == workspace._mesh_preview_identity()):
+    if not current_collision_evidence(workspace):
         return ()
     return tuple(getattr(workspace, "_mesh_collision_hits", ()))
+
+
+def sampled_operations_clear(workspace, selected_ids):
+    """No findings is distinct from a complete, verified sampled-clear check."""
+    ids = tuple(selected_ids)
+    if not ids or not current_collision_evidence(workspace):
+        return False
+    checks = getattr(workspace, "_operation_checks", {})
+    if any(h.get("operation") in ids for h in getattr(workspace, "_mesh_collision_hits", ())):
+        return False
+    return all(isinstance(checks.get(op), (tuple, list)) and checks[op]
+               and checks[op][0] == "clear" for op in ids)
 
 
 def collision_box_faces(bounds):

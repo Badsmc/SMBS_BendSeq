@@ -310,3 +310,42 @@ class IndependentModes(TestCase):
             self.assertTrue(all(state=="warning" for state,note in self.panel._operation_checks.values()))
             self.assertTrue(all(auto.tr("minimum_clamps_under_a_segment") in note
                                 for state,note in self.panel._operation_checks.values()))
+
+    def test_shared_time_budget_reaches_later_operations_and_preserves_checked_winner(self):
+        clock=[0.]
+        budgets=[]
+        def screen(session,cycle,ops,operation_tools,**kwargs):
+            budgets.append((ops[0],kwargs["budget_seconds"]))
+            clock[0]+=3.
+            return dict(samples=15,pending=[],unresolved=[],unassigned=[],findings=[],conditional_findings=[],reason="")
+        with patch.object(auto,"perf_counter",side_effect=lambda:clock[0]), \
+             patch.object(auto,"candidate_setup",side_effect=lambda *a,**k:replace(self.new)), \
+             patch.object(auto,"screen_mesh_sequence",side_effect=screen), \
+             patch("freecad.bendseq.core.kinematics2d.virtual_segments.inventory",return_value=("NO_SIDECAR","",())):
+            selected,blocked,errors=auto.select_tools(self.session,self.cycle,self.steps,
+                (self.punch,self.die),5,.001,lambda *_:None,
+                search_base=auto.independent_search_base(self.old),deadline=5.)
+        self.assertEqual([op for op,_ in budgets],["B01","B02"])
+        self.assertLessEqual(budgets[0][1],2.5)
+        self.assertLessEqual(budgets[1][1],2.)
+        self.assertEqual(set(selected),{"B01","B02"})
+        self.assertFalse(blocked or errors)
+
+    def test_expired_global_search_retains_only_completed_operations(self):
+        clock=[0.]
+        screened=[]
+        def screen(session,cycle,ops,operation_tools,**kwargs):
+            screened.extend(ops)
+            clock[0]=6. # unavoidable single native kernel call outlasted the limit
+            return dict(samples=15,pending=[],unresolved=[],unassigned=[],findings=[],conditional_findings=[],reason="")
+        with patch.object(auto,"perf_counter",side_effect=lambda:clock[0]), \
+             patch.object(auto,"candidate_setup",side_effect=lambda *a,**k:replace(self.new)), \
+             patch.object(auto,"screen_mesh_sequence",side_effect=screen), \
+             patch("freecad.bendseq.core.kinematics2d.virtual_segments.inventory",return_value=("NO_SIDECAR","",())):
+            selected,blocked,errors=auto.select_tools(self.session,self.cycle,self.steps,
+                (self.punch,self.die),5,.001,lambda *_:None,
+                search_base=auto.independent_search_base(self.old),deadline=5.)
+        self.assertEqual(screened,["B01"])
+        self.assertEqual(set(selected),{"B01"})
+        self.assertIn("B02",errors)
+        self.assertFalse(blocked)

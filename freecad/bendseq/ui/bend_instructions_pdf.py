@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 from freecad.bendseq.ui.pdf_bend_table import bend_colors
 from freecad.bendseq.ui.pdf_export_options import (
-    PdfOptions, face_layer, visible_faces, current_collision_hits, collision_box_faces,
+    PdfOptions, face_layer, visible_faces, current_collision_hits, collision_box_faces, sampled_operations_clear,
 )
 from freecad.bendseq.ui.pdf_cross_section import draw_section, section_x
 from freecad.bendseq.ui.tool_segment_display import profile_faces, marked_sections, mark_label, punch_marks, segment_color, suggested_sections
@@ -1315,11 +1315,15 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             except _CAD_ERRORS as exc:
                 collision_pages.append(f'<h1>{tr("pdf_evidence")} · {escape(str(hit.get("operation","")))}</h1>'
                                        f'<p>{tr("pdf_unavailable")}: {escape(tr_message(exc))}</p>')
-        if not collision_pages and pages and (positions_per_page == 2 or dense):
-            html, slot, tw = pages[-1]
-            pages[-1] = (html + _notice(tr("pdf_no_findings")), slot, tw)
-        elif not collision_pages:
-            collision_pages.append(f'<h1>{tr("pdf_evidence")}</h1><p>{tr("pdf_no_findings")}</p>')
+        if not collision_pages:
+            checked_clear = sampled_operations_clear(workspace, selected_ids)
+            message = tr("no_collisions_found_at_the_checked_positions") if checked_clear else tr("pdf_no_findings")
+            if pages and (positions_per_page == 2 or dense):
+                html, slot, tw = pages[-1]
+                note = f'<p class="muted">{escape(message)}</p>' if checked_clear else _notice(message)
+                pages[-1] = (html + note, slot, tw)
+            else:
+                collision_pages.append(f'<h1>{tr("pdf_evidence")}</h1><p>{escape(message)}</p>')
 
     mark("collision_pages")
     flat = _flat_html(session, operations, qt_core, gui, diagrams, include_legend=not modern_overview) if options.includes("flat_pattern") else ""

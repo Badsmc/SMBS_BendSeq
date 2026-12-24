@@ -15,7 +15,7 @@ from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D, ToolKi
 from freecad.bendseq.core.kinematics2d.press_cycle import CycleConfig, CycleExecutionMode
 from freecad.bendseq.core.kinematics2d.backgauge_2d import BackgaugeModel2D, BackgaugePosition2D
 from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
-from freecad.bendseq.ui.pdf_export_options import current_collision_hits
+from freecad.bendseq.ui.pdf_export_options import current_collision_hits, sampled_operations_clear
 
 
 class Workspace(mesh_review_mixin(None, None, None, Mock(), Mock(), Mock())):
@@ -267,3 +267,20 @@ class NativeSourceRevision(TestCase):
             self.assertNotEqual(source_stamp(panel),original)
         finally:
             App.closeDocument(doc.Name)
+
+class PdfSampledClear(TestCase):
+    def test_only_complete_fresh_clear_evidence_allows_clear_pdf_notice(self):
+        p=NS(session=object(),_mesh_collision_identity="state",
+             _current_mesh_evidence=Mock(return_value=True),_mesh_collision_hits=(),
+             _operation_checks={"B01":("clear","verified"),"B02":("clear","verified")})
+        self.assertTrue(sampled_operations_clear(p,("B01","B02")))
+        p._current_mesh_evidence.assert_called_with(content=True)
+        p._operation_checks["B02"]=("warning","unchecked")
+        self.assertFalse(sampled_operations_clear(p,("B01","B02")))
+        self.assertTrue(sampled_operations_clear(p,("B01",)))
+        p._mesh_collision_hits=({"operation":"B01"},)
+        self.assertFalse(sampled_operations_clear(p,("B01",)))
+        p._mesh_collision_hits=()
+        p._current_mesh_evidence.return_value=False
+        self.assertFalse(sampled_operations_clear(p,("B01",)))
+        self.assertFalse(sampled_operations_clear(p,()))
