@@ -187,8 +187,14 @@ class PrintSheet(TestCase):
         self.assertEqual(whole[0].count("p85.png"),6)
         self.assertEqual(whole[0].count("v12.png"),6)
         self.assertEqual(whole[0].count("v16.png"),6)
-        for width,height,source,count in ((723,987,table,12),(723,600,long,40)):
+        # 12 rows fit a page alone but not at the standard .86 scale with
+        # the flat image; the full summary must stay on page one nonetheless.
+        for width,height,source,count in ((723,987,table,12),(723,620,table,12),(723,600,long,40)):
             sheets=list(summary_overview_sheets(["flat"],source,width,height,Doc()))
+            self.assertEqual(sheets[0][0][0],"flat")
+            self.assertTrue(any("<table" in html for html,_,_ in sheets[0]))
+            for sheet in sheets:
+                self.assertLessEqual(max(y+h for _,(_,y,_,h),_ in sheet),height+1e-6)
             fragments=[html for sheet in sheets for html,_,_ in sheet if "<table" in html]
             self.assertEqual(sum(f.count("<h2>") for f in fragments),1)
             self.assertTrue(all(f.count("<th ")==10 for f in fragments))

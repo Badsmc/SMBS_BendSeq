@@ -11,7 +11,7 @@ from time import perf_counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from freecad.bendseq.ui.pdf_bend_table import bend_colors, bend_tables, reference_columns, reference_width
+from freecad.bendseq.ui.pdf_bend_table import bend_colors
 from freecad.bendseq.ui.pdf_export_options import (
     PdfOptions, face_layer, visible_faces, current_collision_hits, collision_box_faces,
 )
@@ -894,6 +894,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         raise ValueError(tr("pdf_select_section"))
     positions_per_page,large_first = options.positions_per_page,options.large_first
     revised = not large_first and (options.includes("reference") or options.includes("cards"))
+    # "Large first operation" changes the card layout, not the overview.
+    # All exports with a summary use the same measured first-page composer.
+    modern_overview = revised or options.includes("reference")
     dense = revised or (positions_per_page >= 3 and not options.landscape and not large_first)
     if isinstance(positions_per_page, bool) or not isinstance(positions_per_page, int) or not 1 <= positions_per_page <= 10:
         raise ValueError("positions_per_page must be an integer from 1 to 10")
@@ -1010,7 +1013,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     gauges = []
     folded_lengths = []
     include_flange = options.includes("folded_edge_length")
-    if revised:
+    if modern_overview:
         from .pdf_operator_sheet import (PrintOperation, WarningRegistry, LayoutRegistry, ToolLegend,
             metadata_html, build_summary_table, operator_card, summary_overview_sheets, append_notes)
         print_records=[]
@@ -1079,7 +1082,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                         panel=flange.panel if flange else None,
                         neighbour=flange.neighbour if flange else None,
                         variable=flange.variable if flange else None)
-        if revised:
+        if modern_overview:
             record=PrintOperation(operation,tooling,stop_info,flat,folded_length,reverse,initial_angle,
                                   options=options,axis=state.bends[bid].axis_xyz)
             print_records.append(record)
@@ -1229,9 +1232,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             try:
                 layout_data = collect_layout(tooling, dist(*state.bends[bid].axis_xyz),
                                              clamp_spans, ram_width, meshes)
-                if revised:
+                if modern_overview:
                     record.group=layout_registry.add(operation.operation_id,layout_data)
-                else:
+                if not revised:
                     image_width = 355 if dense else 960 if wide else 640
                     layout_resource = f"smbs-layout-{index}.png"
                     layout_view, image_height = layout_image(qt_core, gui, layout_data, image_width, compact=dense)
@@ -1271,11 +1274,12 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                                    section_note=section_note, warnings=card_warnings, wide=wide,
                                    dimension_name=dimension_name, tooling_layout=tooling_layout, dense=dense)
             pages.append((html, (x, y, width, height), 1000 if wide else 670))
-    if revised:
-        from .pdf_tooling_layout import layout_image
+    if modern_overview:
         legend=ToolLegend(diagrams,options,qt_core,gui,_COLORS)
         for record in print_records:
             record.tool_codes=legend.for_operation(record)
+    if revised:
+        from .pdf_tooling_layout import layout_image
         for group in layout_registry.groups:
             resource=f"smbs-layout-{group.code}.png"
             map_height=90 if positions_per_page >= 4 and not options.landscape else 120
@@ -1317,13 +1321,12 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         elif not collision_pages:
             collision_pages.append(f'<h1>{tr("pdf_evidence")}</h1><p>{tr("pdf_no_findings")}</p>')
 
-    reference = []
     mark("collision_pages")
-    flat = _flat_html(session, operations, qt_core, gui, diagrams, include_legend=not revised) if options.includes("flat_pattern") else ""
+    flat = _flat_html(session, operations, qt_core, gui, diagrams, include_legend=not modern_overview) if options.includes("flat_pattern") else ""
     overview=[]
     summary=None
     print_notes=[]
-    if revised:
+    if modern_overview:
         drawing=Path(suggested_pdf_path(workspace)).stem
         heading=metadata_html(session,drawing,len(operations))
         heading+=f'<p class="muted">{escape(tr("pdf_print_see_summary"))}</p>'
@@ -1343,13 +1346,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         print_notes.append('<p class="muted">'+" · ".join(escape(n) for n in note)+'</p>')
         print_notes.extend(warning_registry.blocks([r.op.operation_id for r in print_records]))
         flat=""
-    elif options.includes("reference"):
-        drawing = Path(suggested_pdf_path(workspace)).stem
-        reference.extend(bend_tables(session, drawing, operations, gauges, manual, assigned,
-                                    diagrams, options, qt_core, gui, _COLORS, _bend_direction,
-                                     folded_lengths=folded_lengths, flat_lengths=flat_lengths))
-
-    if not revised and not reference and not pages:
+    if not modern_overview and not pages:
         from .pdf_bend_table import gauge_only_tables
         gauge_pages = list(gauge_only_tables(operations, gauges, folded_lengths if include_flange else (),
                                               flat_lengths if include_flange else ()))
@@ -1362,7 +1359,6 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     # adaptive page pack rather than overflow or silently losing warning rows.
     pages=[(html_for(html,options),slot,tw) for html,slot,tw in pages]
     collision_pages=[html_for(html,options) for html in collision_pages]
-    reference=[html_for(html,options) for html in reference]
     gauge_pages=[html_for(html,options) for html in gauge_pages]
     flat=html_for(flat,options)
     overview=[html_for(html,options) for html in overview]
@@ -1377,41 +1373,9 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         writer.setTitle(tr("bend_instructions") + " · " + session.part_label)
         full = (0, 0, available_width, available_height)
         sheets = []
-        if revised:
+        if modern_overview:
             sheets.extend(summary_overview_sheets(overview,summary,available_width,available_height,document,
-                                                  lambda html: html_for(html,options)))
-        elif reference:
-            cols = reference_columns(len(operations), options.landscape, options.text_scale)
-            text_width = reference_width(cols, options.landscape)
-            table = "".join(reference)
-            combined = None
-            if flat and len(reference) == 1 and (not options.landscape or cols <= 4):
-                if options.landscape:
-                    split = available_width * .43
-                    combined = [(flat, (0, 0, split, available_height), 670),
-                                (table, (split, 0, available_width-split, available_height), text_width)]
-                else:
-                    half = available_height / 2
-                    combined = [(flat, (0, 0, available_width, half), 670),
-                                (table, (0, half, available_width, half), text_width)]
-                if options.text_scale > 100:
-                    # Do not shrink larger requested type back to tiny text,
-                    # but keep the compact overview if the enlarged table fits.
-                    _, (_,_,w,h), tw = combined[1]
-                    document.setTextWidth(tw)
-                    document.setHtml("<html><body>"+table+"</body></html>")
-                    size=document.size()
-                    if min((w-10)/max(1,size.width()),(h-10)/max(1,size.height())) < .9:
-                        combined=None
-            if combined:
-                sheets.append(combined)
-            else:
-                if flat:
-                    sheets.append([(flat, full, 670)])
-                if options.text_scale > 100:
-                    sheets.extend([(html,full,text_width)] for html in reference)
-                else:
-                    sheets.append([(table, full, text_width)])
+                                                  lambda html: html_for(html,options),text_scale=options.text_scale))
         elif flat:
             sheets.append([(flat, full, 670)])
         sheets.extend([(html, full, 670)] for html in gauge_pages)
@@ -1430,7 +1394,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             sheets.extend(_collision_layout(collision_pages, available_width, available_height, document))
         else:
             sheets.extend([(html, full, 670)] for html in collision_pages)
-        if revised:
+        if modern_overview:
             footer=html_for('<p id="pdf-page-note" class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>',options)
             append_notes(sheets,print_notes,available_width,available_height,document,replace_footer=footer)
         painter = gui.QPainter(writer)

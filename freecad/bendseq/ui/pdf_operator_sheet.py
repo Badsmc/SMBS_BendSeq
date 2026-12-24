@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from html import escape
 from math import isfinite
+import re
 from .localization import tr
 from .pdf_bend_table import bend_colors, _stock_parts
 from .pdf_folded_dimension import folded_length_text
@@ -109,14 +110,19 @@ def _number(value, *, bold=False):
     return f'<b{attr}>{text}</b>' if bold or color else text
 
 
-def _table(headers, rows, widths, *, row_offset=0):
-    html='<table width="100%" cellspacing="0" cellpadding="3"><tr>'
+def _table(headers, rows, widths, *, row_offset=0, compact=False):
+    padding=1 if compact else 3
+    html=f'<table width="100%" cellspacing="0" cellpadding="{padding}"><tr>'
     for title,w in zip(headers,widths):
         html+=f'<th width="{w}%" align="center" style="font-size:11px">{title}</th>'
     html+='</tr>'
     for i,cells in enumerate(rows,row_offset):
         html+=f'<tr bgcolor="{"#f0f4f9" if i%2==0 else "#ffffff"}">'
         for cell,align in cells:
+            if compact:
+                # The actual profile image is unchanged; only its printed size
+                # is reduced, preserving the aspect ratio and tool identity.
+                cell=cell.replace('<img width="58" height="38"', '<img width="40" height="26"')
             html+=f'<td align="{align}" valign="middle">{cell}</td>'
         html+='</tr>'
     return html+"</table>"
@@ -223,11 +229,11 @@ class SummaryTable:
     rows: tuple
     widths: tuple
 
-    def html(self, start=0, end=None):
+    def html(self, start=0, end=None, *, compact=False):
         # The heading belongs to the logical table, never to the tooling
         # configuration or a fixed-size batch of rows.
         heading=f'<h2>{self.title}</h2>' if start==0 else ""
-        return heading+_table(self.headers,self.rows[start:end],self.widths,row_offset=start)
+        return heading+_table(self.headers,self.rows[start:end],self.widths,row_offset=start,compact=compact)
 
 
 def build_summary_table(records, options, direction, warning_registry, legend=None):
@@ -239,7 +245,9 @@ def build_summary_table(records, options, direction, warning_registry, legend=No
     if not records:
         return
     inks=bend_colors([r.op for r in records])
-    columns=[("id","№ / ID",8),("angle",tr("bend_angle"),9),("direction",tr("bend_direction"),12)]
+    large=options.text_scale>=125
+    columns=[("id","№ / ID",8),("angle",tr("bend_angle"),12 if large else 9),
+             ("direction",tr("bend_direction"),11 if large else 12)]
     if options.includes("folded_edge_length"):
         columns.append(("flat","F · "+tr("flat_flange_mm"),10))
     columns.append(("s","S · "+tr("pdf_stop_distance"),12))
@@ -247,7 +255,7 @@ def build_summary_table(records, options, direction, warning_registry, legend=No
         columns.append(("folded","L · "+tr("pdf_outside"),10))
     for kind in ("punch","die"):
         if options.includes("tool_details") and options.shows(kind):
-            columns.append((kind,tr(kind),11))
+            columns.append((kind,tr(kind),10 if large else 11))
     for kind in ("punch","die"):
         if options.includes("segment_text") and options.shows(kind):
             columns.append((kind+"_segments",tr("segments")+"\n"+tr(kind),11))
@@ -325,59 +333,110 @@ def overview_sheets(blocks,width,height,document):
         start=end
 
 
-def summary_overview_sheets(blocks,table,width,height,document,style=lambda text:text):
-    """Keep a single continuous summary. Split rows only at real page limits.
+# Only the generated flat-pattern image is resized, never arbitrary user text,
+# the operation data, or any of the detailed card images.
+_FLAT_SIZE = re.compile(r'<img width="(\d+)" height="(\d+)" src="smbs-flat\.png">')
 
-    Measure styled tables with the actual Qt font and image resources. Keep a
-    short table together (even when it must move to the next page); if it is
-    longer than a full sheet, continue the same table with column headers
-    only. Never print two summary headings or two strips on one page.
+
+def _resize_flat(html, factor):
+    return _FLAT_SIZE.sub(lambda m: '<img width="%d" height="%d" src="smbs-flat.png">' %
+                          (max(1, round(int(m[1])*factor)),
+                           max(1, round(int(m[2])*factor))), html)
+
+
+def summary_overview_sheets(blocks,table,width,height,document,style=lambda text:text, *, text_scale=100):
+    """Treat the flat pattern and summary as one overview, not separate pages.
+
+    Try normal layout, compact profile cells and proportional reduction of
+    the flat view before reducing the whole page. Exceptionally long tables
+    continue with column headers, but the first page always has the flat view
+    and the first rows together. All operation rows remain in order.
     """
     if table is None:
         yield from overview_sheets(blocks,width,height,document)
         return
     tw=width-12
-    def measure(html):
-        document.setTextWidth(tw)
+    def extent(html,text_width):
+        document.setTextWidth(text_width)
         document.setHtml("<html><body>"+html+"</body></html>")
-        return max(1.,document.size().height())
-    def fits(sizes):
-        return sum(sizes)*.86+len(sizes)*10 <= height
+        return document.size()
+    def measure(html):
+        return max(1.,extent(html,tw).height())
+    def fits(sizes, minimum=.86):
+        return sum(sizes)*minimum+len(sizes)*10 <= height
+    def sheet(htmls,sizes):
+        scale=min(1.,(height-len(sizes)*10)/sum(sizes))
+        y=0.
+        result=[]
+        for html,h in zip(htmls,sizes):
+            slot=h*scale+10
+            result.append((html,(0.,y,width,slot),tw))
+            y+=slot
+        return result
+
+    # Measure real fonts and wrapping at the page width. On landscape or
+    # large-font presets, reducing just the illustrations is preferable to
+    # shrinking all text or putting the entire summary onto another sheet.
     prefix=list(blocks)
-    prefix_sizes=[measure(html) for html in prefix]
-    whole=style(table.html())
-    whole_height=measure(whole)
-    if fits([*prefix_sizes,whole_height]):
-        yield from overview_sheets([*prefix,whole],width,height,document)
-        return
-    if fits([whole_height]):
-        # A single intact table is preferable to an unnecessary page break
-        # within a table that fits a sheet by itself.
-        yield from overview_sheets(prefix,width,height,document)
-        yield from overview_sheets([whole],width,height,document)
-        return
-    start=0
+    whole={compact:style(table.html(compact=compact)) for compact in (False,True)}
+    whole_sizes={compact:measure(html) for compact,html in whole.items()}
+    variants=[]
+    factors=(1.,.8,.65,.5) if prefix and any(_FLAT_SIZE.search(h) for h in prefix) else (1.,)
+    for factor in factors:
+        items=[_resize_flat(h,factor) for h in prefix]
+        sizes=[measure(h) for h in items]
+        variants.append((items,sizes))
+    # Larger requested text may be fitted back toward the same *printed*
+    # minimum as the normal preset. Never reduce cards or other pages.
+    readable=min(.86,.70*100/text_scale)
+    for minimum in (.86,readable) if prefix else (.86,):
+        for items,sizes in variants:
+            for compact in (False,True):
+                group=[*sizes,whole_sizes[compact]]
+                if fits(group,minimum):
+                    yield sheet([*items,whole[compact]],group)
+                    return
+        if minimum==.86 and width>height and len(prefix)==1 and _FLAT_SIZE.search(prefix[0]):
+            # A wide page with a tall table can use its spare horizontal
+            # space instead of shrinking ten columns and leaving blank sides.
+            left=width*.27
+            right=width-left
+            flat_item=_resize_flat(prefix[0],.4)
+            cells=[]
+            for html,x,w in ((flat_item,0.,left),(whole[True],left,right)):
+                text_width=w-12
+                size=extent(html,text_width)
+                scale=min((w-10)/max(1.,size.width()),(height-10)/max(1.,size.height()))
+                if scale<readable:
+                    break
+                cells.append((html,(x,0.,w,min(height,size.height()*min(1.,scale)+10)),text_width))
+            if len(cells)==2:
+                yield cells
+                return
+
+    # A finite A4 page cannot fit an arbitrary number of readable rows.
+    # Start on page one even when the full table needs continuation pages.
+    # Keep a generous flat view where possible and never orphan it.
+    prefix,prefix_sizes=variants[-1]
+    compact=True
     count=len(table.rows)
+    start=0
     while start<count:
-        # Row heights are monotonic under the fixed column policy. Find the
-        # largest complete range that fits this sheet with a readable scale.
+        minimum=readable if prefix else .86
         lo,hi,best=start+1,count,start
         while lo<=hi:
             end=(lo+hi)//2
-            html=style(table.html(start,end))
-            if fits([*prefix_sizes,measure(html)]):
+            html=style(table.html(start,end,compact=compact))
+            if fits([*prefix_sizes,measure(html)],minimum):
                 best=end
                 lo=end+1
             else:
                 hi=end-1
-        if best==start and prefix:
-            yield from overview_sheets(prefix,width,height,document)
-            prefix,prefix_sizes=[],[]
-            continue
-        # An exceptionally tall single row must still be printed in full.
+        # Even a single unusually tall row must be kept intact, on the same
+        # page as the overview if it is the first row.
         end=max(start+1,best)
-        html=style(table.html(start,end))
-        yield from overview_sheets([*prefix,html],width,height,document)
+        html=style(table.html(start,end,compact=compact))
+        yield sheet([*prefix,html],[*prefix_sizes,measure(html)])
         prefix,prefix_sizes=[],[]
         start=end
 

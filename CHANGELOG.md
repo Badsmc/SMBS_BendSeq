@@ -37,6 +37,8 @@
 
 - Use the workbench logo for the BendSeq Preferences category. Save applied tooling priorities to native FreeCAD preferences for new parts and restarts, while keeping saved project-specific priorities in FCStd/B-Code. Cancel does not change defaults.
 
+- Keep the flat pattern and operation summary together on the first A4 sheet, including landscape, enlarged type and the large-first-card preset. Fit actual profile images and the flat view proportionally before compacting the overview; only an exceptionally long table continues with repeated column headers. Detailed cards and measured values are unchanged.
+
 ## 0.2.3 — 2026-12-20
 
 - Activate a SheetMetal unfold separately from simulation. Edit pre-bends and finishing passes in the sequence.

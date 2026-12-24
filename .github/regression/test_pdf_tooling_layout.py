@@ -323,14 +323,25 @@ class PdfToolingLayout(TestCase):
                 with patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(7.5,0.)):
                     setups[op.operation_id]=compile_station(panel,op,layout,
                                             resources=((cfg,1965.),(profiles,counts)))
-            outfile=Path(root)/"mixed-summary.pdf"
-            with patch("freecad.bendseq.ui.localization.interface_language",return_value="ru"):
-                export_bend_instructions_pdf(panel,str(outfile),C,G,bend_rows(panel),options=PdfOptions())
-            text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
-            self.assertEqual(text.count("Сводка операций · мм"),1)
-            summary=text.split("\f",1)[0]
-            ids=re.findall(r"\bB\d{2}\b",summary)
-            self.assertEqual(ids,[f"B{i:02d}" for i in range(1,13)])
-            for tool in kinds:
-                self.assertIn(tool,text)
-            self.assertFalse(any(session.fold_state.angles.values()))
+            # Real Qt PDF layout, including the saved large-first card preset,
+            # landscape and the maximum configurable font size.
+            for options in (PdfOptions(), PdfOptions(text_scale=140),
+                            PdfOptions(landscape=True), PdfOptions(landscape=True,text_scale=140),
+                            PdfOptions(large_first=True,positions_per_page=3),
+                            PdfOptions(content=dict(PdfOptions().content,cards=False))):
+                with self.subTest(options=options):
+                    outfile=Path(root)/"mixed-summary.pdf"
+                    with patch("freecad.bendseq.ui.localization.interface_language",return_value="ru"):
+                        export_bend_instructions_pdf(panel,str(outfile),C,G,bend_rows(panel),options=options)
+                    text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                    self.assertEqual(text.count("Сводка операций · мм"),1)
+                    summary=text.split("\f",1)[0]
+                    self.assertIn("Развёртка",summary)
+                    self.assertIn("Сводка операций · мм",summary)
+                    ids=re.findall(r"\bB\d{2}\b",summary)
+                    self.assertEqual(ids,[f"B{i:02d}" for i in range(1,13)])
+                    for tool in kinds:
+                        # With no cards the full tool ID may wrap inside its
+                        # narrow image column; the row still prints the ID.
+                        self.assertIn(tool if options.includes("cards") else tool.rsplit("_",1)[1],text)
+                    self.assertFalse(any(session.fold_state.angles.values()))
