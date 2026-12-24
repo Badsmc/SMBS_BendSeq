@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from time import monotonic
 from math import isfinite
 from ..core.kinematics2d.native_collision_3d import (
-    CollisionClass,check_pair_clearance,compute_aabb_gap,
+    CollisionClass,check_pair_clearance,compute_aabb_gap,check_solid_validity,
 )
 from .kinematics import bend_length,cycle,folding_graph,timeline_state
 from .segments import validate_layout,candidates
@@ -77,10 +77,21 @@ def _potential(a,b):
     return gap is None or gap<=1e-7
 
 
-def _pair(a,b,names,pose,*,frame_contact=False):
+def _pair(a,b,names,pose,*,frame_contact=False,validity=None):
     if not _potential(a,b):
         return None
-    r=check_pair_clearance(a,b,near_tolerance_mm=0.,volume_tolerance_mm3=1e-4)
+    # The same exact shape can meet multiple other components within
+    # one synchronous sampled pose. Check validity once per object.
+    def shared(shape,label):
+        if validity is None:return None
+        entry=validity.get(id(shape))
+        if entry is None or entry[0] is not shape:
+            entry=(shape,check_solid_validity(shape,label))
+            validity[id(shape)]=entry
+        return entry
+    r=check_pair_clearance(a,b,near_tolerance_mm=0.,volume_tolerance_mm3=1e-4,
+                           _shared_shape_a_check=shared(a,"shape_a"),
+                           _shared_shape_b_check=shared(b,"shape_b"))
     if r.status==CollisionClass.PENETRATION:
         return Finding("COLLISION",pose.phase,pose.angle_deg,names,r.overlap_volume_mm3,pose)
     if r.status in (CollisionClass.INVALID_GEOMETRY,CollisionClass.MISSING_EVIDENCE):
@@ -92,8 +103,29 @@ def _pair(a,b,names,pose,*,frame_contact=False):
     return None
 
 
+@dataclass(frozen=True)
+class _ExtrudedRejection:
+    """Positive overlap of a whole component with an X-uniform machine prism.
+
+    The stored proof is useful only within one search and one loading side.
+    Shifting the whole component within that same prism's X span preserves
+    its exact overlap. Never reuse proof for fingers, frame or self-collision.
+    """
+    report: Report
+    component_x: tuple
+    machine_x: tuple
+    part_x: float
+
+    def applies(self,layout):
+        shift=layout.part_x_mm-self.part_x
+        lo,hi=self.component_x
+        ml,mh=self.machine_x
+        return ml+1e-7 <= lo+shift and hi+shift <= mh-1e-7
+
+
 def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=None,
-           cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None):
+           cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None,
+           rejection_proofs=None,reuse_static=True):
     if not isfinite(step_deg) or not 1<=step_deg<=10:
         raise ValueError("Invalid folding sample step")
     graph=graph or folding_graph(session.graph)
@@ -114,30 +146,64 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
     try:
         g=Geometry(session,steps,index,profile,layout,graph,prior_layouts)
         poses=cycle(g.start,g.target,profile.clamp_opening_mm,step_deg)
+        previous_clear=set()
         for pose in poses:
             code=stop()
             if code:return Report(code,constraints,n)
             sheet,machine=g.at(pose)
+            # Within a single job/profile/layout the exact component CAD is
+            # determined by these full (not rounded) kinematic inputs.
+            # Static pairs can preserve an already checked clear verdict; all
+            # changed poses and all previously blocked pairs invoke OCC.
+            signature={}
+            for name,shape in sheet:
+                if name.startswith("bend_zone:"):
+                    bend=g.state.bends[name.split(":",1)[1]]
+                    signature[id(shape)]=("sheet",name,bend.bend_zone,bend.moving_left,
+                                     g.state.angles[bend.bend_id],g.state.transforms[bend.fixed_panel])
+                else:signature[id(shape)]=("sheet",name,g.state.transforms[name])
+            for name,shape in machine:
+                signature[id(shape)]=("machine",name,pose.leaf_angle_deg if name=="folding_leaf" else
+                                 pose.clamp_lift_mm if name.startswith("finger:") or name=="clamp_beam" else 0.)
+            current_clear=set()
+            validity={}
+            def pair(name,a,other,b,*,frame_contact=False):
+                key=(signature[id(a)],signature[id(b)],frame_contact)
+                if reuse_static and key in previous_clear:
+                    current_clear.add(key);return None
+                finding=_pair(a,b,name+" / "+other,pose,frame_contact=frame_contact,validity=validity)
+                if finding is None and reuse_static:current_clear.add(key)
+                return finding
             # Check every sheet component against the machine, including
             # already formed flanges on both sides. No end-zone exceptions.
             for i,(name,shape) in enumerate(sheet):
                 for other,solid in (*sheet[i+1:],*machine):
                     code=stop()
                     if code:return Report(code,constraints,n)
-                    f=_pair(shape,solid,name+" / "+other,pose,frame_contact=other.startswith("frame"))
+                    f=pair(name,shape,other,solid,frame_contact=other.startswith("frame"))
                     if f:
                         status="COLLISION" if f.code in ("COLLISION","FRAME_CONTACT") else "UNVERIFIED"
-                        return Report(status,constraints+(f,),n+1)
+                        report=Report(status,constraints+(f,),n+1)
+                        if (rejection_proofs is not None and f.code=="COLLISION"
+                                and other in ("bed","clamp_beam","folding_leaf")):
+                            a,b=shape.BoundBox,solid.BoundBox
+                            # The three machine solids are extruded uniformly
+                            # along X, including rotation of the leaf about X.
+                            proof=_ExtrudedRejection(report,(a.XMin,a.XMax),
+                                                    (b.XMin,b.XMax),layout.part_x_mm)
+                            if proof.applies(layout):rejection_proofs.append(proof)
+                        return report
             # A rotating leaf must also clear the fixed machine itself.
             leaf=next(shape for name,shape in machine if name=="folding_leaf")
             for name,shape in machine:
                 if name=="folding_leaf":continue
                 code=stop()
                 if code:return Report(code,constraints,n)
-                f=_pair(leaf,shape,"folding_leaf / "+name,pose)
+                f=pair("folding_leaf",leaf,name,shape)
                 if f:
                     status="COLLISION" if f.code=="COLLISION" else "UNVERIFIED"
                     return Report(status,constraints+(f,),n+1)
+            previous_clear=current_clear
             n+=1
             progress(n,len(poses))
         if stop():return Report(stop(),constraints,n)
@@ -152,13 +218,18 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
     graph=folding_graph(session.graph)
     length=bend_length(session,steps[index].bend_id)
     last=Report("BLOCKED",(Finding("NO_FINGERS"),))
+    representative=None
     try:
         for opposite in (False,True):
+            proofs=[]  # orientation and preceding steps fixed within this loop
             for layout in candidates(profile,length,opposite):
                 if cancelled():return None,Report("CANCELLED")
                 if monotonic()>=deadline:return None,Report("TIME_LIMIT")
-                report=screen(session,steps,index,profile,layout,material,deadline=deadline,
-                              cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,prior_layouts=prior_layouts)
+                proof=next((x for x in proofs if x.applies(layout)),None)
+                report=proof.report if proof is not None else screen(
+                    session,steps,index,profile,layout,material,deadline=deadline,
+                    cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
+                    prior_layouts=prior_layouts,rejection_proofs=proofs)
                 if report.status=="SAMPLED_CLEAR":
                     return layout,report
                 if report.status=="UNVERIFIED" and report.samples and all(
@@ -167,11 +238,15 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
                     return layout,report
                 if report.status in ("TIME_LIMIT","CANCELLED"):
                     return None,report
+                if representative is None and report.status in ("COLLISION","UNVERIFIED"):
+                    representative=report
                 last=report
     except ValueError:
         return None,Report("TIME_LIMIT",(Finding("SEARCH_LIMIT"),))
     # A finite set of station offsets cannot prove that every possible
     # setup is impossible. Retain the last concrete collision as evidence.
-    if last.status in ("COLLISION","UNVERIFIED"):
-        return None,Report("UNVERIFIED",last.findings+(Finding("SEARCH_LIMIT"),),last.samples)
+    if representative is not None:
+        # Prefer the first (central, shortest-inventory) concrete rejection to
+        # an incidental boundary contact at the final extreme trial offset.
+        return None,Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples)
     return None,last

@@ -24,7 +24,13 @@ specifications from illustrative geometry.
    clearance independently; **Collision check** tests the assigned
    folding layouts only. Unassigned fingers and incomplete evidence
    remain explicitly unverified or blocked. Native OCC collision
-   geometry is not replaced by the display approximation.
+   geometry is not replaced by the display approximation. Within one loading
+   orientation, a confirmed positive overlap with the full-width extruded
+   bed, beam, or folding leaf can reject another lateral offset only when the
+   entire offending component stays inside the same uniform X span.
+   Rejected automatic trials remain distinct from the user’s assigned setup;
+   the operation row displays the rejection and its diagnostic. Switching
+   machines invalidates previous collision evidence, not the bend order.
 6. Move the normal slider or play the clamp/pickup/fold/return/release
    cycle. The leaf, clamp beam and pedal use persistent Coin3D assembly
    transforms. The part is drawn with the original indexed panel/bend
@@ -104,7 +110,11 @@ folding, and pedal assemblies are separate editable groups.
 - Existing PDF page-size, font, colour, monochrome and supported content
   settings are used. F is the common flat-pattern measure; L is the common
   finished dimension where available. Neither is a CNC gauge setting.
-  No fictitious punch, die or backgauge is shown.
+  No fictitious punch, die or backgauge is shown. By default operation cards
+  draw the working geometric envelopes without decorative reference-machine
+  accessories; enable fit-to-machine to include the full reference model.
+  The native viewer caches the rigid machine meshes and updates only changed
+  poses; unchanged saved folding snapshots do not dirty the FCStd.
 
 ## Engineering limitations
 

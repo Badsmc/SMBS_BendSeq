@@ -171,13 +171,13 @@ class PdfToolingLayout(TestCase):
                                                  options=PdfOptions(positions_per_page=2))
                     export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=PdfOptions())
                 def count(path):
-                    return next(int(line.split(":")[1]) for line in
-                                subprocess.check_output(["pdfinfo",str(path)]).decode().splitlines()
-                                if line.startswith("Pages:"))
+                    return next(int(line.split(b":")[1]) for line in
+                                subprocess.check_output(["pdfinfo",str(path)]).splitlines()
+                                if line.startswith(b"Pages:"))
                 self.assertEqual(count(legacy),4)
                 self.assertEqual(count(outfile),3)
                 if shutil.which("pdftotext"):
-                    extracted=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                    extracted=subprocess.check_output(["pdftotext","-enc","UTF-8","-layout",str(outfile),"-"]).decode()
                     import re
                     first=extracted.split("\f")[0]
                     self.assertEqual(len(re.findall(r"\b\d{2}/06\s*· B\d{2}",extracted.split("\f")[1])),4)
@@ -233,7 +233,7 @@ class PdfToolingLayout(TestCase):
 
             self.assertFalse(any(session.fold_state.angles.values()))
             if shutil.which("pdftotext"):
-                text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                text=subprocess.check_output(["pdftotext","-enc","UTF-8","-layout",str(outfile),"-"]).decode()
                 self.assertIn("X₀ = -50",text)
                 self.assertIn("X₀ = +150",text)
             options=PdfOptions()
@@ -247,7 +247,7 @@ class PdfToolingLayout(TestCase):
                 export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=table_only)
                 render.assert_not_called()
             if shutil.which("pdftotext"):
-                out=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                out=subprocess.check_output(["pdftotext","-enc","UTF-8","-layout",str(outfile),"-"]).decode()
                 self.assertIn("190.00*",out)
                 self.assertIn("835",out)
                 self.assertNotIn("01/06",out)
@@ -255,7 +255,7 @@ class PdfToolingLayout(TestCase):
             cards_only.content.update(reference=False,flat_pattern=False)
             export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=cards_only)
             if shutil.which("pdftotext"):
-                out=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                out=subprocess.check_output(["pdftotext","-enc","UTF-8","-layout",str(outfile),"-"]).decode()
                 self.assertIn("01/06",out)
                 self.assertIn("06/06",out)
                 self.assertNotIn("Operation summary",out)
@@ -265,7 +265,7 @@ class PdfToolingLayout(TestCase):
                            PdfOptions(positions_per_page=1)):
                 export_bend_instructions_pdf(panel,str(outfile),C,G,rows,options=preset)
                 if shutil.which("pdftotext"):
-                    out=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                    out=subprocess.check_output(["pdftotext","-enc","UTF-8","-layout",str(outfile),"-"]).decode()
                     self.assertIn("01/06",out)
                     self.assertIn("06/06",out)
 
@@ -333,7 +333,7 @@ class PdfToolingLayout(TestCase):
                     outfile=Path(root)/"mixed-summary.pdf"
                     with patch("freecad.bendseq.ui.localization.interface_language",return_value="ru"):
                         export_bend_instructions_pdf(panel,str(outfile),C,G,bend_rows(panel),options=options)
-                    text=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                    text=subprocess.check_output(["pdftotext","-enc","UTF-8","-layout",str(outfile),"-"]).decode()
                     self.assertEqual(text.count("Сводка операций · мм"),1)
                     summary=text.split("\f",1)[0]
                     self.assertIn("Развёртка",summary)

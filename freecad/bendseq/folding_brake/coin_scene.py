@@ -26,12 +26,16 @@ class FoldingScene:
         self.key=None
         self.motions={}
         self.switches={}
+        self.last_transforms={}
+        self.frame_visible=None
 
     def clear(self):
         self.viewer._tool_root.removeAllChildren()
         self.key=None
         self.motions.clear()
         self.switches.clear()
+        self.last_transforms.clear()
+        self.frame_visible=None
 
     def update(self,profile,layout,thickness,pose,*,frame_visible=True):
         viewer=self.viewer
@@ -65,8 +69,12 @@ class FoldingScene:
                 switch=coin.SoSwitch()
                 switch.whichChild=coin.SO_SWITCH_ALL
                 # Same CAD batching and indexed GPU meshes as press brake.
-                mesh=_cad_mesh(solids,lambda v:(-v.y,v.x,v.z))
-                switch.addChild(_mesh_node(coin,mesh,_rgb(color),.12 if layer=="frame" else 0.))
+                mesh=_cad_mesh(solids,lambda v:(-v.y,v.x,v.z),
+                               deflection=2.0 if profile.visual_model=="xws070" else .5)
+                # Opaque static bodies allow Coin to cache display lists and
+                # avoid scheduling a transparent pass on every moving frame.
+                # Frame visibility remains a separate operator control.
+                switch.addChild(_mesh_node(coin,mesh,_rgb(color)))
                 node.addChild(switch)
                 switches.setdefault(layer,[]).append(switch)
             self.clear()
@@ -79,8 +87,11 @@ class FoldingScene:
             "pedal":pedal_transform(profile,pose),
         }
         for group,tf in transforms.items():
-            if group in self.motions:
+            if group in self.motions and self.last_transforms.get(group)!=tf:
                 self.motions[group][1].matrix.setValue(_sheet_matrix(
                     coin,PlacementTransform3D(tf.rotation,tf.translation)))
-        for switch in self.switches.get("frame",()):
-            switch.whichChild=coin.SO_SWITCH_ALL if frame_visible else coin.SO_SWITCH_NONE
+                self.last_transforms[group]=tf
+        if self.frame_visible!=frame_visible:
+            for switch in self.switches.get("frame",()):
+                switch.whichChild=coin.SO_SWITCH_ALL if frame_visible else coin.SO_SWITCH_NONE
+            self.frame_visible=frame_visible

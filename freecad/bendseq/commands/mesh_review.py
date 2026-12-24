@@ -170,7 +170,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             # Reuse the program sync timer but avoid expensive snapshots during
             # playback, manual editing, or a running job. Explicit review and
             # export paths still check immediately.
-            if (self.session is None or self._closing or self.playing
+            if (getattr(self, "_machine_mode", "cnc") != "cnc"
+                    or self.session is None or self._closing or self.playing
                     or self._task_progress_busy or self._manual_selection_enabled
                     or not (getattr(self, "_operation_checks", {}) or self._mesh_collision_hits)):
                 return

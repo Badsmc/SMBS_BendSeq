@@ -51,6 +51,11 @@ def stage(obj,session,program):
     doc=obj.Document
     if doc is None or doc.getObject(obj.Name)!=obj:
         raise ValueError("Folding source document changed")
+    digest=sha256(encoded).hexdigest()
+    if ({PROP,CHECKSUM} <= set(obj.PropertiesList)
+            and all(obj.getTypeIdOfProperty(key)=="App::PropertyString" for key in (PROP,CHECKSUM))
+            and str(getattr(obj,PROP))==raw and str(getattr(obj,CHECKSUM))==digest):
+        return  # unchanged verified snapshot: do not dirty the FCStd
     doc.openTransaction("BendSeq folding program")
     try:
         for key in (PROP,CHECKSUM):
@@ -60,7 +65,7 @@ def stage(obj,session,program):
             if obj.getTypeIdOfProperty(key)!="App::PropertyString":
                 raise ValueError("Invalid embedded folding properties")
         setattr(obj,PROP,raw)
-        setattr(obj,CHECKSUM,sha256(encoded).hexdigest())
+        setattr(obj,CHECKSUM,digest)
         if read(obj,session)!=program:
             # JSON tuples/lists normalize on parse: compare canonical text.
             if dumps(read(obj,session))!=raw:

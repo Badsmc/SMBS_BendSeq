@@ -60,8 +60,10 @@ class CNCBrakeCommand:
         if panel is None or panel._task_progress_busy or panel._manual_selection_enabled:return
         if panel.playing:panel.pause()
         mode=vars(panel).get("_folding_mode")
+        previous_mode=getattr(panel,"_machine_mode",None)
         if mode is not None and not mode.exit(redraw=False):return
         panel._machine_mode="cnc"
+        if previous_mode is None:panel.status.setText(tr("cnc_brake")+" · "+tr("not_checked"))
         panel._task_page_titles[panel._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
         panel._task_page_titles[panel._page_tooling]=tr("tooling_ab652d22")
         panel._coin_fold_mesh_key=None

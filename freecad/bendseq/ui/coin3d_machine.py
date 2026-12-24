@@ -47,11 +47,11 @@ def _mount_origin(shape, face_name, normal_z):
     return face.CenterOfMass
 
 
-def _cad_mesh(shapes, point_in_view):
+def _cad_mesh(shapes, point_in_view, *, deflection=0.5):
     points = []
     indices = []
     for shape in shapes:
-        vertices, facets = shape.tessellate(0.5)
+        vertices, facets = shape.tessellate(deflection)
         offset = len(points)
         points.extend(point_in_view(p) for p in vertices)
         for triangle in facets:

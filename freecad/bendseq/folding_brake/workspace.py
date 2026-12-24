@@ -138,7 +138,9 @@ class FoldingWorkspace:
         p.operations._folding_columns=True;p.operations._fit_columns()
         p.operations.headerItem().setText(10,tr("segments"))
         p.operations.headerItem().setToolTip(10,tr("folding_fingers"))
+        p._invalidate_mesh_evidence()
         p._set_task_result("Mesh","idle",tr("not_checked"))
+        p.status.setText(tr("folding_title")+" · "+tr("not_checked"))
         self.select(min(p.session.active_bend_index,len(self.steps)-1),render=False)
         self.show_simulation()
 
@@ -172,6 +174,7 @@ class FoldingWorkspace:
                       if prior.get(op.operation_id)==op and op.operation_id in self.layouts}
         self.steps=now;self.index=min(self.index,max(0,len(now)-1))
         self.reports.clear();self.rejected.clear();self.geometry=None;self.dirty=True;self.reviewing=False
+        self.panel._set_task_result("Mesh","idle",tr("not_checked"))
 
     def layout(self):
         op=self.steps[self.index]
@@ -203,10 +206,12 @@ class FoldingWorkspace:
 
     def sync_from_session(self):
         if self.panel._manual_selection_enabled:return self.refresh_table()
+        self.panel._manual_preview_notice.setText(tr("folding_warning"))
+        self.panel._manual_preview_notice.show()
         self.sync_steps()
         desired=min(self.session.active_bend_index,max(0,len(self.steps)-1))
         if self.geometry is None or desired!=self.index:
-            self.select(desired,render=False)
+            self.select(desired,render=True)
             if self.dirty:self.save(quiet=True)
         else:
             self.refresh_table();self.controls()
@@ -279,12 +284,14 @@ class FoldingWorkspace:
                 item.setFlags(item.flags() & ~C.Qt.ItemIsDropEnabled & ~C.Qt.ItemIsUserCheckable)
                 item.setData(0,C.Qt.UserRole,op.bend_id)
                 item.setData(0,int(C.Qt.UserRole)+1,op.operation_id)
-                layout=self.layouts.get(op.operation_id);report=self.reports.get(op.operation_id)
+                layout=self.layouts.get(op.operation_id);report=self.reports.get(op.operation_id) or self.rejected.get(op.operation_id)
                 cur=(self.pose.angle_deg if i==self.index and self.pose is not None else
                      op.target_angle_deg if i<self.index else self.session.controller.operation_start_deg(i))
                 flat=self.session.local_bend_dimensions_mm.get(op.bend_id)
+                evaluation=status(report)
+                if op.operation_id in self.rejected:evaluation=tr("rejected")+" · "+evaluation
                 vals=(str(i+1),op.operation_id,"",f"{op.target_angle_deg:+.1f}°",f"{cur:+.1f}°",
-                      f"{flat:.2f}" if flat is not None else "—","",status(report),"",""," + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "—")
+                      f"{flat:.2f}" if flat is not None else "—","",evaluation,"",""," + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "—")
                 for col,val in enumerate(vals):item.setText(col,val)
                 # Reuse the same row actions and sequence editor. Only the
                 # machine-specific orientation and tooling columns differ.
@@ -307,12 +314,12 @@ class FoldingWorkspace:
                 action.setEnabled(not editing and not p.playing);tool.setEnabled(not editing and not p.playing)
                 from ..ui.operation_checks import badge
                 key=("idle" if report is None else "clear" if report.status=="SAMPLED_CLEAR" else
-                     "collision" if report.status=="COLLISION" else "warning")
+                     "collision" if report.status=="COLLISION" and op.operation_id not in self.rejected else "warning")
                 icons=p.__dict__.setdefault("_operation_icons",{})
                 if key not in icons:icons[key]=badge(self.gui,C,key)
                 item.setIcon(1,icons[key])
                 item.setToolTip(1,op.operation_id+" · "+vals[3]+" · "+vals[10]+"\n"+status(report)+"\n"+details(report))
-                item.setToolTip(7,details(report));item.setToolTip(10,vals[10])
+                item.setToolTip(7,evaluation+"\n"+details(report));item.setToolTip(10,vals[10])
             if not editing and steps:tree.setCurrentItem(tree.topLevelItem(self.index))
         finally:tree.blockSignals(old)
         self.collision_button()
@@ -344,7 +351,8 @@ class FoldingWorkspace:
         p.restore_order_btn.setEnabled(not playing)
         progress=round(100*(self.index+self.elapsed/max(.001,self.stamps[-1]))/max(1,len(self.steps)))
         if not p._task_progress_busy:
-            p.task_progress.setValue(progress);p._task_progress_caption.setText(f"{progress}%")
+            if p.task_progress.value()!=progress:p.task_progress.setValue(progress)
+            if p._task_progress_caption.text()!=f"{progress}%":p._task_progress_caption.setText(f"{progress}%")
 
     def render(self,force=False):
         p=self.panel
@@ -377,13 +385,14 @@ class FoldingWorkspace:
             elif self.review_bounds:viewer.set_collision_boxes(self.review_bounds)
             msg=tr("folding_phase_"+self.pose.phase.lower())+f" · {self.pose.angle_deg:+.1f}°"
             op=self.steps[self.index]
-            msg+=" · "+status(self.reports.get(op.operation_id))
+            msg+=" · "+(tr("rejected")+" · " if op.operation_id in self.rejected else "")+status(self.reports.get(op.operation_id) or self.rejected.get(op.operation_id))
             if op.operation_id not in self.layouts:
                 msg+=" · "+tr("suggested_segment_layout_visual_only" if self.geometry.layout.lengths_mm else "folding_finding_no_fingers")
-            p._coin_frame_status.setText(msg)
+            if p._coin_frame_status.text()!=msg:p._coin_frame_status.setText(msg)
             row=p.operations.topLevelItem(self.index)
-            if row:
-                old=p.operations.blockSignals(True);row.setText(4,f"{self.pose.angle_deg:+.1f}°");p.operations.blockSignals(old)
+            caption=f"{self.pose.angle_deg:+.1f}°"
+            if row and row.text(4)!=caption:
+                old=p.operations.blockSignals(True);row.setText(4,caption);p.operations.blockSignals(old)
             return True
         except (RuntimeError,ValueError,TypeError,AttributeError) as exc:
             self.pause(render=False);self.fail(exc);return False
@@ -563,6 +572,8 @@ class FoldingWorkspace:
                 if box.question(self.panel,tr("folding_title"),tr("folding_preserved")+"\n"+tr("apply")+"?",box.Yes|box.No,box.No)!=box.Yes:return False
                 self.protected_snapshot=False
             self.sync_steps()
+            from ..commands.collision_identity import verify_source
+            verify_source(self.panel)
             stage(self.obj,self.session,generate(self.session,self.name,self.profile,self.layouts,self.material_value))
             self.dirty=False
             if not quiet:self.panel.status.setText(tr("folding_saved"))
@@ -581,7 +592,10 @@ class FoldingWorkspace:
     def export_bcode(self):
         path,_=self.qt.QFileDialog.getSaveFileName(self.panel,tr("folding_export_bcode"),"folding.bcode","B-Code (*.bcode)")
         if path:
-            try:export_file(path,generate(self.session,self.name,self.profile,self.layouts,self.material_value))
+            try:
+                from ..commands.collision_identity import verify_source
+                verify_source(self.panel)
+                export_file(path,generate(self.session,self.name,self.profile,self.layouts,self.material_value))
             except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
 
     def export_pdf(self):
@@ -591,6 +605,8 @@ class FoldingWorkspace:
                 from ..ui.pdf_export_task import pdf_options
                 from ..ui.native_preferences import NativePreferences
                 from .report import export
+                from ..commands.collision_identity import verify_source
+                verify_source(self.panel)
                 export(path,self.session,self.steps,self.profile,self.name,self.material_value,self.layouts,self.reports,
                        pdf_options(NativePreferences(self.core)),self.core,self.gui)
             except (RuntimeError,ValueError,OSError,AttributeError) as exc:self.fail(exc)
@@ -613,6 +629,11 @@ class FoldingWorkspace:
         for w in self.press_widgets:
             if w is not None:w.show()
         p._manual_preview_notice.hide()
+        # The result badge/status is shared, but evidence from different
+        # machines must never be shown as the other machine’s validation.
+        p._invalidate_mesh_evidence()
+        p._set_task_result("Mesh","idle",tr("not_checked"))
+        p.status.setText(tr("cnc_brake")+" · "+tr("not_checked"))
         if redraw:
             p._coin_fold_mesh_key=None;p._populate_operations()
             p._set_task_result("Mesh","idle",tr("not_checked"))

@@ -454,6 +454,7 @@ def create_coin_viewer(parent=None):
             self._initial_fit_done = False
             self._last_faces = ()
             self._sheet_style = None
+            self._sheet_motion.matrix.setValue(coin.SbMatrix.identity())
             self._sheet_placement = None
 
         def set_sheet_faces(self, faces, highlighted=(), transparency=0.0, *, placement=None):
@@ -465,11 +466,12 @@ def create_coin_viewer(parent=None):
             one GPU mesh, with -1 marking the end of each polygon.
             """
             highlighted = dict(highlighted) if isinstance(highlighted,dict) else dict.fromkeys(highlighted,1)
-            if placement is not None:
-                self._sheet_motion.matrix.setValue(_sheet_matrix(coin, placement))
-            else:
-                self._sheet_motion.matrix.setValue(coin.SbMatrix.identity())
-            self._sheet_placement = placement
+            if placement != self._sheet_placement:
+                if placement is not None:
+                    self._sheet_motion.matrix.setValue(_sheet_matrix(coin, placement))
+                else:
+                    self._sheet_motion.matrix.setValue(coin.SbMatrix.identity())
+                self._sheet_placement = placement
             if faces and self._detail_refresh_ref and not self._camera_timer.isActive():
                 # Run only when a preview actually exists, including after
                 # reopening its temporary native document.

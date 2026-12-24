@@ -111,7 +111,8 @@ def assignments(panel, *, verify=False):
 
 def sync_views(panel):
     """Coalesce edits. Never compile during playback or replace an open draft."""
-    if (not getattr(panel, "_recovery_ready", False) or not panel.session or panel.playing
+    if (getattr(panel, "_machine_mode", "cnc") != "cnc"
+            or not getattr(panel, "_recovery_ready", False) or not panel.session or panel.playing
             or getattr(panel, "_task_progress_busy", False)
             or getattr(panel, "_staged_dnd_in_progress", False)
             or getattr(panel, "_manual_selection_enabled", False)):

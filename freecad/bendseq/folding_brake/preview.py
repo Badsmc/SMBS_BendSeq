@@ -37,7 +37,9 @@ def rows_for_geometry(geometry,pose,options=None):
     model. Native OCC check shapes and thresholds are unaffected.
     """
     sheet,machine=geometry.at(pose)
-    if geometry.profile.visual_model!="xws070":
+    if geometry.profile.visual_model!="xws070" or (options is not None and not options.fit_machine):
+        # A cropped operation card needs the exact working envelopes, not
+        # the decorative estimated reference stand and fittings.
         return triangles(sheet,machine,options)
     from .models.xws070 import parts,STYLES,pedal_transform
     from .kinematics import Pose

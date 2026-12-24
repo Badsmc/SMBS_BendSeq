@@ -6,6 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from freecad.bendseq import workbench as wb
 from freecad.bendseq.folding_brake.kinematics import Pose,cycle
+from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.folding_brake.workspace import timed_cycle,interpolated_pose
 
 
@@ -131,6 +132,8 @@ class FoldingWorkspaceTests(TestCase):
                     CNCBrakeCommand().Activated()
                     open_view.assert_called_once()
                 self.assertIsNone(panel._folding_mode);self.assertEqual(panel._machine_mode,"cnc")
+                self.assertEqual(panel._task_results["Mesh"][0],tr("not_checked"))
+                self.assertIn(tr("cnc_brake"),panel.status.text())
                 self.assertIs(panel._preview_3d,viewer);self.assertIs(panel.timer,timer)
                 mode=FoldingWorkspace(panel,C,G,W,Catalogue(Path(folder)/"profiles.json"))
                 self.assertTrue(mode.layouts)
@@ -138,3 +141,48 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertTrue(mode.exit(redraw=False))
         finally:
             panel.timer.stop();viewer.release();panel.deleteLater();App.closeDocument(doc.Name)
+
+    def test_exact_extruded_rejection_is_bounded_and_orientation_local(self):
+        from freecad.bendseq.folding_brake.validation import _ExtrudedRejection,Report,Finding
+        from freecad.bendseq.folding_brake.segments import FingerLayout
+        proof=_ExtrudedRejection(Report("COLLISION",(Finding("COLLISION"),),6),
+                                 (-50.,50.),(-510.,510.),0.)
+        self.assertTrue(proof.applies(FingerLayout((100.,),150.,200.)))
+        self.assertFalse(proof.applies(FingerLayout((100.,),460.,510.)))
+        self.assertFalse(proof.applies(FingerLayout((100.,),410.,460.)))
+
+    def test_native_auto_rejection_cache_matches_explicit_screen(self):
+        try:import FreeCAD,Part
+        except ImportError:self.skipTest("Native OCC unavailable")
+        from freecad.bendseq.integration.dxf_manual import build_session
+        from freecad.bendseq.folding_brake.models.xws070 import profile
+        from freecad.bendseq.folding_brake.segments import candidates
+        from freecad.bendseq.folding_brake.validation import screen
+        lines=[((0,0),(240,0)),((240,0),(240,100)),((240,100),(0,100)),((0,100),(0,0)),((60,0),(60,100)),((150,0),(150,100))]
+        s=build_session("Example",lines,{4:90,5:-90},1.5,2.,.4)
+        p=profile();layouts=list(candidates(p,100));proofs=[]
+        baseline=screen(s,s.controller.operation_steps,0,p,layouts[0],"S235JR",seconds=30.,rejection_proofs=proofs)
+        self.assertEqual(baseline.status,"COLLISION")
+        self.assertTrue(proofs)
+        tested=next(x for x in layouts[1:] if proofs[0].applies(x))
+        actual=screen(s,s.controller.operation_steps,0,p,tested,"S235JR",seconds=30.)
+        self.assertEqual(actual.status,proofs[0].report.status)
+        self.assertEqual(actual.findings[-1].component,proofs[0].report.findings[-1].component)
+        self.assertAlmostEqual(actual.findings[-1].volume_mm3,proofs[0].report.findings[-1].volume_mm3,places=5)
+
+    def test_native_static_pair_cache_same_oracle(self):
+        try:import FreeCAD,Part
+        except ImportError:self.skipTest("Native OCC unavailable")
+        from test_folding_brake import session
+        from freecad.bendseq.folding_brake.profile import FoldingProfile
+        from freecad.bendseq.folding_brake.segments import candidates
+        from freecad.bendseq.folding_brake.validation import screen
+        from dataclasses import replace
+        p=FoldingProfile();s=session(30.,native=True);layout=next(candidates(p,100))
+        for candidate in (p,replace(p,pivot_z_mm=0.)):
+            uncached=screen(s,s.controller.operation_steps,0,candidate,layout,"Mild steel",
+                            seconds=120.,step_deg=10.,reuse_static=False)
+            cached=screen(s,s.controller.operation_steps,0,candidate,layout,"Mild steel",
+                          seconds=120.,step_deg=10.,reuse_static=True)
+            self.assertNotEqual(cached.status,"TIME_LIMIT")
+            self.assertEqual(cached,uncached)

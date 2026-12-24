@@ -294,6 +294,9 @@ class LoadPartCommand:
             window.hide()
         else:
             mdi.addSubWindow(window)
+            # On Qt6/Windows a newly added tab can become active on the
+            # following event turn even before Simulation is requested.
+            if selected:window.hide()
         window.resize(1000, 720)
         if not self._load_selected(widget, doc, selected, main, QtWidgets):
             window.close()

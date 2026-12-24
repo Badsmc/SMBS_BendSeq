@@ -18,6 +18,17 @@ def is_dark_theme() -> bool:
     app = QtWidgets.QApplication.instance()
     if app is None:
         return False
+    # An explicit application palette change must take precedence over a
+    # stale main-window palette (e.g. a broad host stylesheet). When the
+    # application still uses its stock palette the main window may supply
+    # FreeCAD's own local theme.
+    try:
+        application_palette=app.palette()
+        if application_palette.window().color()!=app.style().standardPalette().window().color():
+            color=application_palette.window().color()
+            return (299*color.red()+587*color.green()+114*color.blue())/1000 < 128
+    except (AttributeError,RuntimeError,TypeError):
+        pass
     # FreeCAD may apply its stylesheet directly to the main window.
     try:
         import FreeCADGui

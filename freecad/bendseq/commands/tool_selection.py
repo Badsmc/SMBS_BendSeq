@@ -68,7 +68,7 @@ def tool_selection_mixin(QtWidgets, _warn):
 
         def _sync_tooling_to_active_bend(self):
             """Re-align static tooling to the active bend line if already aligned."""
-            if self.session is None:
+            if self.session is None or vars(self).get("_folding_mode") is not None:
                 return
             bend_len = self._active_bend_length_mm()
             if hasattr(self.tooling_setup, "set_match_active_bend_length"):
