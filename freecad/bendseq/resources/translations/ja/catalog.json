@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "クランプが重なっているか、利用可能な機械フレームの範囲外です。",
   "machine_profile_finger_spacing": "フィンガー間隔（mm）",
   "machine_profile_bend_duration": "曲げ時間（秒、空欄は自動）",
-  "machine_profile_clear_auto": "このプロファイルはクランプを変更します。自動工具割り当ては消去され、固定割り当ては検証して保持されます。続行しますか？"
+  "machine_profile_clear_auto": "このプロファイルはクランプを変更します。自動工具割り当ては消去され、固定割り当ては検証して保持されます。続行しますか？",
+  "automatic_selection": "自動",
+  "preview_refresh_required": "3D プレビューを更新してください",
+  "sampled_clear_short": "確認した位置で干渉なし",
+  "bcode_invalid_field": "B-Code の項目が無効または未指定です: {field}",
+  "bcode_invalid_operation_field": "{operation} · 無効な B-Code 項目: {field}",
+  "bcode_invalid_line": "{line} 行目 · 無効または予期しない項目 {field}",
+  "bcode_timeline_mismatch": "B-Code の工程順序が適用済みの曲げ順序と一致しません。",
+  "bcode_program_limit": "B-Code は 4 MiB を超えています。",
+  "bcode_invalid_number": "無効な数値",
+  "bcode_busy_message": "B-Code を適用する前に現在の操作を完了してください。",
+  "invalid_operation_weights": "工程の重みが無効です",
+  "diagnostic_section_clear_3d_unverified": "断面で干渉なし、3D 未確認",
+  "diagnostic_coarse_clear_unverified": "粗い3Dスクリーニングで衝突は立証されていません。未確認",
+  "missing_native_machine_frame_for_collision": "干渉チェックに必要な機械フレームの CAD モデルがありません"
 }

@@ -5,7 +5,7 @@ import math
 import time
 import traceback
 from dataclasses import replace
-from freecad.bendseq.ui.localization import tr
+from freecad.bendseq.ui.localization import evidence_label, tr, tr_message
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
     debug_event as _desktop_debug_event, is_debug_log_enabled,
 )
@@ -192,7 +192,7 @@ def coin_preview_mixin(_warn):
                     ram_z = float(self.press_cycle.ram_z_mm)
                     current_verdict = self._manual_3d_verdicts.get(bend_id)
                     message = (
-                        "OCC: {} (SAMPLED)".format(current_verdict) if current_verdict
+                        "OCC: " + evidence_label(current_verdict) + tr("sampled_check") if current_verdict
                         else tr("simulation_without_a_verified_occ_result")
                     )
 
@@ -346,7 +346,7 @@ def coin_preview_mixin(_warn):
                                          error=str(exc), traceback=traceback.format_exc(),
                                          qt_state=self._qt_debug_state())
                     return False
-                message = "Coin3D: " + str(exc)
+                message = "Coin3D: " + tr_message(exc)
                 if message != self._coin_last_error:
                     _desktop_debug_event(
                         "COIN3D_PREVIEW_ERROR", bend_id=bend_id, message=message,

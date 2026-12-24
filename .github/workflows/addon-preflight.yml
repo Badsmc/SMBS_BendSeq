@@ -44,7 +44,7 @@ jobs:
       - name: Run the pinned regression suites against the release
         env:
           SUITE: 85d17c317990c9f22a75c4a36a3626a08af05a76
-          RELEASE_SUITE: dabde66db70d1cc665fc1674e376654a0b0d3846
+          RELEASE_SUITE: 6bc42e90f56f59f4b49a3b31f774aeadcdbae05c
         run: |
           git fetch --no-tags --depth=1 origin "$SUITE"
           git restore --source="$SUITE" --worktree -- tests scripts

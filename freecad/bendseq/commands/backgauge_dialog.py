@@ -129,7 +129,7 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
     spacing.setRange(0.0, 20000.0)
     spacing.setDecimals(2)
     spacing.setSuffix(tr("mm_bd8bf092"))
-    spacing.setSpecialValueText("Auto")
+    spacing.setSpecialValueText(tr("automatic_selection"))
     spacing.setValue(model.fixed_spacing_mm if model else 0.0)
     dims.addRow(tr("backgauge") + " · X₁ ↔ X₂", spacing)
 
@@ -180,7 +180,7 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
         ):
             table.setItem(row, col, W.QTableWidgetItem(value))
         combo = W.QComboBox(table)
-        combo.addItem("Auto")
+        combo.addItem(tr("automatic_selection"))
         combo.addItem(tr("stop_edge"))
         options = [None, ()]
         if model and model.automatic and model.cad_geometry_enabled:
@@ -189,7 +189,7 @@ def show_backgauge_settings(workspace, *, modal_parent=None):
                     options.append(face)
                     combo.addItem("S {:g} · Z {:g} … {:g} mm".format(*face))
             except (ValueError, KeyError, TypeError, RuntimeError, AttributeError, OSError) as exc:
-                combo.setToolTip(str(exc))
+                combo.setToolTip(tr_message(exc))
         selected = getattr(model, "surfaces", {}).get(bid)
         if selected not in options:
             options.append(selected)

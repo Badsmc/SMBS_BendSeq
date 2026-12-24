@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "클램프가 겹치거나 사용 가능한 기계 프레임 범위를 벗어납니다.",
   "machine_profile_finger_spacing": "핑거 간격(mm)",
   "machine_profile_bend_duration": "굽힘 시간(초, 비워 두면 자동)",
-  "machine_profile_clear_auto": "이 프로필은 클램프를 변경합니다. 자동 공구 할당은 지워지고 고정 할당은 검증 후 유지됩니다. 계속하시겠습니까?"
+  "machine_profile_clear_auto": "이 프로필은 클램프를 변경합니다. 자동 공구 할당은 지워지고 고정 할당은 검증 후 유지됩니다. 계속하시겠습니까?",
+  "automatic_selection": "자동",
+  "preview_refresh_required": "3D 미리 보기를 새로 고치세요",
+  "sampled_clear_short": "확인한 위치에 충돌 없음",
+  "bcode_invalid_field": "B-Code 필드가 잘못되었거나 누락되었습니다: {field}",
+  "bcode_invalid_operation_field": "{operation} · 잘못된 B-Code 필드: {field}",
+  "bcode_invalid_line": "{line}행 · 잘못되었거나 예기치 않은 필드 {field}",
+  "bcode_timeline_mismatch": "B-Code 작업 순서가 적용된 굽힘 순서와 일치하지 않습니다.",
+  "bcode_program_limit": "B-Code가 4 MiB를 초과했습니다.",
+  "bcode_invalid_number": "잘못된 숫자",
+  "bcode_busy_message": "B-Code를 적용하기 전에 현재 작업을 완료하세요.",
+  "invalid_operation_weights": "작업 가중치가 잘못되었습니다",
+  "diagnostic_section_clear_3d_unverified": "단면 충돌 없음; 3D 미검증",
+  "diagnostic_coarse_clear_unverified": "간이 3D 검사에서 충돌이 입증되지 않음; 미검증",
+  "missing_native_machine_frame_for_collision": "충돌 검사에 필요한 기계 프레임 CAD 모델이 없습니다"
 }

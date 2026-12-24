@@ -41,6 +41,8 @@
 
 - Publish the clean 0.3.4 release: regression and benchmark sources remain in the pinned development revision, and the release CI restores them only after inspecting the installation archive. Keep optional examples, screenshots and developer guides outside main; retain the user documentation, licenses and three runtime machine assets. FAST remains experimental and disabled by default.
 
+- Complete the localization audit for all 13 languages: translate remaining operation/evidence states, automatic backgauge choices, program stage tooltips, B-Code validation and dialog errors. Add lazy supplemental catalogs for 804 additional diagnostic messages, preserving technical IDs, numeric values and placeholders; rebuild the Russian Qt catalog without changing program data or collision decisions.
+
 ## 0.2.3 — 2026-12-20
 
 - Activate a SheetMetal unfold separately from simulation. Edit pre-bends and finishing passes in the sequence.

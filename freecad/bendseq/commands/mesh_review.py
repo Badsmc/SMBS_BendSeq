@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..icon_theme import set_action_icon
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
-from ..ui.localization import interface_language, phase_label, tr, tr_message
+from ..ui.localization import component_label, interface_language, phase_label, tr, tr_message
 
 
 def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
@@ -414,7 +414,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 for item in entries:
                     finding = (
                         f"{tr(label)} — {item['operation']}, {tool_names.get(item['tool'], item['tool'])}, "
-                        f"{item['component']}, {phase_label(item['phase'])}"
+                        f"{component_label(item['component'])}, {phase_label(item['phase'])}"
                     )
                     if item.get("reason"):
                         finding += f" — {tr_message(item['reason'])}"

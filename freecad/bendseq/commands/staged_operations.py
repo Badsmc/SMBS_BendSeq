@@ -519,7 +519,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                 # selected: currentChanged will not fire in that case.
                 self._draw_flat_pattern(reset_camera=False)
                 if self._playback_alive() and self._qt_is_valid(self.status):
-                    self.status.setText(message + " | 3D preview requires refresh")
+                    self.status.setText(message + " | " + tr("preview_refresh_required"))
                 _desktop_debug_event(
                     "FAST_APPLY_LIGHTWEIGHT_REFRESH",
                     workspace_alive=self._playback_alive(),
@@ -556,7 +556,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
                 return
             self.draw()
             if self._playback_alive() and self._qt_is_valid(self.status):
-                self.status.setText(message + " | UNVERIFIED")
+                self.status.setText(message + " | " + tr("unverified_5f496335"))
 
         def _apply_reorder(self, action_fn):
             if self.session is None:

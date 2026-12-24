@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Klemmen überlappen sich oder ragen über den verfügbaren Maschinenrahmen hinaus.",
   "machine_profile_finger_spacing": "Fingerabstand (mm)",
   "machine_profile_bend_duration": "Biegedauer (s; leer = automatisch)",
-  "machine_profile_clear_auto": "Dieses Profil ändert die Klemmung. Automatische Werkzeugzuordnungen werden gelöscht; fixierte werden geprüft und beibehalten. Fortfahren?"
+  "machine_profile_clear_auto": "Dieses Profil ändert die Klemmung. Automatische Werkzeugzuordnungen werden gelöscht; fixierte werden geprüft und beibehalten. Fortfahren?",
+  "automatic_selection": "Auto",
+  "preview_refresh_required": "3D-Vorschau aktualisieren",
+  "sampled_clear_short": "Geprüfte Positionen kollisionsfrei",
+  "bcode_invalid_field": "Ungültiges oder fehlendes B-Code-Feld: {field}",
+  "bcode_invalid_operation_field": "{operation} · ungültiges B-Code-Feld: {field}",
+  "bcode_invalid_line": "Zeile {line} · ungültiges oder unerwartetes Feld {field}",
+  "bcode_timeline_mismatch": "Die B-Code-Ablauffolge stimmt nicht mit der angewendeten Biegefolge überein.",
+  "bcode_program_limit": "B-Code überschreitet 4 MiB.",
+  "bcode_invalid_number": "Ungültige Zahl",
+  "bcode_busy_message": "Beenden Sie den aktuellen Vorgang, bevor Sie B-Code anwenden.",
+  "invalid_operation_weights": "Ungültige Vorgangsgewichtungen",
+  "diagnostic_section_clear_3d_unverified": "Schnitt kollisionsfrei; 3D ungeprüft",
+  "diagnostic_coarse_clear_unverified": "Keine Kollision in grober 3D-Prüfung nachgewiesen; ungeprüft",
+  "missing_native_machine_frame_for_collision": "CAD-Modell des Maschinenrahmens für die Kollisionsprüfung fehlt"
 }

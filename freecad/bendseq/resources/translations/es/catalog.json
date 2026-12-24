@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Las mordazas se solapan o sobresalen del bastidor disponible.",
   "machine_profile_finger_spacing": "Separación entre dedos (mm)",
   "machine_profile_bend_duration": "Duración de plegado (s; vacío = automático)",
-  "machine_profile_clear_auto": "Este perfil cambia las mordazas. Se borrarán las asignaciones automáticas de utillaje; las fijadas se verifican y conservan. ¿Continuar?"
+  "machine_profile_clear_auto": "Este perfil cambia las mordazas. Se borrarán las asignaciones automáticas de utillaje; las fijadas se verifican y conservan. ¿Continuar?",
+  "automatic_selection": "Automático",
+  "preview_refresh_required": "Actualice la vista previa 3D",
+  "sampled_clear_short": "Posiciones comprobadas sin colisiones",
+  "bcode_invalid_field": "Campo B-Code incorrecto o ausente: {field}",
+  "bcode_invalid_operation_field": "{operation} · campo B-Code incorrecto: {field}",
+  "bcode_invalid_line": "Línea {line} · campo incorrecto o inesperado {field}",
+  "bcode_timeline_mismatch": "La secuencia B-Code no coincide con el orden de plegado aplicado.",
+  "bcode_program_limit": "B-Code supera 4 MiB.",
+  "bcode_invalid_number": "Número no válido",
+  "bcode_busy_message": "Termine la operación actual antes de aplicar B-Code.",
+  "invalid_operation_weights": "Pesos de operación no válidos",
+  "diagnostic_section_clear_3d_unverified": "Sección sin colisiones; 3D no verificado",
+  "diagnostic_coarse_clear_unverified": "Sin colisiones demostradas en el cribado 3D preliminar; no verificado",
+  "missing_native_machine_frame_for_collision": "Falta el modelo CAD del bastidor para comprobar colisiones"
 }

@@ -9,7 +9,7 @@ from ..bcode.runtime import machine_settings, resolve_settings
 from ..bcode.machine_profiles import check_gauge
 from ..core.geometry_backend.io.clamp_validator import ClampValidatorError
 from ..core.kinematics2d.backgauge_2d import BackgaugeModel2D
-from ..ui.localization import tr
+from ..ui.localization import bcode_error_text, tr
 
 _MAX_PROFILES = 100
 _MAX_BYTES = 2 * 1024 * 1024
@@ -256,7 +256,7 @@ def show(panel, W, catalogue=None):
     layout.addLayout(buttons)
 
     def warning(exc):
-        W.QMessageBox.warning(dlg, tr("invalid_configuration"), str(exc))
+        W.QMessageBox.warning(dlg, tr("invalid_configuration"), bcode_error_text(exc))
 
     def refresh(select=None):
         rows = catalogue.read()
@@ -438,7 +438,7 @@ def edit_profile(parent, W, data):
             cycle["execution_mode"] = mode.currentData()
             resolve(data)
         except (ValueError, TypeError) as exc:
-            W.QMessageBox.warning(dlg, tr("invalid_configuration"), str(exc))
+            W.QMessageBox.warning(dlg, tr("invalid_configuration"), bcode_error_text(exc))
             return
         result.append(data)
         dlg.accept()

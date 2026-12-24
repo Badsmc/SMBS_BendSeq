@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 import traceback
-from freecad.bendseq.ui.localization import phase_label, tr, tr_message
+from freecad.bendseq.ui.localization import evidence_label, phase_label, tr, tr_message
 from freecad.bendseq.icon_theme import set_action_icon
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
     debug_event as _desktop_debug_event,
@@ -619,7 +619,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                             bend=self.session.active_bend_id,
                             angle=self.session.current_angle_deg,
                             timer=self.timer.interval(),
-                            check=(" | OCC:" + str(
+                            check=(" | OCC: " + evidence_label(
                                 self._manual_3d_verdicts.get(
                                     self.session.active_bend_id,
                                     "UNVERIFIED",
@@ -628,7 +628,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                              if self._matching_manual_occ_report(
                                  tuple(self.session.bend_order)
                              ) is not None else
-                             " | UNVERIFIED"))
+                             " | " + tr("unverified_5f496335")))
                     )
             except Exception as exc:
                 _desktop_debug_event("PLAYBACK_STEP_ERROR", error=str(exc),

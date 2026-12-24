@@ -1,5 +1,5 @@
 """Per-operation evidence shared by the selection report and the operation tree."""
-from .localization import phase_label, tr
+from .localization import component_label, phase_label, tr, tr_message
 
 
 def failure_text(code, length, detail):
@@ -36,10 +36,10 @@ def verdict(hits=(), *, complete=False, notes=()):
         tool = tr(kind) if kind in ("punch", "die", "clamps") else kind
         if hit.get("formed_bend_depth_mm") is not None:
             tool += f" · {hit['formed_bend_angle_deg']:+g}° · ΔZ = {hit['formed_bend_depth_mm']:.4f} mm"
-        lines.append(" · ".join(str(x) for x in (label, tool, hit.get("component"), phase_label(hit.get("phase", ""))) if x))
+        lines.append(" · ".join(str(x) for x in (label, tool, component_label(hit.get("component")), phase_label(hit.get("phase", ""))) if x))
     if not hits and complete:
         lines.append(tr("no_collisions_found_at_the_checked_positions"))
-    lines.extend(notes)
+    lines.extend(tr_message(note) for note in notes)
     return state, "\n".join(dict.fromkeys(lines)) or tr("not_checked")
 
 

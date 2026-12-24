@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Прижимы перекрываются или выходят за пределы доступной станины.",
   "machine_profile_finger_spacing": "Расстояние между пальцами (мм)",
   "machine_profile_bend_duration": "Продолжительность гиба (с; пусто = автоматически)",
-  "machine_profile_clear_auto": "Этот профиль изменяет прижимы. Автоматический подбор оснастки будет сброшен; закреплённые назначения проверяются и сохраняются. Продолжить?"
+  "machine_profile_clear_auto": "Этот профиль изменяет прижимы. Автоматический подбор оснастки будет сброшен; закреплённые назначения проверяются и сохраняются. Продолжить?",
+  "automatic_selection": "Авто",
+  "preview_refresh_required": "Обновите 3D-просмотр",
+  "sampled_clear_short": "Проверенные положения без коллизий",
+  "bcode_invalid_field": "Неверное или отсутствующее поле B-Code: {field}",
+  "bcode_invalid_operation_field": "{operation} · неверное поле B-Code: {field}",
+  "bcode_invalid_line": "Строка {line} · неверное или неожиданное поле {field}",
+  "bcode_timeline_mismatch": "Последовательность операций B-Code не совпадает с применённым порядком гибов.",
+  "bcode_program_limit": "Размер B-Code превышает 4 МиБ.",
+  "bcode_invalid_number": "Недопустимое число",
+  "bcode_busy_message": "Завершите текущую операцию перед применением B-Code.",
+  "invalid_operation_weights": "Недопустимые веса операций",
+  "diagnostic_section_clear_3d_unverified": "Сечение без коллизий; 3D не проверено",
+  "diagnostic_coarse_clear_unverified": "При грубой проверке 3D коллизии не подтверждены; результат не проверен",
+  "missing_native_machine_frame_for_collision": "Отсутствует CAD-модель станины для проверки коллизий"
 }

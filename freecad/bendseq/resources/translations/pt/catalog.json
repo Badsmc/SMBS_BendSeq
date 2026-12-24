@@ -1290,5 +1290,19 @@
   "machine_profile_clamp_conflict": "Os grampos sobrepõem-se ou ultrapassam a estrutura disponível.",
   "machine_profile_finger_spacing": "Espaçamento dos dedos (mm)",
   "machine_profile_bend_duration": "Duração da dobra (s; vazio = automático)",
-  "machine_profile_clear_auto": "Este perfil altera os grampos. As atribuições automáticas de ferramentas serão limpas; as fixadas são verificadas e mantidas. Continuar?"
+  "machine_profile_clear_auto": "Este perfil altera os grampos. As atribuições automáticas de ferramentas serão limpas; as fixadas são verificadas e mantidas. Continuar?",
+  "automatic_selection": "Automático",
+  "preview_refresh_required": "Atualize a pré-visualização 3D",
+  "sampled_clear_short": "Posições verificadas sem colisões",
+  "bcode_invalid_field": "Campo B-Code inválido ou ausente: {field}",
+  "bcode_invalid_operation_field": "{operation} · campo B-Code inválido: {field}",
+  "bcode_invalid_line": "Linha {line} · campo inválido ou inesperado {field}",
+  "bcode_timeline_mismatch": "A sequência B-Code não corresponde à ordem de dobragem aplicada.",
+  "bcode_program_limit": "B-Code excede 4 MiB.",
+  "bcode_invalid_number": "Número inválido",
+  "bcode_busy_message": "Conclua a operação atual antes de aplicar B-Code.",
+  "invalid_operation_weights": "Pesos das operações inválidos",
+  "diagnostic_section_clear_3d_unverified": "Secção sem colisões; 3D não verificado",
+  "diagnostic_coarse_clear_unverified": "Nenhuma colisão comprovada na triagem 3D preliminar; não verificado",
+  "missing_native_machine_frame_for_collision": "Falta o modelo CAD da estrutura para verificar colisões"
 }
