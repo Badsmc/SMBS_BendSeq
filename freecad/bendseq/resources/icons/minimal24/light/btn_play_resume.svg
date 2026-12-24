@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
-<title>go</title>
-<g stroke-linejoin="round" stroke-linecap="round">
-<ellipse cx="32" cy="34" rx="25" ry="25" fill="#476584" stroke="#16324A" stroke-width="3"/>
-<ellipse cx="32" cy="29" rx="25" ry="25" fill="#16B477" stroke="#16324A" stroke-width="3"/>
-<path d="M25 15L46 29 25 43Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2"/>
-</g>
-</svg>

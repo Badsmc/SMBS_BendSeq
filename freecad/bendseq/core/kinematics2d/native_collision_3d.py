@@ -12,11 +12,8 @@ Architecture Contract:
    - Evaluates whether the physical tooling setup meets requirements:
      * TOOL_SETUP_QUALIFIED: Full coverage, no assembly gaps.
      * INSUFFICIENT_PUNCH_COVERAGE / INSUFFICIENT_DIE_COVERAGE / TOOL_ASSEMBLY_GAP.
-3. Operation Sampled-Poses Qualification:
-   - Aggregates all sampled kinematic cycle phases using strict logical AND:
-     * SAMPLED_POSES_QUALIFIED: Every tested phase is safe (CLEAR, NEAR_CONTACT, TOUCHING) AND tool setup is qualified.
-     * SAMPLED_POSES_REJECTED: One or more phases has PENETRATION or tool setup is disqualified.
-     * UNVERIFIED_TRAJECTORY: Discrete sampled poses verified, continuous swept trajectory remains unverified.
+Sampled trajectory assessment is performed by the active trajectory and Mesh paths;
+none of these checks certifies continuous motion.
 """
 from __future__ import annotations
 
@@ -24,7 +21,13 @@ import math
 import time
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    Tuple,
+)
 
 from .native_kernel_metrics import measured_common, measured_distance
 from .native_geometry_build_metrics import measure_native_geometry_region
@@ -130,12 +133,6 @@ class SetupQualificationStatus(str, Enum):
     MISSING_TOOLING_EVIDENCE = "MISSING_TOOLING_EVIDENCE"
 
 
-class OperationQualificationStatus(str, Enum):
-    SAMPLED_POSES_QUALIFIED = "SAMPLED_POSES_QUALIFIED"
-    SAMPLED_POSES_REJECTED = "SAMPLED_POSES_REJECTED"
-    MISSING_PHASE_EVIDENCE = "MISSING_PHASE_EVIDENCE"
-
-
 @dataclass(frozen=True)
 class PairClearanceResult:
     status: CollisionClass
@@ -170,30 +167,6 @@ class ToolCollisionReport:
     punch_end_zone_analysis: Optional[PunchEndZoneAnalysis] = None
     punch_cache_hit: bool = False
     die_cache_hit: bool = False
-
-
-@dataclass(frozen=True)
-class PhaseQualificationReport:
-    phase_name: str
-    bend_angle_deg: float
-    ram_z_mm: float
-    support_plane_zm: float
-    collision_report: ToolCollisionReport
-    is_phase_safe: bool
-
-
-@dataclass(frozen=True)
-class OperationQualificationReport:
-    is_qualified: bool
-    operation_status: OperationQualificationStatus
-    tool_setup_status: SetupQualificationStatus
-    trajectory_status: str  # Always "UNVERIFIED_TRAJECTORY" for discrete pose testing
-    total_phases_tested: int
-    safe_phases_count: int
-    rejected_phases: List[str]
-    phase_reports: List[PhaseQualificationReport]
-    diagnostics: List[str]
-    elapsed_ms: float
 
 
 def compute_aabb_gap(box_a: Any, box_b: Any) -> Optional[float]:
@@ -347,9 +320,9 @@ def _compute_exact_distance_with_pruning(
 
         # Choose the shape with more faces to prune, provided it has > 12 faces
         if len_a >= len_b and len_a > 12 and box_b is not None and Part is not None:
-            s_many, s_other, b_other, faces_many = shape_a, shape_b, box_b, faces_a
+            s_other, b_other, faces_many = shape_b, box_b, faces_a
         elif len_b > len_a and len_b > 12 and box_a is not None and Part is not None:
-            s_many, s_other, b_other, faces_many = shape_b, shape_a, box_a, faces_b
+            s_other, b_other, faces_many = shape_a, box_a, faces_b
         else:
             res = measured_distance(shape_a, shape_b, label="full_shape_distance")
             if not res or len(res) == 0:
@@ -905,8 +878,8 @@ def _classify_validated_punch_overlap_zones(
     end_zone_vol = 0.0
     central_vol = 0.0
     sides_set = set()
-    has_end_zone_comp = False
-    has_central_comp = False
+
+
     mixed_fragment_volume_mm3 = 0.0
     sum_comp_vol = 0.0
     boundary_eps = 1e-5
@@ -943,17 +916,17 @@ def _classify_validated_punch_overlap_zones(
             zone_label = "LEFT_END_ZONE"
             end_zone_vol += svol
             sides_set.add("LEFT")
-            has_end_zone_comp = True
+
         elif in_right and not in_left:
             zone_label = "RIGHT_END_ZONE"
             end_zone_vol += svol
             sides_set.add("RIGHT")
-            has_end_zone_comp = True
+
         elif in_central:
             zone_label = "CENTRAL_ZONE"
             central_vol += svol
             sides_set.add("CENTRAL")
-            has_central_comp = True
+
         else:
             zone_label = "MIXED"
             central_vol += svol
@@ -1296,74 +1269,3 @@ def qualify_tool_setup(
 
     diags.append("Tooling setup verified: full punch and die coverage without gaps.")
     return True, SetupQualificationStatus.TOOL_SETUP_QUALIFIED, diags
-
-
-def qualify_operation_sampled_poses(
-    phase_reports: Sequence[PhaseQualificationReport],
-    punch_coverage: Any,
-    die_coverage: Any,
-) -> OperationQualificationReport:
-    """Aggregate physical qualification for an entire sampled bend operation.
-
-    Strict logical AND contract:
-    - Every sampled phase must be safe (CLEAR, NEAR_CONTACT, TOUCHING).
-    - If ANY phase has PENETRATION or INVALID_GEOMETRY, operation is SAMPLED_POSES_REJECTED.
-    - If tooling coverage fails, operation is SAMPLED_POSES_REJECTED.
-    - If no phases are evaluated, operation is MISSING_PHASE_EVIDENCE.
-    - Preserves UNVERIFIED_TRAJECTORY distinction.
-    """
-    t0 = time.perf_counter()
-    tool_ok, tool_status, diags = qualify_tool_setup(punch_coverage, die_coverage)
-
-    if not phase_reports:
-        dt = (time.perf_counter() - t0) * 1000.0
-        diags.append("No cycle phases were provided for evaluation.")
-        return OperationQualificationReport(
-            is_qualified=False,
-            operation_status=OperationQualificationStatus.MISSING_PHASE_EVIDENCE,
-            tool_setup_status=tool_status,
-            trajectory_status="UNVERIFIED_TRAJECTORY",
-            total_phases_tested=0,
-            safe_phases_count=0,
-            rejected_phases=[],
-            phase_reports=[],
-            diagnostics=diags,
-            elapsed_ms=dt,
-        )
-
-    safe_count = 0
-    rejected_phases: List[str] = []
-
-    for pr in phase_reports:
-        if pr.is_phase_safe:
-            safe_count += 1
-        else:
-            rejected_phases.append(pr.phase_name)
-            diags.append(f"Phase {pr.phase_name} REJECTED: {pr.collision_report.status.value}")
-
-    all_phases_safe = (safe_count == len(phase_reports))
-    is_qualified = tool_ok and all_phases_safe
-
-    if is_qualified:
-        op_status = OperationQualificationStatus.SAMPLED_POSES_QUALIFIED
-        diags.append(f"All {safe_count}/{len(phase_reports)} sampled poses qualified.")
-    else:
-        op_status = OperationQualificationStatus.SAMPLED_POSES_REJECTED
-        if not tool_ok:
-            diags.append(f"Operation rejected due to tool setup: {tool_status.value}")
-        if rejected_phases:
-            diags.append(f"Operation rejected due to collision in phases: {', '.join(rejected_phases)}")
-
-    dt = (time.perf_counter() - t0) * 1000.0
-    return OperationQualificationReport(
-        is_qualified=is_qualified,
-        operation_status=op_status,
-        tool_setup_status=tool_status,
-        trajectory_status="UNVERIFIED_TRAJECTORY",
-        total_phases_tested=len(phase_reports),
-        safe_phases_count=safe_count,
-        rejected_phases=rejected_phases,
-        phase_reports=list(phase_reports),
-        diagnostics=diags,
-        elapsed_ms=dt,
-    )

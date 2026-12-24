@@ -25,11 +25,11 @@ from enum import Enum
 import math
 from typing import Any, Callable, Dict, Optional
 
-from .fold_sequence import ANGLE_EPS, BendSequenceController, PlaybackStatus, SequenceError
+from .fold_sequence import ANGLE_EPS, BendSequenceController, PlaybackStatus
 from .staged_orientation import reverse_axis_for_operation
-from .workpiece_placement_3d import PlacementTransform3D, WorkpiecePlacement3D
+from .workpiece_placement_3d import PlacementTransform3D
 from .machine_pose_contract import compute_machine_pose, bend_support_plane_zm
-from .workpiece_transfer_3d import Transfer3D, build_bend_transfer
+from .workpiece_transfer_3d import Transfer3D
 from .coupled_kinematics_2d import CoupledAirBendingKinematics
 from .ram_cycle_geometry import ram_cycle_positions
 from .tooling_25d import (

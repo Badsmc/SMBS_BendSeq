@@ -31,7 +31,6 @@ from freecad.bendseq.core.geometry_backend.io.tooling_catalog import (
 )
 from freecad.bendseq.core.geometry_backend.io.clamp_validator import (
     ClampConfig,
-    ClampValidatorError,
     load_clamp_config,
     save_clamp_config,
 )
@@ -103,7 +102,7 @@ class ToolingLibrary:
             raise ToolingLibraryError(
                 f"Tool '{tool_id}' has no sidecar at {sidecar_path}. "
                 f"Create one manually with datums (mounting_plane, working_axis, ...) before adding. "
-                f"See docs/ROADMAP.md Phase B."
+                f"See docs/PARAMETRIC_TOOL_GENERATOR.md and the tooling library guide."
             )
 
         # Q1=D resolution

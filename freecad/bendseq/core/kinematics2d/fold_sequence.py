@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
 from typing import Sequence
-from .panel_kinematics import FoldState, KinematicsError
+from .panel_kinematics import FoldState
 
 ANGLE_EPS = 1e-6
 

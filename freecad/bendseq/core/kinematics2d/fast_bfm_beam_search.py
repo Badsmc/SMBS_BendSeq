@@ -558,7 +558,7 @@ def search_fast_candidates(
         return 0.0
 
     def axis_accept(node):
-        nonlocal axis_screen_checks,axis_screen_rejected,axis_screen_unknown
+        nonlocal axis_screen_checks,axis_screen_unknown
         nonlocal axis_screen_penalized
         nonlocal axis_screen_samples,exhausted
         if not axis_screen_available:

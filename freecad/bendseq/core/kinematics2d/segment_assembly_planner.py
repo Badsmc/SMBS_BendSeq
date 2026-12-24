@@ -239,7 +239,7 @@ def _segment_combinations(rows, required, allowance, max_states=120000, *, short
             if limited:
                 break
     search(0, 0., [], 0)
-    del search  # Release the recursive closure and its inventory immediately.
+    search = None  # Break the recursive closure and release its inventory immediately.
     solutions.sort(key=lambda item: (item[0] - required,
                                     sum(n for _, n in item[1]), item[1]))
     return solutions, limited

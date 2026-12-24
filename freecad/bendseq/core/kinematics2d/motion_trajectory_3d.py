@@ -71,7 +71,6 @@ from freecad.bendseq.core.kinematics2d.native_geometry_build_metrics import (
 from freecad.bendseq.core.kinematics2d.native_collision_3d import (
     CollisionClass,
     EndZoneCollisionPolicy,
-    PairClearanceResult,
     PunchCollisionZoneClassification,
     PunchEndZoneAnalysis,
     ToolCollisionReport,
@@ -89,9 +88,7 @@ from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import (
     PlacementTransform3D,
     WorkpiecePlacement3D,
     Matrix3x3,
-    Point3D,
 )
-from freecad.bendseq.core.kinematics2d.workpiece_transfer_3d import Transfer3D, build_transfer_3d
 
 
 class TrajectoryEvidenceStatus(str, Enum):
@@ -2014,127 +2011,6 @@ class AdaptiveTrajectoryValidator3D:
             # Never swallow restoration errors or return a qualified result
             # with corrupted shared kinematic state.
             restore_fold_state_snapshot(self.fold_state, saved_angles, saved_transforms)
-
-    def validate_transfer_phase(
-        self,
-        from_bend_id: str,
-        to_bend_id: str,
-        completed_angles: Dict[str, float],
-        transfer_3d: Optional[Transfer3D] = None,
-    ) -> TrajectoryPhaseResult:
-        """Validate multi-bend transfer / repositioning operation."""
-        t_start = time.perf_counter()
-        if transfer_3d is None:
-            return TrajectoryPhaseResult(
-                phase_name="TRANSFER",
-                active_bend_id=to_bend_id,
-                states=[],
-                evidence_status=TrajectoryEvidenceStatus.TRANSFER_PATH_UNDEFINED,
-                continuous_certification_status=TrajectoryEvidenceStatus.NOT_CONTINUOUSLY_CERTIFIED,
-                is_safe=False,
-                subdivisions_count=0,
-                peak_recursion_depth=0,
-                unresolved_intervals=[],
-                discontinuities=["No validated transfer path defined between bends."],
-                solid_reconstructions_count=0,
-                collision_queries_count=0,
-                min_punch_clearance_mm=0.0,
-                min_die_clearance_mm=0.0,
-                max_punch_overlap_volume_mm3=0.0,
-                max_die_overlap_volume_mm3=0.0,
-                elapsed_ms=(time.perf_counter() - t_start) * 1000.0,
-                diagnostics=["TRANSFER_PATH_UNDEFINED: start and end exist but path trajectory undefined"],
-            )
-
-        # If a valid Transfer3D path exists, sample along transfer parameter u in [0, 1]
-        import FreeCAD as App
-
-        diags: List[str] = []
-        states: List[MotionState3D] = []
-
-        # Isolate completed state
-        for b_id, ang in completed_angles.items():
-            self.fold_state.set_angle(b_id, ang)
-
-        solid = build_multi_bend_sheet_solid(
-            self.fold_state,
-            self.panel_build,
-            segments=self.config.arc_segments,
-        )
-
-        steps = 5  # coarse transfer samples
-        punch_step = set_punch_ram_z(self.punch_base, 50.0)  # retracted punch clearance during transfer
-
-        for i in range(steps + 1):
-            u = i / float(steps)
-            elapsed = u * transfer_3d.duration_s
-            tf = transfer_3d.pose_at(elapsed)
-
-            mat_wp = App.Matrix(
-                tf.rotation[0][0], tf.rotation[0][1], tf.rotation[0][2], tf.translation[0],
-                tf.rotation[1][0], tf.rotation[1][1], tf.rotation[1][2], tf.translation[1],
-                tf.rotation[2][0], tf.rotation[2][1], tf.rotation[2][2], tf.translation[2],
-                0.0, 0.0, 0.0, 1.0,
-            )
-            wp_machine = solid.shape.copy()
-            wp_machine.transformShape(mat_wp)
-
-            col_res = validate_workpiece_tooling_pose(
-                wp_machine,
-                punch_step.machine_shape,
-                self.die.machine_shape,
-                near_tolerance_mm=self.config.near_tolerance_mm,
-                volume_tolerance_mm3=self.config.volume_tolerance_mm3,
-                contact_distance_tolerance_mm=self.config.contact_distance_tolerance_mm,
-            )
-
-            st = MotionState3D(
-                phase="TRANSFER",
-                active_bend_id=to_bend_id,
-                signed_angle_deg=0.0,
-                path_u=u,
-                ram_z_mm=50.0,
-                support_plane_zm=0.0,
-                workpiece_placement=tf,
-                completed_angles=dict(completed_angles),
-                collision_report=col_res,
-                is_safe=col_res.is_safe,
-            )
-            states.append(st)
-
-        is_safe = all(s.is_safe for s in states)
-        ev_status = (
-            TrajectoryEvidenceStatus.DISCRETE_SAMPLES_SAFE
-            if is_safe
-            else TrajectoryEvidenceStatus.DISCRETE_SAMPLES_REJECTED
-        )
-
-        min_p_clear = min(s.collision_report.punch_result.distance_mm for s in states)
-        min_d_clear = min(s.collision_report.die_result.distance_mm for s in states)
-        max_p_over = max(s.collision_report.punch_result.overlap_volume_mm3 for s in states)
-        max_d_over = max(s.collision_report.die_result.overlap_volume_mm3 for s in states)
-
-        return TrajectoryPhaseResult(
-            phase_name="TRANSFER",
-            active_bend_id=to_bend_id,
-            states=states,
-            evidence_status=ev_status,
-            continuous_certification_status=TrajectoryEvidenceStatus.NOT_CONTINUOUSLY_CERTIFIED,
-            is_safe=is_safe,
-            subdivisions_count=0,
-            peak_recursion_depth=0,
-            unresolved_intervals=[],
-            discontinuities=[],
-            solid_reconstructions_count=1,
-            collision_queries_count=len(states),
-            min_punch_clearance_mm=min_p_clear,
-            min_die_clearance_mm=min_d_clear,
-            max_punch_overlap_volume_mm3=max_p_over,
-            max_die_overlap_volume_mm3=max_d_over,
-            elapsed_ms=(time.perf_counter() - t_start) * 1000.0,
-            diagnostics=diags,
-        )
-
 
 def dataclass_replace_discontinuity(state: MotionState3D, reason: str) -> MotionState3D:
     return MotionState3D(

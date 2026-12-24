@@ -396,23 +396,6 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             else:
                 self.play_all()
 
-        def toggle_pause_resume(self):
-            if self.session is None:
-                return
-            if self.session.playback_status == PlaybackStatus.PLAYING:
-                self.pause()
-            elif self.session.playback_status == PlaybackStatus.PAUSED:
-                self.resume()
-
-        def toggle_play(self):
-            """Toggle Play All / Pause for backward compatibility."""
-            if self.session is None:
-                return
-            if self.session.playback_status == PlaybackStatus.PLAYING:
-                self.pause()
-            else:
-                self.play_all()
-
         def next_step(self):
             if self.session is None:
                 return

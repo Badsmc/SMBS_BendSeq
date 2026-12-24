@@ -20,11 +20,6 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             embed_task_dialog(self, dialog, tr("tooling_priorities"), "tooling_priorities",
                               add_close_button=False)
 
-        def _open_search_menu(self):
-            # Legacy caller: Auto Tooling now starts immediately, without a
-            # second menu duplicating the separate Mesh command.
-            self._run_auto_tooling()
-
         def _run_auto_tooling(self):
             from ..ui.program_window import review_draft
             if review_draft(self):

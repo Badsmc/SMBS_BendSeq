@@ -22,7 +22,7 @@ import math
 from dataclasses import dataclass
 from typing import List, Sequence, Tuple
 
-from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState, RigidTransform
+from freecad.bendseq.core.kinematics2d.panel_kinematics import FoldState
 
 
 Point3D = Tuple[float, float, float]

@@ -20,7 +20,6 @@ from collections.abc import Mapping
 
 from .contact_oracle_2d import ContactStatus, classify_polygon_contact
 from .machine_section_3d import slice_polygon_3d_at_x
-from .workpiece_placement_3d import WorkpiecePlacement3D
 from .machine_pose_contract import compute_machine_pose, bend_support_plane_zm
 from .coupled_kinematics_2d import effective_die_opening_from_profile
 from .fast_orientation_25d import four_loading_poses, roll_about_machine_bend_axis, upper_punch_face_score

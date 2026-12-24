@@ -31,7 +31,9 @@
 
 - Keep the collision viewer action visible in Simulation even before a check; enable it only for current published collision evidence, including rejected Auto Tooling trials.
 
-- Reorganize the English and Russian README around the current 0.3.4 workflow, with native FreeCAD 26.3 screenshots, actual operator PDF pages, tested scope and current limitations. Documentation media remains outside the installation archive.
+- Reorganize the English and Russian README around the current 0.3.4 workflow, with native FreeCAD 26.3 screenshots, actual operator PDF pages, tested scope and current limitations. Documentation images are linked from the immutable screenshot revision and stay outside both the runtime checkout and the installation archive.
+
+- Remove the retired planar DFS, unused single-pose/transfer qualification paths, disconnected workspace import/playback helpers, the old PythonOCC FCStd reader and unreferenced action icons. Retain the current FAST beam search, native role resolution, planar replay, collision engine, FCStd migrations and B-Code. No change to active geometric tolerances or tooling acceptance.
 
 ## 0.2.3 — 2026-12-20
 

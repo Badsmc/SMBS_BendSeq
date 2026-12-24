@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from math import isfinite, hypot
+from typing import Any
 
 from .panel_kinematics import FoldState
 from .native_geometry_build_metrics import (
@@ -215,30 +216,6 @@ def _apply_rigid_transform(shape, transform, App):
         if not transformed.isValid():
             raise NativeBendSolidError("invalid_transformed_panel")
     return transformed
-
-
-def build_single_bend_sheet_solid(state: FoldState, panel_build, bend_id: str, *,
-                                  segments=64) -> NativeSingleBendSheet:
-    """Attempt full-sheet solid from authoritative two-panel SheetMetal faces.
-
-    Exactly ONE bend and TWO rigid faces are required. Other geometries fail
-    closed; there is NO implicit dropping of neighboring bends or panel faces.
-    Rigid panel faces are those returned by the existing PanelBuilder, cut
-    at the finite-width BendZone boundaries, not a second 2D decomposition.
-
-    Geometric union must be one valid connected closed OCC solid. A non-fused
-    compound, a gap or a self-intersection fails rather than being accepted.
-    Physical tool contact and intermediate full-cycle motion are not tested.
-    """
-    if not isinstance(state, FoldState) or bend_id not in state.bends:
-        raise NativeBendSolidError("missing_state")
-    if len(state.ordered_bends) != 1 or len(state.graph.panels) != 2:
-        raise NativeBendSolidError("only_single_bend_two_panel_parts_supported")
-    multi = build_multi_bend_sheet_solid(state, panel_build, segments=segments)
-    return NativeSingleBendSheet(
-        bend_id, float(state.angles[bend_id]), multi.shape, multi.volume_mm3,
-        multi.panels_count + multi.bends_count,
-    )
 
 
 def _source_panel_prism(panel_id, face, thickness_mm, App, cache=None):

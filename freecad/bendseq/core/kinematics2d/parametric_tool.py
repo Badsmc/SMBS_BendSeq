@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from math import atan2, cos, degrees, isfinite, radians, sin, tan
-from pathlib import Path
 import re
 
 from freecad.bendseq.core.kinematics2d.tooling_25d import (

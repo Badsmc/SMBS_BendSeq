@@ -1,11 +1,12 @@
-"""Select, import and align press brake tools in the workspace."""
+"""Select and align press brake tools from the canonical library."""
 from __future__ import annotations
 
-from pathlib import Path
 
 from ..core.kinematics2d.tooling_25d import (
-    ToolKind, ToolProfile, ToolingError, ValidationStatus,
-    import_tool_from_dxf, import_tool_from_step,
+    ToolKind,
+    ToolProfile,
+    ToolingError,
+    ValidationStatus,
 )
 from ..ui.localization import tr, tr_message
 
@@ -155,115 +156,6 @@ def tool_selection_mixin(QtWidgets, _warn):
                 self.select_die(prof)
             except ToolingError as exc:
                 self.status.setText(tr_message(exc))
-
-        def align_tooling(self):
-            try:
-                sec = self.session.cross_section(segments=16) if self.session is not None else None
-                bend_id = self.session.active_bend_id if self.session is not None else None
-                self.tooling_setup.align_to_cross_section(
-                    sec,
-                    clearance_mm=self.cycle_config.initial_clearance_mm,
-                    bend_id=bend_id,
-                )
-            except ToolingError as exc:
-                self.status.setText(tr_message(exc))
-                return
-            if self.press_cycle is not None:
-                self.press_cycle.on_tooling_changed()
-            self._update_tooling_status_label()
-            self.status.setText(
-                tr("tooling_aligned_with_bend_line_punch_clearance_mm").format(
-                    self.tooling_setup.aligned_bend_id or "0.0",
-                    self.tooling_setup.punch_clearance_mm,
-                )
-            )
-            self.draw()
-            # Camera stays fixed; use the explicit Fit control to reframe.
-
-        def reset_tooling_position(self):
-            self.tooling_setup.reset_position()
-            self._update_tooling_status_label()
-            self.draw()
-            # Camera stays fixed; use the explicit Fit control to reframe.
-
-        def toggle_tooling_visibility(self):
-            self.tooling_setup.visible = not self.tooling_setup.visible
-            self._update_tooling_status_label()
-            self.draw()
-            # Camera stays fixed; use the explicit Fit control to reframe.
-
-        def import_tool_file(
-            self,
-            file_path: str | Path,
-            kind: ToolKind,
-            name: str | None = None,
-            save_to_library: bool = True,
-            select_after_import: bool = True,
-        ) -> ToolProfile:
-            path = Path(file_path)
-            ext = path.suffix.lower()
-            if ext == ".dxf":
-                prof = import_tool_from_dxf(path, kind=kind, name=name)
-            elif ext in (".step", ".stp"):
-                prof = import_tool_from_step(path, kind=kind, name=name)
-            elif ext == ".fcstd":
-                prof = self.tool_library._load_legacy_fcstd_tool(path, kind=kind)
-                if name:
-                    prof.name = name
-            else:
-                raise ToolingError(f"Unsupported tool file extension: {ext}")
-
-            if save_to_library:
-                self.tool_library.save_tool(prof, overwrite=True)
-            self._refresh_tooling_combos()
-            if select_after_import:
-                if kind == ToolKind.PUNCH:
-                    self.select_punch(prof)
-                else:
-                    self.select_die(prof)
-            return prof
-
-        def import_punch_dialog(self):
-            self._run_import_dialog(ToolKind.PUNCH)
-
-        def import_die_dialog(self):
-            self._run_import_dialog(ToolKind.DIE)
-
-        def _run_import_dialog(self, kind: ToolKind):
-            label = tr("punch_punch") if kind == ToolKind.PUNCH else tr("die_die")
-            file_path, _ = QtWidgets.QFileDialog.getOpenFileName(
-                self,
-                tr("import_profile_28fb1a0a", label=label),
-                str(self.tool_library.library_root),
-                "Tool Files (*.dxf *.DXF *.step *.STEP *.stp *.STP *.FCStd);;All Files (*)",
-            )
-            if not file_path:
-                return
-            default_name = Path(file_path).stem
-            name, ok = QtWidgets.QInputDialog.getText(
-                self,
-                tr("name_for", label=label),
-                tr("enter_a_name_for_the_library_tool"),
-                text=default_name,
-            )
-            if not ok:
-                return
-            try:
-                prof = self.import_tool_file(
-                    file_path,
-                    kind=kind,
-                    name=name.strip() or default_name,
-                    save_to_library=True,
-                    select_after_import=True,
-                )
-                self.status.setText(
-                    tr("tool_imported_and_saved",
-                       name=prof.name, kind=tr(prof.kind.value.lower()), status=_validation_label(prof.validation_status))
-                )
-            except Exception as exc:
-                msg = tr("tool_import_failed", error=exc)
-                _warn(msg)
-                self.status.setText(msg)
 
         def open_full_tooling_library(self):
             """Open the single canonical library with segment inventory."""

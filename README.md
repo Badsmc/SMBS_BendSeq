@@ -14,7 +14,7 @@ BendSeq is a FreeCAD workbench for planning press-brake operations before produc
 
 > **Preliminary engineering assessment only.** BendSeq is not a machine controller, certified safety system or guarantee of manufacturability. All dimensions, tool setups, motion and clearances require independent professional verification before machine use. [Full disclaimer](#disclaimer--limitation-of-liability).
 
-![Native FreeCAD 3D bending simulation](docs/media/0.3.4/04-simulation.png)
+![Native FreeCAD 3D bending simulation](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/04-simulation.png)
 
 ## Installation
 
@@ -54,7 +54,7 @@ The add-on does not install Python packages automatically. A universal productio
 5. **Preview:** step through 3D motion; inspect gauges, dimensions and stations. Recheck after changes.
 6. **Save and export:** save FCStd, export B-Code for offline plan transfer if needed, or generate PDF bend instructions.
 
-![Sequence editor with numbered bend lines](docs/media/0.3.4/01-sequence.png)
+![Sequence editor with numbered bend lines](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/01-sequence.png)
 
 ## Features
 
@@ -77,9 +77,9 @@ The add-on does not install Python packages automatically. A universal productio
 
 ### 3. Tool library and inventory
 
-![Native parametric tooling editor](docs/media/0.3.4/05-tool-library.png)
+![Native parametric tooling editor](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/05-tool-library.png)
 
-- Import compatible FCStd/DXF punch and die profiles or create independent CAD profiles with the parametric generator.
+- Import compatible native FCStd punch and die models, or create independent CAD profiles and export ASCII DXF using the parametric generator.
 - Maintain segment lengths, quantities, handed cutouts, dimensions and punch orientation via stock sidecars; native collision checks require validated profiles.
 - Assign common tools or different punch/die pairs per bend. Stock edits invalidate evidence that no longer matches.
 - Configure local machine frame, clamps and backgauge models. Named machine profiles preserve clamp, gauge and cycle settings in project-owned snapshots.
@@ -88,7 +88,7 @@ The add-on does not install Python packages automatically. A universal productio
 
 ### 4. Stations, clamp support and backgauge
 
-![Station editor with sections, supports and machine-X origin](docs/media/0.3.4/02-stations.png)
+![Station editor with sections, supports and machine-X origin](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/02-stations.png)
 
 In **Bending program → Stations**, position tool sections along machine X, create working stations and assign them to one or more passes. The station editor shows stock, clamp coverage, segment joints and active bend length, with configurable machine limits. The workpiece, die and backgauge can move with the selected station. An allowed shortfall remains conditional; missing or changed referenced stock does not silently substitute another tool.
 
@@ -104,15 +104,15 @@ Backgauge settings account for formed geometry and earlier bends. Select automat
 | **Collision check** | Checks only the currently applied tooling and station, including neighboring mounted sections and configured clamp obstacles where available. Never replaces selected tooling. |
 | **Collision display** | Visible in Simulation; enabled for current recorded findings. Cycles through collision poses or rejected trial examples, grouped or individually. |
 
-![Native collision check interface](docs/media/0.3.4/07-collision-check.png)
+![Native collision check interface](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/07-collision-check.png)
 
-![Six-bend check result, sampled positions only](docs/media/0.3.4/10-check-result.png)
+![Six-bend check result, sampled positions only](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/10-check-result.png)
 
 Conservative numeric screening and native OCC overlap confirmation distinguish confirmed and conditional findings, unresolved operations, missing models, incomplete sampling and time limits. Evidence is tied to geometry, order, tools/stock, clamps, gauge, cycle and tolerances; editing inputs invalidates old results. Continuous trajectories, actual machine safety and complete backgauge/frame clearance are not certified.
 
 ### 6. B-Code, FCStd and recovery
 
-![B-Code editor in the native program window](docs/media/0.3.4/03-bcode.png)
+![B-Code editor in the native program window](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/03-bcode.png)
 
 - **B-Code** is an open offline BendSeq plan format (UTF-8 text or JSON), not CNC G-code or a machine-controller postprocessor. The editor supports refresh, import/export, validation, apply and save.
 - Save operations, orientations, stages, machine settings, gauge references, stations and validated tool references. Geometry and tool fingerprints protect against applying mismatched data.
@@ -123,7 +123,7 @@ Conservative numeric screening and native OCC overlap confirmation distinguish c
 
 ### 7. Operator PDF and drawings
 
-![PDF overview generated in FreeCAD](docs/media/0.3.4/08-pdf-overview.png)
+![PDF overview generated in FreeCAD](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/08-pdf-overview.png)
 
 Generate a compact workshop bending card: horizontal flat pattern, numbered lines, one continuous operation table, signed angles, actual punch/die profiles and color-coded segment lengths. A tool change does not start another table; on overflow only column headings repeat.
 
@@ -133,7 +133,7 @@ Generate a compact workshop bending card: horizontal flat pattern, numbered line
 | **S** | Calculated setup distance from the bend line to the backgauge for the incoming formed shape; `*` = contact unconfirmed |
 | **L** | Calculated outside finished dimension after the operation, taking formed geometry, thickness and angles into account; `—` = uncertain or unavailable reference |
 
-![Four compact operator cards on A4, actual FreeCAD PDF rendering](docs/media/0.3.4/09-pdf-cards.png)
+![Four compact operator cards on A4, actual FreeCAD PDF rendering](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/09-pdf-cards.png)
 
 Each bend has its own rounded card with direction/angle, F/S/L, rotation, before/after views, dimensions and one full-width axial layout of the installed clamps, punch, bend and die. Portrait A4 defaults to four normal cards per page; complex contents and larger fonts may reduce density. Warnings are preserved and grouped in the notes; recorded collision evidence can be added separately. The right view can be a 2D cross-section. Related bend data can also be exported to TechDraw where available.
 
@@ -141,7 +141,7 @@ Each bend has its own rounded card with direction/angle, F/S/L, rotation, before
 
 ### 8. Preferences and localization
 
-![PDF appearance preferences](docs/media/0.3.4/06-pdf-settings.png)
+![PDF appearance preferences](https://raw.githubusercontent.com/Badsmc/SMBS_BendSeq/36436dcef3549f4fb36e7b5013d86f4e5dc1ac1d/docs/media/0.3.4/06-pdf-settings.png)
 
 **Edit → Preferences → BendSeq:**
 - **General:** disclaimer popup, local recovery and autosave interval.

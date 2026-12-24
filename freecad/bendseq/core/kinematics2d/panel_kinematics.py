@@ -243,9 +243,6 @@ class FoldState:
         neutral_curve = transform_zone_curve(prof["neutral"])
         outer_curve = transform_zone_curve(prof["outer"])
 
-        top_zone = inner_curve if zone.fold_angle_deg > 0 else outer_curve
-        bottom_zone = outer_curve if zone.fold_angle_deg > 0 else inner_curve
-
         other_polygons = []
         other_zone_polygons = []
         other_inner_curves = []

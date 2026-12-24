@@ -25,8 +25,11 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .contact_oracle_2d import (
-    ContactFinding, ContactReport, ContactStatus, ContactGeometryError,
-    check_sheet_tooling_preview, classify_polygon_contact,
+    ContactFinding,
+    ContactStatus,
+    ContactGeometryError,
+    check_sheet_tooling_preview,
+    classify_polygon_contact,
 )
 from .coupled_kinematics_2d import CoupledAirBendingKinematics
 from .machine_section_3d import compute_machine_cutting_plane_section
@@ -35,7 +38,6 @@ from .multi_station_screening import screen_machine_stations_2d
 from .panel_kinematics import FoldState
 from .tooling_25d import ToolingSetup2D
 from .screening_execution_metrics import record_station_preview
-from .workpiece_placement_3d import WorkpiecePlacement3D
 from .machine_pose_contract import compute_machine_pose, bend_support_plane_zm
 
 
@@ -877,11 +879,3 @@ def screen_candidate_stage_b(
             tooling.punch_machine_transform = orig_punch_tf
         if orig_die_tf is not None and hasattr(tooling, "die_machine_transform"):
             tooling.die_machine_transform = orig_die_tf
-
-    return PreliminaryScreeningReport(
-        decision=ScreeningDecision.CONTINUE_TO_3D,
-        stage="STAGE_B_PASSED",
-        reason="2d_section_preview_clear_not_3d_certified",
-        sampled_phases=tuple(sampled_phases),
-        findings_count=total_findings,
-    )

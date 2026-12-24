@@ -33,7 +33,6 @@ Actions are bound explicitly in the command and task source. For example:
 | PDF | btn_bend_plan_pdf.svg |
 | Mesh | btn_mesh.svg |
 | Play / pause / resume | btn_play.svg / btn_pause.svg / btn_resume.svg |
-| Import punch / die from simulation | btn_simulation_punch_import.svg / btn_simulation_die_import.svg |
 | Import punch / die in library | btn_library_punch_import.svg / btn_library_die_import.svg |
 | Create punch / die | btn_create_punch.svg / btn_create_die.svg |
 | PDF export | btn_pdf_generate.svg |

@@ -140,7 +140,7 @@ def _probe_existing_stage_b(
             )
             backgauge_model.validate_z_travel(target, op.bend_id)
             gauge_polygon = backgauge_model.polygon_at(target)
-        except (ValueError, TypeError, AttributeError, KeyError) as exc:
+        except (ValueError, TypeError, AttributeError, KeyError):
             # A failed gauge approximation is not a 3D blocker. Continue
             # checking the actual punch/die geometry independently.
             gauge_polygon = None

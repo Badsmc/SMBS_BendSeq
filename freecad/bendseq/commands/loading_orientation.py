@@ -299,9 +299,6 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
             if (pc is not None
                     and self.execution_mode == CycleExecutionMode.FULL_CYCLE):
                 return pc.current_workpiece_placement_3d()
-            from freecad.bendseq.core.kinematics2d.workpiece_placement_3d import (
-                WorkpiecePlacement3D,
-            )
             fs = self.session.fold_state
             bid = self.session.active_bend_id
             zone = fs.bends[bid].bend_zone

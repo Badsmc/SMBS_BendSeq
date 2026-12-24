@@ -340,56 +340,6 @@ def machine_pose_for_cycle(
     )
 
 
-def remap_section_to_reference(section, from_zone, reference_zone):
-    """Convert an entire active cross-section to a persistent sheet axis.
-
-    The bend-axis directions must be parallel. A 2D cross-section of bends
-    about different axes is not an honest representation: reject it.
-    This is only a coordinate basis conversion; no sheet shape or angle moves.
-    """
-    if isinstance(from_zone, tuple):
-        src, src_side = from_zone
-    else:
-        src, src_side = from_zone, 1.0
-    if isinstance(reference_zone, tuple):
-        ref, ref_side = reference_zone
-    else:
-        ref, ref_side = reference_zone, 1.0
-
-    us = (src.left_xy[0] * src_side, src.left_xy[1] * src_side)
-    ur = (ref.left_xy[0] * ref_side, ref.left_xy[1] * ref_side)
-    n1, n2 = hypot(*us), hypot(*ur)
-    if min(n1, n2) < 1e-9:
-        raise WorkpiecePoseError("Invalid bend section axis")
-    us, ur = (us[0]/n1,us[1]/n1),(ur[0]/n2,ur[1]/n2)
-    sign = us[0]*ur[0]+us[1]*ur[1]
-    if abs(sign) < 0.999:
-        raise WorkpiecePoseError("NONPARALLEL_BEND_AXES: no shared 2.5D projection")
-    offset = ((src.origin_xy[0]-ref.origin_xy[0])*ur[0]
-              +(src.origin_xy[1]-ref.origin_xy[1])*ur[1])
-    def map_point(pt):
-        return (sign*float(pt[0])+offset, float(pt[1]))
-    result = dict(section)
-    for key in _SINGLE_POLYGONS:
-        if key in section:
-            result[key] = tuple(map_point(p) for p in section[key])
-    for key in _NAMED_POLYGONS:
-        if key in section:
-            result[key] = tuple(
-                (ident, tuple(map_point(p) for p in points))
-                for ident, points in section[key]
-            )
-    for key in _CURVE_GROUPS:
-        if key in section:
-            result[key] = tuple(
-                tuple(map_point(p) for p in points) for points in section[key]
-            )
-    for key in _LINE_GROUPS:
-        if key in section:
-            result[key] = tuple((map_point(a),map_point(b)) for a,b in section[key])
-    return result
-
-
 def _origin_translation(pose):
     """True affine origin offset, including workpiece face reversal."""
     a = radians(pose.rotation_deg)
@@ -453,23 +403,6 @@ def interpolate_rigid_placement(start, end, fraction, clearance_mm=0.0):
     )
 
 
-def animated_machine_pose_for_cycle(section, cycle, tooling, next_section=None):
-    """Active machine pose or continuous sheet transfer to next bend placement.
-
-    The next_section MUST already be expressed in the same fixed sheet frame.
-    """
-    pose = machine_pose_for_cycle(section, cycle, tooling)
-    phase = getattr(getattr(cycle, "phase", None), "value", getattr(cycle, "phase", None))
-    if phase != "TRANSFER":
-        return pose
-    if next_section is None:
-        raise WorkpiecePoseError("TRANSFER_TARGET_MISSING: next bend pose not supplied")
-    end_pose = machine_pose_for_cycle(next_section, cycle, tooling)
-    return interpolate_rigid_placement(
-        pose, end_pose, cycle.transfer_progress, cycle.transfer_lift_mm
-    )
-
-
 # All geometric keys from FoldState.cross_section_2d() are projected through
 # the SAME transform. Nongeometric metadata stays in its source contract.
 _SINGLE_POLYGONS = (
@@ -480,21 +413,3 @@ _SINGLE_POLYGONS = (
 _NAMED_POLYGONS = ("other_panel_polygons", "other_zone_polygons")
 _CURVE_GROUPS = ("other_inner_curves", "other_outer_curves", "other_neutral_curves")
 _LINE_GROUPS = ("other_tangent_lines",)
-
-
-def transform_sheet_section(section: Mapping[str, Any], pose: WorkpiecePose2D):
-    """Return a transformed copy; never mutate an original FoldState section."""
-    result = dict(section)
-    for key in _SINGLE_POLYGONS:
-        if key in section:
-            result[key] = pose.points(section[key])
-    for key in _NAMED_POLYGONS:
-        if key in section:
-            result[key] = tuple((ident, pose.points(points)) for ident, points in section[key])
-    for key in _CURVE_GROUPS:
-        if key in section:
-            result[key] = tuple(pose.points(points) for points in section[key])
-    for key in _LINE_GROUPS:
-        if key in section:
-            result[key] = tuple((pose.apply(a), pose.apply(b)) for a, b in section[key])
-    return result

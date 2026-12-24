@@ -501,7 +501,7 @@ def transition_penalty(
 
 def score_sequence(
     order: Sequence[str],
-    setups: Union[Dict[str, WorkpieceMachineSetup], Sequence[WorkpieceMachineSetup]],
+    setups: Dict[str, WorkpieceMachineSetup] | Sequence[WorkpieceMachineSetup],
     weights: OperationWeights = OperationWeights(),
 ) -> SequencePenalty:
     """Compute total sequence penalty across ordered bend steps."""

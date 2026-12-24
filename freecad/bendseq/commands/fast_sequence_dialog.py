@@ -15,7 +15,6 @@ def run_search(self, QtCore, QtWidgets, activate_task_dialog, embed_task_dialog)
     """Opt-in bounded shortlist; NEVER claim 3D clearance."""
     if not is_fast_search_enabled():
         return
-    import FreeCADGui as Gui
     if self.session is None:
         self.status.setText(tr("fast_load_a_sheetmetal_unfold_first"))
         return

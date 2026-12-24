@@ -39,19 +39,3 @@ def operation_setup(base, punch, die, bend_length, manual_length=None, clamps=No
                    active_bend_length_mm=length, length_override_mm=manual_length,
                    station_unsupported=bool(minimum), preview_clamp_minimum=minimum,
                    station_xm_mm=station, virtual_segments=parts, die_length_override_mm=die_length)
-
-
-def horn_option(panel, punch, length):
-    from ..core.kinematics2d.horn_punch import paired_candidate
-    from .mesh_preferences import shortfall_limits
-    try:
-        candidate = paired_candidate(punch, length, shortfall_limits()[0], panel._virtual_clamps())
-        if candidate and round(candidate[0], 2) == candidate[0]:
-            return candidate
-    except (ValueError, RuntimeError, TypeError, OSError, ImportError):
-        return None
-
-
-def horn_label(parts):
-    sizes = " + ".join(f"{n:g}" for n, _, _ in parts)
-    return f"{tr('horn_cut')} · {tr('left')} + {tr('right')} · {sizes} {tr('unit_mm')}"

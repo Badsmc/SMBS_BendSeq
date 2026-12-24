@@ -1382,84 +1382,6 @@ class ToolProfile:
             return reverse_ring(outer), tuple(reverse_ring(hole) for hole in holes)
         return outer, holes
 
-    def assign_punch_datums(
-        self,
-        working_tip: Point2D,
-        mounting_base: Tuple[Point2D, Point2D],
-        axis_direction: Point2D = (0.0, -1.0),
-        tip_radius_mm: Union[float, str] = NOT_SPECIFIED,
-    ) -> None:
-        """Manually assign or override PUNCH datums in source (mm) coordinates and re-validate."""
-        if self.kind != ToolKind.PUNCH:
-            raise ToolingError("Cannot assign punch datums to a DIE tool")
-        scaled = (
-            self.profile_geometry
-            if abs(self.unit_scale_to_mm - 1.0) <= 1e-12
-            else self.profile_geometry.scaled(self.unit_scale_to_mm)
-        )
-        sb = scaled.bbox()
-        norm = math.hypot(axis_direction[0], axis_direction[1])
-        if norm <= 1e-9:
-            raise ToolingError("Punch axis_direction cannot be zero")
-        unit_axis = (axis_direction[0] / norm, axis_direction[1] / norm)
-        # Rotate so that unit_axis aligns with (0, -1) in tool local coordinates
-        target_angle = math.degrees(math.atan2(-1.0, 0.0) - math.atan2(unit_axis[1], unit_axis[0]))
-        self.origin = (float(working_tip[0]), float(working_tip[1]))
-        self.orientation = target_angle
-        self.punch_datums = PunchDatums2D(
-            working_tip=(float(working_tip[0]), float(working_tip[1])),
-            axis_direction=unit_axis,
-            mounting_base=mounting_base,
-            side_bounds=(sb[0], sb[2]),
-            tip_radius_mm=tip_radius_mm,
-            included_angle_deg=self.punch_datums.included_angle_deg if self.punch_datums else NOT_SPECIFIED,
-            source="manual",
-        )
-        if isinstance(tip_radius_mm, (int, float)):
-            self.tip_radius_mm = float(tip_radius_mm)
-        self.invalidate_cache()
-        validate_tool_profile(self)
-
-    def assign_die_datums(
-        self,
-        left_shoulder: Point2D,
-        right_shoulder: Point2D,
-        v_groove_center: Point2D,
-        mounting_datum: Tuple[Point2D, Point2D],
-        top_datum_plane_y: Optional[float] = None,
-        v_opening_mm: Union[float, str] = NOT_SPECIFIED,
-        die_angle_deg: Union[float, str] = NOT_SPECIFIED,
-        shoulder_radius_mm: Union[float, str] = NOT_SPECIFIED,
-    ) -> None:
-        """Manually assign or override DIE datums in source (mm) coordinates and re-validate."""
-        if self.kind != ToolKind.DIE:
-            raise ToolingError("Cannot assign die datums to a PUNCH tool")
-        top_y = float(top_datum_plane_y) if top_datum_plane_y is not None else 0.5 * (left_shoulder[1] + right_shoulder[1])
-        self.origin = (float(v_groove_center[0]), float(v_groove_center[1]))
-        self.orientation = 0.0
-        if v_opening_mm == NOT_SPECIFIED:
-            v_opening_mm = round(abs(right_shoulder[0] - left_shoulder[0]), 6)
-        self.die_datums = DieDatums2D(
-            left_shoulder=left_shoulder,
-            right_shoulder=right_shoulder,
-            v_groove_center=v_groove_center,
-            top_datum_plane_y=top_y,
-            mounting_datum=mounting_datum,
-            axis_direction=(0.0, 1.0),
-            v_opening_mm=v_opening_mm,
-            die_angle_deg=die_angle_deg,
-            shoulder_radius_mm=shoulder_radius_mm,
-            source="manual",
-        )
-        if isinstance(v_opening_mm, (int, float)):
-            self.v_opening_mm = float(v_opening_mm)
-        if isinstance(die_angle_deg, (int, float)):
-            self.die_angle_deg = float(die_angle_deg)
-        if isinstance(shoulder_radius_mm, (int, float)):
-            self.shoulder_radius_mm = float(shoulder_radius_mm)
-        self.invalidate_cache()
-        validate_tool_profile(self)
-
     def to_dict(self) -> Dict[str, Any]:
         return {
             "schema_version": SCHEMA_VERSION,
@@ -2198,78 +2120,6 @@ def extract_cross_section_from_shape(
     return profile_geom, length_mm, has_variable_section, tuple(limitations)
 
 
-def import_tool_from_step(
-    file_path: Union[str, Path],
-    kind: Union[ToolKind, str],
-    name: Optional[str] = None,
-    tool_id: Optional[str] = None,
-    length_axis: Optional[Union[str, Tuple[float, float, float]]] = None,
-    section_offset_mm: Optional[float] = None,
-    solid_index: Optional[int] = None,
-    units: str = "mm",
-) -> ToolProfile:
-    """Import a 3D STEP/STP tool via FreeCAD/OpenCASCADE and extract its exact 2D cross-section."""
-    t_start = time.perf_counter()
-    path = Path(file_path).expanduser().resolve()
-    if not path.is_file():
-        raise ToolingError(f"STEP file not found: {path}")
-
-    uk = units.strip().lower()
-    if uk not in UNIT_SCALE_TO_MM:
-        raise ToolingError(f"Unsupported units for STEP import: {units!r}")
-    scale_to_mm = UNIT_SCALE_TO_MM[uk]
-
-    try:
-        import Part
-    except ImportError as exc:
-        raise ToolingError("FreeCAD Part module is required for STEP tool import") from exc
-
-    shape = Part.Shape()
-    try:
-        shape.read(str(path))
-    except Exception as exc:
-        raise ToolingError(f"Failed to read STEP file {path.name}: {exc}") from exc
-
-    if shape.isNull():
-        raise ToolingError(f"STEP file {path.name} produced a null Shape")
-
-    t_after_import = time.perf_counter()
-    profile_geom, length_raw, has_var, limits = extract_cross_section_from_shape(
-        shape,
-        length_axis=length_axis,
-        section_offset_mm=section_offset_mm,
-        solid_index=solid_index,
-    )
-    t_after_section = time.perf_counter()
-
-    tool_kind = ToolKind(kind.upper()) if isinstance(kind, str) else kind
-    stem = path.stem
-    safe_id = tool_id or re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("_") or "step_tool"
-    tool_name = name or stem
-
-    tool = ToolProfile(
-        tool_id=safe_id,
-        name=tool_name,
-        kind=tool_kind,
-        source_format="STEP",
-        source_file=str(path),
-        units=uk,
-        unit_scale_to_mm=scale_to_mm,
-        profile_geometry=profile_geom,
-        length_mm=round(length_raw * scale_to_mm, 6) if length_raw > 0.0 else NOT_SPECIFIED,
-        validation_status=ValidationStatus.IMPORTED,
-        has_variable_section_25d_limitation=has_var,
-        limitations_25d=limits,
-        metrics=ToolPerformanceMetrics(
-            import_time_ms=(t_after_import - t_start) * 1000.0,
-            section_time_ms=(t_after_section - t_after_import) * 1000.0,
-            memory_bytes=path.stat().st_size,
-        ),
-    )
-    validate_tool_profile(tool)
-    return tool
-
-
 def import_tool_from_freecad_object(
     fc_object: Any,
     kind: Union[ToolKind, str],
@@ -2339,16 +2189,6 @@ def import_tool_from_freecad_object(
 # Coordinate Systems & Static 2.5D Scene Positioning
 # ---------------------------------------------------------------------------
 
-def machine_to_view_point(sz: Point2D) -> Point2D:
-    """Convert Machine coordinates `(s_mm, z_mm)` to Qt Canvas View coordinates `(x_view, y_view)`."""
-    return (float(sz[0]), -float(sz[1]))
-
-
-def view_to_machine_point(xy_view: Point2D) -> Point2D:
-    """Convert Qt Canvas View coordinates `(x_view, y_view)` to Machine coordinates `(s_mm, z_mm)`."""
-    return (float(xy_view[0]), -float(xy_view[1]))
-
-
 @dataclass
 class ToolingSetup2D:
     """Manages selected PUNCH and DIE positioning in Machine coordinates `(s, z)`.
@@ -2408,26 +2248,6 @@ class ToolingSetup2D:
             self.punch_section_offsets_xm = ()
             self.die_section_offsets_xm = ()
         self.tool_assembly = assembly
-
-    def set_native_sections(self, punch_offsets_xm=(), die_offsets_xm=()) -> None:
-        """Select native FCStd sections; no catalog-length or virtual extrusion."""
-        def check(name, values):
-            offsets = tuple(float(v) for v in values)
-            if len(offsets) == 1:
-                raise ValueError(f"{name}: one offset is ambiguous; use no offsets or >=2")
-            if any(not math.isfinite(v) for v in offsets):
-                raise ValueError(f"{name}: non-finite section offset")
-            if len(set(round(v, 8) for v in offsets)) != len(offsets):
-                raise ValueError(f"{name}: duplicate machine-X section offset")
-            return offsets
-
-        if self.match_active_bend_length and (punch_offsets_xm or die_offsets_xm):
-            raise ValueError("physical multi-sections are incompatible with virtual tool length")
-        punch = check("punch", punch_offsets_xm)
-        die = check("die", die_offsets_xm)
-        self.tool_assembly = None
-        self.punch_section_offsets_xm = punch
-        self.die_section_offsets_xm = die
 
     def set_match_active_bend_length(
         self,
@@ -2670,22 +2490,6 @@ class ToolingSetup2D:
         holes_m = tuple(tuple(tr.apply(p) for p in h) for h in holes_local)
         return outer_m, holes_m
 
-    def punch_bounds_machine(self, arc_segments: int = 20) -> Optional[BBox2D]:
-        polys = self.punch_polygons_machine(arc_segments=arc_segments)
-        if polys is None or not polys[0]:
-            return None
-        xs = [p[0] for p in polys[0]]
-        zs = [p[1] for p in polys[0]]
-        return (min(xs), min(zs), max(xs), max(zs))
-
-    def die_bounds_machine(self, arc_segments: int = 20) -> Optional[BBox2D]:
-        polys = self.die_polygons_machine(arc_segments=arc_segments)
-        if polys is None or not polys[0]:
-            return None
-        xs = [p[0] for p in polys[0]]
-        zs = [p[1] for p in polys[0]]
-        return (min(xs), min(zs), max(xs), max(zs))
-
     def geometry_status_summary(self) -> str:
         statuses = []
         if self.punch is not None:
@@ -2749,114 +2553,9 @@ class SceneBounds2D:
     view_rect: BBox2D  # (x_left, y_top, width, height) in Qt QGraphicsScene coordinates
 
 
-def compute_scene_bounds_2d(
-    sheet_pts: Sequence[Point2D] = (),
-    punch_pts: Sequence[Point2D] = (),
-    die_pts: Sequence[Point2D] = (),
-    focus_sheet_when_tall_tooling: bool = True,
-) -> SceneBounds2D:
-    """Compute separated `sheet_bounds`, `punch_bounds`, `die_bounds`, `combined_bounds`,
-    and the target `view_rect` without mutating any Machine coordinates.
-
-    When both sheet and tall tooling (e.g. a 120–135 mm punch) are visible, if the combined
-    vertical span exceeds 2.5x the sheet span, the view window clamps the vertical extent
-    around the sheet and tool working zone (tip + V-groove) so the sheet remains clearly
-    legible while still showing both tools in place.
-    """
-    s_box = _pts_bbox(sheet_pts)
-    p_box = _pts_bbox(punch_pts)
-    d_box = _pts_bbox(die_pts)
-    c_box = _union_bboxes((s_box, p_box, d_box))
-
-    if c_box is None:
-        return SceneBounds2D(
-            sheet_bounds=None,
-            punch_bounds=None,
-            die_bounds=None,
-            combined_bounds=None,
-            view_rect=(-120.0, -60.0, 240.0, 120.0),
-        )
-
-    target_box = c_box
-    if focus_sheet_when_tall_tooling and s_box is not None and (p_box is not None or d_box is not None):
-        sheet_w = max(s_box[2] - s_box[0], 10.0)
-        sheet_h = max(s_box[3] - s_box[1], 4.0)
-        sheet_span = max(sheet_w, sheet_h, 25.0)
-        comb_h = c_box[3] - c_box[1]
-        if comb_h > 2.0 * sheet_span:
-            # Keep full horizontal extent of sheet + working zone of tools, and clamp vertical window
-            # so at least 25 mm (or 0.65 * sheet_span) of the punch above and die below the sheet are visible
-            tool_pad_z = max(25.0, 0.65 * sheet_span)
-            min_s = min(s_box[0], c_box[0])
-            max_s = max(s_box[2], c_box[2])
-            min_z = max(c_box[1], s_box[1] - tool_pad_z)
-            max_z = min(c_box[3], s_box[3] + tool_pad_z)
-            target_box = (min_s, min_z, max_s, max_z)
-
-    # Convert Machine (s_min, z_min, s_max, z_max) to View (x = s, y = -z)
-    min_x = target_box[0]
-    max_x = target_box[2]
-    min_y = -target_box[3]
-    max_y = -target_box[1]
-    span = max(max_x - min_x, max_y - min_y, 10.0)
-    pad = 0.15 * span
-    view_rect = (
-        min_x - pad,
-        min_y - pad,
-        (max_x - min_x) + 2.0 * pad,
-        (max_y - min_y) + 2.0 * pad,
-    )
-    return SceneBounds2D(
-        sheet_bounds=s_box,
-        punch_bounds=p_box,
-        die_bounds=d_box,
-        combined_bounds=c_box,
-        view_rect=view_rect,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Persistent User Tool Library (Versioned JSON + Exact Geometry, No Pickle)
 # ---------------------------------------------------------------------------
-
-def compare_profiles_within_tolerance(
-    a: ToolProfile,
-    b: ToolProfile,
-    tol_mm: float = DEFAULT_GEOMETRY_TOL_MM,
-) -> Tuple[bool, str]:
-    """Verify that two `ToolProfile` objects match in exact segment types, radii, endpoints, and datums."""
-    if a.kind != b.kind:
-        return False, f"Kind mismatch: {a.kind} vs {b.kind}"
-    sa = a.profile_geometry.all_segments
-    sb = b.profile_geometry.all_segments
-    if len(sa) != len(sb):
-        return False, f"Segment count mismatch: {len(sa)} vs {len(sb)}"
-
-    for idx, (s1, s2) in enumerate(zip(sa, sb)):
-        if type(s1) is not type(s2):
-            return False, f"Segment #{idx} type mismatch: {type(s1).__name__} vs {type(s2).__name__}"
-        if isinstance(s1, LineSegment2D) and isinstance(s2, LineSegment2D):
-            if _dist(s1.start, s2.start) > tol_mm or _dist(s1.end, s2.end) > tol_mm:
-                return False, f"Line #{idx} endpoint mismatch exceeding {tol_mm} mm"
-        elif isinstance(s1, ArcSegment2D) and isinstance(s2, ArcSegment2D):
-            if (
-                _dist(s1.start, s2.start) > tol_mm
-                or _dist(s1.end, s2.end) > tol_mm
-                or _dist(s1.center, s2.center) > tol_mm
-                or abs(s1.radius - s2.radius) > tol_mm
-                or s1.ccw != s2.ccw
-            ):
-                return False, f"Arc #{idx} parameter mismatch exceeding {tol_mm} mm"
-        elif isinstance(s1, Circle2D) and isinstance(s2, Circle2D):
-            if _dist(s1.center, s2.center) > tol_mm or abs(s1.radius - s2.radius) > tol_mm:
-                return False, f"Circle #{idx} parameter mismatch exceeding {tol_mm} mm"
-
-    for k in range(4):
-        if abs(a.bbox[k] - b.bbox[k]) > tol_mm:
-            return False, f"BBox mismatch at index {k}: {a.bbox} vs {b.bbox}"
-
-    return True, "Geometry matches within tolerance"
-
 
 class ToolLibrary25D:
     """Persistent user tool library for PressBrakeSim 2.5D.
@@ -3082,17 +2781,3 @@ class ToolLibrary25D:
                     except ToolingError:
                         continue
         return tuple(results)
-
-    def delete_tool(self, tool_id: str, kind: Union[ToolKind, str], confirmed: bool = False) -> None:
-        """Delete a user tool profile from the library (requires `confirmed=True`)."""
-        if not confirmed:
-            raise ToolingError("Tool deletion requires explicit confirmation (confirmed=True)")
-        tk = ToolKind(kind.upper()) if isinstance(kind, str) else kind
-        tid = self._validate_tool_id(tool_id)
-        p_path = self.profile_path(tid, tk)
-        if not p_path.is_file():
-            raise ToolingError(f"Tool profile '{tid}' ({tk.value}) not found at {p_path}")
-        p_path.unlink()
-        self._cache.pop((tk.value, tid), None)
-        self._cache_revisions.pop((tk.value, tid), None)
-

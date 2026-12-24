@@ -19,7 +19,6 @@ from typing import Any, Dict, Optional, Tuple
 
 from .fold_sequence import ANGLE_EPS
 from .panel_kinematics import FoldState
-from .workpiece_placement_3d import PlacementTransform3D, WorkpiecePlacement3D
 
 # Default reference tooling parameters (standard 32 mm V-die and 30 deg punch)
 DEFAULT_DIE_OPENING_V_MM = 32.0

@@ -194,30 +194,3 @@ def tool_station_midpoints(
             if lo <= hi:
                 candidates.update((lo, hi, (lo + hi) / 2.0, min(max(preferred_xm, lo), hi)))
     return tuple(sorted(candidates, key=lambda x: (abs(x - preferred_xm), x)))
-
-
-
-def solve_machine_setups(
-    fold_state,
-    bend_id: str,
-    panel_vertices_xy,
-    *,
-    midpoint_candidates=(0.0,),
-    reverse_axis: bool | None = None,
-    backgauge=None,
-) -> tuple[MachineSetup, ...]:
-    """Return punch-face-compatible setups at each supplied machine station.
-
-    Callers supplying tool coverage can obtain midpoint candidates from
-    tool_station_midpoints. Gauge observations accompany each candidate so
-    downstream screening can rank them or qualify the contact in 3D.
-    """
-    return tuple(
-        setup
-        for midpoint in midpoint_candidates
-        for orientation in loading_orientations(reverse_axis)
-        if (setup := evaluate_loading_setup(
-            fold_state, bend_id, panel_vertices_xy, orientation,
-            midpoint_xm=midpoint, backgauge=backgauge,
-        )).punch_face_ok
-    )
