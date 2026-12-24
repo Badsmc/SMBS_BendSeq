@@ -444,7 +444,7 @@ def _four_up_card(number,total,r,ink,angle,direction,marks):
     if r.section_note:
         lines.append(r.section_note)
     if lines:
-        html+='<p style="font-size:12px">'+" · ".join(escape(line) for line in lines)+'</p>'
+        html+='<p id="pdf-module" style="font-size:12px">'+" · ".join(escape(line) for line in lines)+'</p>'
     if marks:
         html+=f'<p>{marks}</p>'
     if r.group and opt.includes("tool_layout"):

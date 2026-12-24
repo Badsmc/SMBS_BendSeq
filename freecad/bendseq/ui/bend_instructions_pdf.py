@@ -852,18 +852,26 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
         footer = f"{tr('pdf_page')} {number} / {total}"
         painter.drawText(width-painter.fontMetrics().boundingRect(footer).width()-6, bottom, footer)
         painter.translate(0, header)
+        from .pdf_frames import draw_card_frame, draw_framed_document
         for html, (x, y, w, h), text_width in sheet:
             document.setTextWidth(text_width)
             document.setHtml("<html><body>" + html + "</body></html>")
             size = document.size()
             scale = min((w-10)/size.width(), (h-10)/size.height())
+            left, top = x+(w-size.width()*scale)/2, y+4
+            # Keep the existing slot measurements. The frame fits in the
+            # existing inter-card gutter, preserving the four-up A4 packing.
+            frame = core.QRectF(left-2,top-2,size.width()*scale+4,size.height()*scale+4)
+            frame = frame.intersected(core.QRectF(x+1,y+1,w-2,h-2))
             painter.save()
             try:
-                painter.translate(x + (w-size.width()*scale)/2, y + 4)
+                painter.translate(left, top)
                 painter.scale(scale, scale)
-                document.drawContents(painter)
+                draw_framed_document(painter, document, core, gui, options)
             finally:
                 painter.restore()
+            if not html.startswith('<p id="pdf-page-note"'):
+                draw_card_frame(painter,frame,core,gui,options)
     finally:
         painter.restore()
 
@@ -1407,7 +1415,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         sheets.extend([(html, full, 670)] for html in gauge_pages)
         if dense and pages:
             if revised:
-                page_note='<p class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>'
+                page_note='<p id="pdf-page-note" class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>'
             else:
                 page_note = '<p class="muted">' + escape(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))
                 if include_flange:
@@ -1421,7 +1429,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         else:
             sheets.extend([(html, full, 670)] for html in collision_pages)
         if revised:
-            footer=html_for('<p class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>',options)
+            footer=html_for('<p id="pdf-page-note" class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>',options)
             append_notes(sheets,print_notes,available_width,available_height,document,replace_footer=footer)
         painter = gui.QPainter(writer)
         if not painter.isActive():
