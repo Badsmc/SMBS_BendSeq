@@ -183,8 +183,8 @@ def layout_text(layout, *, include_ids=True):
     return tuple(rows)
 
 
-def layout_notes(layout):
-    lines = [tr("pdf_layout_operator")]
+def layout_notes(layout, *, include_operator=True):
+    lines = [tr("pdf_layout_operator")] if include_operator else []
     if layout.virtual:
         lines.append(tr("pdf_layout_virtual"))
     elif layout.nominal:
@@ -215,7 +215,7 @@ def layout_image(core,gui,data,width=640,*,compact=False,height=None):
     painter.scale(2,2)
     painter.setRenderHint(gui.QPainter.Antialiasing,True)
     base=gui.QFont("sans-serif")
-    base.setPixelSize(11 if compact else 12 if height<142 else 13)
+    base.setPixelSize(10 if height <= 90 else 11 if compact else 12 if height<142 else 13)
     painter.setFont(base)
     ink=gui.QColor("#1F3448")
     from .tool_segment_display import segment_color
@@ -227,29 +227,22 @@ def layout_image(core,gui,data,width=640,*,compact=False,height=None):
         fill="#%02x%02x%02x" % tuple(round(255*(.45+.55*c)) for c in rgb)
         border="#%02x%02x%02x" % tuple(round(255*c) for c in rgb)
         return fill,border
-    label_width=72 if compact else 104
+    label_width=0
     def sy(v):
-        return v*height/142
-    yrows={"clamp":(sy(27),sy(16)),"punch":(sy(47),sy(20)),"die":(sy(88),sy(20))}
-    labels=(("clamp",tr("clamps"),32),("punch",tr("punch"),54),
-            ("axis",tr("bend")+" "+_mm(data.bend_span[1]-data.bend_span[0]),75),("die",tr("die"),95))
+        return (v-17)*height/125
+    yrows={"clamp":(sy(27),16*height/125),"punch":(sy(47),20*height/125),"die":(sy(88),20*height/125)}
     panels=_ranges(data)
     gutter=8
     plot_width=(width-label_width-2-gutter*(len(panels)-1))/len(panels)
     try:
-        # Shared row labels and a single measured coordinate frame.
-        for _,label,y in labels:
-            painter.setPen(ink)
-            painter.drawText(core.QRectF(1,sy(y)-6,label_width-6,16),core.Qt.AlignVCenter,
-                             painter.fontMetrics().elidedText(label,core.Qt.ElideRight,label_width-6))
-        for index,(title,(lo,hi)) in enumerate(panels):
+        # No redundant row headings: dedicate the full width to the measured map.
+        for index,(_title,(lo,hi)) in enumerate(panels):
             x0=label_width+index*(plot_width+gutter)
             rect=core.QRectF(x0,3,plot_width,height-6)
             painter.setPen(gui.QPen(gui.QColor("#D1DCE7"),1))
             painter.setBrush(gui.QBrush(gui.QColor("#F6F8FB")))
             painter.drawRoundedRect(rect,5,5)
             painter.setPen(ink)
-            painter.drawText(core.QRectF(x0+5,2,plot_width-10,16),core.Qt.AlignCenter,painter.fontMetrics().elidedText(title,core.Qt.ElideRight,int(plot_width-10)))
             left,right=x0+7,x0+plot_width-7
             scale=(right-left)/max(1e-6,hi-lo)
             # Invert the horizontal dimension exactly like the Stations view.
@@ -271,7 +264,7 @@ def layout_image(core,gui,data,width=640,*,compact=False,height=None):
             # Shade only the bend span to help the reader trace the same
             # X-range through all four rows. This does not certify support.
             bend_a,bend_b=data.bend_span
-            painter.fillRect(core.QRectF(px(bend_b),sy(22),max(.4,(bend_b-bend_a)*scale),sy(88)),
+            painter.fillRect(core.QRectF(px(bend_b),sy(22),max(.4,(bend_b-bend_a)*scale),88*height/125),
                              gui.QColor("#E2EEFC"))
             for a,b in data.clamps:
                 r=bar(a,b,*yrows["clamp"],clamp_fill,clamp_edge)
@@ -312,7 +305,7 @@ def layout_image(core,gui,data,width=640,*,compact=False,height=None):
                 if lo <= x <= hi:
                     pen=gui.QPen(gui.QColor(color),1,core.Qt.DashLine)
                     painter.setPen(pen)
-                    painter.drawLine(core.QPointF(px(x),max(19,sy(22))),core.QPointF(px(x),sy(110)))
+                    painter.drawLine(core.QPointF(px(x),max(4,sy(22))),core.QPointF(px(x),sy(110)))
             painter.setPen(gui.QPen(gui.QColor("#75899D"),1))
             painter.drawLine(core.QPointF(left,sy(116)),core.QPointF(right,sy(116)))
             marks=[hi,lo]
@@ -329,7 +322,7 @@ def layout_image(core,gui,data,width=640,*,compact=False,height=None):
                     continue
                 painter.drawLine(core.QPointF(px(x),sy(113)),core.QPointF(px(x),sy(120)))
                 painter.setPen(ink)
-                painter.drawText(core.QRectF(pos,sy(121),w,14 if compact else 16),core.Qt.AlignCenter,label)
+                painter.drawText(core.QRectF(pos,sy(121),w,min(14,height-sy(121))),core.Qt.AlignCenter,label)
                 used.append((pos,pos+w))
     finally:
         painter.end()

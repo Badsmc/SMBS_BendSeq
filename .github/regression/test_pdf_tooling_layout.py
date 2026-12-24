@@ -96,9 +96,9 @@ class PdfToolingLayout(TestCase):
         # Layout image paints at 2x; sample the interior of its punch row.
         from freecad.bendseq.ui.tool_segment_display import segment_color
         fill="#%02x%02x%02x" % tuple(round(255*(.45+.55*c)) for c in segment_color("punch",0))
-        matches=[x for x in range(img.width()) if img.pixelColor(x,116).name()==fill]
+        matches=[x for x in range(img.width()) if img.pixelColor(x,round(2*(47-17+10)*142/125)).name()==fill]
         self.assertTrue(matches)
-        self.assertLess(max(matches),2*(104+(640-104-2)/2))
+        self.assertLess(max(matches),640)
 
     def test_short_station_has_one_full_machine_axis(self):
         from freecad.bendseq.ui.pdf_tooling_layout import _ranges,ToolLayout,Segment
@@ -175,13 +175,14 @@ class PdfToolingLayout(TestCase):
                                 subprocess.check_output(["pdfinfo",str(path)]).decode().splitlines()
                                 if line.startswith("Pages:"))
                 self.assertEqual(count(legacy),4)
-                self.assertGreaterEqual(count(outfile),4)
+                self.assertEqual(count(outfile),3)
                 if shutil.which("pdftotext"):
                     extracted=subprocess.check_output(["pdftotext","-layout",str(outfile),"-"]).decode()
+                    import re
                     first=extracted.split("\f")[0]
+                    self.assertEqual(len(re.findall(r"\b\d{2}/06\s*· B\d{2}",extracted.split("\f")[1])),4)
                     # Every operation carries its own actual layout, even when
                     # the renderer caches the two identical image resources.
-                    import re
                     cards=[card for page in extracted.split("\f")
                            for card in re.split(r"\b\d{2}/06\s*· B\d{2}",page)[1:]]
                     self.assertEqual(len(cards),6)

@@ -325,6 +325,8 @@ def operator_card(number,total,record,colors,direction,registry):
     if r.hit_label:
         status_ink="#a12419" if any(w.confirmed for w in r.warnings) else "#804500"
         marks=f'<b style="color:{status_ink}">{escape(r.hit_label)}</b>'
+    if opt.positions_per_page >= 4 and not opt.landscape:
+        return _four_up_card(number,total,r,ink,angle,direction,marks)
     html=(f'<table width="100%" cellspacing="0" cellpadding="4" bgcolor="#eaf3ff"><tr>'
           f'<td><b style="color:{ink};font-size:19px">■ {number:02d}/{total:02d} · {escape(op.operation_id)}</b></td>'
           f'<td align="right"><b style="font-size:19px">{escape(angle)} {escape(direction(op.target_angle_deg))}</b></td></tr></table>')
@@ -382,7 +384,72 @@ def operator_card(number,total,record,colors,direction,registry):
         html+=left+right
     if r.group and opt.includes("tool_layout"):
         name,w,h=r.group.image
-        display_width=650
+        display_width=700
+        html+=f'<p align="center"><img width="{display_width}" height="{round(h*display_width/w)}" src="{name}"></p>'
+    return html
+
+def _four_up_card(number,total,r,ink,angle,direction,marks):
+    """Four full-width cards: clear dimensions, three views and one axial map.
+
+    Long setups and enlarged fonts are allowed to take more vertical space;
+    the measured page pack never clips an operation to meet the target count.
+    """
+    from .pdf_tooling_layout import layout_text, layout_notes
+    opt=r.options
+    op=r.op
+    s,_,_=gauge_values(r.gauge)
+    metrics=[("S",s)]
+    if opt.includes("folded_edge_length"):
+        metrics.extend((("F",_value(r.flat)),("L",_value(r.folded))))
+    metrics.append((tr("part_rotation"),f"{180 if r.reverse else 0}°"))
+    html=(f'<table width="100%" cellspacing="1" cellpadding="1" bgcolor="#eaf3ff"><tr>'
+          f'<td width="19%"><b style="color:{ink};font-size:15px">■ {number:02d}/{total:02d} · {escape(op.operation_id)}</b></td>'
+          f'<td width="21%" align="center"><b style="font-size:15px">{escape(angle)} {escape(direction(op.target_angle_deg))}</b></td>')
+    for label,value in metrics:
+        unit=", "+tr("unit_mm") if label in ("S","F","L") else ""
+        color="color:#804500;" if value.endswith("*") else ""
+        html+=(f'<td width="{60/len(metrics):g}%" bgcolor="#f1f5f9" align="center"><span style="font-size:11px">{escape(label+unit)}</span><br>'
+               f'<b style="{color}font-size:16px;font-family:monospace">{escape(value)}</b></td>')
+    html+='</tr></table>'
+    pictures=[(tr("pdf_content_"+key),f"smbs-{number-1}-{key}.png",.45)
+              for key in ("before","after") if opt.includes(key)]
+    if r.dimension_name:
+        pictures.append(("",r.dimension_name,88/312))
+    if pictures:
+        # Set the same height rather than shrinking tall images to a tiny strip.
+        # Each of the three drawings has its own cell, including S/L profiles.
+        width=min(310, 690//len(pictures))
+        html+='<table width="100%" cellspacing="1" cellpadding="0"><tr>'
+        for title,name,ratio in pictures:
+            # S/L preview is wider relative to height than before/after diagrams.
+            w=min(width,round(60/ratio))
+            label=f'<b style="font-size:12px">{escape(title)}</b><br>' if title else ""
+            html+=f'<td align="center" valign="middle">{label}<img width="{w}" height="{round(w*ratio)}" src="{name}"></td>'
+        html+='</tr></table>'
+    lines=[]
+    if r.group:
+        data=r.group.data
+        rows=layout_text(data,include_ids=opt.includes("tool_details"))
+        for kind,row in zip(("punch","die"),rows[1:3]):
+            if opt.shows(kind) and (opt.includes("tool_details") or opt.includes("segment_text")):
+                lines.append(row if opt.includes("segment_text") else row.split(": ",1)[0])
+        if len(rows)>3 and opt.shows("clamps"):
+            lines.append(rows[3])
+        lines.append(rows[0]+" · "+r.group.code)
+        notes=layout_notes(data,include_operator=False)
+        if notes:
+            lines.append(notes)
+    if r.tool_details:
+        lines.extend(f"{label}: {value}" for label,value in r.tool_details)
+    if r.section_note:
+        lines.append(r.section_note)
+    if lines:
+        html+='<p style="font-size:12px">'+" · ".join(escape(line) for line in lines)+'</p>'
+    if marks:
+        html+=f'<p>{marks}</p>'
+    if r.group and opt.includes("tool_layout"):
+        name,w,h=r.group.image
+        display_width=700
         html+=f'<p align="center"><img width="{display_width}" height="{round(h*display_width/w)}" src="{name}"></p>'
     return html
 

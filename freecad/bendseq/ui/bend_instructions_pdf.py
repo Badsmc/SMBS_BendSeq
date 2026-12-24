@@ -1270,9 +1270,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             record.tool_codes=legend.for_operation(record)
         for group in layout_registry.groups:
             resource=f"smbs-layout-{group.code}.png"
-            image,h=layout_image(qt_core,gui,group.data,650,height=120)
+            map_height=90 if positions_per_page >= 4 and not options.landscape else 120
+            image,h=layout_image(qt_core,gui,group.data,700,height=map_height)
             diagrams.append((resource,image))
-            group.image=(resource,650,h)
+            group.image=(resource,700,h)
         if options.includes("cards"):
             colors=bend_colors(operations)
             for i,record in enumerate(print_records,1):
@@ -1327,6 +1328,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         note.append("— — "+tr("pdf_print_missing_value"))
         if include_flange:
             note.append(tr("pdf_flange_note"))
+        if layout_registry.groups and positions_per_page >= 4 and not options.landscape:
+            note.append(tr("pdf_layout_operator"))
         note.append(tr("the_diagrams_show_part_orientation_and_shape_verify_collisions"))
         print_notes.append('<p class="muted">'+" · ".join(escape(n) for n in note)+'</p>')
         print_notes.extend(warning_registry.blocks([r.op.operation_id for r in print_records]))

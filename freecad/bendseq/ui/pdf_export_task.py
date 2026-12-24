@@ -23,7 +23,7 @@ def pdf_options(prefs):
         stored = (current or previous or prefs.value("pdf/options_v3", "", type=str)
                   or prefs.value("pdf/options_v2", "", type=str))
         saved = (PdfOptions.from_saved(json.loads(stored)) if stored else
-                 PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",2,type=int))),
+                 PdfOptions(positions_per_page=max(1,min(10,prefs.value("pdf/positions_per_page",4,type=int))),
                             large_first=prefs.value("pdf/large_first",False,type=bool)))
         # Move the old single-card default to paired sheets. A deliberate
         # choice of one in the new settings must survive subsequent launches.
