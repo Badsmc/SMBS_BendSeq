@@ -19,6 +19,7 @@ class FingerLayout:
     start_x_mm: float
     part_x_mm: float
     opposite: bool = False
+    tool: object = None  # immutable, portable folding-specific punch snapshot
 
     @property
     def span(self):
@@ -34,12 +35,16 @@ class FingerLayout:
         return tuple(out)
 
     def record(self):
-        return dict(lengths_mm=list(self.lengths_mm),start_x_mm=self.start_x_mm,
-                    part_x_mm=self.part_x_mm,opposite=self.opposite)
+        row=dict(lengths_mm=list(self.lengths_mm),start_x_mm=self.start_x_mm,
+                 part_x_mm=self.part_x_mm,opposite=self.opposite)
+        if self.tool is not None:
+            row["tool"]=self.tool.record()
+        return row
 
     @classmethod
     def from_record(cls,data):
-        if not isinstance(data,dict) or set(data)!={"lengths_mm","start_x_mm","part_x_mm","opposite"}:
+        required={"lengths_mm","start_x_mm","part_x_mm","opposite"}
+        if not isinstance(data,dict) or not required<=set(data)<=required|{"tool"}:
             raise ValueError("Invalid folding finger layout")
         lengths=data["lengths_mm"]
         if not isinstance(lengths,(list,tuple)) or not 0<len(lengths)<=MAX_STOCK:
@@ -49,7 +54,11 @@ class FingerLayout:
             raise ValueError("Invalid folding finger dimensions")
         if any(x<=0 for x in lengths) or type(data["opposite"]) is not bool:
             raise ValueError("Invalid folding finger layout")
-        return cls(tuple(lengths),data["start_x_mm"],data["part_x_mm"],data["opposite"])
+        tool=None
+        if "tool" in data:
+            from .tool_library import FingerTool
+            tool=FingerTool.from_record(data["tool"])
+        return cls(tuple(lengths),data["start_x_mm"],data["part_x_mm"],data["opposite"],tool)
 
 
 def validate_layout(profile, layout, bend_length):
@@ -58,6 +67,8 @@ def validate_layout(profile, layout, bend_length):
     if type(bend_length) not in (float,int) or not isfinite(bend_length) or bend_length<=0:
         raise ValueError("Invalid bend length")
     layout=FingerLayout.from_record(layout.record())
+    if layout.tool is not None:
+        profile=layout.tool.profile(profile)
     inventory={s.length_mm:s.count for s in profile.stock}
     if any(n>inventory.get(length,0) for length,n in Counter(layout.lengths_mm).items()):
         raise ValueError("Finger inventory exceeded")
@@ -100,16 +111,17 @@ def combinations(profile,bend_length):
     return tuple(sorted(rows,key=lambda r:(sum(r)-bend_length,len(r),r))[:_MAX_CANDIDATES])
 
 
-def candidates(profile,bend_length,opposite=False):
-    for lengths in combinations(profile,bend_length):
+def candidates(profile,bend_length,opposite=False,*,tool=None):
+    effective=tool.profile(profile) if tool is not None else profile
+    for lengths in combinations(effective,bend_length):
         width=sum(lengths)
         extra=max(0.,width-bend_length)
-        spare=(profile.width_mm-width)/2
+        spare=(effective.width_mm-width)/2
         for x in dict.fromkeys((0.,-spare/2,spare/2,-spare,spare)):
             lo=x-width/2
             # Move the part within the continuous row, preserving coverage.
             for left in dict.fromkeys((extra/2,0.,extra)):
-                layout=FingerLayout(lengths,lo,lo+left+bend_length/2,opposite)
+                layout=FingerLayout(lengths,lo,lo+left+bend_length/2,opposite,tool)
                 try:
                     yield validate_layout(profile,layout,bend_length)
                 except ValueError:

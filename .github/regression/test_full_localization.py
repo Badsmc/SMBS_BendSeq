@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from freecad.bendseq.ui import localization as loc
 
-ROOT=Path(__file__).resolve().parents[1]/"freecad/bendseq/resources/translations"
+ROOT=Path(loc.__file__).resolve().parents[1]/"resources/translations"
 
 
 class FullLocalization(TestCase):
@@ -68,5 +68,7 @@ class FullLocalization(TestCase):
         translator=core.QTranslator()
         self.assertTrue(translator.load(str(ROOT/"BendSeq_ru.qm")))
         for key in ("automatic_selection","preview_refresh_required","tooling_priorities_tip",
-                    "sampled_clear_short","manufacturing_notice","folding_xws070_reference"):
+                    "sampled_clear_short","manufacturing_notice","folding_xws070_reference",
+                    "folding_tool_library","folding_bend_parameters","folding_auto",
+                    "folding_tool_parametric_notice","folding_tool_preview_unavailable"):
             self.assertEqual(translator.translate("BendSeq",loc.tr(key,language="en"),key),loc.tr(key,language="ru"))

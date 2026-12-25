@@ -34,6 +34,9 @@ class ToolingCommand:
             workspace = get_workspace_widget()
         if workspace is None:
             raise RuntimeError("PressBrakeSim workspace did not open")
+        mode=vars(workspace).get("_folding_mode")
+        if mode is not None:
+            mode.show_tooling(tooling=True);return mode.open_library()
         if activate_task_dialog(workspace, "full_tooling_library"):
             return
         try:
@@ -71,6 +74,11 @@ class ToolingSettingsCommand:
             LoadPartCommand().open_empty_workspace()
             workspace = get_workspace_widget()
         if workspace is None:
+            return
+        mode=vars(workspace).get("_folding_mode")
+        if mode is not None:
+            if self.action=="stock":
+                mode.show_tooling(tooling=True);return mode.open_library()
             return
         if self.action == "layout":
             workspace._show_manual_tooling_assembly()

@@ -48,7 +48,9 @@ def rows_for_geometry(geometry,pose,options=None):
     if geometry.visual_mesh_cache is None:
         cached=[]
         for part in parts(p,geometry.layout,geometry.thickness,Pose("CLAMP",0.,0.,0.)):
-            verts,facets=part.shape.tessellate(2.0)
+            custom=(getattr(geometry.layout,"tool",None) is not None and
+                    part.name.startswith("Finger"))
+            verts,facets=part.shape.tessellate(.35 if custom else 2.0)
             cached.append((part.group,part.style,tuple((v.x,v.y,v.z) for v in verts),tuple(tuple(f) for f in facets)))
         geometry.visual_mesh_cache=tuple(cached)
     leaf=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),

@@ -22,7 +22,13 @@ def pose_data(pose):
 def layout_data(layout):
     if layout is None:
         return None
-    return dict(layout.record(), spans_mm=layout.spans)
+    fields=dict(layout.record(), spans_mm=layout.spans)
+    tool=getattr(layout,"tool",None)
+    if tool is not None:
+        # Never duplicate native shape payloads in the opt-in frame journal.
+        fields["tool"]={"id":tool.id,"name":tool.name,"imported":bool(tool.brep),
+                        "geometry_estimated":tool.geometry_estimated}
+    return fields
 
 
 def report_data(report):
@@ -54,7 +60,8 @@ def trace_validation(kind):
                     fields.update(layout=layout_data(args[0] if args else kwargs.get("layout")),
                                   material=args[1] if len(args)>1 else kwargs.get("material"))
                 else:
-                    fields.update(material=args[0] if args else kwargs.get("material"))
+                    fields.update(material=args[0] if args else kwargs.get("material"),
+                                  tools=[{"id":tool.id,"name":tool.name} for tool in kwargs.get("tools",())])
                 emit(kind+"_START", job_id=job, **fields,
                      profile=profile.record(), step_deg=kwargs.get("step_deg",5.),
                      seconds=kwargs.get("seconds"), deadline=kwargs.get("deadline"))

@@ -83,7 +83,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             mode=vars(self).get("_folding_mode")
             if mode is not None:
                 idx=next((i for i,s in enumerate(mode.steps) if s.operation_id==op),None)
-                if idx is not None:mode.select(idx);mode.show_tooling()
+                if idx is not None:mode.select(idx);mode.show_tooling(tooling=True)
                 return
             if self.session is None or self.timer.isActive() or self._task_progress_busy:
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))

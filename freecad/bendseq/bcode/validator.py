@@ -68,7 +68,8 @@ def validate(program):
     require(isinstance(program.gauge,dict) and len(program.stations) <= 512, "BACKGAUGE / STATION")
     require(isinstance(program.clamps,dict) and isinstance(program.cycle,dict), "CLAMPS / CYCLE")
     options = program.options
-    require(isinstance(options, dict) and set(options) <= {"operation_weights", "retract_warning", "folding_brake"}
+    require(isinstance(options, dict) and set(options) <= {"operation_weights", "retract_warning", "folding_brake", "folding_tools"}
+            and ("folding_tools" not in options or "folding_brake" in options)
             and type(options.get("retract_warning", False)) is bool, "OPTIONS")
     weights = options.get("operation_weights", {})
     require(isinstance(weights, dict) and

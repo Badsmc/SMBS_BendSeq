@@ -7,7 +7,7 @@ from ..core.kinematics2d.native_collision_3d import (
 )
 from .kinematics import bend_length,cycle,folding_graph,timeline_state
 from .segments import validate_layout,candidates
-from .geometry import Geometry
+from .geometry import Geometry,effective_profile
 from .diagnostics import enabled, emit, pose_data, report_data, layout_data, operation_data, trace_validation
 
 # Explicit failure states: insufficient capacity, unknown capacity,
@@ -34,6 +34,7 @@ class Report:
 
 
 def limits(session,steps,index,profile,layout,material,graph=None,prior_layouts=None):
+    profile=effective_profile(profile,layout)
     state=timeline_state(session,steps,index,layout,graph,prior_layouts)
     op=steps[index]
     bend=state.bends[op.bend_id]
@@ -225,7 +226,10 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
 
 @trace_validation("AUTO")
 def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lambda:False,
-                progress=lambda n,total:None,step_deg=5.,prior_layouts=None):
+                progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=()):
+    if tools:
+        return _library_auto(session,steps,index,profile,material,tuple(tools),seconds=seconds,
+                             cancelled=cancelled,progress=progress,step_deg=step_deg,prior_layouts=prior_layouts)
     deadline=monotonic()+seconds
     graph=folding_graph(session.graph)
     length=bend_length(session,steps[index].bend_id)
@@ -263,5 +267,93 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
     if representative is not None:
         # Prefer the first (central, shortest-inventory) concrete rejection to
         # an incidental boundary contact at the final extreme trial offset.
+        return None,Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples)
+    return None,last
+
+def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled,
+                  progress,step_deg,prior_layouts):
+    """Round-robin independent tool/orientation families under one time limit.
+
+    A tool without feasible stock never masks another tool. No rejection
+    proof crosses tool or loading-side identities. A timed-out candidate is
+    unresolved, never clear; exact native calls may overrun a soft deadline.
+    """
+    deadline=monotonic()+seconds
+    graph=folding_graph(session.graph)
+    length=bend_length(session,steps[index].bend_id)
+    families=[]
+    # A nonempty user library is actual selected inventory; never substitute
+    # the machine-profile example stock for it. Stable ordering is independent
+    # of the active bend assignment. Try each tool in the normal orientation
+    # before trying opposite loadings.
+    ordered=tuple(sorted(tools,key=lambda t:(t.name.casefold(),t.id)))
+    for opposite in (False,True):
+        for tool in ordered:
+            if not any(s.length_mm<=profile.width_mm for s in tool.stock):
+                continue  # no segment in this stock can fit this machine
+            families.append((iter(candidates(profile,length,opposite,tool=tool)),[]))
+    fallback=None
+    representative=None
+    last=Report("BLOCKED",(Finding("NO_FINGERS"),))
+    incomplete=False
+    timed_out=None
+    while families:
+        if cancelled():return None,Report("CANCELLED")
+        if monotonic()>=deadline:
+            incomplete=True;break
+        remaining=[]
+        for ordinal,(rows,proofs) in enumerate(families):
+            if cancelled():return None,Report("CANCELLED")
+            now=monotonic()
+            if now>=deadline:
+                incomplete=True;break
+            try:
+                layout=next(rows)
+            except StopIteration:
+                continue
+            except ValueError as exc:
+                incomplete=True
+                if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
+                continue
+            # Reserve at least one turn for every other family rather than
+            # allowing the first expensive geometry to consume all time.
+            count=len(remaining)+len(families)-ordinal
+            candidate_end=min(deadline,now+max(2.5,(deadline-now)/max(1,count)))
+            proof=next((x for x in proofs if x.applies(layout)),None)
+            report=proof.report if proof is not None else screen(
+                session,steps,index,profile,layout,material,deadline=candidate_end,
+                cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
+                prior_layouts=prior_layouts,rejection_proofs=proofs)
+            if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
+                              report=report_data(report),**operation_data(steps,index))
+            if report.status=="SAMPLED_CLEAR":return layout,report
+            if report.status=="CANCELLED":return None,report
+            if report.status=="UNVERIFIED" and report.samples and all(
+                    f.code in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in report.findings):
+                if fallback is None:fallback=(layout,report)
+                if (profile.geometry_estimated or all(t.geometry_estimated for t in tools) or
+                    material.strip().casefold()!=profile.capacity_material.strip().casefold()):
+                    # In these circumstances every candidate necessarily
+                    # carries a machine/material warning; no clear verdict
+                    # can be achieved by trying an arbitrary other stock.
+                    return layout,report
+                # A fully sampled but unverified candidate is useful as a
+                # fallback, yet a measured clear alternative may exist.
+                continue
+            if report.status=="TIME_LIMIT":
+                incomplete=True
+                if timed_out is None:timed_out=report
+            if representative is None and report.status in ("COLLISION","UNVERIFIED"):representative=report
+            last=report
+            remaining.append((rows,proofs))
+        else:
+            families=remaining
+            continue
+        break
+    if fallback is not None:return fallback
+    if incomplete:
+        timed_out=timed_out or Report("TIME_LIMIT")
+        return None,Report("TIME_LIMIT",timed_out.findings+(Finding("SEARCH_LIMIT"),),timed_out.samples)
+    if representative is not None:
         return None,Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples)
     return None,last

@@ -176,3 +176,29 @@ preview cannot receive a confirmed clear result. The total check budget is
 shared fairly across operations. Unfinished, timed-out and cancelled checks
 stay explicit. PDF export opens a native Tasks page with Choose/Generate;
 preview evidence is labeled and never assigned to the saved program.
+
+
+### Independent manual punch library
+
+Open **Tooling**, then **Manual folding punch library**. Create a parametric
+clamping punch by entering the finger dimensions and segment lengths/quantities,
+or import a saved FCStd containing exactly one closed solid (a single Body or
+unambiguous Part feature). Orient the tool length along X, the nose toward +Y,
+and the bottom toward -Z before import. The imported BRep is translated to its
+reference planes, not rotated, stretched or recomputed. Imported tools retain
+their actual segment length; use separate models for non-identical geometry.
+Parametric tools use an estimated sharp-nose envelope; the declared nose radius
+is a forming constraint, not a CAD fillet. These models do not certify mounting,
+material capacity or real-machine clearance.
+
+For each operation, open its punch cell and choose **Tooling** in the bend
+parameters. Select the profile fingers or a library punch, adjust the segments
+and position, then **Apply**. The assigned punch snapshot and segments belong to
+that operation only. The manual library is stored separately from CNC tooling;
+editing or deleting stock in the library does not silently alter an existing
+project. The common bend order is unchanged. FCStd/B-Code save the geometry
+snapshot once per distinct tool version and reference it from each bend.
+Simple collision checks use the applied or explicitly displayed provisional
+setup. Auto Tooling searches the manual library independently of the current
+choice, falling back to profile stock only if the library is empty. The same
+geometry and dimensions drive simulation, native collision sampling and PDF.

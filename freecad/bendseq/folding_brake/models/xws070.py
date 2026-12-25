@@ -18,7 +18,7 @@ REFERENCE_NAME="Manual segmented folding brake — reference (unmeasured)"
 # the saved visual_model identifier and read old names without changing geometry.
 LEGACY_REFERENCE_NAMES=("steeltec xws070","steeltec xws070 - reference",
                         "steeltec xws070 - reference (unmeasured)",
-                        "steeltec xws070 - примерная модель")
+                        "steeltec xws070 - \u043f\u0440\u0438\u043c\u0435\u0440\u043d\u0430\u044f \u043c\u043e\u0434\u0435\u043b\u044c")
 
 def neutral_reference_name(name, machine_profile):
     key=str(name).replace("—","-").replace("–","-").strip().casefold()
@@ -90,7 +90,8 @@ def parts(p,layout,thickness,pose):
     """
     import FreeCAD as App
     import Part
-    from ..geometry import _box,_prism
+    from ..geometry import _box,_prism,effective_profile
+    p=effective_profile(p,layout)
     from ...core.kinematics2d.native_bend_solid_3d import _apply_rigid_transform
 
     out=[]
@@ -160,7 +161,14 @@ def parts(p,layout,thickness,pose):
         (rear,z),(front,z),(front-4.,z+p.beam_height_mm*.55),
         (rear+24.,z+p.beam_height_mm),(rear,z+p.beam_height_mm))))
     add("ClampingBeamLip","clamping","xws_pin",box(lo,hi,front-13.,front-2.,z-5.,z+8.))
+    tool=getattr(layout,"tool",None)
     for i,(l,r) in enumerate(layout.spans,1):
+        if tool is not None:
+            # Custom fingers are the same native solids as those screened for
+            # clearance, not approximated by a decorative seam or fake bolt.
+            from ..tool_library import tool_shape
+            add(f"Finger{i:02d}","clamping","xws_finger",tool_shape(tool,l,r,t))
+            continue
         # The thin offset is only a seam in the rendering; the collision
         # envelope and assigned coverage retain the actual continuous lengths.
         inset=min(.55,(r-l)*.015)

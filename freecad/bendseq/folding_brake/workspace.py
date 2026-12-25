@@ -9,7 +9,7 @@ from time import monotonic
 
 from ..ui.localization import tr
 from ..icon_theme import set_action_icon
-from ..ui.pressbrake_theme import section_card, style_action
+from ..ui.pressbrake_theme import section_card, style_action, style_tabs
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
 from ..core.kinematics2d.preview_mesh_3d import build_sheet_preview_faces, IDENTITY_PLACEMENT
 from ..core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
@@ -20,6 +20,7 @@ from .models.xws070 import REFERENCE_NAME,profile as reference_profile,neutral_r
 from .kinematics import Pose,cycle,bend_length
 from .geometry import Geometry
 from .segments import FingerLayout,candidates,validate_layout
+from .tool_library import ToolLibrary
 from .validation import Report,Finding,screen,auto_layout
 from .program import generate,bound
 from .storage import read,stage,import_file,export_file
@@ -48,13 +49,16 @@ def interpolated_pose(poses,stamps,t):
 
 
 class FoldingWorkspace:
-    def __init__(self,panel,core,gui,qt,catalogue=None):
+    def __init__(self,panel,core,gui,qt,catalogue=None,tool_library=None):
         self.panel=panel;self.core=core;self.gui=gui;self.qt=qt
         self.session=panel.session;self.obj=panel._activated_unfold
         self.catalogue=catalogue or Catalogue()
+        self.tool_library=tool_library or ToolLibrary()
+        self.tool_options=[]
+        self._library_stamp=object();self._library_rows=[]
         self.profile=reference_profile();self.name=REFERENCE_NAME
         self.layouts={};self.reports={};self.rejected={};self.checked_layouts={}
-        self._field_original=None;self._field_snapshot=None;self.current_check_buttons={}
+        self._field_original=None;self._field_snapshot=None;self._precision_fields=None;self.current_check_buttons={}
         self.steps=tuple(self.session.controller.operation_steps)
         self.index=0;self.pose=None;self.geometry=None;self.poses=();self.stamps=()
         self.elapsed=0.;self.last_tick=None;self.state=PlaybackStatus.IDLE
@@ -113,15 +117,34 @@ class FoldingWorkspace:
         body.addWidget(self.material)
         self.operation=W.QLabel()
         body.addWidget(self.operation)
-        form=W.QFormLayout()
-        self.lengths=W.QLineEdit();self.lengths.setPlaceholderText("50 + 25 + 25")
+        self.bend_tabs=W.QTabWidget(self.card)
+        self.bend_tabs.setObjectName("SMBS_FoldingBendParameters")
+        style_tabs(self.bend_tabs)
+        parameters=W.QWidget(self.bend_tabs);form=W.QFormLayout(parameters)
         self.row_x=W.QDoubleSpinBox();self.part_x=W.QDoubleSpinBox()
         for box in (self.row_x,self.part_x):box.setRange(-10000,10000);box.setDecimals(4);box.setSuffix(" mm")
         self.side=W.QComboBox();self.side.addItems([tr("folding_normal"),tr("folding_opposite")])
-        for key,w in (("folding_fingers",self.lengths),("folding_segment_start",self.row_x),
-                      ("folding_part_x",self.part_x),("folding_clamped_side",self.side)):
+        for key,w in (("folding_segment_start",self.row_x),("folding_part_x",self.part_x),
+                      ("folding_clamped_side",self.side)):
             form.addRow(tr(key),w)
-        body.addLayout(form)
+        tools=W.QWidget(self.bend_tabs);tool_layout=W.QVBoxLayout(tools)
+        tool_form=W.QFormLayout()
+        self.tool_box=W.QComboBox(tools);self.tool_box.setObjectName("SMBS_FoldingPunchForBend")
+        self.tool_box.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.tool_box.setMinimumContentsLength(12)
+        self.stock_label=W.QLabel();self.stock_label.setWordWrap(True)
+        self.lengths=W.QLineEdit();self.lengths.setPlaceholderText("50 + 25 + 25")
+        tool_form.addRow(tr("punch"),self.tool_box)
+        tool_form.addRow(tr("segment_inventory"),self.stock_label)
+        tool_form.addRow(tr("segments"),self.lengths)
+        tool_layout.addLayout(tool_form)
+        self.library_button=style_action(W.QPushButton(tr("folding_tool_library")),compact=True)
+        self.library_button.clicked.connect(self.open_library);tool_layout.addWidget(self.library_button)
+        self.bend_tabs.addTab(parameters,tr("folding_bend_parameters"))
+        self.bend_tabs.addTab(tools,tr("tooling_ab652d22"))
+        self.bend_tabs.setCurrentIndex(1)
+        body.addWidget(self.bend_tabs)
+        self.tool_box.currentIndexChanged.connect(self.tool_changed)
         for key,fn in (("apply",self.apply),("folding_auto",lambda:self.check(True,False)),
                        ("folding_check",lambda:self.check(False,False)),
                        ("folding_save_fcstd",self.save),("folding_import_bcode",self.load),
@@ -176,8 +199,8 @@ class FoldingWorkspace:
         p._task_page_titles[p._page_tooling]=tr("tooling_ab652d22")+" · "+tr("folding_title")
         p._manual_preview_notice.setText(tr("folding_warning"));p._manual_preview_notice.show()
         p.operations._folding_columns=True;p.operations._fit_columns()
-        p.operations.headerItem().setText(10,tr("segments"))
-        p.operations.headerItem().setToolTip(10,tr("folding_fingers"))
+        p.operations.headerItem().setText(10,tr("punch"))
+        p.operations.headerItem().setToolTip(10,tr("punch")+" / "+tr("segments"))
         p._invalidate_mesh_evidence()
         p._set_task_result("Mesh","idle",tr("not_checked"))
         p.status.setText(tr("folding_title")+" · "+tr("not_checked"))
@@ -191,9 +214,10 @@ class FoldingWorkspace:
         if editor is not None and editor.isVisible():editor.close()
         show_workspace_controls(p,tab=1);p._open_coin_preview()
 
-    def show_tooling(self):
+    def show_tooling(self,*,tooling=False):
         from ..commands.workspace_windows import show_workspace_controls
         self.pause();show_workspace_controls(self.panel,tab=0)
+        if tooling:self.bend_tabs.setCurrentIndex(1)
 
     def fail(self,exc):
         self.panel.status.setText("⚠ "+str(exc))
@@ -234,16 +258,101 @@ class FoldingWorkspace:
     def effective_layouts(self):
         return {**self.layouts,**self.checked_layouts}
 
+    def tool_name(self,tool):
+        return tool.name if tool is not None else tr("folding_profile_fingers")
+
+    def selected_tool(self):
+        index=self.tool_box.currentIndex()
+        return self.tool_options[index] if 0<=index<len(self.tool_options) else None
+
+    def refresh_tool_choices(self,selected):
+        box=self.tool_box;old=box.blockSignals(True)
+        try:
+            try:
+                try:
+                    stat=self.tool_library.path.stat();stamp=(stat.st_mtime_ns,stat.st_size)
+                except FileNotFoundError:stamp=None
+                if stamp!=self._library_stamp:
+                    self._library_rows=sorted(self.tool_library.read().values(),key=lambda tool:(tool.name.casefold(),tool.id))
+                    self._library_stamp=stamp
+                rows=self._library_rows
+            except (ValueError,OSError) as exc:
+                rows=[];self._library_stamp=object();self.fail(exc)
+            self.tool_options=[None,*rows]
+            box.clear();box.addItem(self.tool_name(None))
+            for tool in rows:box.addItem(tool.name)
+            if selected is not None and selected not in self.tool_options:
+                self.tool_options.append(selected)
+                box.addItem(selected.name+" - "+tr("folding_embedded_profile"))
+            box.setCurrentIndex(self.tool_options.index(selected))
+        finally:box.blockSignals(old)
+        self.show_stock()
+
+    def show_stock(self):
+        tool=self.selected_tool()
+        stock=tool.stock if tool is not None else self.profile.stock
+        self.stock_label.setText("; ".join(f"{a.length_mm:g} mm x {a.count}" for a in stock))
+
+    def tool_changed(self,*_):
+        if not self.steps or self.busy:return
+        self.show_stock()
+        # Selecting a library item edits only the active bend's draft.
+        # No other operation is assigned or changed until explicit Apply.
+        try:
+            tool=self.selected_tool()
+            length=bend_length(self.session,self.steps[self.index].bend_id)
+            layout=next(candidates(self.profile,length,bool(self.side.currentIndex()),tool=tool),None)
+            self.lengths.setText(" + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "")
+            if layout:
+                self.row_x.setValue(layout.start_x_mm);self.part_x.setValue(layout.part_x_mm)
+                # Preserve the non-rounded geometry parameters from the candidate.
+                self._field_original=layout
+                self._precision_fields=self.field_snapshot()
+                # _field_snapshot refers to the original displayed layout.
+                # The candidate is a draft, not an assignment.
+            else:
+                self._field_original=None;self._precision_fields=None
+                self.panel.status.setText(tr("folding_finding_no_fingers"))
+        except (ValueError,TypeError) as exc:
+            self.lengths.clear();self._field_original=None;self._precision_fields=None;self.fail(exc)
+
+    def open_library(self,*_):
+        if self.busy or self.panel.playing or self.panel._manual_selection_enabled:return
+        from .tool_library_task import manage_library
+        previous=self.selected_tool()
+        try:
+            selected=manage_library(self.panel,self.qt,self.tool_library,previous.id if previous else None)
+            self._library_stamp=object()
+            self.refresh_tool_choices(previous if selected is None else selected)
+            if selected is not None and selected!=previous:self.tool_changed()
+            self.bend_tabs.setCurrentIndex(1)
+        except (ValueError,OSError,RuntimeError) as exc:self.fail(exc)
+
     def field_snapshot(self):
-        return (self.lengths.text(),self.row_x.value(),self.part_x.value(),bool(self.side.currentIndex()))
+        return (self.lengths.text(),self.row_x.value(),self.part_x.value(),bool(self.side.currentIndex()),self.selected_tool())
 
     def field_layout(self):
         fields=self.field_snapshot()
-        if self._field_original is not None and fields==self._field_snapshot:
+        if self._field_original is not None and fields==self._precision_fields:
             # Do not lose measured precision just by displaying rounded values.
             return self._field_original
-        lengths,x,part,opposite=fields
-        return FingerLayout(tuple(float(v.strip().replace(",",".")) for v in lengths.split("+")),x,part,opposite)
+        lengths,x,part,opposite,tool=fields
+        original=self._field_original
+        precision=self._precision_fields
+        if original is not None and precision is not None and original.tool==tool:
+            if lengths==precision[0]:values=original.lengths_mm
+            else:values=tuple(float(v.strip().replace(",",".")) for v in lengths.split("+"))
+            if x==precision[1]:x=original.start_x_mm
+            if part==precision[2]:part=original.part_x_mm
+        else:values=tuple(float(v.strip().replace(",",".")) for v in lengths.split("+"))
+        # Imported CAD retains the exact measured X length. A manually
+        # entered value rounded to the visible precision identifies only
+        # an unambiguous existing stock member, never a new virtual length.
+        stock=tool.stock if tool is not None else self.profile.stock
+        def resolve(value):
+            match=[item.length_mm for item in stock if abs(value-item.length_mm)<=0.00005]
+            return match[0] if len(match)==1 else value
+        return FingerLayout(tuple(map(resolve,values)),x,part,opposite,tool)
 
     def prepare(self):
         self.sync_steps()
@@ -292,11 +401,12 @@ class FoldingWorkspace:
         if layout is None or self.layouts.get(op_id)!=layout:
             caption+=" · "+tr("suggested_segment_layout_visual_only")
         self.operation.setText(caption);self.operation.setWordWrap(True)
+        self.refresh_tool_choices(layout.tool if layout else None)
         self.lengths.setText(" + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "")
         self.row_x.setValue(layout.start_x_mm if layout else 0.)
         self.part_x.setValue(layout.part_x_mm if layout else 0.)
         self.side.setCurrentIndex(int(layout.opposite) if layout else 0)
-        self._field_original=layout;self._field_snapshot=self.field_snapshot()
+        self._field_original=layout;self._field_snapshot=self.field_snapshot();self._precision_fields=self._field_snapshot
         for key,button in self.current_check_buttons.items():button.setText(tr(key)+" · "+op_id)
 
     def invalidate(self):
@@ -388,7 +498,9 @@ class FoldingWorkspace:
                     tool=self.qt.QToolButton(tree);tool.setObjectName("SMBS_FoldingFingerTool")
                     tool.clicked.connect(lambda _=False,b=tool:self.edit_layout(b.property("operation")))
                     tree.setItemWidget(item,10,tool)
-                tool.setProperty("operation",op.operation_id);tool.setText(vals[10]);tool.setToolTip(vals[10])
+                tool.setProperty("operation",op.operation_id)
+                tool.setText(layout.tool.name if layout and layout.tool else vals[10])
+                tool.setToolTip((self.tool_name(layout.tool)+"\n"+vals[10]) if layout else vals[10])
                 action.setEnabled(not editing and not p.playing);tool.setEnabled(not editing and not p.playing)
                 from ..ui.operation_checks import badge
                 key=("idle" if report is None else "clear" if report.status=="SAMPLED_CLEAR" else
@@ -410,7 +522,7 @@ class FoldingWorkspace:
     def edit_layout(self,operation):
         if self.panel.playing or self.busy or self.panel._manual_selection_enabled:return
         idx=next((i for i,op in enumerate(self.steps) if op.operation_id==operation),None)
-        if idx is not None:self.select(idx);self.show_tooling()
+        if idx is not None:self.select(idx);self.show_tooling(tooling=True)
 
     def controls(self):
         p=self.panel
@@ -420,6 +532,7 @@ class FoldingWorkspace:
         p.slider.blockSignals(old)
         playing=self.state==PlaybackStatus.PLAYING
         p.playing=playing;p.angle=self.pose.angle_deg
+        if self.card is not None and not self.busy:self.card.setEnabled(not playing)
         caption="pause" if playing else "resume" if self.state==PlaybackStatus.PAUSED else "play"
         if p.play_btn.text()!=tr(caption):
             p.play_btn.setText(tr(caption));set_action_icon(p.play_btn,"btn_"+caption+".svg",compact=True)
@@ -626,6 +739,11 @@ class FoldingWorkspace:
             if enabled():self.diagnostic("CHECK_BLOCKED",reason="SOURCE",error=str(exc))
             return
         indices=tuple(range(len(self.steps))) if all_steps else (self.index,)
+        library_tools=()
+        if automatic:
+            try:library_tools=tuple(self.tool_library.read().values())
+            except (ValueError,OSError) as exc:
+                self.fail(exc);p._set_task_result("Mesh","warning",str(exc));return
         # Capture the exact layouts that are displayed, not an independently
         # searched or silently applied substitute. A current-op draft can be
         # inspected provisionally, while an invalid draft stays in the editor.
@@ -697,7 +815,7 @@ class FoldingWorkspace:
                 attempted.add(key)
                 if automatic:
                     layout,report=auto_layout(self.session,self.steps,i,self.profile,self.material_value,
-                        seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts)
+                        seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,tools=library_tools)
                     if layout is None:
                         self.reports.pop(key,None);self.rejected[key]=report
                         if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),applied=False)

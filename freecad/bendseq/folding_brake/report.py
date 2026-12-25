@@ -105,6 +105,9 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                 txt(12,y+4,w-24,29,f"{i+1:02d}/{len(steps):02d} · {op.operation_id} · {op.target_angle_deg:+.2f}°   |   {status(report)}",13,True,heading_color)
                 lines=[measurements(i),tr("folding_bend_length")+f": {bend_length(session,op.bend_id):.2f} mm"]
                 if layout is not None:
+                    tool=getattr(layout,"tool",None)
+                    if tool is not None:
+                        lines.append(tr("punch")+": "+tool.name)
                     if layouts.get(op.operation_id)!=layout:
                         lines.append(tr("suggested_segment_layout_visual_only"))
                     if options.includes("segment_text"):

@@ -14,6 +14,33 @@ from .kinematics import bend_length
 from .models.xws070 import neutral_reference_name
 
 OPTION="folding_brake"
+TOOLS="folding_tools"
+
+
+def _tool_key(record):
+    import hashlib,json
+    raw=json.dumps(record,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _tool_records(program):
+    from .tool_library import FingerTool
+    rows=program.options.get(TOOLS,{})
+    require(isinstance(rows,dict) and len(rows)<=128,"Invalid folding tool snapshots")
+    for key,row in rows.items():
+        require(isinstance(key,str) and key==_tool_key(row),"Folding tool snapshot checksum mismatch")
+        FingerTool.from_record(row)
+    return rows
+
+
+def _layout(row,tools):
+    require(isinstance(row,dict) and "tool" not in row,"Invalid folding B-Code layout")
+    row=dict(row)
+    if "tool_ref" in row:
+        ref=row.pop("tool_ref")
+        require(isinstance(ref,str) and ref in tools,"Missing folding tool snapshot")
+        row["tool"]=tools[ref]
+    return FingerLayout.from_record(row)
 
 
 def is_folding(program):
@@ -22,10 +49,12 @@ def is_folding(program):
 
 def validate_extension(program):
     p=FoldingProfile.from_record(program.options[OPTION])
-    require(set(program.options)=={OPTION} and not any((program.gauge,program.stations,
+    require(set(program.options)<={OPTION,TOOLS} and not any((program.gauge,program.stations,
             program.clamps,program.cycle,program.tool_refs)), "Folding B-Code cannot contain press setup")
     require(bool(program.geometry) and program.thickness is not None and
             program.kfactor is not None and bool(program.machine),"Folding B-Code identity")
+    tools=_tool_records(program)
+    used=set()
     for op in program.operations:
         require(not any((op.punch,op.die,op.station,op.reverse,op.segments,op.axes,
                          op.gauge_sample,op.rear_frame,op.rotate,op.lock_rotation,op.virtual)) and
@@ -35,7 +64,10 @@ def validate_extension(program):
                 number(op.setup.get("bend_length_mm")) and op.setup["bend_length_mm"]>0,
                 op.id+" · folding bend length")
         if "folding_layout" in op.setup:
-            validate_layout(p,FingerLayout.from_record(op.setup["folding_layout"]),op.setup["bend_length_mm"])
+            row=op.setup["folding_layout"]
+            validate_layout(p,_layout(row,tools),op.setup["bend_length_mm"])
+            if "tool_ref" in row:used.add(row["tool_ref"])
+    require(used==set(tools),"Unused folding tool snapshots")
     return program
 
 
@@ -45,17 +77,24 @@ def generate(session,name,profile,layouts,material):
     zone=next(iter(session.fold_state.bends.values())).bend_zone
     require(set(layouts)<={op.operation_id for op in steps},"Unknown folding operation")
     ops=[]
+    tools={}
     for op in steps:
         length=bend_length(session,op.bend_id)
         setup={"bend_length_mm":length}
         layout=layouts.get(op.operation_id)
         if layout is not None:
-            setup["folding_layout"]=validate_layout(profile,layout,length).record()
+            row=validate_layout(profile,layout,length).record()
+            if "tool" in row:
+                record=row.pop("tool");key=_tool_key(record)
+                tools[key]=record;row["tool_ref"]=key
+            setup["folding_layout"]=row
         ops.append(Operation(op.operation_id,op.bend_id,op.target_angle_deg,stage=op.kind,
                              virtual=False,pinned=layout is not None,setup=setup))
+    options={OPTION:profile.record()}
+    if tools:options[TOOLS]=tools
     return validate(Program(tuple(ops),material=material,thickness=zone.thickness_mm,
                             kfactor=zone.k_factor_ansi,geometry=signature(session),
-                            machine=neutral_reference_name(name,profile),options={OPTION:profile.record()}))
+                            machine=neutral_reference_name(name,profile),options=options))
 
 
 def bound(session,program):
@@ -73,11 +112,12 @@ def bound(session,program):
     require(live==saved,"Folding program sequence changed")
     p=FoldingProfile.from_record(program.options[OPTION])
     layouts={}
+    tools=_tool_records(program)
     for op in program.operations:
         length=bend_length(session,op.bend)
         require(abs(length-op.setup["bend_length_mm"])<1e-6,op.id+" · folding bend length changed")
         if "folding_layout" in op.setup:
-            layouts[op.id]=validate_layout(p,FingerLayout.from_record(op.setup["folding_layout"]),length)
+            layouts[op.id]=validate_layout(p,_layout(op.setup["folding_layout"],tools),length)
     return p,layouts
 
 def rebase(session,program):
@@ -87,6 +127,7 @@ def rebase(session,program):
     require(is_folding(program) and program.geometry==signature(session),
             "Folding program geometry changed")
     p=FoldingProfile.from_record(program.options[OPTION])
+    tools=_tool_records(program)
     previous={op.id:op for op in program.operations}
     layouts={}
     for step in session.controller.operation_steps:
@@ -98,5 +139,5 @@ def rebase(session,program):
         length=bend_length(session,step.bend_id)
         if abs(length-old.setup["bend_length_mm"])<1e-6:
             layouts[step.operation_id]=validate_layout(
-                p,FingerLayout.from_record(old.setup["folding_layout"]),length)
+                p,_layout(old.setup["folding_layout"],tools),length)
     return generate(session,program.machine,p,layouts,program.material)

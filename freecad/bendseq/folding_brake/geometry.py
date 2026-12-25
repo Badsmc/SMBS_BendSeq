@@ -10,6 +10,22 @@ from ..core.kinematics2d.panel_kinematics import hinge_transform, RigidTransform
 from .kinematics import placement, Pose
 
 
+def effective_profile(profile, layout):
+    """Resolve the selected operation snapshot without mutating the machine.
+
+    Missing custom tooling keeps the original measured/reference profile.
+    Replacing a reference tool cannot turn estimated machine geometry into
+    measured geometry.
+    """
+    tool=getattr(layout,"tool",None)
+    if tool is None:return profile
+    from dataclasses import replace
+    result=tool.profile(profile)
+    if profile.geometry_estimated and not result.geometry_estimated:
+        result=replace(result,geometry_estimated=True)
+    return result
+
+
 def _prism(x0,x1,outline):
     import FreeCAD as App
     import Part
@@ -26,15 +42,20 @@ def _box(x0,x1,y0,y1,z0,z1):
 
 def machine_shapes(profile,layout,thickness,pose):
     import FreeCAD as App
-    p=profile
+    p=effective_profile(profile,layout)
     xl,xr=-p.width_mm/2,p.width_mm/2
     z=thickness+pose.clamp_lift_mm
     shapes=[("bed",_box(xl,xr,-p.bed_depth_mm,0.,-p.bed_height_mm,0.))]
+    tool=getattr(layout,"tool",None)
     for i,(lo,hi) in enumerate(layout.spans):
-        shapes.append((f"finger:{i+1}",_prism(lo,hi,(
-            (-p.finger_depth_mm,z),(0.,z),
-            (-p.finger_top_setback_mm,z+p.finger_height_mm),
-            (-p.finger_depth_mm,z+p.finger_height_mm)))))
+        if tool is not None:
+            from .tool_library import tool_shape
+            shape=tool_shape(tool,lo,hi,z)
+        else:
+            shape=_prism(lo,hi,((-p.finger_depth_mm,z),(0.,z),
+                (-p.finger_top_setback_mm,z+p.finger_height_mm),
+                (-p.finger_depth_mm,z+p.finger_height_mm)))
+        shapes.append((f"finger:{i+1}",shape))
     z+=p.finger_height_mm
     shapes.append(("clamp_beam",_box(xl,xr,-p.finger_top_setback_mm-p.beam_depth_mm,
                                    -p.finger_top_setback_mm,z,z+p.beam_height_mm)))
@@ -54,7 +75,7 @@ class Geometry:
     def __init__(self,session,steps,index,profile,layout,graph=None,prior_layouts=None):
         from .kinematics import timeline_state
         self.session=session
-        self.profile=profile
+        self.profile=effective_profile(profile,layout)
         self.layout=layout
         self.bid=steps[index].bend_id
         self.state=timeline_state(session,steps,index,layout,graph,prior_layouts)

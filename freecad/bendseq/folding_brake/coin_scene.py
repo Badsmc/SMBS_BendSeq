@@ -10,7 +10,7 @@ from ..core.kinematics2d.panel_kinematics import RigidTransform, hinge_transform
 from ..core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
 from ..ui.coin3d_machine import _cad_mesh, _mesh_node
 from ..ui.coin3d_viewer import _sheet_matrix
-from .geometry import machine_shapes
+from .geometry import machine_shapes, effective_profile
 from .kinematics import Pose
 from .models.xws070 import STYLES, parts, pedal_transform
 from .preview import COLORS
@@ -40,7 +40,8 @@ class FoldingScene:
     def update(self,profile,layout,thickness,pose,*,frame_visible=True):
         viewer=self.viewer
         coin=viewer._coin
-        key=(profile,layout.spans,thickness)
+        profile=effective_profile(profile,layout)
+        key=(profile,layout.spans,thickness,getattr(layout,"tool",None))
         if key!=self.key or viewer._tool_root.getNumChildren()==0:
             # Build the next scene before clearing the current valid scene.
             neutral=Pose("CLAMP",0.,0.,0.)
@@ -70,7 +71,9 @@ class FoldingScene:
                 switch.whichChild=coin.SO_SWITCH_ALL
                 # Same CAD batching and indexed GPU meshes as press brake.
                 mesh=_cad_mesh(solids,lambda v:(-v.y,v.x,v.z),
-                               deflection=2.0 if profile.visual_model=="xws070" else .5)
+                               deflection=.5 if (profile.visual_model!="xws070" or
+                                                 (getattr(layout,"tool",None) is not None
+                                                  and group=="clamping" and layer=="clamps")) else 2.0)
                 # Opaque static bodies allow Coin to cache display lists and
                 # avoid scheduling a transparent pass on every moving frame.
                 # Frame visibility remains a separate operator control.
