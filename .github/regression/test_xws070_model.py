@@ -29,8 +29,25 @@ class XWS070(TestCase):
         old["geometry"].pop("visual_model");old["geometry"].pop("geometry_estimated")
         self.assertEqual(FoldingProfile.from_record(old),FoldingProfile())
         for lang in _SUPPORTED:
-            self.assertNotEqual(tr("folding_xws070_reference",language=lang),"folding_xws070_reference")
+            label=tr("folding_xws070_reference",language=lang)
+            self.assertNotEqual(label,"folding_xws070_reference")
+            self.assertNotRegex(label.lower(),r"steeltec|xws070|xvs070")
             self.assertNotEqual(tr("folding_finding_reference_geometry",language=lang),"folding_finding_reference_geometry")
+
+    def test_legacy_label_renames_without_changing_machine(self):
+        from test_folding_brake import session
+        from freecad.bendseq.folding_brake.program import generate,bound
+        p=xws070.profile();s=session()
+        name="Steeltec XWS070 — reference"
+        self.assertEqual(xws070.neutral_reference_name(name,p),xws070.REFERENCE_NAME)
+        self.assertEqual(xws070.neutral_reference_name("My measured shop profile",p),"My measured shop profile")
+        program=generate(s,name,p,{},"S235JR")
+        self.assertEqual(program.machine,xws070.REFERENCE_NAME)
+        legacy=replace(program,machine=name)
+        restored,layouts=bound(s,legacy)
+        self.assertEqual(restored,p)
+        self.assertEqual(layouts,{})
+        self.assertTrue(restored.geometry_estimated)
 
     def test_reference_cannot_be_reported_as_verified(self):
         from test_folding_brake import session
@@ -71,6 +88,7 @@ class XWS070(TestCase):
             doc=App.openDocument(str(filename))
             try:
                 self.assertEqual(doc.ReferenceData.WorkingWidth.Value,1020.)
+                self.assertEqual(doc.ReferenceData.Model,xws070.REFERENCE_NAME)
                 self.assertEqual(doc.ReferenceData.ClampLift.Value,46.)
                 self.assertIn("Illustrative",doc.ReferenceData.Caution)
                 self.assertEqual(sum(o.TypeId=="Part::Feature" for o in doc.Objects),len(home))

@@ -15,6 +15,7 @@ from .kinematics import bend_length,Pose
 from .geometry import Geometry
 from .preview import rows_for_geometry,image,section_image
 from .diagnostics import enabled,emit
+from .models.xws070 import REFERENCE_NAME,neutral_reference_name
 
 
 def dimension(session,steps,index,profile,layout,prior_layouts=None):
@@ -31,6 +32,8 @@ def dimension(session,steps,index,profile,layout,prior_layouts=None):
 def export(path,session,steps,profile,name,material,layouts,reports,options,core,gui,*,preview_layouts=None):
     from ..ui.bend_instructions_pdf import _flat_pattern_image
     path=Path(path)
+    name=neutral_reference_name(name,profile)
+    if name==REFERENCE_NAME:name=tr("folding_xws070_reference")
     render_layouts={**layouts,**(preview_layouts or {})}
     tmp=None
     with NamedTemporaryFile(dir=path.parent,suffix=".pdf",delete=False) as f:tmp=f.name

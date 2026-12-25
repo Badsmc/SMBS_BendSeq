@@ -2,7 +2,7 @@
 
 This development branch is **not the production release**. It adds a distinct
 machine type for a box-and-pan hand brake with a clamping beam and a swivelling
-folding leaf. The optional Steeltec XWS070 reference preset separates published machine
+folding leaf. The optional segmented manual folding brake reference preset separates published machine
 specifications from illustrative geometry.
 
 ## Start here
@@ -16,7 +16,7 @@ specifications from illustrative geometry.
 3. Assign or edit the common bend sequence using the normal bend-program
    window, including planned pre-bends. The sequence belongs to the part,
    not to a duplicate folding dialog.
-4. Use **Tooling** to select a folding machine profile and set the real
+4. Use **Machine profiles** to select a folding machine profile and **Tooling** to set the real
    finger segments, row/part X and clamped side for each operation. The
    operation table, selection, reset, previous/next, play/pause, slider,
    camera and Fit use the normal Simulation task page and native Coin3D.
@@ -42,9 +42,9 @@ specifications from illustrative geometry.
    Tooling page and export the preliminary PDF using the normal
    toolbar. Old collision results are not restored as current proof.
 
-## Steeltec XWS070 reference model
+## Neutral segmented folding brake reference model
 
-Select **Steeltec XWS070 — reference (unmeasured)** from the machine list.
+Select **Manual segmented folding brake — reference (unmeasured)** from the machine list.
 The existing native Coin3D view renders the clamp beam, folding leaf, stationary
 frame, segmented fingers, handles, pedal and counterweight in their sampled
 positions. The machine's static and articulated meshes are cached separately from
@@ -137,7 +137,7 @@ The operating phases and segmented finger selection are consistent with
 typical manufacturer documentation, e.g.
 [Grizzly G0578 manual](https://cdn1.grizzly.com/manuals/g0578_m.pdf).
 That manual is a reference for the type of machine, not a specification of
-the XWS070 model.
+the specific reference machine.
 
 ## Regression checks
 

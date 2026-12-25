@@ -1384,7 +1384,7 @@
   "folding_auto_all": "Segmente für alle Biegungen wählen",
   "folding_finding_prebend_unverified": "Vorbiegeeinrichtung ungeprüft",
   "folding_finding_prebend_side": "Fertigbiegen von Gegenseite nicht verifizierbar",
-  "folding_xws070_reference": "Steeltec XWS070 — Referenz (unvermessen)",
+  "folding_xws070_reference": "Manuelle Segment-Abkantmaschine — Referenz (unvermessen)",
   "folding_finding_reference_geometry": "Maschinengeometrie und Segmentgrößen geschätzt, nicht vermessen.",
   "cnc_brake": "CNC-Abkantpresse",
   "choose_bending_machine": "CNC-Abkantpresse oder manuelle Schwenkbiegemaschine wählen"

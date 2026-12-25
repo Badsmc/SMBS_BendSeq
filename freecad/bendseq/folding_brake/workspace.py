@@ -16,7 +16,7 @@ from ..core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
 from ..commands.coin_preview import _preview_segments
 from ..commands.machine_profile_catalog import Catalogue
 from .profile import FoldingProfile,is_folding_record
-from .models.xws070 import REFERENCE_NAME,profile as reference_profile
+from .models.xws070 import REFERENCE_NAME,profile as reference_profile,neutral_reference_name
 from .kinematics import Pose,cycle,bend_length
 from .geometry import Geometry
 from .segments import FingerLayout,candidates,validate_layout
@@ -76,6 +76,9 @@ class FoldingWorkspace:
         if stored is not None:self.restore(stored)
         self.build_controls()
 
+    def display_name(self):
+        return tr("folding_xws070_reference") if self.name==REFERENCE_NAME else str(self.name)
+
     def diagnostic(self,event,**fields):
         if not enabled():return
         try:
@@ -96,8 +99,14 @@ class FoldingWorkspace:
         self.profile_box.addItem(tr("folding_xws070_reference"),1)
         self.profile_box.addItem(tr("folding_example"),0)
         self.profiles={k:v for k,v in self.catalogue.read().items() if is_folding_record(v)}
-        for name in sorted(self.profiles,key=str.casefold):self.profile_box.addItem(name,name)
-        self.profile_name_label=W.QLabel(self.name)
+        for name in sorted(self.profiles,key=str.casefold):
+            saved=FoldingProfile.from_record(self.profiles[name])
+            label=neutral_reference_name(name,saved)
+            if label==REFERENCE_NAME:
+                if saved==reference_profile():continue
+                label=tr("folding_xws070_reference")+" · "+tr("folding_embedded_profile")
+            self.profile_box.addItem(label,name)
+        self.profile_name_label=W.QLabel(self.display_name())
         self.profile_name_label.setWordWrap(True)
         body.addWidget(self.profile_name_label)
         self.material=W.QLineEdit(self.material_value);self.material.setPlaceholderText(tr("program_material"))
@@ -136,13 +145,23 @@ class FoldingWorkspace:
         box=self.profile_box;old=box.blockSignals(True)
         box.clear();box.addItem(tr("folding_xws070_reference"),1);box.addItem(tr("folding_example"),0)
         self.profiles={k:v for k,v in self.catalogue.read().items() if is_folding_record(v)}
-        for name in sorted(self.profiles,key=str.casefold):box.addItem(name,name)
+        for name in sorted(self.profiles,key=str.casefold):
+            saved=FoldingProfile.from_record(self.profiles[name])
+            label=neutral_reference_name(name,saved)
+            if label==REFERENCE_NAME:
+                if saved==reference_profile():continue
+                label=tr("folding_xws070_reference")+" · "+tr("folding_embedded_profile")
+            box.addItem(label,name)
         key=(1 if self.name==REFERENCE_NAME and self.profile==reference_profile() else
              0 if self.name=="Folding example (unmeasured)" and self.profile==FoldingProfile() else self.name)
         i=box.findData(key)
-        if i<0:box.addItem(self.name+" · "+tr("folding_embedded_profile"),"embedded");i=box.count()-1
+        if i<0:
+            i=next((box.findData(name) for name,record in self.profiles.items()
+                    if FoldingProfile.from_record(record)==self.profile and
+                       neutral_reference_name(name,self.profile)==self.name and box.findData(name)>=0),-1)
+        if i<0:box.addItem(self.display_name()+" · "+tr("folding_embedded_profile"),"embedded");i=box.count()-1
         box.setCurrentIndex(i);box.blockSignals(old)
-        self.profile_name_label.setText(self.name)
+        self.profile_name_label.setText(self.display_name())
 
     def start(self):
         p=self.panel
@@ -184,7 +203,7 @@ class FoldingWorkspace:
 
     def restore(self,program):
         self.profile,self.layouts=bound(self.session,program)
-        self.name=program.machine;self.material_value=program.material
+        self.name=neutral_reference_name(program.machine,self.profile);self.material_value=program.material
         self.reports.clear();self.rejected.clear();self.checked_layouts.clear();self.dirty=False
         if enabled():self.diagnostic("PROGRAM_RESTORED",layouts={k:layout_data(v) for k,v in self.layouts.items()})
 
@@ -292,8 +311,8 @@ class FoldingWorkspace:
         self.pause(render=False)
         if key==1:self.profile=reference_profile();self.name=REFERENCE_NAME
         elif key==0:self.profile=FoldingProfile();self.name="Folding example (unmeasured)"
-        else:self.profile=FoldingProfile.from_record(self.profiles[key]);self.name=key
-        self.profile_name_label.setText(self.name)
+        else:self.profile=FoldingProfile.from_record(self.profiles[key]);self.name=neutral_reference_name(key,self.profile)
+        self.profile_name_label.setText(self.display_name())
         self.layouts.clear();self.invalidate();self.select(self.index);self.save(quiet=True)
         if enabled():self.diagnostic("PROFILE_CHANGED",profile=self.profile.record())
 
@@ -302,6 +321,7 @@ class FoldingWorkspace:
         result=edit(self.panel,self.qt,self.profile,self.name)
         if result is None:return
         name,p=result
+        name=neutral_reference_name(name,p)
         try:
             existing=self.catalogue.read()
             found=next((k for k in existing if k.casefold()==name.casefold()),None)

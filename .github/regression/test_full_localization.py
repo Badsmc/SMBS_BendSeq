@@ -68,5 +68,5 @@ class FullLocalization(TestCase):
         translator=core.QTranslator()
         self.assertTrue(translator.load(str(ROOT/"BendSeq_ru.qm")))
         for key in ("automatic_selection","preview_refresh_required","tooling_priorities_tip",
-                    "sampled_clear_short","manufacturing_notice"):
+                    "sampled_clear_short","manufacturing_notice","folding_xws070_reference"):
             self.assertEqual(translator.translate("BendSeq",loc.tr(key,language="en"),key),loc.tr(key,language="ru"))

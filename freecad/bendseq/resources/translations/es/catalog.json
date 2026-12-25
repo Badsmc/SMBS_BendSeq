@@ -1384,7 +1384,7 @@
   "folding_auto_all": "Seleccionar segmentos de todos los pliegues",
   "folding_finding_prebend_unverified": "Montaje del prepliegue no verificado",
   "folding_finding_prebend_side": "Acabado del prepliegue desde lado opuesto no verificable",
-  "folding_xws070_reference": "Steeltec XWS070 — referencia (sin medir)",
+  "folding_xws070_reference": "Plegadora manual segmentada — referencia (sin medir)",
   "folding_finding_reference_geometry": "Geometría y tamaños de dedos estimados, no medidos.",
   "cnc_brake": "Plegadora CNC",
   "choose_bending_machine": "Elegir plegadora CNC o plegadora manual"

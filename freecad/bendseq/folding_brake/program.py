@@ -11,6 +11,7 @@ from ..bcode.interpreter import prepare_timeline
 from .profile import FoldingProfile
 from .segments import FingerLayout,validate_layout
 from .kinematics import bend_length
+from .models.xws070 import neutral_reference_name
 
 OPTION="folding_brake"
 
@@ -54,7 +55,7 @@ def generate(session,name,profile,layouts,material):
                              virtual=False,pinned=layout is not None,setup=setup))
     return validate(Program(tuple(ops),material=material,thickness=zone.thickness_mm,
                             kfactor=zone.k_factor_ansi,geometry=signature(session),
-                            machine=name,options={OPTION:profile.record()}))
+                            machine=neutral_reference_name(name,profile),options={OPTION:profile.record()}))
 
 
 def bound(session,program):

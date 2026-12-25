@@ -95,7 +95,7 @@ def show_profiles(mode):
             for i in range(mode.profile_box.count()):
                 combo.addItem(mode.profile_box.itemText(i), mode.profile_box.itemData(i))
             combo.setCurrentIndex(mode.profile_box.currentIndex())
-            active.setText(tr("machine") + mode.name)
+            active.setText(tr("machine") + (mode.display_name() if hasattr(mode,"display_name") else mode.name))
         finally:
             combo.blockSignals(old)
         update_buttons()

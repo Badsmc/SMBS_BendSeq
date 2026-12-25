@@ -1384,7 +1384,7 @@
   "folding_auto_all": "Автоподбор сегментов для всех гибов",
   "folding_finding_prebend_unverified": "Наладка предыдущего предгиба не подтверждена",
   "folding_finding_prebend_side": "Нельзя подтвердить завершение предгиба с противоположной стороны прижима",
-  "folding_xws070_reference": "Steeltec XWS070 — примерная модель",
+  "folding_xws070_reference": "Ручной сегментный листогиб — примерная модель (без замеров)",
   "folding_finding_reference_geometry": "Геометрия станка и размеры сегментов приблизительные, не измерены.",
   "cnc_brake": "Листогиб с ЧПУ",
   "choose_bending_machine": "Выберите листогиб с ЧПУ или ручной листогиб"

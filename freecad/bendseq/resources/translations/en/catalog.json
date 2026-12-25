@@ -1384,7 +1384,7 @@
   "folding_auto_all": "Select segments for all bends",
   "folding_finding_prebend_unverified": "Previous pre-bend setup unverified",
   "folding_finding_prebend_side": "Cannot verify finishing this pre-bend from the opposite clamping side",
-  "folding_xws070_reference": "Steeltec XWS070 — reference (unmeasured)",
+  "folding_xws070_reference": "Manual segmented folding brake — reference (unmeasured)",
   "folding_finding_reference_geometry": "Machine geometry and finger sizes are estimates, not measured.",
   "cnc_brake": "CNC press brake",
   "choose_bending_machine": "Choose CNC press brake or manual folding brake"

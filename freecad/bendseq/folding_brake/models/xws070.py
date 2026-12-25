@@ -1,4 +1,4 @@
-"""Original illustrative CAD recreation of the Steeltec XWS070.
+"""Original illustrative CAD model of a segmented manual folding brake.
 
 Only working width, S235JR rated thickness, maximum angle, clamp lift
 and weight are from the published specifications. The proportions,
@@ -13,7 +13,18 @@ from ..kinematics import Pose
 from ...core.kinematics2d.panel_kinematics import hinge_transform
 
 MODEL_ID="xws070"
-REFERENCE_NAME="Steeltec XWS070 — reference"
+REFERENCE_NAME="Manual segmented folding brake — reference (unmeasured)"
+# Old project snapshots contain the original preset's display label. Preserve
+# the saved visual_model identifier and read old names without changing geometry.
+LEGACY_REFERENCE_NAMES=("steeltec xws070","steeltec xws070 - reference",
+                        "steeltec xws070 - reference (unmeasured)",
+                        "steeltec xws070 - примерная модель")
+
+def neutral_reference_name(name, machine_profile):
+    key=str(name).replace("—","-").replace("–","-").strip().casefold()
+    if getattr(machine_profile,"visual_model",None)==MODEL_ID and key in LEGACY_REFERENCE_NAMES:
+        return REFERENCE_NAME
+    return name
 SOURCE="https://www.ikh.fi/en/box-and-pan-folder-1020mmx2-5mm-steel-w-stand-xws070"
 MANUAL="https://cdn.ikh.fi/products/XWS070/file/liitetiedosto1/original/view"
 RATED_WIDTH_MM=1020.
@@ -225,7 +236,7 @@ def make_document(path=None):
     """
     import FreeCAD as App
     p=profile()
-    doc=App.newDocument("Steeltec_XWS070_Reference")
+    doc=App.newDocument("Manual_Segmented_Folding_Brake_Reference")
     groups={}
     for key,label in (("static","01 Frame and bed"),("clamping","02 Clamping assembly"),
                       ("folding","03 Folding leaf and handles"),("pedal","04 Foot pedal")):
@@ -235,7 +246,7 @@ def make_document(path=None):
     metadata=doc.addObject("App::FeaturePython","ReferenceData")
     metadata.Label="Reference data — approximate, not machine-certified"
     for key,value,typ,label in (
-        ("Model","Steeltec XWS070","App::PropertyString","Reference machine"),
+        ("Model",REFERENCE_NAME,"App::PropertyString","Reference machine"),
         ("WorkingWidth",RATED_WIDTH_MM,"App::PropertyLength","Published working width"),
         ("RatedThickness",RATED_THICKNESS_MM,"App::PropertyLength","Rated thickness for S235JR only"),
         ("RatedMaterial",RATED_MATERIAL,"App::PropertyString","Published rated material"),
@@ -248,7 +259,7 @@ def make_document(path=None):
         ("EstimatedHinge",App.Vector(0,p.pivot_y_mm,p.pivot_z_mm),"App::PropertyVector","Approximate hinge position"),
         ("Caution","Illustrative recreation. Only rated specifications are verified. No manufacturing, collision or load certification.",
          "App::PropertyString","Important limitations")):
-        metadata.addProperty(typ,key,"XWS070 Reference",label)
+        metadata.addProperty(typ,key,"Folding brake reference",label)
         setattr(metadata,key,value)
         metadata.setEditorMode(key,1)
     for part in parts(p,full_layout(p),1.5,Pose("CLAMP",0.,0.,0.)):

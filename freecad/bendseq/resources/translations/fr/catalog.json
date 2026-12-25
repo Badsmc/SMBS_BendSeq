@@ -1384,7 +1384,7 @@
   "folding_auto_all": "Choisir les segments de tous les plis",
   "folding_finding_prebend_unverified": "Montage du prépli non vérifié",
   "folding_finding_prebend_side": "Finition du prépli depuis le côté opposé non vérifiable",
-  "folding_xws070_reference": "Steeltec XWS070 — référence (non mesurée)",
+  "folding_xws070_reference": "Plieuse manuelle à segments — référence (non mesurée)",
   "folding_finding_reference_geometry": "Géométrie machine et tailles des doigts estimées, non mesurées.",
   "cnc_brake": "Presse plieuse CNC",
   "choose_bending_machine": "Choisir une presse plieuse CNC ou une plieuse manuelle"
