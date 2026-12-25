@@ -167,7 +167,12 @@ embedded FCStd staging and B-Code/PDF transfers. Playback records phase
 changes and at most about one periodic sample per second, not every frame.
 No extra file, network telemetry or logging by default.
 
-Simple collision checking uses only committed finger layouts, never a
-visual-only suggestion. If missing, the tooling panel opens with the
-Apply/Auto selection hint; unfinished sequence drafts give a visible
-message. Failed, timed-out and cancelled checks stay explicitly unverified.
+Simple collision checking tests the existing committed or displayed finger
+layout, without assigning a visual-only suggestion. A valid editable
+current-operation draft can be checked provisionally; invalid inventory or
+line coverage stays blocked with its concrete reason. Positive collisions
+remain visible even when grip/flange limits prohibit forming; an unassigned
+preview cannot receive a confirmed clear result. The total check budget is
+shared fairly across operations. Unfinished, timed-out and cancelled checks
+stay explicit. PDF export opens a native Tasks page with Choose/Generate;
+preview evidence is labeled and never assigned to the saved program.

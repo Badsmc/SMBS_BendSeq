@@ -414,7 +414,7 @@ def activate_task_dialog(workspace, key):
 
 # These pages contain data or callbacks tied to a particular source part.
 _PART_TASK_KEYS = (
-    "fast_results", "bend_information", "pdf_export", "mesh",
+    "fast_results", "bend_information", "pdf_export", "folding_pdf_export", "folding_machine_profiles", "mesh",
     "tool_assembly", "tooling_priorities", "backgauge", "cycle_config", "catalog", "prebend", "search",
 )
 

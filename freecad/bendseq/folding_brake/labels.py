@@ -11,7 +11,7 @@ def details(report):
     if report is None:return ""
     out=[]
     for f in report.findings:
-        label=tr("folding_finding_"+f.code.lower())
+        label=tr("suggested_segment_layout_visual_only" if f.code=="PREVIEW_LAYOUT" else "folding_finding_"+f.code.lower())
         if f.phase:label+=f" · {tr('folding_phase_'+f.phase.lower())} {f.angle_deg:.1f}°"
         if f.component:label+=" · "+f.component
         if f.volume_mm3:label+=f" · {f.volume_mm3:.3g} mm³"

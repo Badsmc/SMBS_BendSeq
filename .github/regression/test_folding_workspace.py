@@ -94,15 +94,18 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertEqual(tree.topLevelItemCount(),2)
                 self.assertEqual(panel._task_stack.currentWidget(),panel._page_simulation)
                 self.assertTrue(panel.play_btn.isEnabled())
-                # The toolbar action must not silently return with no applied
-                # fingers; guide the operator without assigning tooling.
-                with patch("freecad.bendseq.commands.collision_identity.verify_source"):
+                # Check the displayed suggestions without assigning them.
+                from freecad.bendseq.folding_brake.validation import Report
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"),\
+                     patch("freecad.bendseq.folding_brake.workspace.screen",return_value=Report("SAMPLED_CLEAR",(),45)) as screen:
                     panel._run_mesh_sequence_check()
+                self.assertEqual(screen.call_count,2)
+                self.assertTrue(all(call.kwargs["diagnose_geometry"] for call in screen.call_args_list))
                 self.assertEqual(len(mode.reports),2)
-                self.assertTrue(all(r.status=="BLOCKED" for r in mode.reports.values()))
+                self.assertTrue(all(r.status=="UNVERIFIED" and r.findings[-1].code=="PREVIEW_LAYOUT" for r in mode.reports.values()))
                 self.assertFalse(mode.layouts)
-                self.assertIn(tr("folding_auto"),panel.status.text())
-                self.assertIs(panel._task_stack.currentWidget(),panel._page_tooling)
+                self.assertEqual(len(mode.checked_layouts),2)
+                self.assertIs(panel._task_stack.currentWidget(),panel._page_simulation)
                 panel._manual_selection_enabled=True
                 try:
                     panel._run_mesh_sequence_check()

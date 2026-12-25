@@ -127,7 +127,7 @@ class _ExtrudedRejection:
 @trace_validation("SCREEN")
 def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=None,
            cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None,
-           rejection_proofs=None,reuse_static=True):
+           rejection_proofs=None,reuse_static=True,diagnose_geometry=False):
     if not isfinite(step_deg) or not 1<=step_deg<=10:
         raise ValueError("Invalid folding sample step")
     graph=graph or folding_graph(session.graph)
@@ -137,7 +137,11 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
     except (ValueError,TypeError,KeyError) as exc:
         if enabled():emit("SCREEN_INVALID_LAYOUT",error=str(exc),**operation_data(steps,index))
         return Report("BLOCKED",(Finding("LAYOUT_INVALID"),))
-    if any(f.code not in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in constraints):
+    warnings = ("MATERIAL_UNVERIFIED", "PREBEND_UNVERIFIED", "REFERENCE_GEOMETRY")
+    blockers = tuple(f for f in constraints if f.code not in warnings)
+    # Diagnostic-only Mesh may examine a physically blocked part's displayed
+    # geometry. Keep production/Auto strict and retain all capacity blockers.
+    if blockers and (not diagnose_geometry or any(f.code not in ("GRIP_LIMIT", "FLANGE_LIMIT") for f in blockers)):
         return Report("BLOCKED",constraints)
     if deadline is None:
         deadline=monotonic()+max(.01,seconds)
@@ -186,7 +190,7 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
                     if code:return Report(code,constraints,n)
                     f=pair(name,shape,other,solid,frame_contact=other.startswith("frame"))
                     if f:
-                        status="COLLISION" if f.code in ("COLLISION","FRAME_CONTACT") else "UNVERIFIED"
+                        status="COLLISION" if f.code in ("COLLISION","FRAME_CONTACT") else "BLOCKED" if blockers else "UNVERIFIED"
                         report=Report(status,constraints+(f,),n+1)
                         if (rejection_proofs is not None and f.code=="COLLISION"
                                 and other in ("bed","clamp_beam","folding_leaf")):
@@ -205,7 +209,7 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
                 if code:return Report(code,constraints,n)
                 f=pair("folding_leaf",leaf,name,shape)
                 if f:
-                    status="COLLISION" if f.code=="COLLISION" else "UNVERIFIED"
+                    status="COLLISION" if f.code=="COLLISION" else "BLOCKED" if blockers else "UNVERIFIED"
                     return Report(status,constraints+(f,),n+1)
             previous_clear=current_clear
             n+=1
@@ -215,8 +219,8 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
         if enabled():
             from traceback import format_exc
             emit("SCREEN_GEOMETRY_ERROR",error=str(exc),traceback=format_exc(),samples=n,**operation_data(steps,index))
-        return Report("UNVERIFIED",constraints+(Finding("GEOMETRY_UNVERIFIED"),),n)
-    return Report("UNVERIFIED" if constraints else "SAMPLED_CLEAR",constraints,n)
+        return Report("BLOCKED" if blockers else "UNVERIFIED",constraints+(Finding("GEOMETRY_UNVERIFIED"),),n)
+    return Report("BLOCKED" if blockers else "UNVERIFIED" if constraints else "SAMPLED_CLEAR",constraints,n)
 
 
 @trace_validation("AUTO")

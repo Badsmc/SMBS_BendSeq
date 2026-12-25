@@ -249,7 +249,9 @@ class MachineProfilesCommand:
         panel = _loaded_workspace()
         if panel is not None:
             mode=vars(panel).get("_folding_mode")
-            if mode is not None:return mode.show_tooling()
+            if mode is not None:
+                from ..folding_brake.profile_editor import show_profiles
+                return show_profiles(mode)
             show(panel, _qt()[2])
 
 

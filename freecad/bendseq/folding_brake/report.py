@@ -28,9 +28,10 @@ def dimension(session,steps,index,profile,layout,prior_layouts=None):
         return None
 
 
-def export(path,session,steps,profile,name,material,layouts,reports,options,core,gui):
+def export(path,session,steps,profile,name,material,layouts,reports,options,core,gui,*,preview_layouts=None):
     from ..ui.bend_instructions_pdf import _flat_pattern_image
     path=Path(path)
+    render_layouts={**layouts,**(preview_layouts or {})}
     tmp=None
     with NamedTemporaryFile(dir=path.parent,suffix=".pdf",delete=False) as f:tmp=f.name
     writer=gui.QPdfWriter(tmp)
@@ -66,7 +67,7 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
             writer.newPage();header();footer()
         def measurements(i):
             op=steps[i];f=getattr(session,"local_bend_dimensions_mm",{}).get(op.bend_id)
-            l=dimension(session,steps,i,profile,layouts.get(op.operation_id),layouts) if options.includes("folded_edge_length") else None
+            l=dimension(session,steps,i,profile,render_layouts.get(op.operation_id),render_layouts) if options.includes("folded_edge_length") else None
             return ("F "+(f"{f:.2f}" if f is not None else "—")+" mm  ·  L "+(f"{l:.2f}" if l is not None else "—")+" mm")
         header();footer();y=top
         if options.includes("flat_pattern"):
@@ -96,11 +97,13 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                 if i%count==0 and (i or options.includes("reference") or options.includes("flat_pattern")):newpage()
                 y=top+(i%count)*height
                 box(4,y,w-8,height-4)
-                layout=layouts.get(op.operation_id);report=reports.get(op.operation_id)
+                layout=render_layouts.get(op.operation_id);report=reports.get(op.operation_id)
                 heading_color=ink("#a12419",options) if report and report.status=="COLLISION" else accent
                 txt(12,y+4,w-24,29,f"{i+1:02d}/{len(steps):02d} · {op.operation_id} · {op.target_angle_deg:+.2f}°   |   {status(report)}",13,True,heading_color)
                 lines=[measurements(i),tr("folding_bend_length")+f": {bend_length(session,op.bend_id):.2f} mm"]
                 if layout is not None:
+                    if layouts.get(op.operation_id)!=layout:
+                        lines.append(tr("suggested_segment_layout_visual_only"))
                     if options.includes("segment_text"):
                         lines.append(tr("folding_fingers")+": "+" + ".join(f"{v:g}" for v in layout.lengths_mm)+" mm")
                     lines.append("X: "+f"{layout.part_x_mm:+.2f} mm · "+tr("folding_opposite" if layout.opposite else "folding_normal"))
@@ -112,7 +115,7 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                               f.code in ("COLLISION","FRAME_CONTACT")),None) if options.shows("collision") else None
                 if layout and (options.includes("before") or options.includes("after") or options.includes("tool_layout") or finding):
                     try:
-                        g=Geometry(session,steps,i,profile,layout,prior_layouts=layouts)
+                        g=Geometry(session,steps,i,profile,layout,prior_layouts=render_layouts)
                         poses=[]
                         if options.includes("before"):poses.append((Pose("CLAMP",g.start,0.,0.),tr("pdf_content_before"),None))
                         if options.includes("after") or (not poses and not finding):
