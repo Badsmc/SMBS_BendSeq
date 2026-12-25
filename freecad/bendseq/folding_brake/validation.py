@@ -226,10 +226,10 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
 
 @trace_validation("AUTO")
 def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lambda:False,
-                progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=()):
-    if tools:
+                progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=(),weights=None):
+    if tools or weights is not None:
         return _library_auto(session,steps,index,profile,material,tuple(tools),seconds=seconds,
-                             cancelled=cancelled,progress=progress,step_deg=step_deg,prior_layouts=prior_layouts)
+                             cancelled=cancelled,progress=progress,step_deg=step_deg,prior_layouts=prior_layouts,weights=weights)
     deadline=monotonic()+seconds
     graph=folding_graph(session.graph)
     length=bend_length(session,steps[index].bend_id)
@@ -271,7 +271,7 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
     return None,last
 
 def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled,
-                  progress,step_deg,prior_layouts):
+                  progress,step_deg,prior_layouts,weights=None):
     """Round-robin independent tool/orientation families under one time limit.
 
     A tool without feasible stock never masks another tool. No rejection
@@ -286,12 +286,14 @@ def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled
     # the machine-profile example stock for it. Stable ordering is independent
     # of the active bend assignment. Try each tool in the normal orientation
     # before trying opposite loadings.
-    ordered=tuple(sorted(tools,key=lambda t:(t.name.casefold(),t.id)))
+    ordered=tuple(sorted(tools,key=lambda t:(t.name.casefold(),t.id))) or (None,)
+    previous=(prior_layouts or {}).get(steps[index-1].operation_id) if index and weights else None
     for opposite in (False,True):
         for tool in ordered:
-            if not any(s.length_mm<=profile.width_mm for s in tool.stock):
-                continue  # no segment in this stock can fit this machine
-            families.append((iter(candidates(profile,length,opposite,tool=tool)),[]))
+            stock=tool.stock if tool else profile.stock
+            if not any(s.length_mm<=profile.width_mm for s in stock):continue
+            families.append((iter(candidates(profile,length,opposite,tool=tool,
+                                              previous=previous,weights=weights)),[]))
     fallback=None
     representative=None
     last=Report("BLOCKED",(Finding("NO_FINGERS"),))
@@ -302,10 +304,12 @@ def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled
         if monotonic()>=deadline:
             incomplete=True;break
         remaining=[]
-        for ordinal,(rows,proofs) in enumerate(families):
+        # Rank the next proposal of every family, retaining independent proofs
+        # and a time slice for each tool and clamping side.
+        proposals=[]
+        for rows,proofs in families:
             if cancelled():return None,Report("CANCELLED")
-            now=monotonic()
-            if now>=deadline:
+            if monotonic()>=deadline:
                 incomplete=True;break
             try:
                 layout=next(rows)
@@ -315,9 +319,18 @@ def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled
                 incomplete=True
                 if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
                 continue
+            proposals.append((layout,rows,proofs))
+        if weights:
+            from .priorities import cost
+            proposals.sort(key=lambda row:cost(row[0],previous,weights))
+        for ordinal,(layout,rows,proofs) in enumerate(proposals):
+            if cancelled():return None,Report("CANCELLED")
+            now=monotonic()
+            if now>=deadline:
+                incomplete=True;break
             # Reserve at least one turn for every other family rather than
             # allowing the first expensive geometry to consume all time.
-            count=len(remaining)+len(families)-ordinal
+            count=len(remaining)+len(proposals)-ordinal
             candidate_end=min(deadline,now+max(2.5,(deadline-now)/max(1,count)))
             proof=next((x for x in proofs if x.applies(layout)),None)
             report=proof.report if proof is not None else screen(
@@ -331,7 +344,7 @@ def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled
             if report.status=="UNVERIFIED" and report.samples and all(
                     f.code in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in report.findings):
                 if fallback is None:fallback=(layout,report)
-                if (profile.geometry_estimated or all(t.geometry_estimated for t in tools) or
+                if (profile.geometry_estimated or (tools and all(t.geometry_estimated for t in tools)) or
                     material.strip().casefold()!=profile.capacity_material.strip().casefold()):
                     # In these circumstances every candidate necessarily
                     # carries a machine/material warning; no clear verdict

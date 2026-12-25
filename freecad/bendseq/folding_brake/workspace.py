@@ -10,7 +10,7 @@ from time import monotonic
 
 from ..ui.localization import tr
 from ..icon_theme import set_action_icon
-from ..ui.pressbrake_theme import section_card, style_action, style_tabs
+from ..ui.pressbrake_theme import section_card, style_action
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
 from ..core.kinematics2d.preview_mesh_3d import build_sheet_preview_faces, IDENTITY_PLACEMENT
 from ..core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
@@ -59,7 +59,7 @@ class FoldingWorkspace:
         self._library_stamp=object();self._library_rows=[]
         self.profile=reference_profile();self.name=REFERENCE_NAME
         self.layouts={};self.reports={};self.rejected={};self.checked_layouts={}
-        self._field_original=None;self._field_snapshot=None;self._precision_fields=None;self.current_check_buttons={}
+        self._field_original=None;self._field_snapshot=None;self._precision_fields=None
         self.steps=tuple(self.session.controller.operation_steps)
         self.index=0;self.pose=None;self.geometry=None;self.poses=();self.stamps=()
         self.elapsed=0.;self.last_tick=None;self.state=PlaybackStatus.IDLE
@@ -118,44 +118,43 @@ class FoldingWorkspace:
         body.addWidget(self.material)
         self.operation=W.QLabel()
         body.addWidget(self.operation)
-        self.bend_tabs=W.QTabWidget(self.card)
-        self.bend_tabs.setObjectName("SMBS_FoldingBendParameters")
-        style_tabs(self.bend_tabs)
-        parameters=W.QWidget(self.bend_tabs);form=W.QFormLayout(parameters)
-        self.row_x=W.QDoubleSpinBox();self.part_x=W.QDoubleSpinBox()
-        for box in (self.row_x,self.part_x):box.setRange(-10000,10000);box.setDecimals(4);box.setSuffix(" mm")
-        self.side=W.QComboBox();self.side.addItems([tr("folding_normal"),tr("folding_opposite")])
-        for key,w in (("folding_segment_start",self.row_x),("folding_part_x",self.part_x),
-                      ("folding_clamped_side",self.side)):
-            form.addRow(tr(key),w)
-        tools=W.QWidget(self.bend_tabs);tool_layout=W.QVBoxLayout(tools)
-        tool_form=W.QFormLayout()
-        self.tool_box=W.QComboBox(tools);self.tool_box.setObjectName("SMBS_FoldingPunchForBend")
+        form=W.QFormLayout()
+        form.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
+        self.tool_box=W.QComboBox(self.card)
+        self.tool_box.setObjectName("SMBS_FoldingPunchForBend")
         self.tool_box.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.tool_box.setMinimumContentsLength(12)
-        self.stock_label=W.QLabel();self.stock_label.setWordWrap(True)
-        self.lengths=W.QLineEdit();self.lengths.setPlaceholderText("50 + 25 + 25")
-        tool_form.addRow(tr("punch"),self.tool_box)
-        tool_form.addRow(tr("segment_inventory"),self.stock_label)
-        tool_form.addRow(tr("segments"),self.lengths)
-        tool_layout.addLayout(tool_form)
-        self.library_button=style_action(W.QPushButton(tr("folding_tool_library")),compact=True)
-        self.library_button.clicked.connect(self.open_library);tool_layout.addWidget(self.library_button)
-        self.bend_tabs.addTab(parameters,tr("folding_bend_parameters"))
-        self.bend_tabs.addTab(tools,tr("tooling_ab652d22"))
-        self.bend_tabs.setCurrentIndex(1)
-        body.addWidget(self.bend_tabs)
-        self.tool_box.currentIndexChanged.connect(self.tool_changed)
+        form.addRow(tr("punch"),self.tool_box)
+        body.addLayout(form)
+        self.library_button=style_action(W.QPushButton(tr("tooling_library")),compact=True)
+        self.library_button.clicked.connect(self.open_library)
         set_action_icon(self.library_button,"btn_tooling_library.svg",compact=True)
-        for key,fn,icon in (("apply",self.apply,"btn_apply.svg"),
-                            ("folding_auto",lambda:self.check(True,False),"btn_tool_layout.svg"),
-                            ("folding_check",lambda:self.check(False,False),"btn_mesh.svg")):
-            button=style_action(W.QPushButton(tr(key)),compact=True)
-            set_action_icon(button,icon,compact=True)
-            button.clicked.connect(fn)
-            body.addWidget(button)
-            if key!="apply":self.current_check_buttons[key]=button
-        program=style_action(W.QPushButton(tr("bend_program")),compact=True)
+        body.addWidget(self.library_button)
+        self.stock_label=W.QLabel()
+        self.stock_label.setWordWrap(True)
+        body.addWidget(self.stock_label)
+        params=W.QFormLayout()
+        params.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
+        self.lengths=W.QLineEdit()
+        self.lengths.setPlaceholderText("50 + 25 + 25")
+        self.row_x=W.QDoubleSpinBox()
+        self.part_x=W.QDoubleSpinBox()
+        for box in (self.row_x,self.part_x):
+            box.setRange(-10000,10000)
+            box.setDecimals(4)
+            box.setSuffix(" mm")
+        self.side=W.QComboBox()
+        self.side.addItems([tr("folding_normal"),tr("folding_opposite")])
+        for key,widget in (("segments",self.lengths),("folding_segment_start",self.row_x),
+                           ("folding_part_x",self.part_x),("folding_clamped_side",self.side)):
+            params.addRow(tr(key),widget)
+        body.addLayout(params)
+        self.tool_box.currentIndexChanged.connect(self.tool_changed)
+        button=style_action(W.QPushButton(tr("apply")),primary=True,compact=True)
+        set_action_icon(button,"btn_apply.svg",compact=True)
+        button.clicked.connect(self.apply)
+        body.addWidget(button)
+        program=style_action(W.QPushButton("B-Code"),compact=True)
         set_action_icon(program,"btn_program.svg",compact=True)
         menu=W.QMenu(program)
         for key,fn in (("folding_save_fcstd",self.save),("folding_import_bcode",self.load),
@@ -201,6 +200,8 @@ class FoldingWorkspace:
     def start(self):
         p=self.panel
         p._preview_3d.clear_preview()
+        priorities=getattr(p,"_task_dialogs",{}).get("tooling_priorities")
+        if priorities is not None and p._qt_is_valid(priorities):priorities.reject()
         p._folding_mode=self
         p._machine_mode="folding"
         if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),material=self.material_value,
@@ -232,7 +233,7 @@ class FoldingWorkspace:
     def show_tooling(self,*,tooling=False):
         from ..commands.workspace_windows import show_workspace_controls
         self.pause();show_workspace_controls(self.panel,tab=0)
-        if tooling:self.bend_tabs.setCurrentIndex(1)
+        if tooling:self.tool_box.setFocus()
 
     def fail(self,exc):
         self.panel.status.setText("⚠ "+str(exc))
@@ -340,7 +341,7 @@ class FoldingWorkspace:
             self._library_stamp=object()
             self.refresh_tool_choices(previous if selected is None else selected)
             if selected is not None and selected!=previous:self.tool_changed()
-            self.bend_tabs.setCurrentIndex(1)
+            self.tool_box.setFocus()
         except (ValueError,OSError,RuntimeError) as exc:self.fail(exc)
 
     def field_snapshot(self):
@@ -422,13 +423,13 @@ class FoldingWorkspace:
         self.part_x.setValue(layout.part_x_mm if layout else 0.)
         self.side.setCurrentIndex(int(layout.opposite) if layout else 0)
         self._field_original=layout;self._field_snapshot=self.field_snapshot();self._precision_fields=self._field_snapshot
-        for key,button in self.current_check_buttons.items():button.setText(tr(key)+" · "+op_id)
 
     def invalidate(self):
         self.reports.clear();self.rejected.clear();self.checked_layouts.clear();self.reviewing=False
         self.dirty=True;self.geometry=None
         self.panel._set_task_result("Mesh","idle",tr("not_checked"))
         self.refresh_table()
+        self.refresh_stations()
 
     def profile_changed(self):
         key=self.profile_box.currentData()
@@ -467,10 +468,20 @@ class FoldingWorkspace:
             self.sync_steps()
             layout=self.field_layout()
             op=self.steps[self.index]
-            self.layouts[op.operation_id]=validate_layout(self.profile,layout,bend_length(self.session,op.bend_id))
-            if enabled():self.diagnostic("LAYOUT_APPLIED",layout=layout_data(layout))
-            self.invalidate();self.select(self.index);self.save(quiet=True)
+            self.assign(self.index,validate_layout(self.profile,layout,bend_length(self.session,op.bend_id)))
         except (ValueError,TypeError) as exc:self.fail(exc)
+
+    def assign(self,index,layout):
+        self.layouts[self.steps[index].operation_id]=layout
+        if enabled():self.diagnostic("LAYOUT_APPLIED",layout=layout_data(layout))
+        self.invalidate()
+        self.select(index)
+        self.save(quiet=True)
+
+    def refresh_stations(self):
+        host=getattr(self.panel,"_program_window",None)
+        station=getattr(host,"station",None)
+        if station is not None and station.isVisible():station.refresh()
 
     def refresh_table(self):
         p=self.panel;tree=p.operations;C=self.core
@@ -541,25 +552,31 @@ class FoldingWorkspace:
             layout=self.layouts.get(op.operation_id)
             # Changing sides must never silently confirm suggested tooling.
             if layout is None or self.checked_layouts.get(op.operation_id,layout)!=layout:
-                self.select(index)
-                self.side.setCurrentIndex(int(opposite))
-                self.show_tooling()
-                self.bend_tabs.setCurrentIndex(0)
-                return
+                self.refresh_table()
+                return self.edit_layout(op.operation_id,opposite=opposite)
             changed=replace(layout,opposite=opposite)
-            self.layouts[op.operation_id]=validate_layout(
-                self.profile,changed,bend_length(self.session,op.bend_id))
+            validated=validate_layout(self.profile,changed,bend_length(self.session,op.bend_id))
         except (ValueError,TypeError) as exc:
             self.refresh_table()
             return self.fail(exc)
-        self.invalidate()
-        self.select(index)
-        self.save(quiet=True)
+        self.assign(index,validated)
 
-    def edit_layout(self,operation):
+    def edit_layout(self,operation,*,parent=None,opposite=None):
         if self.panel.playing or self.busy or self.panel._manual_selection_enabled:return
+        self.sync_steps()
         idx=next((i for i,op in enumerate(self.steps) if op.operation_id==operation),None)
-        if idx is not None:self.select(idx);self.show_tooling(tooling=True)
+        if idx is None:return
+        from .stations import edit_station
+        try:
+            initial=self.layouts.get(operation)
+            if idx==self.index and self.field_snapshot()!=self._field_snapshot:
+                # A profile with no ready combination must still open the editor.
+                try:initial=self.field_layout()
+                except ValueError:
+                    initial=FingerLayout((),self.row_x.value(),self.part_x.value(),
+                                         bool(self.side.currentIndex()),self.selected_tool())
+            edit_station(self,idx,parent or self.panel,initial,opposite)
+        except (ValueError,TypeError,OSError) as exc:self.fail(exc)
 
     def controls(self):
         p=self.panel
@@ -784,40 +801,15 @@ class FoldingWorkspace:
             try:library_tools=tuple(self.tool_library.read().values())
             except (ValueError,OSError) as exc:
                 self.fail(exc);p._set_task_result("Mesh","warning",str(exc));return
-        # Capture the exact layouts that are displayed, not an independently
-        # searched or silently applied substitute. A current-op draft can be
-        # inspected provisionally, while an invalid draft stays in the editor.
-        preview={}
-        if not automatic:
-            try:
-                preview={op.operation_id:self.layout_for(i) for i,op in enumerate(self.steps)}
-            except (ValueError,TypeError) as exc:
-                self.fail(exc);p._set_task_result("Mesh","warning",str(exc));return
-            if not all_steps and self.field_snapshot()!=self._field_snapshot:
-                key=self.steps[self.index].operation_id
-                try:
-                    draft=validate_layout(self.profile,self.field_layout(),bend_length(self.session,self.steps[self.index].bend_id))
-                except (ValueError,TypeError) as exc:
-                    for later in self.steps[self.index:]:
-                        self.reports.pop(later.operation_id,None);self.rejected.pop(later.operation_id,None)
-                        self.checked_layouts.pop(later.operation_id,None)
-                    self.reports[key]=Report("BLOCKED",(Finding("LAYOUT_INVALID"),))
-                    self.refresh_table()
-                    self.fail(exc);p._set_task_result("Mesh","warning",str(exc))
-                    if enabled():self.diagnostic("CHECK_BLOCKED",reason="INVALID_DRAFT",error=str(exc))
-                    return
-                if draft!=preview.get(key):
-                    # Downstream geometry depends on the preceding bends and
-                    # their clamping side, so old findings must not survive.
-                    for later in self.steps[self.index:]:
-                        self.reports.pop(later.operation_id,None)
-                        self.rejected.pop(later.operation_id,None)
-                        self.checked_layouts.pop(later.operation_id,None)
-                    preview[key]=draft
-        if automatic and any(self.layouts.get(k)!=v for k,v in self.checked_layouts.items()):
-            # Strict automatic checks cannot reuse preceding hypothetical
-            # loading as if it were the confirmed program.
-            self.reports.clear();self.rejected.clear();self.checked_layouts.clear()
+        # Manual checks never generate substitutes or commit an unfinished edit.
+        if not automatic and self.field_snapshot()!=self._field_snapshot:
+            p.status.setText(tr("finish_edit")+" · "+tr("apply"))
+            return
+        preview=dict(self.layouts)
+        self.checked_layouts.clear()
+        if automatic:
+            from .priorities import load_weights
+            weights=load_weights()
         for i in indices:
             key=self.steps[i].operation_id
             self.reports.pop(key,None);self.rejected.pop(key,None);self.checked_layouts.pop(key,None)
@@ -827,7 +819,8 @@ class FoldingWorkspace:
         p.operations.setEnabled(False);p._sequence_strip.setEnabled(False)
         progress=None;error=None;attempted=set()
         try:
-            progress=W.QProgressDialog(tr("folding_check"),tr("cancel"),0,100,p)
+            title=tr("auto_tooling" if automatic else "folding_check")
+            progress=W.QProgressDialog(title,tr("cancel"),0,100,p)
             progress.setWindowModality(self.core.Qt.WindowModal);progress.setMinimumDuration(0)
             progress.setAutoClose(False);progress.setAutoReset(False)
             from ..ui.mesh_preferences import mesh_defaults
@@ -848,14 +841,15 @@ class FoldingWorkspace:
                 # Unused budget flows to the remaining operations; exact native
                 # calls may overrun a soft deadline and are never called clear.
                 operation_end=min(end,now+(end-now)/max(1,len(indices)-ordinal))
-                progress.setLabelText(tr("folding_check")+" · "+key)
+                progress.setLabelText(title+" · "+key)
                 def update(n,total):
                     progress.setValue(round(100*(ordinal+n/max(1,total))/len(indices)))
                     W.QApplication.processEvents()
                 attempted.add(key)
                 if automatic:
                     layout,report=auto_layout(self.session,self.steps,i,self.profile,self.material_value,
-                        seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,tools=library_tools)
+                        seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,
+                        tools=library_tools,weights=weights)
                     if layout is None:
                         self.reports.pop(key,None);self.rejected[key]=report
                         if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),applied=False)
@@ -873,13 +867,7 @@ class FoldingWorkspace:
                     else:
                         report=screen(self.session,self.steps,i,self.profile,layout,self.material_value,
                             deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
-                            prior_layouts={k:v for k,v in preview.items() if v is not None},diagnose_geometry=True)
-                        if self.layouts.get(key)!=layout:
-                            # A diagnostic positive collision remains a collision;
-                            # no clear result is authorized for unassigned tooling.
-                            report=Report("UNVERIFIED" if report.status=="SAMPLED_CLEAR" else report.status,
-                                          report.findings+(Finding("PREVIEW_LAYOUT"),),report.samples)
-                    if layout is not None:self.checked_layouts[key]=layout
+                            prior_layouts=preview,diagnose_geometry=True)
                 self.reports[key]=report
                 if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),
                                             layout=layout_data(layout),applied=layout is not None and self.layouts.get(key)==layout)
@@ -917,6 +905,7 @@ class FoldingWorkspace:
             # the already existing simulation page rather than another menu.
             if p._native_task_panel is None:self.show_simulation()
             else:self.render(force=True)
+            self.refresh_stations()
             p.status.setText(summary)
             if enabled():self.diagnostic("CHECK_FINISHED",elapsed_s=monotonic()-started,automatic=automatic,
                                         complete=complete,error=error,attempted=len(attempted),
@@ -971,7 +960,9 @@ class FoldingWorkspace:
         if save and self.dirty and not self.save(quiet=True):
             box=self.qt.QMessageBox
             if box.question(p,tr("folding_title"),tr("folding_discard"),box.Yes|box.No,box.No)!=box.Yes:return False
-        for key in ("folding_pdf_export","folding_machine_profiles"):
+        host=getattr(p,"_program_window",None)
+        if host is not None and host.isVisible():host.close()
+        for key in ("folding_pdf_export","folding_machine_profiles","tooling_priorities"):
             dialog=getattr(p,"_task_dialogs",{}).get(key)
             if dialog is not None and p._qt_is_valid(dialog):dialog.reject()
         p._folding_mode=None;p._machine_mode="cnc"

@@ -51,7 +51,12 @@ def adjusted(original, levels, *, reset=False):
 
 def priorities_dialog(panel, core, qt):
     session = panel.session
-    original = panel._operation_weights.copy()
+    folding = vars(panel).get("_folding_mode")
+    if folding is not None:
+        from ..folding_brake.priorities import FIELDS, load_weights, save_weights
+        original = load_weights()
+    else:
+        original = panel._operation_weights.copy()
     dialog = qt.QDialog(panel)
     layout = qt.QVBoxLayout(dialog)
     class Caption(qt.QLabel):
@@ -96,16 +101,21 @@ def priorities_dialog(panel, core, qt):
             slider.setTickPosition(qt.QSlider.TicksBelow)
             slider.setMinimumWidth(76)
             slider.setValue(level(original, fields[0]))
+            active = folding is None or key in FIELDS
+            label.setEnabled(active)
+            slider.setEnabled(active)
             label.setBuddy(slider)
             grid.addWidget(slider, 2*i+1, 1)
             sliders[key] = slider
             for column, symbol, delta in ((0, "−", -1), (2, "+", 1)):
                 button = qt.QToolButton()
+                button.setEnabled(active)
                 button.setText(symbol)
                 button.setAccessibleName(caption + " " + symbol)
                 button.clicked.connect(lambda checked=False, s=slider, step=delta: s.setValue(s.value()+step))
                 grid.addWidget(button, 2*i+1, column, core.Qt.AlignCenter)
             value = qt.QLabel()
+            value.setEnabled(active)
             def display(n, target=value):
                 target.setText(f"{n}/5")
             display(slider.value())
@@ -117,10 +127,10 @@ def priorities_dialog(panel, core, qt):
         nonlocal reset_requested
         reset_requested = True
         for slider in sliders.values():
-            slider.setValue(3)
+            if slider.isEnabled():slider.setValue(3)
 
     def apply():
-        if panel.session is not session:
+        if panel.session is not session or vars(panel).get("_folding_mode") is not folding:
             dialog.reject()
             return
         if panel._task_progress_busy:
@@ -128,7 +138,13 @@ def priorities_dialog(panel, core, qt):
             return
         values = {key: slider.value() for key, slider in sliders.items()}
         try:
-            saved = save_operation_weights(adjusted(original, values, reset=reset_requested), core)
+            result = adjusted(original, values, reset=reset_requested)
+            if folding is not None:
+                save_weights(result)
+                panel.status.setText(tr("priorities_applied"))
+                dialog.accept()
+                return
+            saved = save_operation_weights(result, core)
         except (ValueError, OSError, RuntimeError) as exc:
             qt.QMessageBox.warning(dialog, tr("error"), tr_message(exc))
             return

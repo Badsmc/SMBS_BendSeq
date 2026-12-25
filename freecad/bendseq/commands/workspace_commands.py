@@ -421,13 +421,6 @@ class ToolingPrioritiesCommand(_WorkspaceActionCommand):
     icon = "btn_priorities.svg"
 
 
-    def IsActive(self):
-        return super().IsActive() and not vars(_loaded_workspace()).get("_folding_mode")
-
-    def Activated(self):
-        if self.IsActive():return super().Activated()
-
-
 class AutoToolingCommand(_WorkspaceActionCommand):
     label = "auto_tooling"
     method = "_run_auto_tooling"

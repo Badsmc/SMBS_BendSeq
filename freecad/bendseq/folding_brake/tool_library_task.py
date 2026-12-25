@@ -6,6 +6,7 @@ actions. Choosing a tool returns an immutable snapshot for the active bend.
 from dataclasses import replace
 from pathlib import Path
 
+from ..icon_theme import set_action_icon
 from ..ui.localization import tr
 from ..ui.pressbrake_theme import style_action, style_surface, style_table
 from .profile import FingerStock, MAX_STOCK, MAX_WIDTH
@@ -51,7 +52,7 @@ def _error(qt, parent, exc):
                            tr("folding_tool_invalid", error=str(exc)))
 
 
-def _build_editor(parent, qt, save, tool=None, source=None):
+def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=False):
     """Edit a saved tool, create a parametric tool, or import a native solid."""
     imported = source is not None or (tool is not None and tool.brep is not None)
     dialog = qt.QDialog(parent)
@@ -155,6 +156,40 @@ def _build_editor(parent, qt, save, tool=None, source=None):
         for item in stock:
             add_row(item.length_mm, item.count)
 
+    if segments_only:
+        dialog.setWindowTitle(tr("punch_segments")+" · "+tool.name)
+        for field in (name, radius, height, depth, setback):
+            field.setReadOnly(True)
+        (quantities if imported else stock_table).setFocus()
+    elif not imported:
+        # Live side section of the same four vertices used by tool_shape().
+        from ..commands.workspace_runtime import _qt
+        core, gui, _ = _qt()
+
+        class Section(qt.QWidget):
+            def paintEvent(self, event):
+                painter = gui.QPainter(self)
+                try:
+                    d, h, cut = depth.value(), height.value(), setback.value()
+                    if cut >= d:
+                        painter.drawText(self.rect(), core.Qt.AlignCenter, tr("invalid_configuration"))
+                        return
+                    scale = min((self.width()-24)/d, (self.height()-12)/h)
+                    x, y = (self.width()-d*scale)/2, (self.height()-h*scale)/2
+                    points = [(0, 0), (d-cut, 0), (d, h), (0, h)]
+                    painter.setRenderHint(gui.QPainter.Antialiasing)
+                    painter.setPen(self.palette().text().color())
+                    painter.setBrush(self.palette().highlight())
+                    painter.drawPolygon(gui.QPolygonF([core.QPointF(x+a*scale, y+b*scale)
+                                                      for a,b in points]))
+                finally:
+                    painter.end()
+        section = Section(dialog)
+        section.setMinimumHeight(98)
+        outer.insertWidget(3, section)
+        for field in (height, depth, setback):
+            field.valueChanged.connect(lambda *_: section.update())
+
     buttons = qt.QDialogButtonBox(qt.QDialogButtonBox.Save | qt.QDialogButtonBox.Cancel, dialog)
     outer.addWidget(buttons)
     result = []
@@ -232,8 +267,15 @@ def manage_library(parent, qt, library, current_id=None):
     """
     dialog = qt.QDialog(parent)
     dialog.setObjectName("SMBS_FoldingToolLibrary")
-    dialog.setWindowTitle(tr("folding_tool_library"))
-    outer = qt.QVBoxLayout(dialog)
+    dialog.setWindowTitle(tr("tooling_library"))
+    from ..ui.pressbrake_theme import style_tabs
+    root = qt.QVBoxLayout(dialog)
+    tabs = qt.QTabWidget(dialog)
+    style_tabs(tabs)
+    root.addWidget(tabs)
+    punches = qt.QWidget(tabs)
+    tabs.addTab(punches, tr("punches_0"))
+    outer = qt.QVBoxLayout(punches)
     outer.addWidget(_notice(qt, "folding_tool_inventory_notice", dialog))
     table = qt.QTableWidget(0, 3, dialog)
     table.setObjectName("SMBS_FoldingToolLibraryTable")
@@ -258,17 +300,20 @@ def manage_library(parent, qt, library, current_id=None):
     preview_label.setAlignment(core.Qt.AlignCenter)
     outer.addWidget(preview_label)
     actions = qt.QGridLayout()
-    create = style_action(qt.QPushButton(tr("folding_tool_create"), dialog))
-    import_button = style_action(qt.QPushButton(tr("folding_tool_import"), dialog))
-    edit = style_action(qt.QPushButton(tr("edit"), dialog))
-    remove = style_action(qt.QPushButton(tr("remove"), dialog))
-    for index, (button, name) in enumerate(((create, "Create"), (import_button, "Import"),
-                                             (edit, "Edit"), (remove, "Remove"))):
+    def action(key, name, icon, row, column):
+        button = style_action(qt.QPushButton(tr(key), dialog))
         button.setObjectName("SMBS_FoldingTool" + name)
-        if index < 2:
-            actions.addWidget(button, index, 0, 1, 2)
-        else:
-            actions.addWidget(button, 2, index - 2)
+        set_action_icon(button, icon, compact=True)
+        actions.addWidget(button, row, column)
+        return button
+
+    import_button = action("folding_tool_import", "Import", "btn_library_punch_import.svg", 0, 0)
+    create = action("parametric_create_punch", "Create", "btn_create_punch.svg", 0, 1)
+    stock = action("punch_segments", "Segments", "btn_punch_segments.svg", 1, 0)
+    remove = action("remove_punch", "Remove", "btn_library_punch_delete.svg", 1, 1)
+    edit = style_action(qt.QPushButton(tr("edit"), dialog))
+    edit.setObjectName("SMBS_FoldingToolEdit")
+    actions.addWidget(edit, 2, 0, 1, 2)
     outer.addLayout(actions)
     bottom = qt.QHBoxLayout()
     use = style_action(qt.QPushButton(tr("folding_tool_use"), dialog), primary=True)
@@ -287,7 +332,7 @@ def manage_library(parent, qt, library, current_id=None):
 
     def update_buttons():
         tool = selected()
-        for button in (edit, remove, use):
+        for button in (edit, remove, stock, use):
             button.setEnabled(tool is not None)
         preview.setVisible(tool is not None)
         preview_label.setVisible(tool is not None)
@@ -319,12 +364,13 @@ def manage_library(parent, qt, library, current_id=None):
             rows[:] = []
             table.setRowCount(0)
             update_buttons()
-            for button in (create, import_button, edit, remove, use):
+            for button in (create, import_button, edit, remove, stock, use):
                 button.setEnabled(False)
             return
         rows[:] = sorted(records.values(), key=lambda item: (item.name.casefold(), item.id))
         previous = table.blockSignals(True)
         table.clearContents()
+        tabs.setTabText(0, tr("punches", count=len(rows)))
         table.setRowCount(len(rows))
         selected_index = 0 if rows else -1
         for index, tool in enumerate(rows):
@@ -346,8 +392,9 @@ def manage_library(parent, qt, library, current_id=None):
         import_button.setEnabled(True)
         update_buttons()
 
-    def open_editor(tool=None, source=None):
-        editor, saved = _build_editor(dialog, qt, library.save, tool=tool, source=source)
+    def open_editor(tool=None, source=None, *, segments_only=False):
+        editor, saved = _build_editor(dialog, qt, library.save, tool=tool, source=source,
+                                      segments_only=segments_only)
         _exec(editor)
         if saved:
             refresh(saved[0].id)
@@ -392,13 +439,14 @@ def manage_library(parent, qt, library, current_id=None):
     create.clicked.connect(create_new)
     import_button.clicked.connect(import_native)
     edit.clicked.connect(edit_selected)
+    stock.clicked.connect(lambda: open_editor(tool=selected(), segments_only=True) if selected() else None)
     remove.clicked.connect(delete_selected)
     use.clicked.connect(choose)
     close.clicked.connect(dialog.reject)
     table.cellDoubleClicked.connect(choose)
     style_surface(qt, dialog, primary=use)
     refresh(current_id)
-    dialog.resize(530, 535)
+    dialog.resize(640, 590)
     _exec(dialog)
     dialog.deleteLater()
     return result[0] if result else None

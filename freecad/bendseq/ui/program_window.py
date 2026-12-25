@@ -88,7 +88,18 @@ def _make_window(panel, C, W):
             self.setWindowTitle(tr("bend_program")+" · "+panel.session.part_label)
             self.body.addWidget(strip)
             self.body.addWidget(tabs,1)
-            for page in (() if vars(panel).get("_folding_mode") is not None else panel._program_pages):
+            mode = vars(panel).get("_folding_mode")
+            self.station = None
+            self.preview_index = -1
+            if mode is not None:
+                from ..folding_brake.stations import station_page
+                mode.pause(render=False)
+                self.preview_index = tabs.indexOf(panel._preview_3d)
+                if self.preview_index >= 0:
+                    tabs.removeTab(self.preview_index)
+                self.station = station_page(mode, tabs)
+                tabs.addTab(self.station, action_icon("btn_station_layout.svg"), tr("tool_stations"))
+            for page in (() if mode is not None else panel._program_pages):
                 if tabs.indexOf(page) < 0:
                     tabs.addTab(page, page.tab_icon, page.tab_title)
             target = getattr(self,"previous",None)
@@ -111,6 +122,14 @@ def _make_window(panel, C, W):
                 self.previous = selected if selected in panel._program_pages else None
                 if self.previous is not None:
                     tabs.setCurrentWidget(panel._flat_view)
+                if self.station is not None:
+                    tabs.setCurrentWidget(panel._flat_view)
+                    tabs.removeTab(tabs.indexOf(self.station))
+                    self.station.deleteLater()
+                    self.station = None
+                    if self.preview_index >= 0:
+                        tabs.insertTab(self.preview_index, panel._preview_3d,
+                                       action_icon("btn_coin3d_tab.svg"), "Coin3D")
                 hide_editors(panel)
                 root.insertWidget(index,strip)
                 root.insertWidget(index+1,tabs,1)

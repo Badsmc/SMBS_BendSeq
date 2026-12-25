@@ -111,18 +111,33 @@ def combinations(profile,bend_length):
     return tuple(sorted(rows,key=lambda r:(sum(r)-bend_length,len(r),r))[:_MAX_CANDIDATES])
 
 
-def candidates(profile,bend_length,opposite=False,*,tool=None):
+def candidates(profile,bend_length,opposite=False,*,tool=None,previous=None,weights=None):
     effective=tool.profile(profile) if tool is not None else profile
+    ranked=[]
+    if weights is not None:
+        from .priorities import cost
     for lengths in combinations(effective,bend_length):
+        if previous and previous.tool==tool and Counter(previous.lengths_mm)==Counter(lengths):
+            lengths=previous.lengths_mm
         width=sum(lengths)
         extra=max(0.,width-bend_length)
         spare=(effective.width_mm-width)/2
-        for x in dict.fromkeys((0.,-spare/2,spare/2,-spare,spare)):
+        offsets=(0.,-spare/2,spare/2,-spare,spare)
+        if previous:
+            offsets=(sum(previous.span)/2,*offsets)
+        for x in dict.fromkeys(offsets):
+            if abs(x)>spare+_TOL:continue
             lo=x-width/2
             # Move the part within the continuous row, preserving coverage.
             for left in dict.fromkeys((extra/2,0.,extra)):
                 layout=FingerLayout(lengths,lo,lo+left+bend_length/2,opposite,tool)
                 try:
-                    yield validate_layout(profile,layout,bend_length)
+                    valid=validate_layout(profile,layout,bend_length)
+                    if weights is None:
+                        yield valid
+                    else:
+                        ranked.append((cost(valid,previous,weights),valid))
                 except ValueError:
                     continue
+    for _,layout in sorted(ranked,key=lambda pair:pair[0]):
+        yield layout

@@ -109,7 +109,7 @@ _PART_COMMANDS = frozenset((*_PART_ACTIONS, CMD_SEQUENCE_CATALOG, CMD_BACKGAUGE,
 
 
 _MACHINE_SELECTORS=frozenset((CMD_CNC,CMD_FOLDING))
-_PRESS_ONLY=frozenset((CMD_BACKGAUGE,CMD_FAST,CMD_INFORMATION,CMD_TOOLING_PRIORITIES,"SMBS_ToolLayout"))
+_PRESS_ONLY=frozenset((CMD_BACKGAUGE,CMD_FAST,CMD_INFORMATION,"SMBS_ToolLayout"))
 
 
 def _part_command_active(command,workspace):
@@ -370,7 +370,7 @@ class SMBSWorkbench(Workbench):
         toolbar = [
             CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, "Separator",
             CMD_CNC, CMD_FOLDING, "Separator",
-            CMD_PROGRAM, CMD_TOOLING_TAB, CMD_TOOLING, "Separator",
+            CMD_PROGRAM, CMD_TOOLING_TAB, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF, "Separator",
             CMD_TOOLING_PRIORITIES, CMD_MACHINE_PROFILES,
