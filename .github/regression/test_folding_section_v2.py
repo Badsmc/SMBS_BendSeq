@@ -13,6 +13,10 @@ from test_folding_brake import session
 
 
 class FoldingSection(TestCase):
+    def test_default_reference_is_original(self):
+        from freecad.bendseq.folding_brake.workspace import reference_profile
+        self.assertEqual(reference_profile(),xws070.profile())
+
     def test_reference_snapshot_and_existing_profile(self):
         old=xws070.profile()
         new=xws070.section_profile()
