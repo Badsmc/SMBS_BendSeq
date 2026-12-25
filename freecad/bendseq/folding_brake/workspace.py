@@ -115,6 +115,12 @@ class FoldingWorkspace:
         self.punch_selector=punch_selector(self)
         p._cnc_tooling_card.hide()
         p._page_tooling.layout().addWidget(self.punch_selector)
+        from ..ui.pressbrake_theme import style_action
+        self.library_button=style_action(self.qt.QPushButton(tr("tooling_library"),p._page_tooling))
+        self.library_button.setObjectName("SMBS_FoldingToolLibraryButton")
+        set_action_icon(self.library_button,"btn_tooling_library.svg")
+        self.library_button.clicked.connect(self.open_library)
+        p._page_tooling.layout().addWidget(self.library_button)
         p._folding_mode=self
         p._machine_mode="folding"
         if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),material=self.material_value,
@@ -148,6 +154,19 @@ class FoldingWorkspace:
         if self.panel.playing:self.pause()
         self.punch_selector.reload()
         show_workspace_controls(self.panel,tab=0)
+
+    def open_library(self):
+        from .tool_library_task import manage_library
+        p=self.panel
+        if p._folding_mode is not self or self.busy or p._task_progress_busy:return
+        selector=self.punch_selector
+        index=selector.currentIndex()
+        current=selector.profiles[index] if index>=0 else None
+        chosen=manage_library(p,self.qt,self.tool_library,current.id if current else None)
+        if p._folding_mode is not self:return
+        selector.reload()
+        if chosen is not None and chosen in selector.profiles:
+            selector.choose(selector.profiles.index(chosen))
 
     def fail(self,exc):
         self.panel.status.setText("⚠ "+str(exc))
@@ -740,9 +759,10 @@ class FoldingWorkspace:
         for key in ("folding_pdf_export","folding_machine_profiles","tooling_priorities"):
             dialog=getattr(p,"_task_dialogs",{}).get(key)
             if dialog is not None and p._qt_is_valid(dialog):dialog.reject()
-        p._page_tooling.layout().removeWidget(self.punch_selector)
-        self.punch_selector.hide()
-        self.punch_selector.deleteLater()
+        for widget in (self.punch_selector,self.library_button):
+            p._page_tooling.layout().removeWidget(widget)
+            widget.hide()
+            widget.deleteLater()
         p._cnc_tooling_card.show()
         p._folding_mode=None;p._machine_mode="cnc"
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
