@@ -60,9 +60,9 @@ class FoldingProfile:
     geometry_estimated: bool = False
 
     def __post_init__(self):
-        if self.visual_model not in ("generic","xws070") or type(self.geometry_estimated) is not bool:
+        if self.visual_model not in ("generic","xws070","section_v2") or type(self.geometry_estimated) is not bool:
             raise ValueError("Invalid folding visual model")
-        if self.visual_model=="xws070" and not self.geometry_estimated:
+        if self.visual_model in ("xws070","section_v2") and not self.geometry_estimated:
             raise ValueError("Reference geometry is not measured")
         _num(self.width_mm, 20, MAX_WIDTH, "width")
         for key in ("bed_depth_mm","bed_height_mm","finger_depth_mm","finger_height_mm",

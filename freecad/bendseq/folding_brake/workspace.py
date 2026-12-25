@@ -16,7 +16,7 @@ from ..core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
 from ..commands.coin_preview import _preview_segments
 from ..commands.machine_profile_catalog import Catalogue
 from .profile import FoldingProfile,is_folding_record
-from .models.xws070 import REFERENCE_NAME,profile as reference_profile,neutral_reference_name
+from .models.xws070 import REFERENCE_NAME,section_profile as reference_profile,neutral_reference_name
 from .kinematics import Pose,cycle,bend_length
 from .geometry import Geometry
 from .segments import FingerLayout,candidates,validate_layout

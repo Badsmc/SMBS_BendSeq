@@ -45,7 +45,18 @@ def machine_shapes(profile,layout,thickness,pose):
     p=effective_profile(profile,layout)
     xl,xr=-p.width_mm/2,p.width_mm/2
     z=thickness+pose.clamp_lift_mm
-    shapes=[("bed",_box(xl,xr,-p.bed_depth_mm,0.,-p.bed_height_mm,0.))]
+    section=p.visual_model=="section_v2"
+    if section:
+        # Short L-section: a horizontal support at Z=0 and a downward
+        # front leg, without a fictitious full-depth solid underneath.
+        d,h=p.bed_depth_mm,p.bed_height_mm
+        leg=min(10.,d*.4)
+        top=min(8.,h*.4)
+        bed=_prism(xl,xr,((-d,0.),(0.,0.),(0.,-h),
+                           (-leg,-h),(-leg,-top),(-d,-top)))
+    else:
+        bed=_box(xl,xr,-p.bed_depth_mm,0.,-p.bed_height_mm,0.)
+    shapes=[("bed",bed)]
     tool=getattr(layout,"tool",None)
     for i,(lo,hi) in enumerate(layout.spans):
         if tool is not None:
@@ -57,8 +68,15 @@ def machine_shapes(profile,layout,thickness,pose):
                 (-p.finger_depth_mm,z+p.finger_height_mm)))
         shapes.append((f"finger:{i+1}",shape))
     z+=p.finger_height_mm
-    shapes.append(("clamp_beam",_box(xl,xr,-p.finger_top_setback_mm-p.beam_depth_mm,
-                                   -p.finger_top_setback_mm,z,z+p.beam_height_mm)))
+    front=-p.finger_top_setback_mm
+    rear=front-p.beam_depth_mm
+    if section:
+        # The inclined face recedes away from the workpiece; the 45-degree
+        # default follows from equal horizontal and vertical beam dimensions.
+        beam=_prism(xl,xr,((rear,z),(front,z),(rear,z+p.beam_height_mm)))
+    else:
+        beam=_box(xl,xr,rear,front,z,z+p.beam_height_mm)
+    shapes.append(("clamp_beam",beam))
     moving=_box(xl,xr,p.leaf_gap_mm,p.leaf_gap_mm+p.leaf_depth_mm,-p.leaf_height_mm,0.)
     hinge=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),
                           (1.,p.pivot_y_mm,p.pivot_z_mm),pose.leaf_angle_deg)
@@ -118,7 +136,7 @@ class Geometry:
         unmeasured decorative geometry.
         """
         sheet,machine=self.at(pose)
-        if self.profile.visual_model=="xws070":
+        if self.profile.visual_model in ("xws070","section_v2"):
             from .models.xws070 import parts
             machine=tuple((part.style+":"+part.name,part.shape) for part in
                           parts(self.profile,self.layout,self.thickness,pose))

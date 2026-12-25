@@ -45,12 +45,18 @@ specifications from illustrative geometry.
 ## Neutral segmented folding brake reference model
 
 Select **Manual segmented folding brake — reference (unmeasured)** from the machine list.
-The existing native Coin3D view renders the clamp beam, folding leaf, stationary
-frame, segmented fingers, handles, pedal and counterweight in their sampled
-positions. The machine's static and articulated meshes are cached separately from
-exact working geometry. Every animation frame applies the existing GPU
-transform and indexed-face algorithms. For OCC screening the neutral
-working BReps are likewise cached and moved by rigid copies.
+The default preset now uses the user's schematic working section: red
+segmented punches, green inclined upper beam, a short green L-section bed
+and a yellow rotating leaf. The sketch is interpreted as 212 mm total upper
+height, 69 mm punch height, a 45-degree face, 25 mm bed projection and
+15 mm leaf depth. Other dimensions and the hinge remain approximate.
+The same native solids drive Coin3D, collision checks and PDF sections.
+The legacy detailed visual model (stand, handles, pedal and counterweight)
+is preserved in existing saved machine snapshots. To use the new geometry
+in an old project, explicitly select and apply the reference preset in
+Machine profiles; reassign tooling and rerun collision checks.
+The neutral exact BReps and display meshes remain cached per setup;
+playback changes rigid transforms, not the underlying shapes.
 
 Published specifications:
 1020 mm working width; maximum 2.5 mm S235JR; maximum fold angle 135°;
@@ -63,7 +69,7 @@ stand and accessory dimensions are not manufacturer CAD data. The reference
 preset is always flagged as unverified, even when sampled checks find no
 interference. A detailed visual assembly is not a detailed collision model.
 
-For a separate native FCStd model, run in FreeCAD's Python console:
+For a separate native FCStd of the legacy detailed reference, run in FreeCAD's Python console:
 
 ```python
 from freecad.bendseq.folding_brake.models.xws070 import make_document

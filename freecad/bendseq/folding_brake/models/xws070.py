@@ -13,6 +13,7 @@ from ..kinematics import Pose
 from ...core.kinematics2d.panel_kinematics import hinge_transform
 
 MODEL_ID="xws070"
+SECTION_ID="section_v2"
 REFERENCE_NAME="Manual segmented folding brake — reference (unmeasured)"
 # Old project snapshots contain the original preset's display label. Preserve
 # the saved visual_model identifier and read old names without changing geometry.
@@ -22,7 +23,7 @@ LEGACY_REFERENCE_NAMES=("steeltec xws070","steeltec xws070 - reference",
 
 def neutral_reference_name(name, machine_profile):
     key=str(name).replace("—","-").replace("–","-").strip().casefold()
-    if getattr(machine_profile,"visual_model",None)==MODEL_ID and key in LEGACY_REFERENCE_NAMES:
+    if getattr(machine_profile,"visual_model",None) in (MODEL_ID,SECTION_ID) and key in LEGACY_REFERENCE_NAMES:
         return REFERENCE_NAME
     return name
 SOURCE="https://www.ikh.fi/en/box-and-pan-folder-1020mmx2-5mm-steel-w-stand-xws070"
@@ -52,6 +53,24 @@ def profile():
                           visual_model=MODEL_ID,geometry_estimated=True)
 
 
+def section_profile():
+    """Approximate working section from the user's dimensioned sketch.
+
+    Interpret 212 as total upper assembly height, 69 as punch height,
+    45 degrees as the inclined upper face, 25 as table projection and
+    15 as folding-leaf depth. Unspecified dimensions remain illustrative.
+    Existing saved xws070 profiles retain their original geometry.
+    """
+    from dataclasses import replace
+    return replace(profile(),visual_model=SECTION_ID,
+                   bed_depth_mm=25.,bed_height_mm=25.,
+                   finger_depth_mm=94.,finger_height_mm=69.,
+                   finger_top_setback_mm=69.,
+                   beam_depth_mm=143.,beam_height_mm=143.,
+                   leaf_depth_mm=15.,leaf_height_mm=35.,
+                   frame_height_mm=212.)
+
+
 @dataclass(frozen=True)
 class VisualPart:
     name: str
@@ -73,6 +92,10 @@ STYLES={
     "xws_grip":("#272c2d","die"),
     "xws_bolt":("#3d4141","clamps"),
     "xws_accent":("#c6a147","frame"),
+    "section_bed":("#45934f","die"),
+    "section_beam":("#45934f","clamps"),
+    "section_punch":("#c74b39","punch"),
+    "section_leaf":("#e4c03d","die"),
 }
 
 
@@ -88,6 +111,23 @@ def parts(p,layout,thickness,pose):
     hinge transforms. Details sit on the estimated envelopes; added visual
     accessories are not a substitute for measured machine collision geometry.
     """
+    if p.visual_model==SECTION_ID:
+        from ..geometry import machine_shapes
+        result=[]
+        for name,shape in machine_shapes(p,layout,thickness,pose):
+            if name.startswith("finger:"):
+                label=f"Finger{int(name.split(':')[1]):02d}"
+                group,style="clamping","section_punch"
+            elif name=="clamp_beam":
+                label,group,style="ClampingBeam","clamping","section_beam"
+            elif name=="folding_leaf":
+                label,group,style="FoldingBeam","folding","section_leaf"
+            elif name=="bed":
+                label,group,style="BedBeam","static","section_bed"
+            else:
+                label,group,style=name,"static","xws_body"
+            result.append(VisualPart(label,group,style,shape))
+        return tuple(result)
     import FreeCAD as App
     import Part
     from ..geometry import _box,_prism,effective_profile

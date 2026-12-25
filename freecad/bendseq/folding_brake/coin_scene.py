@@ -46,7 +46,7 @@ class FoldingScene:
             # Build the next scene before clearing the current valid scene.
             neutral=Pose("CLAMP",0.,0.,0.)
             grouped=defaultdict(list)
-            if profile.visual_model=="xws070":
+            if profile.visual_model in ("xws070","section_v2"):
                 for part in parts(profile,layout,thickness,neutral):
                     grouped[(part.group,STYLES[part.style][0],STYLES[part.style][1])].append(part.shape)
             else:
