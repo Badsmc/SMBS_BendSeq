@@ -14,6 +14,7 @@ from .labels import status, details
 from .kinematics import bend_length,Pose
 from .geometry import Geometry
 from .preview import rows_for_geometry,image,section_image
+from .diagnostics import enabled,emit
 
 
 def dimension(session,steps,index,profile,layout,prior_layouts=None):
@@ -22,7 +23,9 @@ def dimension(session,steps,index,profile,layout,prior_layouts=None):
         g=Geometry(session,steps,index,profile,layout,prior_layouts=prior_layouts)
         g.state.set_angle(g.bid,g.target)
         return post_operation_dimension(session,g.state,steps[index])[0]
-    except (ValueError,RuntimeError,AttributeError,TypeError):return None
+    except (ValueError,RuntimeError,AttributeError,TypeError) as exc:
+        if enabled():emit("PDF_DIMENSION_ERROR",operation_id=steps[index].operation_id,error=str(exc))
+        return None
 
 
 def export(path,session,steps,profile,name,material,layouts,reports,options,core,gui):
@@ -125,7 +128,8 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                             txt(text_width+8+j*iw,y+32,iw,18,caption,9,True)
                             scaled=diagram.scaled(int(iw),int(ih),core.Qt.KeepAspectRatio,core.Qt.SmoothTransformation)
                             p.drawImage(core.QPointF(text_width+8+j*iw+(iw-scaled.width())/2,y+50),scaled)
-                    except (ValueError,RuntimeError,TypeError,AttributeError):
+                    except (ValueError,RuntimeError,TypeError,AttributeError) as exc:
+                        if enabled():emit("PDF_IMAGE_ERROR",operation_id=op.operation_id,error=str(exc))
                         txt(text_width,y+34,w-text_width-16,height-42,tr("folding_finding_geometry_unverified"),10)
         p.end()
         del writer

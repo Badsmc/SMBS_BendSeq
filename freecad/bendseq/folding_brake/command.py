@@ -63,6 +63,8 @@ class CNCBrakeCommand:
         previous_mode=getattr(panel,"_machine_mode",None)
         if mode is not None and not mode.exit(redraw=False):return
         panel._machine_mode="cnc"
+        from ..core.kinematics2d.developer_debug_log import debug_event
+        debug_event("MACHINE_MODE_CHANGED",machine_mode="CNC",previous_mode=previous_mode)
         if previous_mode is None:panel.status.setText(tr("cnc_brake")+" · "+tr("not_checked"))
         panel._task_page_titles[panel._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
         panel._task_page_titles[panel._page_tooling]=tr("tooling_ab652d22")

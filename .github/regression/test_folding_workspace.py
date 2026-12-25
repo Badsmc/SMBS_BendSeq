@@ -94,6 +94,21 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertEqual(tree.topLevelItemCount(),2)
                 self.assertEqual(panel._task_stack.currentWidget(),panel._page_simulation)
                 self.assertTrue(panel.play_btn.isEnabled())
+                # The toolbar action must not silently return with no applied
+                # fingers; guide the operator without assigning tooling.
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"):
+                    panel._run_mesh_sequence_check()
+                self.assertEqual(len(mode.reports),2)
+                self.assertTrue(all(r.status=="BLOCKED" for r in mode.reports.values()))
+                self.assertFalse(mode.layouts)
+                self.assertIn(tr("folding_auto"),panel.status.text())
+                self.assertIs(panel._task_stack.currentWidget(),panel._page_tooling)
+                panel._manual_selection_enabled=True
+                try:
+                    panel._run_mesh_sequence_check()
+                    self.assertIn(tr("auto_tooling_order"),panel.status.text())
+                finally:panel._manual_selection_enabled=False
+                mode.show_simulation()
                 original_scene=mode.scene.key
                 with patch.object(Geometry,"at",side_effect=AssertionError("OCC on a visual frame")):
                     for angle in (0.,15.,45.,70.,90.):
@@ -106,6 +121,13 @@ class FoldingWorkspaceTests(TestCase):
                 panel.previous_step();self.assertEqual(mode.index,0)
                 mode.apply();self.assertTrue(mode.layouts)
                 self.assertTrue(panel._activated_unfold.BendSeqFoldingBCode)
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"),\
+                     patch("freecad.bendseq.folding_brake.workspace.screen",side_effect=RuntimeError("test solver failure")):
+                    panel._run_mesh_sequence_check()
+                self.assertIn("test solver failure",panel.status.text())
+                self.assertFalse(mode.busy)
+                self.assertFalse(panel._task_progress_busy)
+                mode.reports.clear()
                 panel.play_all();self.assertTrue(timer.isActive())
                 panel.pause();self.assertFalse(timer.isActive())
                 # A confirmed sample must stop the shared playback at its

@@ -8,6 +8,7 @@ from ..core.kinematics2d.native_collision_3d import (
 from .kinematics import bend_length,cycle,folding_graph,timeline_state
 from .segments import validate_layout,candidates
 from .geometry import Geometry
+from .diagnostics import enabled, emit, pose_data, report_data, layout_data, operation_data, trace_validation
 
 # Explicit failure states: insufficient capacity, unknown capacity,
 # native errors, cancellation, timeout and collision remain distinct.
@@ -123,6 +124,7 @@ class _ExtrudedRejection:
         return ml+1e-7 <= lo+shift and hi+shift <= mh-1e-7
 
 
+@trace_validation("SCREEN")
 def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=None,
            cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None,
            rejection_proofs=None,reuse_static=True):
@@ -132,7 +134,8 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
     try:
         validate_layout(profile,layout,bend_length(session,steps[index].bend_id))
         constraints=limits(session,steps,index,profile,layout,material,graph,prior_layouts)
-    except (ValueError,TypeError,KeyError):
+    except (ValueError,TypeError,KeyError) as exc:
+        if enabled():emit("SCREEN_INVALID_LAYOUT",error=str(exc),**operation_data(steps,index))
         return Report("BLOCKED",(Finding("LAYOUT_INVALID"),))
     if any(f.code not in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in constraints):
         return Report("BLOCKED",constraints)
@@ -151,6 +154,7 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
             code=stop()
             if code:return Report(code,constraints,n)
             sheet,machine=g.at(pose)
+            if enabled():emit("SCREEN_SAMPLE",sample=n+1,total=len(poses),pose=pose_data(pose),**operation_data(steps,index))
             # Within a single job/profile/layout the exact component CAD is
             # determined by these full (not rounded) kinematic inputs.
             # Static pairs can preserve an already checked clear verdict; all
@@ -207,11 +211,15 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
             n+=1
             progress(n,len(poses))
         if stop():return Report(stop(),constraints,n)
-    except (RuntimeError,ValueError,TypeError,AttributeError,ImportError):
+    except (RuntimeError,ValueError,TypeError,AttributeError,ImportError) as exc:
+        if enabled():
+            from traceback import format_exc
+            emit("SCREEN_GEOMETRY_ERROR",error=str(exc),traceback=format_exc(),samples=n,**operation_data(steps,index))
         return Report("UNVERIFIED",constraints+(Finding("GEOMETRY_UNVERIFIED"),),n)
     return Report("UNVERIFIED" if constraints else "SAMPLED_CLEAR",constraints,n)
 
 
+@trace_validation("AUTO")
 def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lambda:False,
                 progress=lambda n,total:None,step_deg=5.,prior_layouts=None):
     deadline=monotonic()+seconds
@@ -230,6 +238,8 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
                     session,steps,index,profile,layout,material,deadline=deadline,
                     cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
                     prior_layouts=prior_layouts,rejection_proofs=proofs)
+                if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
+                                  report=report_data(report),**operation_data(steps,index))
                 if report.status=="SAMPLED_CLEAR":
                     return layout,report
                 if report.status=="UNVERIFIED" and report.samples and all(
@@ -241,7 +251,8 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
                 if representative is None and report.status in ("COLLISION","UNVERIFIED"):
                     representative=report
                 last=report
-    except ValueError:
+    except ValueError as exc:
+        if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
         return None,Report("TIME_LIMIT",(Finding("SEARCH_LIMIT"),))
     # A finite set of station offsets cannot prove that every possible
     # setup is impossible. Retain the last concrete collision as evidence.

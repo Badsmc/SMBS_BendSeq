@@ -22,6 +22,7 @@ def workspace_diagnostics_mixin(QtCore, QtGui, QtWidgets, workspace_file, _log, 
             session = self.session
             tooling = self.tooling_setup
             return {
+                "machine_mode": {"cnc":"CNC","folding":"FOLDING_BRAKE"}.get(getattr(self,"_machine_mode",None)),
                 "part": session.part_label if session is not None else None,
                 "document": self._smbs_document_name,
                 "active_bend": session.active_bend_id if session is not None else None,

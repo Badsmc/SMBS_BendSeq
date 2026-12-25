@@ -153,3 +153,21 @@ slider/play/stop, B-Code persistence, return to CNC, interpolated pose
 endpoints, and equivalence of cached versus freshly constructed OCC
 machine bounds and volume. CPU frame preparation measurements do not
 measure actual on-screen GPU frame rate.
+
+
+## Diagnostics
+
+Use the existing opt-in Debug Log (the installation-level debug feature
+must be enabled). It writes to the same local `SMBS_debug_log(...).json`
+as CNC; manual events have prefix `FOLDING_` and machine_mode
+`FOLDING_BRAKE`. The workspace records profile and operation identity,
+assigned segments, sampled poses, exact collision findings/volume, auto
+candidate results (including reused proofs), elapsed times, exceptions,
+embedded FCStd staging and B-Code/PDF transfers. Playback records phase
+changes and at most about one periodic sample per second, not every frame.
+No extra file, network telemetry or logging by default.
+
+Simple collision checking uses only committed finger layouts, never a
+visual-only suggestion. If missing, the tooling panel opens with the
+Apply/Auto selection hint; unfinished sequence drafts give a visible
+message. Failed, timed-out and cancelled checks stay explicitly unverified.

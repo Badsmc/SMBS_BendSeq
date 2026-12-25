@@ -25,6 +25,7 @@ from .program import generate,bound
 from .storage import read,stage,import_file,export_file
 from .labels import status,details
 from .coin_scene import FoldingScene
+from .diagnostics import enabled, emit, pose_data, layout_data, report_data, operation_data
 
 
 def timed_cycle(poses,rate):
@@ -59,6 +60,7 @@ class FoldingWorkspace:
         self.scene=FoldingScene(panel._preview_3d)
         self.face_key=None;self.faces=();self.dirty=False;self.busy=False
         self.hit_index=-1;self.reviewing=False;self.review_bounds=()
+        self._debug_frame_key=None;self._debug_frame_time=0.
         self.material_value=str(getattr(panel,"_program_meta",{}).get("material",""))
         self.card=None
         self.protected_snapshot=False
@@ -72,6 +74,14 @@ class FoldingWorkspace:
                 panel.status.setText(tr("folding_preserved"))
         if stored is not None:self.restore(stored)
         self.build_controls()
+
+    def diagnostic(self,event,**fields):
+        if not enabled():return
+        try:
+            op=operation_data(self.steps,self.index) if self.steps else {}
+            emit(event,part=self.session.part_label,profile_name=self.name,operation=op,**fields)
+        except Exception:
+            pass
 
     def build_controls(self):
         W=self.qt;C=self.core;p=self.panel
@@ -110,6 +120,7 @@ class FoldingWorkspace:
         self.material.textChanged.connect(self.material_changed)
         self.material.editingFinished.connect(lambda:self.save(quiet=True))
         p._page_tooling.layout().addWidget(self.card)
+        p._install_automatic_debug_ui_signals(W,root=self.card)
         self.press_widgets=[p._page_tooling.layout().itemAt(i).widget()
                             for i in range(p._page_tooling.layout().count()-1)]
         for w in self.press_widgets:
@@ -131,6 +142,9 @@ class FoldingWorkspace:
         p._preview_3d.clear_preview()
         p._folding_mode=self
         p._machine_mode="folding"
+        if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),material=self.material_value,
+                                    operations=[operation_data(self.steps,i) for i in range(len(self.steps))],
+                                    layouts={k:layout_data(v) for k,v in self.layouts.items()})
         p.press_cycle=None
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("folding_title")
         p._task_page_titles[p._page_tooling]=tr("tooling_ab652d22")+" · "+tr("folding_title")
@@ -157,11 +171,15 @@ class FoldingWorkspace:
 
     def fail(self,exc):
         self.panel.status.setText("⚠ "+str(exc))
+        if enabled():
+            from traceback import format_exc
+            self.diagnostic("ERROR",error=str(exc),traceback=format_exc())
 
     def restore(self,program):
         self.profile,self.layouts=bound(self.session,program)
         self.name=program.machine;self.material_value=program.material
         self.reports.clear();self.rejected.clear();self.dirty=False
+        if enabled():self.diagnostic("PROGRAM_RESTORED",layouts={k:layout_data(v) for k,v in self.layouts.items()})
 
     def sync_steps(self):
         now=tuple(self.session.controller.operation_steps)
@@ -173,6 +191,7 @@ class FoldingWorkspace:
         self.layouts={op.operation_id:self.layouts[op.operation_id] for op in now
                       if prior.get(op.operation_id)==op and op.operation_id in self.layouts}
         self.steps=now;self.index=min(self.index,max(0,len(now)-1))
+        if enabled():self.diagnostic("SEQUENCE_CHANGED",operations=[operation_data(now,i) for i in range(len(now))])
         self.reports.clear();self.rejected.clear();self.geometry=None;self.dirty=True;self.reviewing=False
         self.panel._set_task_result("Mesh","idle",tr("not_checked"))
 
@@ -193,6 +212,10 @@ class FoldingWorkspace:
         rate=float(getattr(self.panel.cycle_config,"bend_rate_deg_s",30.))
         self.stamps=timed_cycle(self.poses,rate)
         self.elapsed=0.;self.pose=self.poses[0];self.face_key=None;self.reviewing=False
+        if enabled():self.diagnostic("CYCLE_PREPARED",layout=layout_data(chosen),
+                                    assigned=self.steps[self.index].operation_id in self.layouts,
+                                    thickness_mm=self.geometry.thickness,planned_samples=len(self.poses),
+                                    duration_s=self.stamps[-1],start_deg=self.geometry.start,target_deg=self.geometry.target)
 
     def select(self,index,*,render=True):
         self.pause(render=False);self.sync_steps()
@@ -218,7 +241,8 @@ class FoldingWorkspace:
 
     def refresh_fields(self):
         if self.card is None or not self.steps:return
-        layout=self.layout();self.operation.setText(self.steps[self.index].operation_id)
+        layout=self.layout();op_id=self.steps[self.index].operation_id
+        self.operation.setText(op_id if op_id in self.layouts else op_id+" · "+tr("suggested_segment_layout_visual_only"))
         self.lengths.setText(" + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "")
         self.row_x.setValue(layout.start_x_mm if layout else 0.)
         self.part_x.setValue(layout.part_x_mm if layout else 0.)
@@ -238,6 +262,7 @@ class FoldingWorkspace:
         elif key==0:self.profile=FoldingProfile();self.name="Folding example (unmeasured)"
         else:self.profile=FoldingProfile.from_record(self.profiles[key]);self.name=key
         self.layouts.clear();self.invalidate();self.select(self.index);self.save(quiet=True)
+        if enabled():self.diagnostic("PROFILE_CHANGED",profile=self.profile.record())
 
     def edit_profile(self):
         from .profile_editor import edit
@@ -266,6 +291,7 @@ class FoldingWorkspace:
                                 self.row_x.value(),self.part_x.value(),bool(self.side.currentIndex()))
             op=self.steps[self.index]
             self.layouts[op.operation_id]=validate_layout(self.profile,layout,bend_length(self.session,op.bend_id))
+            if enabled():self.diagnostic("LAYOUT_APPLIED",layout=layout_data(layout))
             self.invalidate();self.select(self.index);self.save(quiet=True)
         except (ValueError,TypeError) as exc:self.fail(exc)
 
@@ -319,7 +345,7 @@ class FoldingWorkspace:
                 if key not in icons:icons[key]=badge(self.gui,C,key)
                 item.setIcon(1,icons[key])
                 item.setToolTip(1,op.operation_id+" · "+vals[3]+" · "+vals[10]+"\n"+status(report)+"\n"+details(report))
-                item.setToolTip(7,evaluation+"\n"+details(report));item.setToolTip(10,vals[10])
+                item.setToolTip(7,evaluation+"\n"+details(report));item.setToolTip(10,vals[10] if layout is not None else tr("suggested_segment_layout_visual_only")+" · "+tr("apply")+" / "+tr("folding_auto"))
             if not editing and steps:tree.setCurrentItem(tree.topLevelItem(self.index))
         finally:tree.blockSignals(old)
         self.collision_button()
@@ -355,6 +381,7 @@ class FoldingWorkspace:
             if p._task_progress_caption.text()!=f"{progress}%":p._task_progress_caption.setText(f"{progress}%")
 
     def render(self,force=False):
+        frame_started=monotonic() if enabled() else None
         p=self.panel
         if p._activating_part or p._manual_selection_enabled or p._closing:return True
         self.sync_steps()
@@ -389,6 +416,13 @@ class FoldingWorkspace:
             if op.operation_id not in self.layouts:
                 msg+=" · "+tr("suggested_segment_layout_visual_only" if self.geometry.layout.lengths_mm else "folding_finding_no_fingers")
             if p._coin_frame_status.text()!=msg:p._coin_frame_status.setText(msg)
+            if enabled():
+                now=monotonic();frame_key=(op.operation_id,self.pose.phase,self.state,self.reviewing)
+                if frame_key!=self._debug_frame_key or now-self._debug_frame_time>=1.:
+                    self._debug_frame_key=frame_key;self._debug_frame_time=now
+                    self.diagnostic("PLAYBACK_POSE",pose=pose_data(self.pose),elapsed_s=self.elapsed,
+                                    state=self.state.value,collision_review=self.reviewing,
+                                    render_ms=(now-frame_started)*1000 if frame_started is not None else None)
             row=p.operations.topLevelItem(self.index)
             caption=f"{self.pose.angle_deg:+.1f}°"
             if row and row.text(4)!=caption:
@@ -405,10 +439,13 @@ class FoldingWorkspace:
         if not self.poses:return
         self.reviewing=False;self.state=PlaybackStatus.PLAYING;self.last_tick=monotonic()
         self.controls();self.panel.timer.start();self.show_simulation()
+        if enabled():self.diagnostic("PLAYBACK_STARTED",pose=pose_data(self.pose))
 
     def pause(self,render=True):
         p=self.panel
-        if self.state==PlaybackStatus.PLAYING:self.state=PlaybackStatus.PAUSED
+        if self.state==PlaybackStatus.PLAYING:
+            self.state=PlaybackStatus.PAUSED
+            if enabled():self.diagnostic("PLAYBACK_PAUSED",pose=pose_data(self.pose),elapsed_s=self.elapsed)
         p.timer.stop();p.playing=False;self.last_tick=None
         if self.pose is not None:self.controls()
         if render and self.pose is not None:self.render(force=True)
@@ -498,6 +535,7 @@ class FoldingWorkspace:
         else:self.render(force=True)
         self.collision_button()
         self.panel.status.setText(status(report)+" · "+details(report))
+        if enabled():self.diagnostic("COLLISION_REVIEW",report=report_data(report),pose=pose_data(self.pose))
 
     def show_collision(self):
         try:
@@ -512,56 +550,135 @@ class FoldingWorkspace:
         self.hit_index=next_hit;self._inspect_hit(i,report,finding)
 
     def check(self,automatic,all_steps=True):
-        if self.busy or self.panel._manual_selection_enabled:return
+        p=self.panel;W=self.qt
+        started=monotonic()
+        if enabled():self.diagnostic("CHECK_REQUESTED",automatic=automatic,all_steps=all_steps)
+        if self.busy or p._task_progress_busy:
+            if enabled():self.diagnostic("CHECK_BLOCKED",reason="BUSY")
+            return
+        if p._manual_selection_enabled:
+            msg="⚠ "+tr("auto_tooling_order")
+            p.status.setText(msg)
+            if enabled():self.diagnostic("CHECK_BLOCKED",reason="SEQUENCE_DRAFT")
+            return
         self.pause(render=False);self.sync_steps()
-        if all_steps:self.reports.clear();self.rejected.clear()
-        else:
-            self.reports.pop(self.steps[self.index].operation_id,None)
-            self.rejected.pop(self.steps[self.index].operation_id,None)
+        if not self.steps:
+            msg=tr("there_are_no_bends_to_simulate")
+            p.status.setText(msg)
+            if enabled():self.diagnostic("CHECK_BLOCKED",reason="NO_OPERATIONS")
+            return
         try:
             from ..commands.collision_identity import verify_source
-            verify_source(self.panel)
-        except (ValueError,OSError) as exc:self.fail(exc);return
-        p=self.panel;W=self.qt;self.busy=True;p._set_task_busy(True)
+            verify_source(p)
+        except (ValueError,OSError,RuntimeError,AttributeError) as exc:
+            self.invalidate();self.fail(exc)
+            p._set_task_result("Mesh","warning",str(exc))
+            if enabled():self.diagnostic("CHECK_BLOCKED",reason="SOURCE",error=str(exc))
+            return
+        indices=tuple(range(len(self.steps))) if all_steps else (self.index,)
+        for i in indices:
+            key=self.steps[i].operation_id
+            self.reports.pop(key,None);self.rejected.pop(key,None)
+        self.reviewing=False
+        missing=tuple(i for i in indices if self.steps[i].operation_id not in self.layouts)
+        hint="⚠ "+tr("folding_finding_no_fingers")+" · "+tr("apply")+" / "+tr("folding_auto")
+        # A visual suggestion is not an assigned segment layout. Keep the
+        # simple check independent of automatic selection, but expose the
+        # missing prerequisite immediately instead of silently appearing idle.
+        if not automatic and len(missing)==len(indices):
+            for i in missing:
+                self.reports[self.steps[i].operation_id]=Report("BLOCKED",(Finding("NO_FINGERS"),))
+            self.select(missing[0],render=False);self.show_tooling()
+            p._set_task_result("Mesh","warning",hint,details(self.reports[self.steps[missing[0]].operation_id]))
+            p.status.setText(hint)
+            if enabled():self.diagnostic("CHECK_BLOCKED",reason="NO_ASSIGNED_LAYOUT",
+                                        operations=[self.steps[i].operation_id for i in missing])
+            return
+        self.busy=True;p._set_task_busy(True)
         self.card.setEnabled(False);p._set_playback_controls_enabled(False)
         p.operations.setEnabled(False);p._sequence_strip.setEnabled(False)
-        progress=W.QProgressDialog(tr("folding_check"),tr("cancel"),0,100,p)
-        progress.setWindowModality(self.core.Qt.WindowModal);progress.setMinimumDuration(0)
-        from ..ui.mesh_preferences import mesh_defaults
-        seconds,_=mesh_defaults()
-        end=monotonic()+max(1.,seconds)
-        def update(n,total):
-            progress.setValue(round(100*n/max(1,total)));W.QApplication.processEvents()
+        progress=None;error=None;attempted=set()
         try:
-            for i in (range(len(self.steps)) if all_steps else (self.index,)):
-                if progress.wasCanceled() or monotonic()>=end:break
-                op=self.steps[i];progress.setLabelText(tr("folding_check")+" · "+op.operation_id)
+            progress=W.QProgressDialog(tr("folding_check"),tr("cancel"),0,100,p)
+            progress.setWindowModality(self.core.Qt.WindowModal);progress.setMinimumDuration(0)
+            progress.setAutoClose(False);progress.setAutoReset(False)
+            from ..ui.mesh_preferences import mesh_defaults
+            seconds,_=mesh_defaults()
+            end=monotonic()+max(1.,seconds)
+            if enabled():self.diagnostic("CHECK_STARTED",automatic=automatic,budget_s=seconds,
+                                        operations=[self.steps[i].operation_id for i in indices])
+            for ordinal,i in enumerate(indices):
+                op=self.steps[i]; key=op.operation_id
+                if progress.wasCanceled() or monotonic()>=end:
+                    code="CANCELLED" if progress.wasCanceled() else "TIME_LIMIT"
+                    report=Report(code)
+                    (self.rejected if automatic else self.reports)[key]=report
+                    if enabled():self.diagnostic("CHECK_OPERATION_SKIPPED",operation_id=key,reason=code)
+                    continue
+                progress.setLabelText(tr("folding_check")+" · "+key)
+                def update(n,total):
+                    progress.setValue(round(100*(ordinal+n/max(1,total))/len(indices)))
+                    W.QApplication.processEvents()
+                attempted.add(key)
                 if automatic:
                     layout,report=auto_layout(self.session,self.steps,i,self.profile,self.material_value,
                         seconds=max(.01,end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts)
                     if layout is None:
-                        # Do not attach failed trial evidence to an old manual layout.
-                        self.reports.pop(op.operation_id,None);self.rejected[op.operation_id]=report
+                        # Failed trial evidence cannot certify an old assignment.
+                        self.reports.pop(key,None);self.rejected[key]=report
+                        if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),applied=False)
                         continue
-                    if layout!=self.layouts.get(op.operation_id):
-                        for later in self.steps[i:]:self.reports.pop(later.operation_id,None)
-                        self.layouts[op.operation_id]=layout;self.dirty=True
-                elif op.operation_id in self.layouts:
-                    report=screen(self.session,self.steps,i,self.profile,self.layouts[op.operation_id],self.material_value,
+                    if layout!=self.layouts.get(key):
+                        for later in self.steps[i:]:
+                            self.reports.pop(later.operation_id,None)
+                            self.rejected.pop(later.operation_id,None)
+                        self.layouts[key]=layout;self.dirty=True
+                elif key in self.layouts:
+                    report=screen(self.session,self.steps,i,self.profile,self.layouts[key],self.material_value,
                         deadline=end,cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts)
                 else:report=Report("BLOCKED",(Finding("NO_FINGERS"),))
-                self.reports[op.operation_id]=report
-        except (ValueError,RuntimeError,TypeError) as exc:self.fail(exc)
+                self.reports[key]=report
+                if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),
+                                            layout=layout_data(self.layouts.get(key)),applied=key in self.layouts)
+        except Exception as exc:
+            error=str(exc);self.fail(exc)
+            # Never mistake an interrupted/failed check for an all-clear result.
+            for i in indices:
+                key=self.steps[i].operation_id
+                if key not in self.reports and key not in self.rejected:
+                    (self.rejected if automatic else self.reports)[key]=Report("UNVERIFIED",(Finding("GEOMETRY_UNVERIFIED"),))
         finally:
-            progress.close();self.busy=False;p._set_task_busy(False);self.card.setEnabled(True);p._set_playback_controls_enabled(True)
+            if progress is not None:progress.close()
+            self.busy=False;p._set_task_busy(False);self.card.setEnabled(True);p._set_playback_controls_enabled(True)
             p.operations.setEnabled(True);p._sequence_strip.setEnabled(True)
-            self.select(self.index,render=False)
+            try:
+                self.select(self.index,render=False)
+            except Exception as exc:
+                error=error or str(exc);self.fail(exc)
             reports={**self.reports,**self.rejected}
-            complete=len(self.reports)==len(self.steps) and all(r.status=="SAMPLED_CLEAR" for r in self.reports.values())
-            summary="\n".join(op.operation_id+" · "+status(reports.get(op.operation_id)) for op in self.steps)
+            complete=not error and len(self.reports)==len(self.steps) and all(r.status=="SAMPLED_CLEAR" for r in self.reports.values())
+            rows=[]
+            for op in self.steps:
+                report=reports.get(op.operation_id)
+                row=op.operation_id+" · "+status(report)
+                if report and report.findings:
+                    finding=next((f for f in report.findings if f.code in ("COLLISION","FRAME_CONTACT","GEOMETRY_UNVERIFIED","NO_FINGERS")),report.findings[0])
+                    row+=" · "+details(Report(report.status,(finding,),report.samples))
+                rows.append(row)
+            summary="\n".join(rows)
+            if not automatic and missing:summary+="\n"+hint
+            if error:summary="⚠ "+error+"\n"+summary
+            elif not complete:summary="⚠ "+summary
             p._set_task_result("Mesh","done" if complete else "warning",summary,
                                "\n".join(details(r) for r in reports.values()))
-            p.status.setText(summary);self.save(quiet=True);self.show_simulation()
+            if self.dirty:
+                if not self.save(quiet=True) and self.dirty:
+                    summary+="\n"+tr("folding_preserved")
+            self.show_simulation()
+            p.status.setText(summary)
+            if enabled():self.diagnostic("CHECK_FINISHED",elapsed_s=monotonic()-started,automatic=automatic,
+                                        complete=complete,error=error,attempted=len(attempted),
+                                        results={k:report_data(v) for k,v in reports.items()})
 
     def save(self,quiet=False):
         try:
@@ -576,6 +693,7 @@ class FoldingWorkspace:
             verify_source(self.panel)
             stage(self.obj,self.session,generate(self.session,self.name,self.profile,self.layouts,self.material_value))
             self.dirty=False
+            if enabled():self.diagnostic("FCSTD_SAVED",embedded=True,disk_write=False,document=self.panel._smbs_document_name,layouts=list(self.layouts))
             if not quiet:self.panel.status.setText(tr("folding_saved"))
             return True
         except (ValueError,RuntimeError,OSError,AttributeError) as exc:self.fail(exc);return False
@@ -587,6 +705,7 @@ class FoldingWorkspace:
             self.restore(import_file(path,self.session));self.refresh_profile_box()
             self.material.blockSignals(True);self.material.setText(self.material_value);self.material.blockSignals(False)
             self.invalidate();self.select(self.index);self.save(quiet=True)
+            if enabled():self.diagnostic("BCODE_IMPORTED",file=path,layouts=list(self.layouts))
         except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
 
     def export_bcode(self):
@@ -596,6 +715,7 @@ class FoldingWorkspace:
                 from ..commands.collision_identity import verify_source
                 verify_source(self.panel)
                 export_file(path,generate(self.session,self.name,self.profile,self.layouts,self.material_value))
+                if enabled():self.diagnostic("BCODE_EXPORTED",file=path,layouts=list(self.layouts))
             except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
 
     def export_pdf(self):
@@ -607,12 +727,16 @@ class FoldingWorkspace:
                 from .report import export
                 from ..commands.collision_identity import verify_source
                 verify_source(self.panel)
+                started=monotonic() if enabled() else None
+                if enabled():self.diagnostic("PDF_STARTED",file=path,operations=len(self.steps))
                 export(path,self.session,self.steps,self.profile,self.name,self.material_value,self.layouts,self.reports,
                        pdf_options(NativePreferences(self.core)),self.core,self.gui)
+                if enabled():self.diagnostic("PDF_EXPORTED",file=path,elapsed_s=monotonic()-started if started is not None else None)
             except (RuntimeError,ValueError,OSError,AttributeError) as exc:self.fail(exc)
 
     def exit(self,*,redraw=True,save=True):
         p=self.panel
+        if enabled():self.diagnostic("MODE_EXIT",save_requested=save)
         self.pause(render=False)
         if save and self.dirty and not self.save(quiet=True):
             box=self.qt.QMessageBox
