@@ -10,7 +10,6 @@ from time import monotonic
 
 from ..ui.localization import tr
 from ..icon_theme import set_action_icon
-from ..ui.pressbrake_theme import section_card, style_action
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
 from ..core.kinematics2d.preview_mesh_3d import build_sheet_preview_faces, IDENTITY_PLACEMENT
 from ..core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
@@ -55,11 +54,8 @@ class FoldingWorkspace:
         self.session=panel.session;self.obj=panel._activated_unfold
         self.catalogue=catalogue or Catalogue()
         self.tool_library=tool_library or ToolLibrary()
-        self.tool_options=[]
-        self._library_stamp=object();self._library_rows=[]
         self.profile=reference_profile();self.name=REFERENCE_NAME
-        self.layouts={};self.reports={};self.rejected={};self.checked_layouts={}
-        self._field_original=None;self._field_snapshot=None;self._precision_fields=None
+        self.layouts={};self.reports={};self.rejected={}
         self.steps=tuple(self.session.controller.operation_steps)
         self.index=0;self.pose=None;self.geometry=None;self.poses=();self.stamps=()
         self.elapsed=0.;self.last_tick=None;self.state=PlaybackStatus.IDLE
@@ -68,7 +64,6 @@ class FoldingWorkspace:
         self.hit_index=-1;self.reviewing=False;self.review_bounds=()
         self._debug_frame_key=None;self._debug_frame_time=0.
         self.material_value=str(getattr(panel,"_program_meta",{}).get("material",""))
-        self.card=None
         self.protected_snapshot=False
         try:
             stored=read(self.obj,self.session)
@@ -79,7 +74,6 @@ class FoldingWorkspace:
                 self.protected_snapshot=True
                 panel.status.setText(tr("folding_preserved"))
         if stored is not None:self.restore(stored)
-        self.build_controls()
 
     def display_name(self):
         return tr("folding_xws070_reference") if self.name==REFERENCE_NAME else str(self.name)
@@ -92,91 +86,7 @@ class FoldingWorkspace:
         except Exception:
             pass
 
-    def build_controls(self):
-        W=self.qt;C=self.core;p=self.panel
-        self.card,body=section_card(C,W,tr("folding_title"))
-        self.card.setObjectName("SMBS_FoldingTooling")
-        # Keep the profile selector as the common model binding, but the
-        # machine-profile command now has its own Tasks page. This tool card
-        # displays only the selected machine and editable finger layout.
-        self.profile_box=W.QComboBox(self.card)
-        self.profile_box.hide()
-        self.profile_box.addItem(tr("folding_xws070_reference"),1)
-        self.profile_box.addItem(tr("folding_example"),0)
-        self.profiles={k:v for k,v in self.catalogue.read().items() if is_folding_record(v)}
-        for name in sorted(self.profiles,key=str.casefold):
-            saved=FoldingProfile.from_record(self.profiles[name])
-            label=neutral_reference_name(name,saved)
-            if label==REFERENCE_NAME:
-                if saved==reference_profile():continue
-                label=tr("folding_xws070_reference")+" · "+tr("folding_embedded_profile")
-            self.profile_box.addItem(label,name)
-        self.profile_name_label=W.QLabel(self.display_name())
-        self.profile_name_label.setWordWrap(True)
-        body.addWidget(self.profile_name_label)
-        self.material=W.QLineEdit(self.material_value);self.material.setPlaceholderText(tr("program_material"))
-        body.addWidget(self.material)
-        self.operation=W.QLabel()
-        body.addWidget(self.operation)
-        form=W.QFormLayout()
-        form.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
-        self.tool_box=W.QComboBox(self.card)
-        self.tool_box.setObjectName("SMBS_FoldingPunchForBend")
-        self.tool_box.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.tool_box.setMinimumContentsLength(12)
-        form.addRow(tr("punch"),self.tool_box)
-        body.addLayout(form)
-        self.library_button=style_action(W.QPushButton(tr("tooling_library")),compact=True)
-        self.library_button.clicked.connect(self.open_library)
-        set_action_icon(self.library_button,"btn_tooling_library.svg",compact=True)
-        body.addWidget(self.library_button)
-        self.stock_label=W.QLabel()
-        self.stock_label.setWordWrap(True)
-        body.addWidget(self.stock_label)
-        params=W.QFormLayout()
-        params.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
-        self.lengths=W.QLineEdit()
-        self.lengths.setPlaceholderText("50 + 25 + 25")
-        self.row_x=W.QDoubleSpinBox()
-        self.part_x=W.QDoubleSpinBox()
-        for box in (self.row_x,self.part_x):
-            box.setRange(-10000,10000)
-            box.setDecimals(4)
-            box.setSuffix(" mm")
-        self.side=W.QComboBox()
-        self.side.addItems([tr("folding_normal"),tr("folding_opposite")])
-        for key,widget in (("segments",self.lengths),("folding_segment_start",self.row_x),
-                           ("folding_part_x",self.part_x),("folding_clamped_side",self.side)):
-            params.addRow(tr(key),widget)
-        body.addLayout(params)
-        self.tool_box.currentIndexChanged.connect(self.tool_changed)
-        button=style_action(W.QPushButton(tr("apply")),primary=True,compact=True)
-        set_action_icon(button,"btn_apply.svg",compact=True)
-        button.clicked.connect(self.apply)
-        body.addWidget(button)
-        program=style_action(W.QPushButton("B-Code"),compact=True)
-        set_action_icon(program,"btn_program.svg",compact=True)
-        menu=W.QMenu(program)
-        for key,fn in (("folding_save_fcstd",self.save),("folding_import_bcode",self.load),
-                       ("folding_export_bcode",self.export_bcode)):
-            menu.addAction(tr(key)).triggered.connect(lambda checked=False,call=fn:call())
-        program.setMenu(menu)
-        body.addWidget(program)
-        warning=W.QLabel(tr("folding_warning")+"\n"+tr("folding_transfer_unchecked"))
-        warning.setWordWrap(True);body.addWidget(warning)
-        self.refresh_profile_box()
-        self.profile_box.currentIndexChanged.connect(self.profile_changed)
-        self.material.textChanged.connect(self.material_changed)
-        self.material.editingFinished.connect(lambda:self.save(quiet=True))
-        p._page_tooling.layout().addWidget(self.card)
-        p._install_automatic_debug_ui_signals(W,root=self.card)
-        self.press_widgets=[p._page_tooling.layout().itemAt(i).widget()
-                            for i in range(p._page_tooling.layout().count()-1)]
-        for w in self.press_widgets:
-            if w is not None:w.hide()
-
-    def refresh_profile_box(self):
-        box=self.profile_box;old=box.blockSignals(True)
+    def populate_profiles(self,box):
         box.clear();box.addItem(tr("folding_xws070_reference"),1);box.addItem(tr("folding_example"),0)
         self.profiles={k:v for k,v in self.catalogue.read().items() if is_folding_record(v)}
         for name in sorted(self.profiles,key=str.casefold):
@@ -194,8 +104,7 @@ class FoldingWorkspace:
                     if FoldingProfile.from_record(record)==self.profile and
                        neutral_reference_name(name,self.profile)==self.name and box.findData(name)>=0),-1)
         if i<0:box.addItem(self.display_name()+" · "+tr("folding_embedded_profile"),"embedded");i=box.count()-1
-        box.setCurrentIndex(i);box.blockSignals(old)
-        self.profile_name_label.setText(self.display_name())
+        box.setCurrentIndex(i)
 
     def start(self):
         p=self.panel
@@ -209,7 +118,6 @@ class FoldingWorkspace:
                                     layouts={k:layout_data(v) for k,v in self.layouts.items()})
         p.press_cycle=None
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("folding_title")
-        p._task_page_titles[p._page_tooling]=tr("tooling_ab652d22")+" · "+tr("folding_title")
         p._manual_preview_notice.setText(tr("folding_warning"));p._manual_preview_notice.show()
         header=p.operations.headerItem()
         self.original_headers={i:(header.text(i),header.toolTip(i)) for i in (2,10)}
@@ -230,11 +138,6 @@ class FoldingWorkspace:
         if editor is not None and editor.isVisible():editor.close()
         show_workspace_controls(p,tab=1);p._open_coin_preview()
 
-    def show_tooling(self,*,tooling=False):
-        from ..commands.workspace_windows import show_workspace_controls
-        self.pause();show_workspace_controls(self.panel,tab=0)
-        if tooling:self.tool_box.setFocus()
-
     def fail(self,exc):
         self.panel.status.setText("⚠ "+str(exc))
         if enabled():
@@ -244,7 +147,7 @@ class FoldingWorkspace:
     def restore(self,program):
         self.profile,self.layouts=bound(self.session,program)
         self.name=neutral_reference_name(program.machine,self.profile);self.material_value=program.material
-        self.reports.clear();self.rejected.clear();self.checked_layouts.clear();self.dirty=False
+        self.reports.clear();self.rejected.clear();self.dirty=False
         if enabled():self.diagnostic("PROGRAM_RESTORED",layouts={k:layout_data(v) for k,v in self.layouts.items()})
 
     def sync_steps(self):
@@ -258,117 +161,17 @@ class FoldingWorkspace:
                       if prior.get(op.operation_id)==op and op.operation_id in self.layouts}
         self.steps=now;self.index=min(self.index,max(0,len(now)-1))
         if enabled():self.diagnostic("SEQUENCE_CHANGED",operations=[operation_data(now,i) for i in range(len(now))])
-        self.reports.clear();self.rejected.clear();self.checked_layouts.clear();self.geometry=None;self.dirty=True;self.reviewing=False
+        self.reports.clear();self.rejected.clear();self.geometry=None;self.dirty=True;self.reviewing=False
         self.panel._set_task_result("Mesh","idle",tr("not_checked"))
 
-    def layout_for(self,index):
-        op=self.steps[index]
-        # An explicitly checked hypothetical pose stays tied to its exact
-        # segment/side/X coordinates, but never becomes a committed layout.
-        return self.checked_layouts.get(op.operation_id) or self.layouts.get(op.operation_id) or next(candidates(
-            self.profile,bend_length(self.session,op.bend_id)),None)
-
     def layout(self):
-        return self.layout_for(self.index)
-
-    def effective_layouts(self):
-        return {**self.layouts,**self.checked_layouts}
+        op=self.steps[self.index]
+        # An unassigned operation may be previewed, but checks only use saved layouts.
+        return self.layouts.get(op.operation_id) or next(candidates(
+            self.profile,bend_length(self.session,op.bend_id)),None)
 
     def tool_name(self,tool):
         return tool.name if tool is not None else tr("folding_profile_fingers")
-
-    def selected_tool(self):
-        index=self.tool_box.currentIndex()
-        return self.tool_options[index] if 0<=index<len(self.tool_options) else None
-
-    def refresh_tool_choices(self,selected):
-        box=self.tool_box;old=box.blockSignals(True)
-        try:
-            try:
-                try:
-                    stat=self.tool_library.path.stat();stamp=(stat.st_mtime_ns,stat.st_size)
-                except FileNotFoundError:stamp=None
-                if stamp!=self._library_stamp:
-                    self._library_rows=sorted(self.tool_library.read().values(),key=lambda tool:(tool.name.casefold(),tool.id))
-                    self._library_stamp=stamp
-                rows=self._library_rows
-            except (ValueError,OSError) as exc:
-                rows=[];self._library_stamp=object();self.fail(exc)
-            self.tool_options=[None,*rows]
-            box.clear();box.addItem(self.tool_name(None))
-            for tool in rows:box.addItem(tool.name)
-            if selected is not None and selected not in self.tool_options:
-                self.tool_options.append(selected)
-                box.addItem(selected.name+" - "+tr("folding_embedded_profile"))
-            box.setCurrentIndex(self.tool_options.index(selected))
-        finally:box.blockSignals(old)
-        self.show_stock()
-
-    def show_stock(self):
-        tool=self.selected_tool()
-        stock=tool.stock if tool is not None else self.profile.stock
-        self.stock_label.setText("; ".join(f"{a.length_mm:g} mm x {a.count}" for a in stock))
-
-    def tool_changed(self,*_):
-        if not self.steps or self.busy:return
-        self.show_stock()
-        # Selecting a library item edits only the active bend's draft.
-        # No other operation is assigned or changed until explicit Apply.
-        try:
-            tool=self.selected_tool()
-            length=bend_length(self.session,self.steps[self.index].bend_id)
-            layout=next(candidates(self.profile,length,bool(self.side.currentIndex()),tool=tool),None)
-            self.lengths.setText(" + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "")
-            if layout:
-                self.row_x.setValue(layout.start_x_mm);self.part_x.setValue(layout.part_x_mm)
-                # Preserve the non-rounded geometry parameters from the candidate.
-                self._field_original=layout
-                self._precision_fields=self.field_snapshot()
-                # _field_snapshot refers to the original displayed layout.
-                # The candidate is a draft, not an assignment.
-            else:
-                self._field_original=None;self._precision_fields=None
-                self.panel.status.setText(tr("folding_finding_no_fingers"))
-        except (ValueError,TypeError) as exc:
-            self.lengths.clear();self._field_original=None;self._precision_fields=None;self.fail(exc)
-
-    def open_library(self,*_):
-        if self.busy or self.panel.playing or self.panel._manual_selection_enabled:return
-        from .tool_library_task import manage_library
-        previous=self.selected_tool()
-        try:
-            selected=manage_library(self.panel,self.qt,self.tool_library,previous.id if previous else None)
-            self._library_stamp=object()
-            self.refresh_tool_choices(previous if selected is None else selected)
-            if selected is not None and selected!=previous:self.tool_changed()
-            self.tool_box.setFocus()
-        except (ValueError,OSError,RuntimeError) as exc:self.fail(exc)
-
-    def field_snapshot(self):
-        return (self.lengths.text(),self.row_x.value(),self.part_x.value(),bool(self.side.currentIndex()),self.selected_tool())
-
-    def field_layout(self):
-        fields=self.field_snapshot()
-        if self._field_original is not None and fields==self._precision_fields:
-            # Do not lose measured precision just by displaying rounded values.
-            return self._field_original
-        lengths,x,part,opposite,tool=fields
-        original=self._field_original
-        precision=self._precision_fields
-        if original is not None and precision is not None and original.tool==tool:
-            if lengths==precision[0]:values=original.lengths_mm
-            else:values=tuple(float(v.strip().replace(",",".")) for v in lengths.split("+"))
-            if x==precision[1]:x=original.start_x_mm
-            if part==precision[2]:part=original.part_x_mm
-        else:values=tuple(float(v.strip().replace(",",".")) for v in lengths.split("+"))
-        # Imported CAD retains the exact measured X length. A manually
-        # entered value rounded to the visible precision identifies only
-        # an unambiguous existing stock member, never a new virtual length.
-        stock=tool.stock if tool is not None else self.profile.stock
-        def resolve(value):
-            match=[item.length_mm for item in stock if abs(value-item.length_mm)<=0.00005]
-            return match[0] if len(match)==1 else value
-        return FingerLayout(tuple(map(resolve,values)),x,part,opposite,tool)
 
     def prepare(self):
         self.sync_steps()
@@ -377,7 +180,7 @@ class FoldingWorkspace:
         if chosen is None:
             # Show unassigned sheet and machine without inventing inventory.
             chosen=FingerLayout((),0.,0.)
-        self.geometry=Geometry(self.session,self.steps,self.index,self.profile,chosen,prior_layouts=self.effective_layouts())
+        self.geometry=Geometry(self.session,self.steps,self.index,self.profile,chosen,prior_layouts=self.layouts)
         self.poses=cycle(self.geometry.start,self.geometry.target,self.profile.clamp_opening_mm)
         rate=float(getattr(self.panel.cycle_config,"bend_rate_deg_s",30.))
         self.stamps=timed_cycle(self.poses,rate)
@@ -394,7 +197,7 @@ class FoldingWorkspace:
         self.session.controller.seek_staged_operation_start(self.index)
         self.session.active_bend_index=self.index
         self.state=PlaybackStatus.IDLE
-        self.prepare();self.refresh_fields();self.refresh_table();self.controls()
+        self.prepare();self.refresh_table();self.controls()
         if render:self.render(force=True)
 
     def sync_from_session(self):
@@ -409,36 +212,19 @@ class FoldingWorkspace:
         else:
             self.refresh_table();self.controls()
 
-    def refresh_fields(self):
-        if self.card is None or not self.steps:return
-        layout=self.layout();op=self.steps[self.index];op_id=op.operation_id
-        length=bend_length(self.session,op.bend_id)
-        caption=op_id+" · "+tr("folding_bend_length")+f": {length:.2f} mm"
-        if layout is None or self.layouts.get(op_id)!=layout:
-            caption+=" · "+tr("suggested_segment_layout_visual_only")
-        self.operation.setText(caption);self.operation.setWordWrap(True)
-        self.refresh_tool_choices(layout.tool if layout else None)
-        self.lengths.setText(" + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "")
-        self.row_x.setValue(layout.start_x_mm if layout else 0.)
-        self.part_x.setValue(layout.part_x_mm if layout else 0.)
-        self.side.setCurrentIndex(int(layout.opposite) if layout else 0)
-        self._field_original=layout;self._field_snapshot=self.field_snapshot();self._precision_fields=self._field_snapshot
-
     def invalidate(self):
-        self.reports.clear();self.rejected.clear();self.checked_layouts.clear();self.reviewing=False
+        self.reports.clear();self.rejected.clear();self.reviewing=False
         self.dirty=True;self.geometry=None
         self.panel._set_task_result("Mesh","idle",tr("not_checked"))
         self.refresh_table()
         self.refresh_stations()
 
-    def profile_changed(self):
-        key=self.profile_box.currentData()
+    def profile_changed(self,key):
         if key=="embedded":return
         self.pause(render=False)
         if key==1:self.profile=reference_profile();self.name=REFERENCE_NAME
         elif key==0:self.profile=FoldingProfile();self.name="Folding example (unmeasured)"
         else:self.profile=FoldingProfile.from_record(self.profiles[key]);self.name=neutral_reference_name(key,self.profile)
-        self.profile_name_label.setText(self.display_name())
         self.layouts.clear();self.invalidate();self.select(self.index);self.save(quiet=True)
         if enabled():self.diagnostic("PROFILE_CHANGED",profile=self.profile.record())
 
@@ -457,19 +243,8 @@ class FoldingWorkspace:
                 if box.question(self.panel,tr("machine_profiles"),tr("machine_profile_exists"),box.Yes|box.No,box.No)!=box.Yes:return
             self.catalogue.save(name,p.record(),overwrite=bool(found))
             self.profile=p;self.name=name;self.layouts.clear();self.invalidate()
-            self.refresh_profile_box();self.select(self.index);self.save(quiet=True)
+            self.select(self.index);self.save(quiet=True)
         except (ValueError,OSError) as exc:self.fail(exc)
-
-    def material_changed(self,value):
-        self.material_value=value;self.invalidate()
-
-    def apply(self):
-        try:
-            self.sync_steps()
-            layout=self.field_layout()
-            op=self.steps[self.index]
-            self.assign(self.index,validate_layout(self.profile,layout,bend_length(self.session,op.bend_id)))
-        except (ValueError,TypeError) as exc:self.fail(exc)
 
     def assign(self,index,layout):
         self.layouts[self.steps[index].operation_id]=layout
@@ -498,7 +273,7 @@ class FoldingWorkspace:
                 flags=item.flags() & ~C.Qt.ItemIsDropEnabled
                 editable=not (editing or p.playing or self.busy)
                 item.setFlags(flags | C.Qt.ItemIsUserCheckable if editable else flags & ~C.Qt.ItemIsUserCheckable)
-                shown=self.checked_layouts.get(op.operation_id) or self.layouts.get(op.operation_id)
+                shown=self.layouts.get(op.operation_id)
                 opposite=bool(shown and shown.opposite)
                 item.setCheckState(2,C.Qt.Checked if opposite else C.Qt.Unchecked)
                 item.setToolTip(2,tr("folding_clamped_side")+" · "+tr("folding_opposite" if opposite else "folding_normal"))
@@ -551,7 +326,7 @@ class FoldingWorkspace:
         try:
             layout=self.layouts.get(op.operation_id)
             # Changing sides must never silently confirm suggested tooling.
-            if layout is None or self.checked_layouts.get(op.operation_id,layout)!=layout:
+            if layout is None:
                 self.refresh_table()
                 return self.edit_layout(op.operation_id,opposite=opposite)
             changed=replace(layout,opposite=opposite)
@@ -561,21 +336,14 @@ class FoldingWorkspace:
             return self.fail(exc)
         self.assign(index,validated)
 
-    def edit_layout(self,operation,*,parent=None,opposite=None):
+    def edit_layout(self,operation,*,parent=None,opposite=None,browse=False):
         if self.panel.playing or self.busy or self.panel._manual_selection_enabled:return
         self.sync_steps()
         idx=next((i for i,op in enumerate(self.steps) if op.operation_id==operation),None)
         if idx is None:return
         from .stations import edit_station
         try:
-            initial=self.layouts.get(operation)
-            if idx==self.index and self.field_snapshot()!=self._field_snapshot:
-                # A profile with no ready combination must still open the editor.
-                try:initial=self.field_layout()
-                except ValueError:
-                    initial=FingerLayout((),self.row_x.value(),self.part_x.value(),
-                                         bool(self.side.currentIndex()),self.selected_tool())
-            edit_station(self,idx,parent or self.panel,initial,opposite)
+            edit_station(self,idx,parent or self.panel,self.layouts.get(operation),opposite,browse=browse)
         except (ValueError,TypeError,OSError) as exc:self.fail(exc)
 
     def controls(self):
@@ -588,7 +356,6 @@ class FoldingWorkspace:
         changed=p.playing!=playing
         p.playing=playing;p.angle=self.pose.angle_deg
         if changed:self.refresh_table()
-        if self.card is not None and not self.busy:self.card.setEnabled(not playing)
         caption="pause" if playing else "resume" if self.state==PlaybackStatus.PAUSED else "play"
         if p.play_btn.text()!=tr(caption):
             p.play_btn.setText(tr(caption));set_action_icon(p.play_btn,"btn_"+caption+".svg",compact=True)
@@ -801,21 +568,16 @@ class FoldingWorkspace:
             try:library_tools=tuple(self.tool_library.read().values())
             except (ValueError,OSError) as exc:
                 self.fail(exc);p._set_task_result("Mesh","warning",str(exc));return
-        # Manual checks never generate substitutes or commit an unfinished edit.
-        if not automatic and self.field_snapshot()!=self._field_snapshot:
-            p.status.setText(tr("finish_edit")+" · "+tr("apply"))
-            return
         preview=dict(self.layouts)
-        self.checked_layouts.clear()
         if automatic:
             from .priorities import load_weights
             weights=load_weights()
         for i in indices:
             key=self.steps[i].operation_id
-            self.reports.pop(key,None);self.rejected.pop(key,None);self.checked_layouts.pop(key,None)
+            self.reports.pop(key,None);self.rejected.pop(key,None)
         self.reviewing=False;self.review_bounds=()
         self.busy=True;p._set_task_busy(True)
-        self.card.setEnabled(False);p._set_playback_controls_enabled(False)
+        p._set_playback_controls_enabled(False)
         p.operations.setEnabled(False);p._sequence_strip.setEnabled(False)
         progress=None;error=None;attempted=set()
         try:
@@ -858,7 +620,6 @@ class FoldingWorkspace:
                         for later in self.steps[i:]:
                             self.reports.pop(later.operation_id,None)
                             self.rejected.pop(later.operation_id,None)
-                            self.checked_layouts.pop(later.operation_id,None)
                         self.layouts[key]=layout;self.dirty=True
                 else:
                     layout=preview.get(key)
@@ -879,7 +640,7 @@ class FoldingWorkspace:
                     (self.rejected if automatic else self.reports)[key]=Report("UNVERIFIED",(Finding("GEOMETRY_UNVERIFIED"),))
         finally:
             if progress is not None:progress.close()
-            self.busy=False;p._set_task_busy(False);self.card.setEnabled(True);p._set_playback_controls_enabled(True)
+            self.busy=False;p._set_task_busy(False);p._set_playback_controls_enabled(True)
             p.operations.setEnabled(True);p._sequence_strip.setEnabled(True)
             try:self.select(self.index,render=False)
             except Exception as exc:
@@ -933,8 +694,9 @@ class FoldingWorkspace:
         path,_=self.qt.QFileDialog.getOpenFileName(self.panel,tr("folding_import_bcode"),"","B-Code (*.bcode *.json)")
         if not path:return
         try:
-            self.restore(import_file(path,self.session));self.refresh_profile_box()
-            self.material.blockSignals(True);self.material.setText(self.material_value);self.material.blockSignals(False)
+            self.restore(import_file(path,self.session))
+            dialog=getattr(self.panel,"_task_dialogs",{}).get("folding_machine_profiles")
+            if dialog is not None and self.panel._qt_is_valid(dialog):dialog.refresh_profiles()
             self.invalidate();self.select(self.index);self.save(quiet=True)
             if enabled():self.diagnostic("BCODE_IMPORTED",file=path,layouts=list(self.layouts))
         except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
@@ -967,18 +729,12 @@ class FoldingWorkspace:
             if dialog is not None and p._qt_is_valid(dialog):dialog.reject()
         p._folding_mode=None;p._machine_mode="cnc"
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
-        p._task_page_titles[p._page_tooling]=tr("tooling_ab652d22")
         self.scene.clear();p._preview_3d.clear_preview()
         p.operations._folding_columns=False
         for col,(text,tip) in self.original_headers.items():
             p.operations.headerItem().setText(col,text)
             p.operations.headerItem().setToolTip(col,tip)
         p.operations._fit_columns()
-        if self.card is not None:
-            p._page_tooling.layout().removeWidget(self.card)
-            self.card.hide();self.card.deleteLater()
-        for w in self.press_widgets:
-            if w is not None:w.show()
         p._manual_preview_notice.hide()
         # The result badge/status is shared, but evidence from different
         # machines must never be shown as the other machine’s validation.

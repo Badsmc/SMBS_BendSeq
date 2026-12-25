@@ -39,7 +39,9 @@ class FoldingBrakeCommand:
 
 def machine_ready(panel,ready):
     panel._set_playback_controls_enabled(ready)
-    for name in ("operations","_page_simulation","_page_tooling","_sequence_strip"):
+    if getattr(panel, "_page_tooling", None) is not None:
+        panel._page_tooling.setEnabled(ready and panel._machine_mode == "cnc")
+    for name in ("operations","_page_simulation","_sequence_strip"):
         widget=getattr(panel,name,None)
         if widget is not None:widget.setEnabled(ready)
 
@@ -67,7 +69,6 @@ class CNCBrakeCommand:
         debug_event("MACHINE_MODE_CHANGED",machine_mode="CNC",previous_mode=previous_mode)
         if previous_mode is None:panel.status.setText(tr("cnc_brake")+" · "+tr("not_checked"))
         panel._task_page_titles[panel._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
-        panel._task_page_titles[panel._page_tooling]=tr("tooling_ab652d22")
         panel._coin_fold_mesh_key=None
         panel._populate_operations()
         panel._ensure_press_cycle_controller()

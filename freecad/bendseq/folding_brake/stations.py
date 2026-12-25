@@ -19,6 +19,10 @@ def station_page(mode, tabs):
 
         def refresh(self):
             mode.sync_steps()
+            if material.text() != mode.material_value:
+                material.setText(mode.material_value)
+            program.setEnabled(not mode.panel._manual_selection_enabled and not mode.busy)
+            material.setEnabled(program.isEnabled())
             selected = table.currentRow()
             table.setRowCount(len(mode.steps))
             for i, op in enumerate(mode.steps):
@@ -39,7 +43,7 @@ def station_page(mode, tabs):
                     table.setItem(i, col, cell)
             table.selectRow(selected if 0 <= selected < len(mode.steps) else mode.index)
             edit.setEnabled(bool(mode.steps) and not mode.panel._manual_selection_enabled)
-            notice.setText(tr("finish_edit") if mode.panel._manual_selection_enabled else tr("folding_warning"))
+            notice.setText(tr("finish_edit") if mode.panel._manual_selection_enabled else tr("folding_warning")+"\n"+tr("folding_transfer_unchecked"))
 
         def edit_selected(self, *_):
             row = table.currentRow()
@@ -50,6 +54,28 @@ def station_page(mode, tabs):
     page = Stations(tabs)
     page.setObjectName("SMBS_FoldingStations")
     body = W.QVBoxLayout(page)
+    toolbar = W.QHBoxLayout()
+    toolbar.addWidget(W.QLabel(tr("program_material")))
+    material = W.QLineEdit(mode.material_value, page)
+    material.setObjectName("SMBS_FoldingMaterial")
+    toolbar.addWidget(material, 1)
+    program = style_action(W.QPushButton("B-Code", page), compact=True)
+    program.setObjectName("SMBS_FoldingBCode")
+    menu = W.QMenu(program)
+    for key, callback in (("folding_save_fcstd", mode.save), ("folding_import_bcode", mode.load),
+                          ("folding_export_bcode", mode.export_bcode)):
+        menu.addAction(tr(key)).triggered.connect(lambda checked=False, call=callback: call())
+    program.setMenu(menu)
+    toolbar.addWidget(program)
+    body.addLayout(toolbar)
+
+    def update_material(value):
+        if mode.material_value != value:
+            mode.material_value = value
+            mode.invalidate()
+
+    material.textEdited.connect(update_material)
+    material.editingFinished.connect(lambda: mode.save(quiet=True) if mode.dirty else None)
     table = W.QTableWidget(0, 8, page)
     table.setObjectName("SMBS_FoldingStationRows")
     table.setHorizontalHeaderLabels([tr(k) for k in ("bend", "folding_bend_length", "punch",
@@ -73,7 +99,7 @@ def station_page(mode, tabs):
     return page
 
 
-def edit_station(mode, index, parent, initial=None, opposite=None):
+def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=False):
     """Keep edits local until Apply. Preserve exact stock dimensions and X."""
     W, C, G = mode.qt, mode.core, mode.gui
     op = mode.steps[index]
@@ -242,7 +268,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None):
         punch.setCurrentIndex(tools.index(selected))
         punch.blockSignals(blocked)
 
-    def browse():
+    def browse_library():
         current = tool()
         chosen = manage_library(dialog, W, mode.tool_library, current.id if current else None)
         try:
@@ -274,7 +300,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None):
     for button, delta in ((add, "add"), (remove, "remove"), (left, -1), (right, 1)):
         button.clicked.connect(lambda checked=False, d=delta: change(d))
     punch.currentIndexChanged.connect(suggest)
-    library.clicked.connect(browse)
+    library.clicked.connect(browse_library)
     pieces.currentRowChanged.connect(update)
     row_x.valueChanged.connect(update)
     part_x.valueChanged.connect(update)
@@ -284,6 +310,8 @@ def edit_station(mode, index, parent, initial=None, opposite=None):
     style_surface(W, dialog, primary=apply)
     dialog.resize(640, 470)
     try:
+        if browse:
+            browse_library()
         _exec(dialog)
     finally:
         dialog.deleteLater()

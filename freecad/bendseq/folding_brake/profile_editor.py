@@ -77,25 +77,27 @@ def show_profiles(mode):
     layout.addWidget(apply_button)
     layout.addWidget(edit_button)
 
+    active_key = None
+
     def update_buttons():
         apply_button.setEnabled(combo.currentIndex() >= 0
                                 and combo.currentData() != "embedded"
-                                and combo.currentData() != mode.profile_box.currentData())
-        edit_button.setEnabled(combo.currentData() == mode.profile_box.currentData())
+                                and combo.currentData() != active_key)
+        edit_button.setEnabled(combo.currentData() == active_key)
 
     def refresh():
-        try:
-            mode.refresh_profile_box()
-        except (ValueError, OSError) as exc:
-            mode.fail(exc)
-            return
+        nonlocal active_key
         old = combo.blockSignals(True)
         try:
+            mode.populate_profiles(combo)
+            active_key = combo.currentData()
+            active.setText(tr("machine") + mode.display_name())
+        except (ValueError, OSError) as exc:
             combo.clear()
-            for i in range(mode.profile_box.count()):
-                combo.addItem(mode.profile_box.itemText(i), mode.profile_box.itemData(i))
-            combo.setCurrentIndex(mode.profile_box.currentIndex())
-            active.setText(tr("machine") + (mode.display_name() if hasattr(mode,"display_name") else mode.name))
+            apply_button.setEnabled(False)
+            edit_button.setEnabled(False)
+            mode.fail(exc)
+            return
         finally:
             combo.blockSignals(old)
         update_buttons()
@@ -108,12 +110,10 @@ def show_profiles(mode):
     def apply():
         if not live():
             return
-        index = mode.profile_box.findData(combo.currentData())
-        if index < 0 or index == mode.profile_box.currentIndex():
+        key = combo.currentData()
+        if combo.currentIndex() < 0 or key == active_key or key == "embedded":
             return
-        # The existing signal owns profile validation, layout invalidation,
-        # preview updates and project persistence. Do not duplicate it.
-        mode.profile_box.setCurrentIndex(index)
+        mode.profile_changed(key)
         refresh()
 
     def edit_active():
