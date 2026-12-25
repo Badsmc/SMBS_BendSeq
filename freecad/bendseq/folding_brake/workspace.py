@@ -111,6 +111,10 @@ class FoldingWorkspace:
         p._preview_3d.clear_preview()
         priorities=getattr(p,"_task_dialogs",{}).get("tooling_priorities")
         if priorities is not None and p._qt_is_valid(priorities):priorities.reject()
+        from .punch_selector import punch_selector
+        self.punch_selector=punch_selector(self)
+        p._cnc_tooling_card.hide()
+        p._page_tooling.layout().addWidget(self.punch_selector)
         p._folding_mode=self
         p._machine_mode="folding"
         if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),material=self.material_value,
@@ -137,6 +141,13 @@ class FoldingWorkspace:
         editor=getattr(p,"_program_window",None)
         if editor is not None and editor.isVisible():editor.close()
         show_workspace_controls(p,tab=1);p._open_coin_preview()
+
+    def show_tooling(self):
+        from ..commands.workspace_windows import show_workspace_controls
+        if self.busy or self.panel._task_progress_busy:return
+        if self.panel.playing:self.pause()
+        self.punch_selector.reload()
+        show_workspace_controls(self.panel,tab=0)
 
     def fail(self,exc):
         self.panel.status.setText("⚠ "+str(exc))
@@ -254,6 +265,8 @@ class FoldingWorkspace:
         self.save(quiet=True)
 
     def refresh_stations(self):
+        if self.panel._task_stack.currentWidget() is self.panel._page_tooling:
+            self.punch_selector.reload()
         host=getattr(self.panel,"_program_window",None)
         station=getattr(host,"station",None)
         if station is not None and station.isVisible():station.refresh()
@@ -727,6 +740,10 @@ class FoldingWorkspace:
         for key in ("folding_pdf_export","folding_machine_profiles","tooling_priorities"):
             dialog=getattr(p,"_task_dialogs",{}).get(key)
             if dialog is not None and p._qt_is_valid(dialog):dialog.reject()
+        p._page_tooling.layout().removeWidget(self.punch_selector)
+        self.punch_selector.hide()
+        self.punch_selector.deleteLater()
+        p._cnc_tooling_card.show()
         p._folding_mode=None;p._machine_mode="cnc"
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
         self.scene.clear();p._preview_3d.clear_preview()

@@ -45,8 +45,7 @@ def station_page(mode, tabs):
             edit.setEnabled(bool(mode.steps) and not mode.panel._manual_selection_enabled)
             notice.setText(tr("finish_edit") if mode.panel._manual_selection_enabled else tr("folding_warning")+"\n"+tr("folding_transfer_unchecked"))
 
-        def edit_selected(self, *_):
-            row = table.currentRow()
+        def edit_row(self, row):
             if row >= 0 and table.item(row, 0):
                 mode.edit_layout(table.item(row, 0).text(), parent=self)
                 self.refresh()
@@ -89,8 +88,8 @@ def station_page(mode, tabs):
     style_table(table)
     body.addWidget(table, 1)
     edit = style_action(W.QPushButton(tr("edit")+" · "+tr("punch")+" / "+tr("segments")), primary=True)
-    edit.clicked.connect(page.edit_selected)
-    table.cellDoubleClicked.connect(page.edit_selected)
+    edit.clicked.connect(lambda: page.edit_row(table.currentRow()))
+    table.cellDoubleClicked.connect(lambda row, column: page.edit_row(row))
     body.addWidget(edit)
     notice = W.QLabel()
     notice.setWordWrap(True)

@@ -614,8 +614,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             tooling = QtWidgets.QWidget()
             td_layout = QtWidgets.QVBoxLayout(tooling)
             tooling_card, tooling_body = card("")
-            # One tooling context from the native toolbar, with exactly
-            # two internal pages requested by the operator.
+            self._cnc_tooling_card = tooling_card
             tool_main = QtWidgets.QWidget()
             tool_main_layout = QtWidgets.QFormLayout(tool_main)
             tool_main_layout.setContentsMargins(0, 0, 0, 0)
@@ -719,6 +718,9 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
 
         def open_tooling_settings_dialog(self):
             """Show the single tooling page, without nested tabs."""
+            mode = vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.show_tooling()
             if self._machine_mode == "cnc":
                 show_workspace_controls(self, tab=0)
 

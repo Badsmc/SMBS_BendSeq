@@ -316,11 +316,11 @@ class ToolingTabCommand:
 
     def IsActive(self):
         workspace = _loaded_workspace()
-        return workspace is not None and vars(workspace).get("_machine_mode", "cnc") == "cnc"
+        return workspace is not None and vars(workspace).get("_machine_mode", "cnc") in ("cnc", "folding")
 
     def Activated(self):
         workspace = _loaded_workspace()
-        if workspace is not None and vars(workspace).get("_machine_mode", "cnc") == "cnc":
+        if workspace is not None and vars(workspace).get("_machine_mode", "cnc") in ("cnc", "folding"):
             workspace.open_tooling_settings_dialog()
 
 

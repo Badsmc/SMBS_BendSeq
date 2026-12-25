@@ -495,9 +495,6 @@ def embed_task_dialog(workspace, widget, title, key, *, add_close_button=True):
                 return_page if workspace._qt_is_valid(return_page)
                 and stack.indexOf(return_page) >= 0 else stack.widget(0)
             )
-            if (getattr(workspace, "_machine_mode", None) == "folding"
-                    and fallback is workspace._page_tooling):
-                fallback = workspace._page_simulation
             if fallback is not None:
                 stack.setCurrentWidget(fallback)
                 # Never reopen Tasks just because a hidden specialist form

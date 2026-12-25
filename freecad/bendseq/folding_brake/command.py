@@ -39,9 +39,7 @@ class FoldingBrakeCommand:
 
 def machine_ready(panel,ready):
     panel._set_playback_controls_enabled(ready)
-    if getattr(panel, "_page_tooling", None) is not None:
-        panel._page_tooling.setEnabled(ready and panel._machine_mode == "cnc")
-    for name in ("operations","_page_simulation","_sequence_strip"):
+    for name in ("operations","_page_simulation","_page_tooling","_sequence_strip"):
         widget=getattr(panel,name,None)
         if widget is not None:widget.setEnabled(ready)
 
