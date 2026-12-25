@@ -52,11 +52,16 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
         def _on_operation_orientation_changed(self, item, column):
             if column != _LOADING_ORIENTATION_COLUMN:
                 return
+            mode = vars(self).get("_folding_mode")
+            if mode is not None:
+                return mode.change_side(item, item.checkState(column) == QtCore.Qt.Checked)
             self._set_manual_loading_override(
                 item, item.checkState(column) == QtCore.Qt.Checked
             )
 
         def _show_operation_orientation_menu(self, pos):
+            if vars(self).get("_folding_mode") is not None:
+                return
             if self.operations.columnAt(pos.x()) != _LOADING_ORIENTATION_COLUMN:
                 return
             item = self.operations.itemAt(pos)

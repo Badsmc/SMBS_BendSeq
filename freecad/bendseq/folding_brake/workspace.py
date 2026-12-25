@@ -4,6 +4,7 @@ The common committed sequence, native Tasks, Coin3D viewer, playback buttons
 and timer remain owned by the original panel. Only folding kinematics and
 finger setup are machine-specific; no modal simulation or second timer.
 """
+from dataclasses import replace
 from bisect import bisect_right
 from time import monotonic
 
@@ -145,12 +146,23 @@ class FoldingWorkspace:
         self.bend_tabs.setCurrentIndex(1)
         body.addWidget(self.bend_tabs)
         self.tool_box.currentIndexChanged.connect(self.tool_changed)
-        for key,fn in (("apply",self.apply),("folding_auto",lambda:self.check(True,False)),
-                       ("folding_check",lambda:self.check(False,False)),
-                       ("folding_save_fcstd",self.save),("folding_import_bcode",self.load),
+        set_action_icon(self.library_button,"btn_tooling_library.svg",compact=True)
+        for key,fn,icon in (("apply",self.apply,"btn_apply.svg"),
+                            ("folding_auto",lambda:self.check(True,False),"btn_tool_layout.svg"),
+                            ("folding_check",lambda:self.check(False,False),"btn_mesh.svg")):
+            button=style_action(W.QPushButton(tr(key)),compact=True)
+            set_action_icon(button,icon,compact=True)
+            button.clicked.connect(fn)
+            body.addWidget(button)
+            if key!="apply":self.current_check_buttons[key]=button
+        program=style_action(W.QPushButton(tr("bend_program")),compact=True)
+        set_action_icon(program,"btn_program.svg",compact=True)
+        menu=W.QMenu(program)
+        for key,fn in (("folding_save_fcstd",self.save),("folding_import_bcode",self.load),
                        ("folding_export_bcode",self.export_bcode)):
-            b=style_action(W.QPushButton(tr(key)),compact=True);b.clicked.connect(fn);body.addWidget(b)
-            if key in ("folding_auto","folding_check"):self.current_check_buttons[key]=b
+            menu.addAction(tr(key)).triggered.connect(lambda checked=False,call=fn:call())
+        program.setMenu(menu)
+        body.addWidget(program)
         warning=W.QLabel(tr("folding_warning")+"\n"+tr("folding_transfer_unchecked"))
         warning.setWordWrap(True);body.addWidget(warning)
         self.refresh_profile_box()
@@ -198,6 +210,9 @@ class FoldingWorkspace:
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("folding_title")
         p._task_page_titles[p._page_tooling]=tr("tooling_ab652d22")+" · "+tr("folding_title")
         p._manual_preview_notice.setText(tr("folding_warning"));p._manual_preview_notice.show()
+        header=p.operations.headerItem()
+        self.original_headers={i:(header.text(i),header.toolTip(i)) for i in (2,10)}
+        header.setToolTip(2,tr("folding_clamped_side")+" · "+tr("folding_opposite"))
         p.operations._folding_columns=True;p.operations._fit_columns()
         p.operations.headerItem().setText(10,tr("punch"))
         p.operations.headerItem().setToolTip(10,tr("punch")+" / "+tr("segments"))
@@ -469,7 +484,13 @@ class FoldingWorkspace:
                 for _ in steps:tree.addTopLevelItem(self.qt.QTreeWidgetItem())
             for i,op in enumerate(steps):
                 item=tree.topLevelItem(i)
-                item.setFlags(item.flags() & ~C.Qt.ItemIsDropEnabled & ~C.Qt.ItemIsUserCheckable)
+                flags=item.flags() & ~C.Qt.ItemIsDropEnabled
+                editable=not (editing or p.playing or self.busy)
+                item.setFlags(flags | C.Qt.ItemIsUserCheckable if editable else flags & ~C.Qt.ItemIsUserCheckable)
+                shown=self.checked_layouts.get(op.operation_id) or self.layouts.get(op.operation_id)
+                opposite=bool(shown and shown.opposite)
+                item.setCheckState(2,C.Qt.Checked if opposite else C.Qt.Unchecked)
+                item.setToolTip(2,tr("folding_clamped_side")+" · "+tr("folding_opposite" if opposite else "folding_normal"))
                 item.setData(0,C.Qt.UserRole,op.bend_id)
                 item.setData(0,int(C.Qt.UserRole)+1,op.operation_id)
                 layout=self.layouts.get(op.operation_id);report=self.reports.get(op.operation_id) or self.rejected.get(op.operation_id)
@@ -483,25 +504,19 @@ class FoldingWorkspace:
                 for col,val in enumerate(vals):item.setText(col,val)
                 # Reuse the same row actions and sequence editor. Only the
                 # machine-specific orientation and tooling columns differ.
-                action=tree.itemWidget(item,9)
-                if action is None or action.objectName()!="SMBS_FoldingPrebend":
-                    if action is not None:tree.removeItemWidget(item,9)
-                    action=self.qt.QToolButton(tree);action.setObjectName("SMBS_FoldingPrebend")
-                    action.clicked.connect(lambda _=False,b=action:self.prebend(b))
-                    tree.setItemWidget(item,9,action)
-                action.setProperty("bend",op.bend_id);action.setProperty("operation",op.operation_id if op.kind=="PREBEND" else "")
-                action.setText("✎" if op.kind=="PREBEND" else "+")
-                action.setToolTip(tr("edit_prebend") if op.kind=="PREBEND" else tr("add_or_edit_intermediate_bend_angle"))
+                action=p._bind_prebend_actions(item,op)
                 tool=tree.itemWidget(item,10)
                 if tool is None or tool.objectName()!="SMBS_FoldingFingerTool":
                     if tool is not None:tree.removeItemWidget(item,10)
                     tool=self.qt.QToolButton(tree);tool.setObjectName("SMBS_FoldingFingerTool")
+                    set_action_icon(tool,"btn_tooling.svg",compact=True)
                     tool.clicked.connect(lambda _=False,b=tool:self.edit_layout(b.property("operation")))
                     tree.setItemWidget(item,10,tool)
                 tool.setProperty("operation",op.operation_id)
                 tool.setText(layout.tool.name if layout and layout.tool else vals[10])
                 tool.setToolTip((self.tool_name(layout.tool)+"\n"+vals[10]) if layout else vals[10])
-                action.setEnabled(not editing and not p.playing);tool.setEnabled(not editing and not p.playing)
+                action.setEnabled(editable);tool.setEnabled(editable)
+                tool.setAccessibleName(op.operation_id+" · "+tr("punch")+" · "+tool.text())
                 from ..ui.operation_checks import badge
                 key=("idle" if report is None else "clear" if report.status=="SAMPLED_CLEAR" else
                      "collision" if report.status=="COLLISION" and op.operation_id not in self.rejected else "warning")
@@ -514,10 +529,32 @@ class FoldingWorkspace:
         finally:tree.blockSignals(old)
         self.collision_button()
 
-    def prebend(self,button):
-        if self.panel.playing or self.panel._manual_selection_enabled:return
-        self.panel._edit_prebend_dialog(button.property("bend"),operation_id=button.property("operation") or None)
-        self.sync_from_session()
+    def change_side(self,item,opposite):
+        tree=self.panel.operations
+        index=tree.indexOfTopLevelItem(item)
+        if self.busy or self.panel.playing or self.panel._manual_selection_enabled:
+            return self.refresh_table()
+        if not 0<=index<len(self.steps):return
+        op=self.steps[index]
+        if item.data(0,int(self.core.Qt.UserRole)+1)!=op.operation_id:return self.refresh_table()
+        try:
+            layout=self.layouts.get(op.operation_id)
+            # Changing sides must never silently confirm suggested tooling.
+            if layout is None or self.checked_layouts.get(op.operation_id,layout)!=layout:
+                self.select(index)
+                self.side.setCurrentIndex(int(opposite))
+                self.show_tooling()
+                self.bend_tabs.setCurrentIndex(0)
+                return
+            changed=replace(layout,opposite=opposite)
+            self.layouts[op.operation_id]=validate_layout(
+                self.profile,changed,bend_length(self.session,op.bend_id))
+        except (ValueError,TypeError) as exc:
+            self.refresh_table()
+            return self.fail(exc)
+        self.invalidate()
+        self.select(index)
+        self.save(quiet=True)
 
     def edit_layout(self,operation):
         if self.panel.playing or self.busy or self.panel._manual_selection_enabled:return
@@ -531,7 +568,9 @@ class FoldingWorkspace:
         p.slider.setRange(0,1000);p.slider.setValue(round(1000*self.elapsed/max(.001,self.stamps[-1])))
         p.slider.blockSignals(old)
         playing=self.state==PlaybackStatus.PLAYING
+        changed=p.playing!=playing
         p.playing=playing;p.angle=self.pose.angle_deg
+        if changed:self.refresh_table()
         if self.card is not None and not self.busy:self.card.setEnabled(not playing)
         caption="pause" if playing else "resume" if self.state==PlaybackStatus.PAUSED else "play"
         if p.play_btn.text()!=tr(caption):
@@ -611,7 +650,8 @@ class FoldingWorkspace:
         if self.state==PlaybackStatus.PLAYING:
             self.state=PlaybackStatus.PAUSED
             if enabled():self.diagnostic("PLAYBACK_PAUSED",pose=pose_data(self.pose),elapsed_s=self.elapsed)
-        p.timer.stop();p.playing=False;self.last_tick=None
+        p.timer.stop();self.last_tick=None
+        if self.pose is None:p.playing=False
         if self.pose is not None:self.controls()
         if render and self.pose is not None:self.render(force=True)
 
@@ -938,8 +978,11 @@ class FoldingWorkspace:
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
         p._task_page_titles[p._page_tooling]=tr("tooling_ab652d22")
         self.scene.clear();p._preview_3d.clear_preview()
-        p.operations._folding_columns=False;p.operations.headerItem().setText(10,"")
-        p.operations.headerItem().setToolTip(10,tr("punch")+" / "+tr("die"));p.operations._fit_columns()
+        p.operations._folding_columns=False
+        for col,(text,tip) in self.original_headers.items():
+            p.operations.headerItem().setText(col,text)
+            p.operations.headerItem().setToolTip(col,tip)
+        p.operations._fit_columns()
         if self.card is not None:
             p._page_tooling.layout().removeWidget(self.card)
             self.card.hide();self.card.deleteLater()

@@ -93,7 +93,7 @@ _COMMAND_RESOURCES = {
     "SMBS_MeshCheck": ("btn_mesh.svg", "collision_check", "mesh_current_tools_tip"),
     CMD_FOLDING: ("btn_folding_brake.svg", "folding_title", "folding_tip"),
     CMD_CNC: ("gui_workbench.svg", "cnc_brake", "cnc_brake"),
-    "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "punches_dies_frame_backgauge_and_clamps"),
+    "SMBS_Tooling": ("btn_tooling_library.svg", "tooling_library", "tooling_library"),
     "SMBS_SegmentStock": ("btn_segment_inventory.svg", "segment_inventory", "segment_inventory"),
     "SMBS_VirtualClamps": ("btn_virtual_clamps.svg", "virtual_clamps", "virtual_clamps"),
     "SMBS_ToolLayout": ("btn_station_layout.svg", "calculate_tool_layout", "calculate_tool_layout"),
@@ -370,7 +370,7 @@ class SMBSWorkbench(Workbench):
         toolbar = [
             CMD_DXF_MANUAL, CMD_LOAD_PART, CMD_PRESSBRAKE_2D, "Separator",
             CMD_CNC, CMD_FOLDING, "Separator",
-            CMD_PROGRAM, CMD_TOOLING_TAB, "Separator",
+            CMD_PROGRAM, CMD_TOOLING_TAB, CMD_TOOLING, "Separator",
             *([CMD_FAST] if is_fast_search_enabled() else []),
             CMD_AUTO_TOOLING, CMD_MESH, CMD_BEND_INSTRUCTIONS_PDF, "Separator",
             CMD_TOOLING_PRIORITIES, CMD_MACHINE_PROFILES,

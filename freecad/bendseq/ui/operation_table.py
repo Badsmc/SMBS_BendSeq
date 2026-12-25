@@ -273,49 +273,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     else:
                         tool_btn.setText(("✓ " if fixed else "") + angle)
                     tool_btn.fit_caption()
-                    if self.operations.itemWidget(item, 9) is None:
-                        if op.kind == "PREBEND":
-                            # Quick action next to Edit, plus the prominent
-                            # deletion button inside the editing dialog.
-                            controls = QtWidgets.QWidget(self.operations)
-                            controls.setObjectName("SMBS_PreBendRowActions")
-                            actions = QtWidgets.QHBoxLayout(controls)
-                            actions.setContentsMargins(0, 0, 0, 0)
-                            actions.setSpacing(3)
-                            edit_btn = QtWidgets.QToolButton(controls)
-                            edit_btn.setText(tr("edit"))
-                            set_action_icon(edit_btn, "btn_prebend_edit.svg", compact=True)
-                            edit_btn.setToolTip(
-                                tr("edit_prebend") + op.operation_id
-                            )
-                            edit_btn.clicked.connect(
-                                lambda _checked=False, bid=bend_id, oid=op.operation_id:
-                                self._edit_prebend_dialog(bid, oid)
-                            )
-                            delete_btn = QtWidgets.QToolButton(controls)
-                            delete_btn.setText("×")
-                            set_action_icon(delete_btn, "btn_prebend_delete.svg", compact=True)
-                            delete_btn.setObjectName("SMBS_DeletePrebendRow")
-                            delete_btn.setToolTip(tr("remove_prebend") + " " + op.operation_id)
-                            delete_btn.clicked.connect(
-                                lambda _checked=False, bid=bend_id, oid=op.operation_id:
-                                QtCore.QTimer.singleShot(
-                                    0, lambda: self._remove_prebend(bid, operation_id=oid)
-                                )
-                            )
-                            actions.addWidget(edit_btn)
-                            actions.addWidget(delete_btn)
-                            self.operations.setItemWidget(item, 9, controls)
-                        else:
-                            add_btn = QtWidgets.QToolButton(self.operations)
-                            add_btn.setText("+")
-                            set_action_icon(add_btn, "btn_prebend_add.svg", compact=True)
-                            add_btn.clicked.connect(self._prebend_button_clicked)
-                            self.operations.setItemWidget(item, 9, add_btn)
-                    action = self.operations.itemWidget(item, 9)
-                    if isinstance(action, QtWidgets.QToolButton):
-                        action.setProperty("bendId", bend_id)
-                        action.setToolTip(tr("add_or_edit_intermediate_bend_angle") + bend_id)
+                    self._bind_prebend_actions(item, op)
                 if 0 <= self.session.active_bend_index < count:
                     active = self.operations.topLevelItem(self.session.active_bend_index)
                     if self.operations.currentItem() is not active:
@@ -323,6 +281,59 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
             finally:
                 if self._qt_is_valid(self.operations):
                     self.operations.blockSignals(signals_were_blocked)
+
+        def _bind_prebend_actions(self, item, op):
+            bend_id = op.bend_id
+            previous = self.operations.itemWidget(item, 9)
+            # Rows can survive a reorder. Never keep callbacks for another step.
+            key = (bend_id, op.operation_id, op.kind)
+            if previous is not None and getattr(previous, "_bound_step", None) != key:
+                self.operations.removeItemWidget(item, 9)
+            if self.operations.itemWidget(item, 9) is None:
+                if op.kind == "PREBEND":
+                    # Quick action next to Edit, plus the prominent
+                    # deletion button inside the editing dialog.
+                    controls = QtWidgets.QWidget(self.operations)
+                    controls.setObjectName("SMBS_PreBendRowActions")
+                    actions = QtWidgets.QHBoxLayout(controls)
+                    actions.setContentsMargins(0, 0, 0, 0)
+                    actions.setSpacing(3)
+                    edit_btn = QtWidgets.QToolButton(controls)
+                    edit_btn.setText(tr("edit"))
+                    set_action_icon(edit_btn, "btn_prebend_edit.svg", compact=True)
+                    edit_btn.setToolTip(
+                        tr("edit_prebend") + op.operation_id
+                    )
+                    edit_btn.clicked.connect(
+                        lambda _checked=False, bid=bend_id, oid=op.operation_id:
+                        self._edit_prebend_dialog(bid, oid)
+                    )
+                    delete_btn = QtWidgets.QToolButton(controls)
+                    delete_btn.setText("×")
+                    set_action_icon(delete_btn, "btn_prebend_delete.svg", compact=True)
+                    delete_btn.setObjectName("SMBS_DeletePrebendRow")
+                    delete_btn.setToolTip(tr("remove_prebend") + " " + op.operation_id)
+                    delete_btn.clicked.connect(
+                        lambda _checked=False, bid=bend_id, oid=op.operation_id:
+                        QtCore.QTimer.singleShot(
+                            0, lambda: self._remove_prebend(bid, operation_id=oid)
+                        )
+                    )
+                    actions.addWidget(edit_btn)
+                    actions.addWidget(delete_btn)
+                    self.operations.setItemWidget(item, 9, controls)
+                else:
+                    add_btn = QtWidgets.QToolButton(self.operations)
+                    add_btn.setText("+")
+                    set_action_icon(add_btn, "btn_prebend_add.svg", compact=True)
+                    add_btn.clicked.connect(self._prebend_button_clicked)
+                    self.operations.setItemWidget(item, 9, add_btn)
+            action = self.operations.itemWidget(item, 9)
+            if isinstance(action, QtWidgets.QToolButton):
+                action.setProperty("bendId", bend_id)
+                action.setToolTip(tr("add_or_edit_intermediate_bend_angle") + bend_id)
+            action._bound_step = key
+            return action
 
         def _flange_die_warning(self, bend_id, setup=None, checks=None):
             from freecad.bendseq.core.kinematics2d.flange_die_check import assess_flanges
