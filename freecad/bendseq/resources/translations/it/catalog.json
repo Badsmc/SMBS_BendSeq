@@ -1310,7 +1310,6 @@
   "folding_warning": "PRELIMINARE — modello approssimato; verificare in modo indipendente dimensioni, capacità, giochi e configurazione reale.",
   "folding_transfer_unchecked": "Carico, rimozione, riposizionamento e ritorno elastico non verificati; solo controllo a campioni.",
   "folding_profile_edit": "Profilo piegatrice",
-  "folding_profile_notice": "Inserire misure e capacità nominale; l'esempio non descrive una macchina reale.",
   "folding_example": "Esempio (non misurato)",
   "folding_embedded_profile": "Profilo incorporato",
   "folding_invalid_profile": "Profilo piegatrice non valido",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Annullato",
   "folding_finding_angle_limit": "Limite angolo",
   "folding_finding_radius_limit": "Raggio minore del naso",
-  "folding_finding_material_unverified": "Capacità materiale non indicata",
   "folding_finding_thickness_limit": "Spessore nominale superato",
   "folding_finding_grip_limit": "Profondità serraggio insufficiente",
   "folding_finding_flange_limit": "Flangia troppo corta",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Presa minima (mm)",
   "folding_field_min_flange_mm": "Flangia minima (mm)",
   "folding_field_end_overhang_mm": "Sporgenza consentita (mm)",
-  "folding_field_capacity_material": "Materiale nominale",
   "folding_field_max_thickness_mm": "Spessore nominale (mm)",
   "folding_field_stock": "Scorta (lunghezza x quantità; …)",
   "folding_rebased": "Sequenza modificata. Assegnazioni compatibili conservate; ripetere i controlli e salvare.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Parametri di piega",
   "folding_profile_fingers": "Dita del profilo macchina",
   "folding_tool_parametric_notice": "Il profilo generato ha una punta viva. Il raggio è un vincolo di piega, non un raccordo modellato.",
-  "folding_tool_preview_unavailable": "Anteprima non disponibile"
+  "folding_tool_preview_unavailable": "Anteprima non disponibile",
+  "folding_dimensions_notice": "Inserire dimensioni misurate e spessore ammesso. L’esempio non è una specifica della macchina.",
+  "folding_finding_virtual_tooling": "Utensili virtuali",
+  "folding_finding_unassigned": "Segmenti non assegnati",
+  "folding_ignore_quantity": "Ignora quantità dei segmenti",
+  "folding_virtual_hint": "Riutilizza le dimensioni dei segmenti senza limiti di quantità. Le verifiche geometriche e di collisione restano attive.",
+  "folding_reference_tool_notice": "Il nuovo punzone usa il profilo di montaggio fisso della piegatrice manuale. Impostare lunghezze, quantità e raggio della punta; il raggio non è modellato come raccordo.",
+  "folding_finding_mounting_limit": "Il punzone non raggiunge la trave di serraggio",
+  "folding_model_changed": "Piegatrice sostituita. Riassegnare i segmenti e ripetere il controllo collisioni."
 }

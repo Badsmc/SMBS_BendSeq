@@ -325,6 +325,18 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
                 finding=cache.pair(a,b,ka,kb,name+" / "+other,pose,frame_contact,hint(name),hint(other))
                 if finding is None:cache.remember(key)
                 return finding
+            if n==0 and profile.visual_model=="native_reference" and layout.tool is not None:
+                beam=dict(machine)["clamp_beam"]
+                for name,shape in machine:
+                    if not name.startswith("finger:"):continue
+                    yield None
+                    f=pair(name,shape,"clamp_beam",beam)
+                    if f:
+                        return Report("COLLISION" if f.code=="COLLISION" else "UNVERIFIED",
+                                      constraints+(f,),n+1)
+                    if shape.distToShape(beam)[0]>.05:
+                        return Report("BLOCKED",constraints+(Finding("MOUNTING_LIMIT",
+                                      pose.phase,pose.angle_deg,name+" / clamp_beam",pose=pose),),n+1)
             # Check every sheet component against the machine, including
             # already formed flanges on both sides. No end-zone exceptions.
             for i,(name,shape) in enumerate(sheet):

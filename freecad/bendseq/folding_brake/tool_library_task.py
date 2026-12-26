@@ -11,6 +11,7 @@ from ..ui.localization import tr
 from ..ui.pressbrake_theme import style_action, style_surface, style_table
 from .profile import FingerStock, MAX_STOCK, MAX_WIDTH
 from .tool_library import create_tool, import_fcstd, tool_shape
+from .models.reference import D,H,SETBACK,STOCK,punch_outline
 
 
 def _exec(dialog):
@@ -55,6 +56,7 @@ def _error(qt, parent, exc):
 def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=False):
     """Edit a saved tool, create a parametric tool, or import a native solid."""
     imported = source is not None or (tool is not None and tool.brep is not None)
+    reference = not imported and (tool is None or tool.section=="reference")
     dialog = qt.QDialog(parent)
     dialog.setObjectName("SMBS_FoldingToolEditor")
     dialog.setWindowTitle(tr("edit" if tool is not None else
@@ -64,7 +66,7 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
     if imported:
         outer.addWidget(_notice(qt, "folding_tool_axes_notice", dialog))
     else:
-        outer.addWidget(_notice(qt, "folding_tool_parametric_notice", dialog))
+        outer.addWidget(_notice(qt, "folding_reference_tool_notice" if reference else "folding_tool_parametric_notice", dialog))
 
     form = qt.QFormLayout()
     name = qt.QLineEdit(tool.name if tool else Path(source).stem if source else "")
@@ -72,9 +74,9 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
     name.setMaxLength(120)
     form.addRow(tr("name"), name)
     radius = _dimension(qt, tool.nose_radius_mm if tool else 1., 0, 100.)
-    height = _dimension(qt, tool.finger_height_mm if tool else 65., .1)
-    depth = _dimension(qt, tool.finger_depth_mm if tool else 45., .1)
-    setback = _dimension(qt, tool.finger_top_setback_mm if tool else 0. if imported else 25., 0)
+    height = _dimension(qt, tool.finger_height_mm if tool else H if reference else 65., .1)
+    depth = _dimension(qt, tool.finger_depth_mm if tool else D if reference else 45., .1)
+    setback = _dimension(qt, tool.finger_top_setback_mm if tool else 0. if imported else SETBACK, 0)
     if imported:
         # Imported solid sets its measured height and depth; no UI control
         # can stretch or replace that geometry by entering different sizes.
@@ -93,6 +95,8 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
         form.addRow(tr("folding_field_finger_depth_mm"), depth)
     form.addRow(tr("folding_field_nose_radius_mm"), radius)
     form.addRow(tr("folding_field_finger_top_setback_mm"), setback)
+    if reference:
+        for field in (height,depth,setback):field.setReadOnly(True)
     outer.addLayout(form)
 
     quantities = None
@@ -151,8 +155,7 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
 
         add.clicked.connect(add_default)
         remove.clicked.connect(remove_row)
-        stock = tool.stock if tool is not None else (FingerStock(25., 2), FingerStock(50., 2),
-                                                     FingerStock(100., 2))
+        stock = tool.stock if tool is not None else tuple(FingerStock(w,1) for w in STOCK)
         for item in stock:
             add_row(item.length_mm, item.count)
 
@@ -176,7 +179,7 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
                         return
                     scale = min((self.width()-24)/d, (self.height()-12)/h)
                     x, y = (self.width()-d*scale)/2, (self.height()-h*scale)/2
-                    points = [(0, 0), (d-cut, 0), (d, h), (0, h)]
+                    points = [(d+y,h-z) for y,z in punch_outline()] if reference else [(0, 0), (d-cut, 0), (d, h), (0, h)]
                     painter.setRenderHint(gui.QPainter.Antialiasing)
                     painter.setPen(self.palette().text().color())
                     painter.setBrush(self.palette().highlight())
@@ -212,7 +215,7 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
                 fields = dict(name=name.text().strip(), stock=stock,
                               nose_radius_mm=_value(radius), finger_height_mm=_value(height),
                               finger_depth_mm=_value(depth), finger_top_setback_mm=_value(setback))
-                saved = create_tool(**fields) if tool is None else replace(tool, **fields)
+                saved = create_tool(**fields,section="reference") if tool is None else replace(tool, **fields)
             # Do not close the editor if validation or atomic persistence fails.
             save(saved, overwrite=tool is not None)
         except (ValueError, TypeError, OSError, RuntimeError) as exc:
@@ -236,7 +239,7 @@ def _preview(tool):
     """
     from ..commands.workspace_runtime import _qt
     from ..ui.pressbrake_theme import theme_colors
-    from .preview import paint, COLORS
+    from .preview import paint, SECTION_COLORS
     core, gui, _ = _qt()
     length = max(tool.stock, key=lambda row: row.length_mm).length_mm
     solid = tool_shape(tool, 0., length, 0.)
@@ -245,7 +248,7 @@ def _preview(tool):
     if not facets or len(facets) > 20000:
         return None
     points = tuple((v.x, v.y, v.z) for v in vertices)
-    rows = tuple((tuple(points[i] for i in facet), COLORS["finger"], 255) for facet in facets)
+    rows = tuple((tuple(points[i] for i in facet), SECTION_COLORS["finger"], 255) for facet in facets)
     # Keep a compact fixed projection for the narrow native Tasks layouts.
     width, height = 250, 116
     image = gui.QImage(width, height, gui.QImage.Format_RGB32)

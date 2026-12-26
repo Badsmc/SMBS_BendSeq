@@ -1310,7 +1310,6 @@
   "folding_warning": "VORLÄUFIG — angenähertes Maschinen- und Biegemodell; Maße, Kapazität, Freiräume und tatsächliche Einrichtung unabhängig prüfen.",
   "folding_transfer_unchecked": "Manuelles Einlegen, Entnehmen, Umsetzen und Rückfederung ungeprüft; Freigängigkeit nur stichprobenartig.",
   "folding_profile_edit": "Schwenkbiegemaschinenprofil",
-  "folding_profile_notice": "Gemessene Maße und Nennkapazität eingeben; Beispiel ist keine reale Maschinenspezifikation.",
   "folding_example": "Beispiel (unvermessen)",
   "folding_embedded_profile": "Eingebettetes Profil",
   "folding_invalid_profile": "Ungültiges Biegeprofil",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Abgebrochen",
   "folding_finding_angle_limit": "Winkelgrenze",
   "folding_finding_radius_limit": "Biegeradius kleiner als Klemmradius",
-  "folding_finding_material_unverified": "Materialkapazität nicht angegeben",
   "folding_finding_thickness_limit": "Nenndicke überschritten",
   "folding_finding_grip_limit": "Klemmtiefe unzureichend",
   "folding_finding_flange_limit": "Schenkel zu kurz",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Minimale Klemmung (mm)",
   "folding_field_min_flange_mm": "Mindestschenkel (mm)",
   "folding_field_end_overhang_mm": "Zulässiger Überhang (mm)",
-  "folding_field_capacity_material": "Nennmaterial",
   "folding_field_max_thickness_mm": "Nenndicke (mm)",
   "folding_field_stock": "Bestand (Länge x Anzahl; …)",
   "folding_rebased": "Biegefolge geändert. Passende Segmentzuweisungen beibehalten; alle Prüfungen erneut ausführen und speichern.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Biegeparameter",
   "folding_profile_fingers": "Stempel des Maschinenprofils",
   "folding_tool_parametric_notice": "Das erzeugte Profil hat eine scharfe Spitze. Der Nasenradius ist eine Biegegrenze, keine modellierte Rundung.",
-  "folding_tool_preview_unavailable": "Vorschau nicht verfügbar"
+  "folding_tool_preview_unavailable": "Vorschau nicht verfügbar",
+  "folding_dimensions_notice": "Gemessene Abmessungen und zulässige Dicke eingeben. Das Beispiel ist keine Maschinenspezifikation.",
+  "folding_finding_virtual_tooling": "Virtuelles Werkzeug",
+  "folding_finding_unassigned": "Segmente nicht zugewiesen",
+  "folding_ignore_quantity": "Segmentanzahlen ignorieren",
+  "folding_virtual_hint": "Vorhandene Segmentgrößen ohne Mengenbegrenzung wiederverwenden. Geometrie und Kollisionsprüfung bleiben aktiv.",
+  "folding_reference_tool_notice": "Der neue Stempel verwendet das feste Aufnahmeprofil der manuellen Schwenkbiegemaschine. Segmentlängen, Stückzahlen und Nasenradius einstellen; der Radius wird nicht als Rundung modelliert.",
+  "folding_finding_mounting_limit": "Stempel erreicht die Klemmwange nicht",
+  "folding_model_changed": "Biegemaschine ersetzt. Segmente neu zuweisen und Kollisionen erneut prüfen."
 }

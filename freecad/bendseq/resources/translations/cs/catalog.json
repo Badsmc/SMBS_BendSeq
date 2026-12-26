@@ -1310,7 +1310,6 @@
   "folding_warning": "PŘEDBĚŽNÉ — přibližný model; nezávisle ověřte rozměry, kapacitu, vůle a skutečné nastavení.",
   "folding_transfer_unchecked": "Ruční zakládání, vyjímání, přemístění a odpružení neověřeno; kontrola jen ve vzorcích.",
   "folding_profile_edit": "Profil ohýbačky",
-  "folding_profile_notice": "Zadejte změřené rozměry a jmenovitou kapacitu; příklad není skutečný stroj.",
   "folding_example": "Příklad (nezměřený)",
   "folding_embedded_profile": "Vložený profil",
   "folding_invalid_profile": "Neplatný profil ohýbačky",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Zrušeno",
   "folding_finding_angle_limit": "Mez úhlu",
   "folding_finding_radius_limit": "Poloměr menší než nos",
-  "folding_finding_material_unverified": "Kapacita materiálu neuvedena",
   "folding_finding_thickness_limit": "Překročena jmenovitá tloušťka",
   "folding_finding_grip_limit": "Nedostatečná hloubka upnutí",
   "folding_finding_flange_limit": "Příruba příliš krátká",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Minimální upnutí (mm)",
   "folding_field_min_flange_mm": "Minimální příruba (mm)",
   "folding_field_end_overhang_mm": "Přípustný přesah (mm)",
-  "folding_field_capacity_material": "Jmenovitý materiál",
   "folding_field_max_thickness_mm": "Jmenovitá tloušťka (mm)",
   "folding_field_stock": "Zásoba (délka x počet; …)",
   "folding_rebased": "Pořadí změněno. Odpovídající segmenty zachovány; vše znovu ověřte a uložte.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Parametry ohybu",
   "folding_profile_fingers": "Prsty profilu stroje",
   "folding_tool_parametric_notice": "Vygenerovaný profil má ostrou špičku. Poloměr špičky je omezení ohýbání, nikoli modelované zaoblení.",
-  "folding_tool_preview_unavailable": "Náhled není k dispozici"
+  "folding_tool_preview_unavailable": "Náhled není k dispozici",
+  "folding_dimensions_notice": "Zadejte změřené rozměry a povolenou tloušťku. Příklad není specifikací stroje.",
+  "folding_finding_virtual_tooling": "Virtuální nástroje",
+  "folding_finding_unassigned": "Segmenty nejsou přiřazeny",
+  "folding_ignore_quantity": "Ignorovat počty segmentů",
+  "folding_virtual_hint": "Používejte dostupné velikosti segmentů bez omezení počtu. Kontroly geometrie a kolizí zůstávají aktivní.",
+  "folding_reference_tool_notice": "Nový razník používá pevný upínací profil ruční ohýbačky. Nastavte délky, počty segmentů a poloměr špičky; poloměr není modelován jako zaoblení.",
+  "folding_finding_mounting_limit": "Razník nedosahuje upínacího nosníku",
+  "folding_model_changed": "Ohýbačka byla nahrazena. Znovu přiřaďte segmenty a zkontrolujte kolize."
 }

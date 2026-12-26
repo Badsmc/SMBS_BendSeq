@@ -17,7 +17,7 @@ from ..core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
 from ..commands.coin_preview import _preview_segments
 from ..commands.machine_profile_catalog import Catalogue
 from .profile import FoldingProfile,is_folding_record
-from .models.xws070 import REFERENCE_NAME,profile as reference_profile,neutral_reference_name
+from .models.reference import REFERENCE_NAME,profile as reference_profile,neutral_reference_name,LEGACY_IDS
 from .kinematics import Pose,cycle,bend_length
 from .geometry import Geometry
 from .segments import FingerLayout,candidates,validate_layout
@@ -67,6 +67,7 @@ class FoldingWorkspace:
         self.virtual=False
         self.pending={}
         self.protected_snapshot=False
+        self.migrated_profile=False
         try:
             stored=read(self.obj,self.session)
         except ValueError:
@@ -89,10 +90,11 @@ class FoldingWorkspace:
             pass
 
     def populate_profiles(self,box):
-        box.clear();box.addItem(tr("folding_xws070_reference"),1);box.addItem(tr("folding_example"),0)
+        box.clear();box.addItem(tr("folding_xws070_reference"),1)
         self.profiles={k:v for k,v in self.catalogue.read().items() if is_folding_record(v)}
         for name in sorted(self.profiles,key=str.casefold):
             saved=FoldingProfile.from_record(self.profiles[name])
+            if saved.visual_model in LEGACY_IDS:continue
             label=neutral_reference_name(name,saved)
             if label==REFERENCE_NAME:
                 if saved==reference_profile():continue
@@ -148,6 +150,7 @@ class FoldingWorkspace:
         p.status.setText(tr("folding_title")+" · "+tr("not_checked"))
         self.select(min(p.session.active_bend_index,len(self.steps)-1),render=False)
         self.show_simulation()
+        if self.migrated_profile:p.status.setText(tr("folding_model_changed"))
 
     def show_simulation(self):
         from ..commands.workspace_windows import show_workspace_controls
@@ -190,6 +193,15 @@ class FoldingWorkspace:
         self.profile,self.layouts=bound(self.session,program)
         self.name=neutral_reference_name(program.machine,self.profile)
         self.pending=pending_tools(program)
+        self.migrated_profile=False
+        if self.profile.visual_model in LEGACY_IDS:
+            # Preserve the selected punch snapshots, but the retired machine's
+            # placements and collision evidence cannot authorize the new one.
+            self.pending.update({key:row.tool for key,row in self.layouts.items()})
+            self.layouts.clear()
+            self.migrated_profile=True
+            self.profile=reference_profile()
+            self.name=REFERENCE_NAME
         self.virtual=any(op.virtual for op in program.operations)
         if hasattr(self,"ignore_quantity"):self.ignore_quantity.setChecked(self.virtual)
         self.reports.clear();self.rejected.clear();self.dirty=False
@@ -275,7 +287,6 @@ class FoldingWorkspace:
         if key=="embedded":return
         self.pause(render=False)
         if key==1:self.profile=reference_profile();self.name=REFERENCE_NAME
-        elif key==0:self.profile=FoldingProfile();self.name="Folding example (unmeasured)"
         else:self.profile=FoldingProfile.from_record(self.profiles[key]);self.name=neutral_reference_name(key,self.profile)
         self.pending.clear();self.layouts.clear();self.invalidate();self.select(self.index);self.save(quiet=True)
         if enabled():self.diagnostic("PROFILE_CHANGED",profile=self.profile.record())

@@ -20,6 +20,10 @@ def edit(parent,qt,profile,name):
             box=qt.QLineEdit("; ".join(f"{r.length_mm:g}x{r.count}" for r in val))
         else:
             box=qt.QLineEdit(str(val))
+        if profile.visual_model=="native_reference" and f.name not in (
+                "stock","nose_radius_mm","min_grip_mm","min_flange_mm","end_overhang_mm",
+                "pivot_y_mm","pivot_z_mm","clamp_opening_mm","max_angle_deg","max_thickness_mm"):
+            box.setReadOnly(True)
         controls[f.name]=box
         form.addRow(tr("folding_field_"+f.name),box)
     buttons=qt.QDialogButtonBox(qt.QDialogButtonBox.Save|qt.QDialogButtonBox.Cancel);outer.addWidget(buttons)

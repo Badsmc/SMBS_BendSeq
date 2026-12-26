@@ -41,7 +41,7 @@ class FoldingWorkspaceTests(TestCase):
         except ImportError:self.skipTest("Native OCC unavailable")
         from test_folding_brake import session
         from freecad.bendseq.folding_brake.geometry import Geometry,machine_shapes
-        from freecad.bendseq.folding_brake.models.xws070 import profile
+        from freecad.bendseq.folding_brake.models.reference import profile
         from freecad.bendseq.folding_brake.segments import candidates
         s=session(native=True);p=profile();layout=next(candidates(p,100))
         g=Geometry(s,s.controller.operation_steps,0,p,layout)
@@ -245,12 +245,14 @@ class FoldingWorkspaceTests(TestCase):
         try:import FreeCAD,Part
         except ImportError:self.skipTest("Native OCC unavailable")
         from freecad.bendseq.integration.dxf_manual import build_session
-        from freecad.bendseq.folding_brake.models.xws070 import profile
+        from freecad.bendseq.folding_brake.models.reference import profile
         from freecad.bendseq.folding_brake.segments import candidates
         from freecad.bendseq.folding_brake.validation import screen
         lines=[((0,0),(240,0)),((240,0),(240,100)),((240,100),(0,100)),((0,100),(0,0)),((60,0),(60,100)),((150,0),(150,100))]
         s=build_session("Example",lines,{4:90,5:-90},1.5,2.,.4)
-        p=profile();layouts=list(candidates(p,100));proofs=[]
+        from dataclasses import replace
+        # An intentionally wrong hinge reference gives a reproducible uniform leaf collision.
+        p=replace(profile(),pivot_z_mm=0.);layouts=list(candidates(p,100));proofs=[]
         baseline=screen(s,s.controller.operation_steps,0,p,layouts[0],seconds=30.,rejection_proofs=proofs)
         self.assertEqual(baseline.status,"COLLISION")
         self.assertTrue(proofs)

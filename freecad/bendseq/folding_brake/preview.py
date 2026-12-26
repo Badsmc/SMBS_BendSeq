@@ -24,8 +24,8 @@ def triangles(sheet,machine,options=None,*,colors=COLORS):
         for name,shape in objects:
             kind="sheet" if group=="sheet" else name.split(":")[0]
             if kind.startswith("frame"):kind="frame"
-            if kind.startswith(("xws_","section_")):
-                from .models.xws070 import STYLES
+            if kind.startswith(("reference_",)):
+                from .models.reference import STYLES
                 color,layer=STYLES[kind]
             else:
                 layer=_layer(kind,colors)
@@ -36,7 +36,7 @@ def triangles(sheet,machine,options=None,*,colors=COLORS):
             # Deliberate translucent machine context lets the operator see the
             # sheet behind the leaf. The OCC source is unchanged.
             base={"frame":135,"bed":155,"folding_leaf":115,"clamp_beam":145,"finger":185,
-                  "xws_body":180,"xws_bed":164,"xws_leaf":150,"xws_clamp":160,"xws_finger":215}.get(kind,255)
+                  "reference_frame":180,"reference_bed":164,"reference_leaf":150,"reference_beam":160,"reference_punch":215}.get(kind,255)
             alpha=base if options is None else round(base*options.alpha(layer)/255)
             rows.extend((tuple(points[i] for i in facet),color,alpha) for facet in facets)
     return tuple(rows)
@@ -47,12 +47,12 @@ def rows_for_geometry(geometry,pose,options=None):
     model. Native OCC check shapes and thresholds are unaffected.
     """
     sheet,machine=geometry.at(pose)
-    colors=SECTION_COLORS if geometry.profile.visual_model=="section_v2" else COLORS
-    if geometry.profile.visual_model not in ("xws070","section_v2") or (options is not None and not options.fit_machine):
+    colors=SECTION_COLORS if geometry.profile.visual_model=="native_reference" else COLORS
+    if geometry.profile.visual_model not in ("native_reference",) or (options is not None and not options.fit_machine):
         # A cropped operation card needs the exact working envelopes, not
         # the decorative estimated reference stand and fittings.
         return triangles(sheet,machine,options,colors=colors)
-    from .models.xws070 import parts,STYLES,pedal_transform
+    from .models.reference import parts,STYLES,pedal_transform
     from .kinematics import Pose
     from ..core.kinematics2d.panel_kinematics import hinge_transform
     p=geometry.profile
@@ -71,8 +71,8 @@ def rows_for_geometry(geometry,pose,options=None):
     for group,style,points,facets in geometry.visual_mesh_cache:
         color,layer=STYLES[style]
         if options is not None and not options.shows(layer):continue
-        base={"xws_body":180,"xws_bed":164,"xws_leaf":150,
-              "xws_clamp":160,"xws_finger":215}.get(style,255)
+        base={"reference_frame":180,"reference_bed":164,"reference_leaf":150,
+              "reference_beam":160,"reference_punch":215}.get(style,255)
         alpha=base if options is None else round(base*options.alpha(layer)/255)
         if group=="folding":points=tuple(leaf.point(v) for v in points)
         elif group=="clamping":points=tuple((x,y,z+pose.clamp_lift_mm) for x,y,z in points)
@@ -154,7 +154,7 @@ def section_image(core,gui,geometry,pose,options,*,finding=None,width=720,height
                         x=(bounds.XMin+bounds.XMax)/2.
                 except (RuntimeError,ValueError):pass
     visible=[]
-    colors=SECTION_COLORS if geometry.profile.visual_model=="section_v2" else COLORS
+    colors=SECTION_COLORS if geometry.profile.visual_model=="native_reference" else COLORS
     for group,objects in (("machine",machine),("sheet",sheet)):
         for name,shape in objects:
             kind="sheet" if group=="sheet" else name.split(":")[0]

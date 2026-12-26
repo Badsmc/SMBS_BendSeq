@@ -1310,7 +1310,6 @@
   "folding_warning": "PRELIMINAR — modelo aproximado; verifique independentemente dimensões, capacidade, folgas e configuração real.",
   "folding_transfer_unchecked": "Carga, remoção, reposicionamento e retorno elástico não verificados; folga apenas amostrada.",
   "folding_profile_edit": "Perfil de dobradeira",
-  "folding_profile_notice": "Insira medidas e capacidade nominal; o exemplo não descreve uma máquina real.",
   "folding_example": "Exemplo (não medido)",
   "folding_embedded_profile": "Perfil incorporado",
   "folding_invalid_profile": "Perfil de dobradeira inválido",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Cancelado",
   "folding_finding_angle_limit": "Limite de ângulo",
   "folding_finding_radius_limit": "Raio inferior ao do nariz",
-  "folding_finding_material_unverified": "Capacidade do material não indicada",
   "folding_finding_thickness_limit": "Espessura nominal excedida",
   "folding_finding_grip_limit": "Profundidade de aperto insuficiente",
   "folding_finding_flange_limit": "Aba demasiado curta",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Aperto mínimo (mm)",
   "folding_field_min_flange_mm": "Aba mínima (mm)",
   "folding_field_end_overhang_mm": "Saliência permitida (mm)",
-  "folding_field_capacity_material": "Material nominal",
   "folding_field_max_thickness_mm": "Espessura nominal (mm)",
   "folding_field_stock": "Estoque (comprimento x quantidade; …)",
   "folding_rebased": "Sequência alterada. Atribuições compatíveis mantidas; repita as verificações e guarde.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Parâmetros da dobra",
   "folding_profile_fingers": "Dedos do perfil da máquina",
   "folding_tool_parametric_notice": "O perfil gerado tem ponta aguda. O raio da ponta é uma restrição de dobra, não um arredondamento modelado.",
-  "folding_tool_preview_unavailable": "Pré-visualização indisponível"
+  "folding_tool_preview_unavailable": "Pré-visualização indisponível",
+  "folding_dimensions_notice": "Introduza as dimensões medidas e a espessura admissível. O exemplo não é uma especificação da máquina.",
+  "folding_finding_virtual_tooling": "Ferramentas virtuais",
+  "folding_finding_unassigned": "Segmentos não atribuídos",
+  "folding_ignore_quantity": "Ignorar quantidades de segmentos",
+  "folding_virtual_hint": "Reutilize os tamanhos de segmentos sem limite de quantidade. As verificações geométricas e de colisão continuam ativas.",
+  "folding_reference_tool_notice": "O novo punção utiliza o perfil de montagem fixo da dobradeira manual. Defina comprimentos, quantidades e raio da ponta; o raio não é modelado como arredondamento.",
+  "folding_finding_mounting_limit": "O punção não alcança a viga de aperto",
+  "folding_model_changed": "Dobradeira substituída. Reatribua os segmentos e repita a verificação de colisões."
 }

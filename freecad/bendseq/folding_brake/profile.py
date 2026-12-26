@@ -59,9 +59,9 @@ class FoldingProfile:
     geometry_estimated: bool = False
 
     def __post_init__(self):
-        if self.visual_model not in ("generic","xws070","section_v2") or type(self.geometry_estimated) is not bool:
+        if self.visual_model not in ("generic","native_reference","xws070","section_v2") or type(self.geometry_estimated) is not bool:
             raise ValueError("Invalid folding visual model")
-        if self.visual_model in ("xws070","section_v2") and not self.geometry_estimated:
+        if self.visual_model in ("native_reference","xws070","section_v2") and not self.geometry_estimated:
             raise ValueError("Reference geometry is not measured")
         _num(self.width_mm, 20, MAX_WIDTH, "width")
         for key in ("bed_depth_mm","bed_height_mm","finger_depth_mm","finger_height_mm",
@@ -105,7 +105,17 @@ class FoldingProfile:
         if not isinstance(stock,(list,tuple)) or len(stock)>MAX_STOCK:
             raise ValueError("Invalid segmented finger inventory")
         try:
-            return cls(**dict(row,stock=tuple(FingerStock(**item) for item in stock)))
+            result=cls(**dict(row,stock=tuple(FingerStock(**item) for item in stock)))
+            if result.visual_model=="native_reference":
+                from .models.reference import profile
+                native=profile()
+                fixed=("width_mm","bed_depth_mm","bed_height_mm","finger_depth_mm",
+                       "finger_height_mm","finger_top_setback_mm","beam_depth_mm",
+                       "beam_height_mm","leaf_depth_mm","leaf_height_mm","leaf_gap_mm",
+                       "frame_width_mm","frame_height_mm")
+                if any(abs(getattr(result,k)-getattr(native,k))>1e-6 for k in fixed):
+                    raise ValueError("Reference profile geometry must match bundled CAD")
+            return result
         except (TypeError,KeyError,OverflowError) as exc:
             raise ValueError("Invalid folding machine profile") from exc
 

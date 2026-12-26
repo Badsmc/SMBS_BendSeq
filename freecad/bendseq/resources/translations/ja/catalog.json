@@ -1310,7 +1310,6 @@
   "folding_warning": "暫定結果：近似モデル。使用前に寸法、能力、隙間、実際の段取りを独立して確認してください。",
   "folding_transfer_unchecked": "手動の搬入・取出し・再配置とスプリングバックは未検証。干渉はサンプル位置のみ。",
   "folding_profile_edit": "折り曲げ機プロファイル",
-  "folding_profile_notice": "実測寸法と定格能力を入力してください。例は実機仕様ではありません。",
   "folding_example": "例（未測定）",
   "folding_embedded_profile": "埋め込みプロファイル",
   "folding_invalid_profile": "折り曲げ機プロファイルが無効",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "中止",
   "folding_finding_angle_limit": "角度限界",
   "folding_finding_radius_limit": "曲げ半径がノーズ半径未満",
-  "folding_finding_material_unverified": "材料能力未指定",
   "folding_finding_thickness_limit": "定格板厚超過",
   "folding_finding_grip_limit": "クランプ深さ不足",
   "folding_finding_flange_limit": "フランジが短すぎる",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "最小クランプ長 (mm)",
   "folding_field_min_flange_mm": "最小フランジ (mm)",
   "folding_field_end_overhang_mm": "許容端部突出 (mm)",
-  "folding_field_capacity_material": "定格材質",
   "folding_field_max_thickness_mm": "定格板厚 (mm)",
   "folding_field_stock": "在庫（長さ x 個数；…）",
   "folding_rebased": "曲げ順変更。対応するフィンガー割当を保持しました。再確認して明示的に保存してください。",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "曲げパラメータ",
   "folding_profile_fingers": "機械プロファイルの押さえ指",
   "folding_tool_parametric_notice": "生成された形状は鋭い先端の包絡形状です。先端半径は成形上の制約であり、モデル化されたフィレットではありません。",
-  "folding_tool_preview_unavailable": "プレビューを利用できません"
+  "folding_tool_preview_unavailable": "プレビューを利用できません",
+  "folding_dimensions_notice": "実測寸法と許容板厚を入力してください。例は機械仕様ではありません。",
+  "folding_finding_virtual_tooling": "仮想工具",
+  "folding_finding_unassigned": "セグメント未割当",
+  "folding_ignore_quantity": "セグメント数量を無視",
+  "folding_virtual_hint": "使用可能なセグメント寸法を数量制限なしで再利用します。形状と干渉の確認は引き続き行います。",
+  "folding_reference_tool_notice": "新しいパンチは手動折り曲げ機の固定取付プロファイルを使用します。セグメントの長さ、数量、先端半径を設定します。半径の丸みはモデル化されません。",
+  "folding_finding_mounting_limit": "パンチがクランプビームに届きません",
+  "folding_model_changed": "折り曲げ機が変更されました。セグメントを再割り当てし、干渉を再確認してください。"
 }

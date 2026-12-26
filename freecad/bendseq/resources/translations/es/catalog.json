@@ -1310,7 +1310,6 @@
   "folding_warning": "PRELIMINAR — modelo aproximado; verifique de forma independiente dimensiones, capacidad, holguras y montaje real.",
   "folding_transfer_unchecked": "Carga, retirada, recolocación y recuperación elástica no verificadas; holguras solo muestreadas.",
   "folding_profile_edit": "Perfil de plegadora",
-  "folding_profile_notice": "Introduzca medidas y capacidad nominal; el ejemplo no describe una máquina real.",
   "folding_example": "Ejemplo (sin medir)",
   "folding_embedded_profile": "Perfil integrado",
   "folding_invalid_profile": "Perfil de plegadora no válido",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Cancelado",
   "folding_finding_angle_limit": "Límite de ángulo",
   "folding_finding_radius_limit": "Radio menor que el de sujeción",
-  "folding_finding_material_unverified": "Capacidad del material no especificada",
   "folding_finding_thickness_limit": "Espesor nominal excedido",
   "folding_finding_grip_limit": "Profundidad de sujeción insuficiente",
   "folding_finding_flange_limit": "Ala demasiado corta",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Sujeción mínima (mm)",
   "folding_field_min_flange_mm": "Ala mínima (mm)",
   "folding_field_end_overhang_mm": "Voladizo permitido (mm)",
-  "folding_field_capacity_material": "Material nominal",
   "folding_field_max_thickness_mm": "Espesor nominal (mm)",
   "folding_field_stock": "Inventario (longitud x cantidad; …)",
   "folding_rebased": "Secuencia modificada. Se conservaron las asignaciones coincidentes; repita las comprobaciones y guarde.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Parámetros del pliegue",
   "folding_profile_fingers": "Dedos del perfil de máquina",
   "folding_tool_parametric_notice": "El perfil generado tiene una punta aguda. El radio de punta es una restricción de plegado, no un redondeo modelado.",
-  "folding_tool_preview_unavailable": "Vista previa no disponible"
+  "folding_tool_preview_unavailable": "Vista previa no disponible",
+  "folding_dimensions_notice": "Introduzca las dimensiones medidas y el espesor admisible. El ejemplo no es una especificación de máquina.",
+  "folding_finding_virtual_tooling": "Utillaje virtual",
+  "folding_finding_unassigned": "Segmentos sin asignar",
+  "folding_ignore_quantity": "Ignorar cantidades de segmentos",
+  "folding_virtual_hint": "Reutilice los tamaños de segmento sin límite de cantidad. Se mantienen los controles geométricos y de colisión.",
+  "folding_reference_tool_notice": "El nuevo punzón utiliza el perfil de montaje fijo de la plegadora manual. Configure longitudes, cantidades y radio de punta; el radio no se modela como redondeo.",
+  "folding_finding_mounting_limit": "El punzón no alcanza la viga de sujeción",
+  "folding_model_changed": "Plegadora sustituida. Reasigne los segmentos y repita la comprobación de colisiones."
 }

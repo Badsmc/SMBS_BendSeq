@@ -12,7 +12,7 @@ from ..ui.coin3d_machine import _cad_mesh, _mesh_node
 from ..ui.coin3d_viewer import _sheet_matrix
 from .geometry import machine_shapes, effective_profile
 from .kinematics import Pose
-from .models.xws070 import STYLES, parts, pedal_transform
+from .models.reference import STYLES, parts, pedal_transform
 from .preview import COLORS
 
 
@@ -54,7 +54,7 @@ class FoldingScene:
             # Build the next scene before clearing the current valid scene.
             neutral=Pose("CLAMP",0.,0.,0.)
             grouped=defaultdict(list)
-            if profile.visual_model in ("xws070","section_v2"):
+            if profile.visual_model in ("native_reference",):
                 for part in parts(profile,layout,thickness,neutral):
                     color,layer=STYLES[part.style]
                     if part.name.startswith("Finger") and part.name[6:].isdigit():
@@ -84,9 +84,9 @@ class FoldingScene:
                 switch.whichChild=coin.SO_SWITCH_ALL
                 # Same CAD batching and indexed GPU meshes as press brake.
                 mesh=_cad_mesh(solids,lambda v:(-v.y,v.x,v.z),
-                               deflection=.5 if (profile.visual_model!="xws070" or
+                               deflection=.5 if (profile.visual_model!="native_reference" or
                                                  (getattr(layout,"tool",None) is not None
-                                                  and group=="clamping" and layer=="clamps")) else 2.0)
+                                                  and group=="clamping" and layer=="punch")) else 2.0)
                 # Opaque static bodies allow Coin to cache display lists and
                 # avoid scheduling a transparent pass on every moving frame.
                 # Frame visibility remains a separate operator control.

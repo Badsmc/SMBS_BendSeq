@@ -47,6 +47,7 @@ class FingerTool:
     finger_top_setback_mm: float = 25.
     geometry_estimated: bool = True
     brep: str = None
+    section: str = "legacy"
 
     def __post_init__(self):
         if not isinstance(self.id,str) or not _ID.fullmatch(self.id):
@@ -67,6 +68,12 @@ class FingerTool:
         # measured machine mounting interface: preserve the warning.
         if self.geometry_estimated is not True:
             raise ValueError("Manual finger tool mounting geometry is not verified")
+        if self.section not in ("legacy","reference") or (self.section=="reference" and self.brep is not None):
+            raise ValueError("Invalid manual punch section")
+        if self.section=="reference":
+            from .models.reference import D,H,SETBACK
+            if any(abs(a-b)>_TOL for a,b in zip((self.finger_depth_mm,self.finger_height_mm,self.finger_top_setback_mm),(D,H,SETBACK))):
+                raise ValueError("Reference punch mounting dimensions are fixed")
         if self.brep is not None:
             if (not isinstance(self.brep,str) or not self.brep.isascii()
                     or not 0<len(self.brep)<=_MAX_BREP or len(self.stock)!=1
@@ -74,17 +81,19 @@ class FingerTool:
                 raise ValueError("Invalid imported manual finger solid")
 
     def record(self):
-        return dict(kind=_KIND,version=1,id=self.id,name=self.name,
+        row=dict(kind=_KIND,version=1,id=self.id,name=self.name,
                     stock=[dict(length_mm=s.length_mm,count=s.count) for s in self.stock],
                     nose_radius_mm=self.nose_radius_mm,finger_height_mm=self.finger_height_mm,
                     finger_depth_mm=self.finger_depth_mm,
                     finger_top_setback_mm=self.finger_top_setback_mm,
                     geometry_estimated=self.geometry_estimated,brep=self.brep)
+        if self.section!="legacy":row["section"]=self.section
+        return row
 
     @classmethod
     def from_record(cls,data):
         expected={f.name for f in fields(cls)}
-        if (not isinstance(data,dict) or set(data)!=expected|{"kind","version"}
+        if (not isinstance(data,dict) or not (expected-{"section"}|{"kind","version"})<=set(data)<=(expected|{"kind","version"})
                 or data["kind"]!=_KIND or type(data["version"]) is not int
                 or data["version"]!=1):
             raise ValueError("Invalid manual finger tool record")
@@ -92,7 +101,7 @@ class FingerTool:
         if not isinstance(stock,(tuple,list)) or not 0<len(stock)<=MAX_STOCK:
             raise ValueError("Invalid segmented finger inventory")
         try:
-            values={k:data[k] for k in expected}
+            values={k:data[k] for k in expected if k in data}
             values["stock"]=tuple(FingerStock(**item) for item in stock)
             return cls(**values)
         except (TypeError,KeyError,OverflowError) as exc:
@@ -113,10 +122,17 @@ class FingerTool:
                        geometry_estimated=base.geometry_estimated or self.geometry_estimated)
 
 
-def create_tool(name,stock,*,nose_radius_mm=1.,finger_height_mm=65.,
-                finger_depth_mm=45.,finger_top_setback_mm=25.):
+def create_tool(name,stock,*,nose_radius_mm=1.,finger_height_mm=None,
+                finger_depth_mm=None,finger_top_setback_mm=None,section="legacy"):
+    if section=="reference":
+        from .models.reference import D,H,SETBACK
+        defaults=(H,D,SETBACK)
+    else:defaults=(65.,45.,25.)
+    finger_height_mm,finger_depth_mm,finger_top_setback_mm=tuple(
+        default if value is None else value for value,default in zip(
+            (finger_height_mm,finger_depth_mm,finger_top_setback_mm),defaults))
     return FingerTool(uuid4().hex,name,tuple(stock),nose_radius_mm,
-                      finger_height_mm,finger_depth_mm,finger_top_setback_mm)
+                      finger_height_mm,finger_depth_mm,finger_top_setback_mm,section=section)
 
 
 def _solid(brep):
@@ -230,6 +246,9 @@ def tool_shape(tool,lo,hi,z):
         shape=_normalized_solid(tool).copy()
         shape.translate(App.Vector(lo,0.,z))
         return shape
+    if tool.section=="reference":
+        from .models.reference import reference_finger
+        return reference_finger(lo,hi,z)
     from .geometry import _prism
     return _prism(lo,hi,((-tool.finger_depth_mm,z),(0.,z),
                          (-tool.finger_top_setback_mm,z+tool.finger_height_mm),

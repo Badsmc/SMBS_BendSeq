@@ -1310,7 +1310,6 @@
   "folding_warning": "初步结果——近似模型；使用前独立核实尺寸、能力、间隙及实际装夹。",
   "folding_transfer_unchecked": "未验证手动装卸、重新定位和回弹；仅采样检查间隙。",
   "folding_profile_edit": "折弯机配置",
-  "folding_profile_notice": "输入实测尺寸和额定材料能力；示例并非真实机床规格。",
   "folding_example": "示例（未测量）",
   "folding_embedded_profile": "嵌入配置",
   "folding_invalid_profile": "折弯机配置无效",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "已取消",
   "folding_finding_angle_limit": "角度限制",
   "folding_finding_radius_limit": "折弯半径小于压头半径",
-  "folding_finding_material_unverified": "未指定材料能力",
   "folding_finding_thickness_limit": "超出额定厚度",
   "folding_finding_grip_limit": "夹紧深度不足",
   "folding_finding_flange_limit": "折边过短",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "最小夹紧量 (mm)",
   "folding_field_min_flange_mm": "最小折边 (mm)",
   "folding_field_end_overhang_mm": "允许端部伸出 (mm)",
-  "folding_field_capacity_material": "额定材料",
   "folding_field_max_thickness_mm": "额定厚度 (mm)",
   "folding_field_stock": "库存（长度 x 数量；…）",
   "folding_rebased": "顺序已变化。匹配的分段分配已保留；请重新检查并保存。",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "折弯参数",
   "folding_profile_fingers": "机器配置中的压指",
   "folding_tool_parametric_notice": "生成的轮廓为尖刃包络。刃口半径是成形约束，并非已建模的圆角。",
-  "folding_tool_preview_unavailable": "无法预览"
+  "folding_tool_preview_unavailable": "无法预览",
+  "folding_dimensions_notice": "输入实测尺寸和额定厚度。示例不是机器规格。",
+  "folding_finding_virtual_tooling": "虚拟工具",
+  "folding_finding_unassigned": "未分配分段",
+  "folding_ignore_quantity": "忽略分段数量",
+  "folding_virtual_hint": "可不限数量重复使用现有分段尺寸。仍进行几何和碰撞检查。",
+  "folding_reference_tool_notice": "新冲头采用手动折弯机的固定安装轮廓。设置分段长度、数量和刀尖半径；半径不作为圆角建模。",
+  "folding_finding_mounting_limit": "冲头未接触夹紧梁",
+  "folding_model_changed": "折弯机已更换。请重新分配分段并再次检查碰撞。"
 }

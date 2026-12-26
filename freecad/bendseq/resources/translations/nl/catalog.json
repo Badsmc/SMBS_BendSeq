@@ -1310,7 +1310,6 @@
   "folding_warning": "VOORLOPIG — benaderend model; controleer afmetingen, capaciteit, speling en werkelijke opstelling onafhankelijk.",
   "folding_transfer_unchecked": "Handmatig laden, lossen, verplaatsen en terugvering niet geverifieerd; alleen steekproefcontrole.",
   "folding_profile_edit": "Zetbankprofiel",
-  "folding_profile_notice": "Voer gemeten maten en nominale capaciteit in; voorbeeld is geen echte machine.",
   "folding_example": "Voorbeeld (niet gemeten)",
   "folding_embedded_profile": "Ingesloten profiel",
   "folding_invalid_profile": "Ongeldig zetbankprofiel",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Geannuleerd",
   "folding_finding_angle_limit": "Hoeklimiet",
   "folding_finding_radius_limit": "Radius kleiner dan neus",
-  "folding_finding_material_unverified": "Materiaalcapaciteit onbekend",
   "folding_finding_thickness_limit": "Nominale dikte overschreden",
   "folding_finding_grip_limit": "Onvoldoende klemdiepte",
   "folding_finding_flange_limit": "Flens te kort",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Minimale klemming (mm)",
   "folding_field_min_flange_mm": "Minimale flens (mm)",
   "folding_field_end_overhang_mm": "Toegestane overhang (mm)",
-  "folding_field_capacity_material": "Nominaal materiaal",
   "folding_field_max_thickness_mm": "Nominale dikte (mm)",
   "folding_field_stock": "Voorraad (lengte x aantal; …)",
   "folding_rebased": "Volgorde gewijzigd. Overeenkomende segmenten behouden; controleer opnieuw en sla op.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Buigparameters",
   "folding_profile_fingers": "Vingers van het machineprofiel",
   "folding_tool_parametric_notice": "Het gegenereerde profiel heeft een scherpe neus. De neusradius is een buigbeperking, geen gemodelleerde afronding.",
-  "folding_tool_preview_unavailable": "Voorbeeld niet beschikbaar"
+  "folding_tool_preview_unavailable": "Voorbeeld niet beschikbaar",
+  "folding_dimensions_notice": "Voer gemeten afmetingen en toegestane dikte in. Het voorbeeld is geen machinespecificatie.",
+  "folding_finding_virtual_tooling": "Virtueel gereedschap",
+  "folding_finding_unassigned": "Segmenten niet toegewezen",
+  "folding_ignore_quantity": "Segmentaantallen negeren",
+  "folding_virtual_hint": "Hergebruik segmentmaten zonder aantallimiet. Geometrie- en botsingscontroles blijven actief.",
+  "folding_reference_tool_notice": "De nieuwe stempel gebruikt het vaste montageprofiel van de handzetbank. Stel segmentlengten, aantallen en neusradius in; de radius wordt niet als afronding gemodelleerd.",
+  "folding_finding_mounting_limit": "De stempel bereikt de klembalk niet",
+  "folding_model_changed": "Zetbank vervangen. Wijs segmenten opnieuw toe en herhaal de botsingscontrole."
 }

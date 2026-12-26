@@ -1310,7 +1310,6 @@
   "folding_warning": "PRÉLIMINAIRE — modèle approché ; vérifier indépendamment dimensions, capacité, dégagements et montage réel.",
   "folding_transfer_unchecked": "Chargement, retrait, repositionnement et retour élastique non vérifiés ; dégagement échantillonné uniquement.",
   "folding_profile_edit": "Profil de plieuse",
-  "folding_profile_notice": "Saisir les mesures et la capacité nominale ; l'exemple ne décrit pas une machine réelle.",
   "folding_example": "Exemple (non mesuré)",
   "folding_embedded_profile": "Profil intégré",
   "folding_invalid_profile": "Profil de plieuse invalide",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Annulé",
   "folding_finding_angle_limit": "Limite d'angle",
   "folding_finding_radius_limit": "Rayon inférieur au nez",
-  "folding_finding_material_unverified": "Capacité matériau non spécifiée",
   "folding_finding_thickness_limit": "Épaisseur nominale dépassée",
   "folding_finding_grip_limit": "Profondeur de serrage insuffisante",
   "folding_finding_flange_limit": "Aile trop courte",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Serrage minimal (mm)",
   "folding_field_min_flange_mm": "Aile minimale (mm)",
   "folding_field_end_overhang_mm": "Dépassement admissible (mm)",
-  "folding_field_capacity_material": "Matériau nominal",
   "folding_field_max_thickness_mm": "Épaisseur nominale (mm)",
   "folding_field_stock": "Stock (longueur x quantité; …)",
   "folding_rebased": "Séquence modifiée. Affectations compatibles conservées ; relancer tous les contrôles et enregistrer.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Paramètres du pli",
   "folding_profile_fingers": "Doigts du profil machine",
   "folding_tool_parametric_notice": "Le profil généré a un nez vif. Le rayon du nez est une contrainte de formage, pas un congé modélisé.",
-  "folding_tool_preview_unavailable": "Aperçu indisponible"
+  "folding_tool_preview_unavailable": "Aperçu indisponible",
+  "folding_dimensions_notice": "Saisissez les dimensions mesurées et l’épaisseur admissible. L’exemple n’est pas une spécification de machine.",
+  "folding_finding_virtual_tooling": "Outillage virtuel",
+  "folding_finding_unassigned": "Segments non affectés",
+  "folding_ignore_quantity": "Ignorer les quantités de segments",
+  "folding_virtual_hint": "Réutilisez les tailles de segments sans limite de quantité. Les contrôles de géométrie et de collision restent actifs.",
+  "folding_reference_tool_notice": "Le nouveau poinçon utilise le profil de montage fixe de la plieuse manuelle. Réglez les longueurs et quantités des segments et le rayon du nez ; ce rayon n’est pas modélisé en congé.",
+  "folding_finding_mounting_limit": "Le poinçon n’atteint pas la traverse de serrage",
+  "folding_model_changed": "Plieuse remplacée. Réaffectez les segments et recommencez le contrôle des collisions."
 }

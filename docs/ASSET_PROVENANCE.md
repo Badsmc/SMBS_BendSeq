@@ -52,3 +52,7 @@ Historical punch/die assets and diagnostic scenes were removed from published br
 For future externally sourced CAD assets, record their source, author, license or redistribution permission, and required attribution before distribution.
 
 Authorship and licensing do not certify machine geometry, collision clearance or manufacturing feasibility.
+
+## Manual folding reference asset
+
+- `freecad/bendseq/folding_brake/models/ManualFoldingBrake.FCStd`: original editable CAD reconstruction created for this project from a public [dimensioned reference drawing](https://www.top-maschinen.de/media/downloads/812921_Metallkraft_Schwenkbiegemaschine_FSBM.pdf) (page 1), with illustrative stand and accessory geometry. No third-party CAD or drawing file is bundled. Unmarked contours, hinge clearance, internal dimensions, material and mounting are not validated. Neutral product name is used in the software.

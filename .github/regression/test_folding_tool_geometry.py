@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from freecad.bendseq.folding_brake import validation as v
 from freecad.bendseq.folding_brake.geometry import Geometry
-from freecad.bendseq.folding_brake.models import xws070
+from freecad.bendseq.folding_brake.models import reference
 from freecad.bendseq.folding_brake.profile import FoldingProfile,FingerStock
 from freecad.bendseq.folding_brake.segments import candidates
 from freecad.bendseq.folding_brake.kinematics import Pose
@@ -129,8 +129,8 @@ class FoldingToolGeometry(TestCase):
             lp=next(candidates(p,100.,tool=imported))
             shape=dict(Geometry(s,s.controller.operation_steps,0,p,lp).at(pose)[1])["finger:1"]
             self.assertAlmostEqual(shape.Volume,volume,places=5)
-            ref=xws070.profile()
-            decorative=next(part.shape for part in xws070.parts(ref,lp,1.5,pose) if part.name=="Finger01")
+            ref=reference.profile()
+            decorative=next(part.shape for part in reference.parts(ref,lp,1.5,pose) if part.name=="Finger01")
             self.assertAlmostEqual(decorative.Volume,volume,places=5)
             self.assertAlmostEqual(decorative.common(shape).Volume,volume,places=5)
             fields=layout_data(lp)

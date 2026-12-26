@@ -1410,5 +1410,8 @@
   "folding_bend_parameters": "Bend parameters",
   "folding_profile_fingers": "Machine profile fingers",
   "folding_tool_parametric_notice": "Generated profile is a sharp-nose envelope. Nose radius is a forming constraint; it is not a modeled fillet.",
-  "folding_tool_preview_unavailable": "Preview unavailable"
+  "folding_tool_preview_unavailable": "Preview unavailable",
+  "folding_reference_tool_notice": "The new punch uses the fixed mounting profile of the manual folding brake. Set the segment lengths, quantities and forming nose radius; the radius is not a modeled fillet.",
+  "folding_finding_mounting_limit": "Punch does not reach the clamping beam",
+  "folding_model_changed": "Folding machine replaced. Reassign segments and repeat collision checks."
 }

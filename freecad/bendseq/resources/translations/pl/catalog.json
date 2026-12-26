@@ -1310,7 +1310,6 @@
   "folding_warning": "WSTĘPNE — model przybliżony; niezależnie sprawdź wymiary, wydajność, prześwity i rzeczywiste ustawienie.",
   "folding_transfer_unchecked": "Załadunek, wyjmowanie, przestawianie i sprężynowanie niesprawdzone; tylko próbkowanie prześwitów.",
   "folding_profile_edit": "Profil zaginarki",
-  "folding_profile_notice": "Wprowadź zmierzone wymiary i wydajność znamionową; przykład nie opisuje rzeczywistej maszyny.",
   "folding_example": "Przykład (bez pomiaru)",
   "folding_embedded_profile": "Profil osadzony",
   "folding_invalid_profile": "Nieprawidłowy profil zaginarki",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "Anulowano",
   "folding_finding_angle_limit": "Limit kąta",
   "folding_finding_radius_limit": "Promień mniejszy niż docisku",
-  "folding_finding_material_unverified": "Brak wydajności dla materiału",
   "folding_finding_thickness_limit": "Przekroczona grubość nominalna",
   "folding_finding_grip_limit": "Niewystarczająca głębokość docisku",
   "folding_finding_flange_limit": "Za krótka półka",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "Minimalny docisk (mm)",
   "folding_field_min_flange_mm": "Minimalna półka (mm)",
   "folding_field_end_overhang_mm": "Dopuszczalny naddatek (mm)",
-  "folding_field_capacity_material": "Materiał znamionowy",
   "folding_field_max_thickness_mm": "Grubość znamionowa (mm)",
   "folding_field_stock": "Magazyn (długość x liczba; …)",
   "folding_rebased": "Kolejność zmieniona. Zachowano zgodne segmenty; sprawdź ponownie i zapisz.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "Parametry gięcia",
   "folding_profile_fingers": "Segmenty profilu maszyny",
   "folding_tool_parametric_notice": "Wygenerowany profil ma ostrą krawędź. Promień nosa jest ograniczeniem gięcia, a nie modelowanym zaokrągleniem.",
-  "folding_tool_preview_unavailable": "Podgląd niedostępny"
+  "folding_tool_preview_unavailable": "Podgląd niedostępny",
+  "folding_dimensions_notice": "Wprowadź zmierzone wymiary i dopuszczalną grubość. Przykład nie jest specyfikacją maszyny.",
+  "folding_finding_virtual_tooling": "Wirtualne narzędzia",
+  "folding_finding_unassigned": "Nie przypisano segmentów",
+  "folding_ignore_quantity": "Ignoruj liczby segmentów",
+  "folding_virtual_hint": "Używaj dostępnych rozmiarów segmentów bez limitu ilości. Kontrole geometrii i kolizji nadal obowiązują.",
+  "folding_reference_tool_notice": "Nowy stempel wykorzystuje stały profil mocowania ręcznej zaginarki. Ustaw długości, ilości segmentów i promień nosa; promień nie jest modelowany jako zaokrąglenie.",
+  "folding_finding_mounting_limit": "Stempel nie sięga belki dociskowej",
+  "folding_model_changed": "Zaginarka została zmieniona. Ponownie przypisz segmenty i sprawdź kolizje."
 }

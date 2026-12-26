@@ -45,39 +45,22 @@ specifications from illustrative geometry.
 ## Neutral segmented folding brake reference model
 
 Select **Manual segmented folding brake — reference (unmeasured)** from the machine list.
-The default preset again uses the original detailed reference model, with the
-clamp beam, folding leaf, stationary frame, segmented fingers, handles,
-pedal and counterweight in their sampled positions. The neutral exact BReps
-and display meshes remain cached per setup.
+The only built-in detailed reference model is the editable
+[ManualFoldingBrake.FCStd](../freecad/bendseq/folding_brake/models/ManualFoldingBrake.FCStd).
+The native saved bed, clamp beam, folding blade/apron and side housings
+are loaded lazily from their BReps, without opening a second document.
+The segment inventory is 25, 30, 35, 40, 45, 50, 75, 100, 150, 200 and
+270 mm (one of each, total 1020 mm). The colored clamp/table, punch and leaf
+retain the authored model's exact sections. Accessories are illustrative.
+The source is a drawing-based, unmeasured reference, not OEM manufacturing
+CAD. The working width is 1020 mm, clamp lift 47 mm, nominal angle limit
+135 degrees and illustrative thickness limit 2.5 mm. The neutral CAD origin is at the working corner; the simulated hinge is an adjustable estimated 2.5 mm above it. This avoids penetration of the rotating leaf into the finite-radius sheet in the sampled reference cases, not a measured physical clearance. See asset provenance.
 
-Existing projects saved during the short-lived schematic experiment retain
-their explicit section_v2 snapshot, so their geometry and tooling remain
-readable rather than being silently reinterpreted. To return such a project
-to the original machine, select and apply the reference preset in Machine
-profiles, reassign tooling and rerun collision checks.
-
-Published specifications:
-1020 mm working width; maximum 2.5 mm S235JR; maximum fold angle 135°;
-46 mm clamp lift; net mass 285 kg.
-See the [official product listing](https://www.ikh.fi/en/box-and-pan-folder-1020mmx2-5mm-steel-w-stand-xws070)
-and [operator manual](https://cdn.ikh.fi/products/XWS070/file/liitetiedosto1/original/view).
-
-The eleven illustrative finger widths, beam sections, hinge offsets,
-stand and accessory dimensions are not manufacturer CAD data. The reference
-preset is always flagged as unverified, even when sampled checks find no
-interference. A detailed visual assembly is not a detailed collision model.
-
-For a separate native FCStd model, run in FreeCAD's Python console:
-
-```python
-from freecad.bendseq.folding_brake.models.xws070 import make_document
-doc = make_document()
-Gui.activeDocument().activeView().viewAxonometric()
-Gui.activeDocument().activeView().fitAll()
-```
-
-Save the generated document with File → Save As. The static, clamping,
-folding, and pedal assemblies are separate editable groups.
+Earlier saved reference models retain their checksummed data for reading,
+but the obsolete machine geometry is removed. Their selected punch
+snapshots are retained as pending; old placements and evidence are
+invalidated when the new machine is activated. Assign the segments again
+and rerun checks. No CNC configuration is migrated or changed.
 
 ## Data and architecture
 
@@ -125,7 +108,7 @@ folding, and pedal assemblies are separate editable groups.
 
 ## Engineering limitations
 
-The current machine is a **parametric approximation** with simplified
+The current machine is a **drawing-based CAD approximation** with simplified
 extruded sections and side-frame envelopes, not a fully measured CAD assembly.
 The profile's maximum thickness is checked for every operation. This check
 does not calculate forming force or structural capacity. Nose radius and forming geometry are preliminary; springback,
@@ -208,13 +191,13 @@ incomplete evidence is labeled and never assigned as a clear saved program.
 ### Independent manual punch library
 
 Open **Tooling**, then **Manual folding punch library**. Create a parametric
-clamping punch by entering the finger dimensions and segment lengths/quantities,
+clamping punch from the new machine mounting template by entering segment lengths/quantities,
 or import a saved FCStd containing exactly one closed solid (a single Body or
 unambiguous Part feature). Orient the tool length along X, the nose toward +Y,
 and the bottom toward -Z before import. The imported BRep is translated to its
 reference planes, not rotated, stretched or recomputed. Imported tools retain
 their actual segment length; use separate models for non-identical geometry.
-Parametric tools use an estimated sharp-nose envelope; the declared nose radius
+New parametric tools use the fixed reference mounting section; older saved tools retain their original section and imported tools retain their exact solids. The beam no longer follows changes in tool dimensions. The selected tool is checked for beam overlap or missing contact. The template is an estimated sharp-nose envelope; the declared nose radius
 is a forming constraint, not a CAD fillet. These models do not certify mounting,
 material capacity or real-machine clearance.
 

@@ -15,7 +15,7 @@ from .kinematics import bend_length,Pose
 from .geometry import Geometry
 from .preview import rows_for_geometry,image,section_image
 from .diagnostics import enabled,emit
-from .models.xws070 import REFERENCE_NAME,neutral_reference_name
+from .models.reference import REFERENCE_NAME,neutral_reference_name
 
 
 def dimension(session,steps,index,profile,layout,prior_layouts=None):

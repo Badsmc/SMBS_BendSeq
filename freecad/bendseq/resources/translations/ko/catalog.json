@@ -1310,7 +1310,6 @@
   "folding_warning": "예비 결과 — 근사 모델입니다. 사용 전 치수, 용량, 간격 및 실제 설정을 별도로 확인하십시오.",
   "folding_transfer_unchecked": "수동 투입, 제거, 재배치 및 스프링백은 미검증이며 간격은 표본 위치만 검사합니다.",
   "folding_profile_edit": "절곡기 프로필",
-  "folding_profile_notice": "실측 치수와 정격 소재 용량을 입력하십시오. 예시는 실제 기계 사양이 아닙니다.",
   "folding_example": "예시(미측정)",
   "folding_embedded_profile": "내장 프로필",
   "folding_invalid_profile": "잘못된 절곡기 프로필",
@@ -1346,7 +1345,6 @@
   "folding_status_cancelled": "취소됨",
   "folding_finding_angle_limit": "각도 한계",
   "folding_finding_radius_limit": "절곡 반경이 노즈 반경 미만",
-  "folding_finding_material_unverified": "소재 용량 미지정",
   "folding_finding_thickness_limit": "정격 두께 초과",
   "folding_finding_grip_limit": "클램핑 깊이 부족",
   "folding_finding_flange_limit": "플랜지가 너무 짧음",
@@ -1377,7 +1375,6 @@
   "folding_field_min_grip_mm": "최소 클램핑 (mm)",
   "folding_field_min_flange_mm": "최소 플랜지 (mm)",
   "folding_field_end_overhang_mm": "허용 끝 오버행 (mm)",
-  "folding_field_capacity_material": "정격 소재",
   "folding_field_max_thickness_mm": "정격 두께 (mm)",
   "folding_field_stock": "재고(길이 x 수량; …)",
   "folding_rebased": "순서 변경. 일치하는 핑거 배정을 유지했습니다. 모든 검사를 다시 수행하고 저장하십시오.",
@@ -1408,5 +1405,13 @@
   "folding_bend_parameters": "절곡 매개변수",
   "folding_profile_fingers": "기계 프로파일의 클램핑 핑거",
   "folding_tool_parametric_notice": "생성된 프로파일은 날카로운 노즈의 외곽 형상입니다. 노즈 반경은 성형 제약이며 모델링된 필렛이 아닙니다.",
-  "folding_tool_preview_unavailable": "미리보기 사용 불가"
+  "folding_tool_preview_unavailable": "미리보기 사용 불가",
+  "folding_dimensions_notice": "측정된 치수와 허용 두께를 입력하세요. 예시는 기계 사양이 아닙니다.",
+  "folding_finding_virtual_tooling": "가상 공구",
+  "folding_finding_unassigned": "세그먼트 미할당",
+  "folding_ignore_quantity": "세그먼트 수량 무시",
+  "folding_virtual_hint": "사용 가능한 세그먼트 크기를 수량 제한 없이 재사용합니다. 형상 및 충돌 검사는 계속 적용됩니다.",
+  "folding_reference_tool_notice": "새 펀치는 수동 절곡기의 고정 장착 프로파일을 사용합니다. 세그먼트 길이, 수량 및 팁 반경을 설정합니다. 반경의 라운딩은 모델링되지 않습니다.",
+  "folding_finding_mounting_limit": "펀치가 클램핑 빔에 닿지 않습니다",
+  "folding_model_changed": "절곡기가 교체되었습니다. 세그먼트를 다시 할당하고 충돌 검사를 반복하세요."
 }

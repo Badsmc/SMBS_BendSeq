@@ -11,7 +11,7 @@ from ..bcode.interpreter import prepare_timeline
 from .profile import FoldingProfile
 from .segments import FingerLayout,validate_layout
 from .kinematics import bend_length
-from .models.xws070 import neutral_reference_name
+from .models.reference import neutral_reference_name
 
 OPTION="folding_brake"
 TOOLS="folding_tools"
