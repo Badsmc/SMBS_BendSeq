@@ -170,15 +170,39 @@ embedded FCStd staging and B-Code/PDF transfers. Playback records phase
 changes and at most about one periodic sample per second, not every frame.
 No extra file, network telemetry or logging by default.
 
-Simple collision checking tests the existing committed or displayed finger
-layout, without assigning a visual-only suggestion. A valid editable
-current-operation draft can be checked provisionally; invalid inventory or
-line coverage stays blocked with its concrete reason. Positive collisions
-remain visible even when grip/flange limits prohibit forming; an unassigned
-preview cannot receive a confirmed clear result. The total check budget is
-shared fairly across operations. Unfinished, timed-out and cancelled checks
-stay explicit. PDF export opens a native Tasks page with Choose/Generate;
-preview evidence is labeled and never assigned to the saved program.
+Simple collision checking tests the committed finger layouts only. An
+unassigned operation stays blocked and never obtains a clear result from a
+visual-only suggestion. Invalid inventory or line coverage stays blocked
+with its concrete reason. Positive collisions remain visible even when
+grip/flange limits prohibit forming.
+
+### Folding-only collision performance
+
+The configured time limit applies to the whole check, not an irrevocable
+equal allotment per bend. Each operation receives an initial fair slice;
+unfinished screens resume from the exact pending pair/sample with unused
+time until the global deadline. Auto Tooling also resumes timed-out tool and
+loading-side candidates instead of discarding them at the first slice. A
+changed earlier automatic assignment invalidates later affected evidence.
+Unfinished and cancelled operations retain explicit non-clear statuses.
+One native OCC call can overrun a soft deadline; its exact positive finding
+remains evidence, not a certificate of a completed plan.
+
+The folding engine uses native component bounds, conservative oriented
+bounding volumes and a hierarchy of exact CAD face bounds. A separation
+proof cannot discard containment or uncertain surface contact. Ambiguous
+positive-volume overlap uses exact OCC Common (same 0.0001 mm3 criterion);
+frame contact still uses exact boundary distance. The default 5-degree
+sampling, geometry, motion phases, warning and capacity rules are unchanged.
+The private bounded caches reuse stationary shapes, unchanged rigid-subtree
+self checks and already tested identical poses only within one immutable
+screen. They are released at the end of the run and never shared with CNC.
+Debug logging includes broad-phase, exact-query and reuse counters and
+sample yield/resume events. CNC geometry, collision engine, weights,
+preferences and tool assignments are unchanged.
+
+PDF export opens a native Tasks page with Choose/Generate. Unverified or
+incomplete evidence is labeled and never assigned as a clear saved program.
 
 
 ### Independent manual punch library

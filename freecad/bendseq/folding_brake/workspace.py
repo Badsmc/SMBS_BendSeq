@@ -6,6 +6,7 @@ finger setup are machine-specific; no modal simulation or second timer.
 """
 from dataclasses import replace
 from bisect import bisect_right
+from collections import deque
 from time import monotonic
 
 from ..ui.localization import tr
@@ -21,7 +22,7 @@ from .kinematics import Pose,cycle,bend_length
 from .geometry import Geometry
 from .segments import FingerLayout,candidates,validate_layout
 from .tool_library import ToolLibrary
-from .validation import Report,Finding,screen,auto_layout
+from .validation import Report,Finding,ScreenCheckpoint,screen,auto_layout
 from .program import generate,bound,pending_tools
 from .storage import read,stage,import_file,export_file
 from .labels import status,details
@@ -645,7 +646,7 @@ class FoldingWorkspace:
         self.busy=True;p._set_task_busy(True)
         p._set_playback_controls_enabled(False)
         p.operations.setEnabled(False);p._sequence_strip.setEnabled(False)
-        progress=None;error=None;attempted=set()
+        progress=None;error=None;attempted=set();checkpoints={}
         try:
             title=tr("auto_tooling" if automatic else "folding_check")
             progress=W.QProgressDialog(title,tr("cancel"),0,100,p)
@@ -656,24 +657,44 @@ class FoldingWorkspace:
             end=monotonic()+max(1.,seconds)
             if enabled():self.diagnostic("CHECK_STARTED",automatic=automatic,budget_s=seconds,
                                         operations=[self.steps[i].operation_id for i in indices])
-            for ordinal,i in enumerate(indices):
+            queue=deque(enumerate(indices))
+            # The first pass remains fair, but a manual screen that yields at
+            # its time slice is resumed, not restarted or marked final.
+            # A bounded number of BRep continuations limits retained memory.
+            max_live=12
+            fractions={}
+            auto_retry=False
+            while queue:
+                # After the first fair pass, finish the most advanced
+                # suspended screens with the remaining GLOBAL budget. An
+                # endless division of dwindling slices can leave every
+                # expensive bend partially checked despite spare time.
+                finishing=not automatic and len(attempted)==len(indices)
+                if finishing:
+                    def remaining(row):
+                        k=self.steps[row[1]].operation_id
+                        job=checkpoints.get(k)
+                        return (job is not None, fractions.get(k,0.))
+                    queue=deque(sorted(queue,key=remaining,reverse=True))
+                ordinal,i=queue.popleft()
                 op=self.steps[i]; key=op.operation_id
                 now=monotonic()
                 if progress.wasCanceled() or now>=end:
                     code="CANCELLED" if progress.wasCanceled() else "TIME_LIMIT"
-                    report=Report(code)
-                    (self.rejected if automatic else self.reports)[key]=report
+                    target=self.rejected if automatic else self.reports
+                    prior=target.get(key)
+                    target[key]=Report(code,prior.findings if prior else (),prior.samples if prior else 0)
                     if enabled():self.diagnostic("CHECK_OPERATION_SKIPPED",operation_id=key,reason=code)
                     continue
-                # One costly operation must not consume the entire plan budget.
-                # Unused budget flows to the remaining operations; exact native
-                # calls may overrun a soft deadline and are never called clear.
-                operation_end=min(end,now+(end-now)/max(1,len(indices)-ordinal))
+                operation_end=end if finishing else min(end,now+max(.25,(end-now)/(len(queue)+1)))
                 progress.setLabelText(title+" · "+key)
                 def update(n,total):
-                    progress.setValue(round(100*(ordinal+n/max(1,total))/len(indices)))
+                    fractions[key]=max(fractions.get(key,0.),n/max(1,total))
+                    progress.setValue(round(100*sum(fractions.values())/len(indices)))
                     W.QApplication.processEvents()
                 attempted.add(key)
+                if finishing and enabled():
+                    self.diagnostic("CHECK_RESUMED",operation_id=key,samples=self.reports.get(key,Report("")).samples)
                 if automatic:
                     layout,report=auto_layout(self.session,self.steps,i,self.profile,virtual=self.virtual,
                         seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,
@@ -681,22 +702,53 @@ class FoldingWorkspace:
                     if layout is None:
                         self.reports.pop(key,None);self.rejected[key]=report
                         if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),applied=False)
-                        continue
-                    if layout!=self.layouts.get(key):
-                        for later in self.steps[i:]:
-                            self.reports.pop(later.operation_id,None)
-                            self.rejected.pop(later.operation_id,None)
-                        self.pending.pop(key,None)
-                        self.layouts[key]=layout;self.dirty=True
-                else:
-                    layout=preview.get(key)
-                    if layout is None:
-                        code="NO_FINGERS" if key in self.pending else "UNASSIGNED"
-                        report=Report("BLOCKED",(Finding(code),))
                     else:
-                        report=screen(self.session,self.steps,i,self.profile,layout,
-                            deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
-                            prior_layouts=preview,diagnose_geometry=True)
+                        changed=layout!=self.layouts.get(key)
+                        if changed:
+                            for later in self.steps[i:]:
+                                self.reports.pop(later.operation_id,None)
+                                self.rejected.pop(later.operation_id,None)
+                            self.pending.pop(key,None)
+                            self.layouts[key]=layout;self.dirty=True
+                            if auto_retry:
+                                # Earlier forming sides can change subsequent
+                                # pre-bend geometry. Recheck the entire affected
+                                # suffix, never leave stale later verdicts.
+                                queue=deque((j,k) for j,k in enumerate(indices) if k>i)
+                        self.rejected.pop(key,None)
+                        self.reports[key]=report
+                        if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),
+                                                    layout=layout_data(layout),applied=True)
+                    if report.status!="TIME_LIMIT":fractions[key]=1.
+                    if not queue and not auto_retry and monotonic()<end and not progress.wasCanceled():
+                        auto_retry=True
+                        queue=deque((j,k) for j,k in enumerate(indices)
+                                    if self.rejected.get(self.steps[k].operation_id,Report("")).status=="TIME_LIMIT")
+                        if queue and enabled():self.diagnostic("CHECK_RETRY",operations=[self.steps[k].operation_id for _,k in queue])
+                    continue
+                layout=preview.get(key)
+                if layout is None:
+                    code="NO_FINGERS" if key in self.pending else "UNASSIGNED"
+                    report=Report("BLOCKED",(Finding(code),))
+                else:
+                    job=checkpoints.get(key)
+                    if job is None and len(checkpoints)<max_live:
+                        job=checkpoints[key]=ScreenCheckpoint()
+                    report=screen(self.session,self.steps,i,self.profile,layout,
+                        deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
+                        prior_layouts=preview,diagnose_geometry=True,checkpoint=job)
+                    if report.status=="TIME_LIMIT" and monotonic()<end and not progress.wasCanceled():
+                        if job is not None and job.iterator is not None:
+                            queue.append((ordinal,i))
+                            if enabled():self.diagnostic("CHECK_YIELDED",operation_id=key,samples=report.samples)
+                        # If the bounded continuation pool is full, retry
+                        # after another operation frees a slot, if time allows.
+                        elif job is None:
+                            queue.append((ordinal,i))
+                    else:
+                        saved=checkpoints.pop(key,None)
+                        if saved is not None:saved.close()
+                if report.status!="TIME_LIMIT":fractions[key]=1.
                 self.reports[key]=report
                 if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),
                                             layout=layout_data(layout),applied=layout is not None and self.layouts.get(key)==layout)
@@ -707,6 +759,7 @@ class FoldingWorkspace:
                 if key not in self.reports and key not in self.rejected:
                     (self.rejected if automatic else self.reports)[key]=Report("UNVERIFIED",(Finding("GEOMETRY_UNVERIFIED"),))
         finally:
+            for job in checkpoints.values():job.close()
             if progress is not None:progress.close()
             self.busy=False;p._set_task_busy(False);p._set_playback_controls_enabled(True)
             p.operations.setEnabled(True);p._sequence_strip.setEnabled(True)

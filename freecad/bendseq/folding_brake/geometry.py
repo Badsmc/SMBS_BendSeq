@@ -3,11 +3,12 @@ Machine geometry is parametric and approximate until measured by the user.
 No document creation, external downloads or changes to the press-brake scene.
 """
 from ..core.kinematics2d.native_bend_solid_3d import (
-    build_multi_bend_sheet_components, _apply_rigid_transform,
+    build_multi_bend_sheet_components, _apply_rigid_transform, _cached_zone_solid, zone_outline,
 )
 from ..core.kinematics2d.panel_kinematics import hinge_transform, RigidTransform
 
 from .kinematics import placement, Pose
+from .collision_bounds import bounds,oriented
 
 
 def effective_profile(profile, layout):
@@ -106,15 +107,24 @@ class Geometry:
         self.zone_cache={}
         self.visual_mesh_cache=None
         self.machine_cache=None
+        # Private, one-operation collision snapshots; never returned to the
+        # interactive viewer or retained across different operations/tools.
+        self._collision_sheet=None
+        self._collision_parts={}
+        self._collision_machine={}
+        self._neutral_bounds={}
 
-    def at(self,pose):
+    def _sheet_at(self,pose):
         import FreeCAD as App
         self.state.set_angle(self.bid,pose.angle_deg)
         components=build_multi_bend_sheet_components(
             self.state,self.session.panel_build,segments=32,
             panel_prism_cache=self.panel_cache,zone_shape_cache=self.zone_cache)
-        sheet=tuple((name,_apply_rigid_transform(shape,self.pose_transform,App))
-                    for name,shape in components.named_shapes())
+        return tuple((name,_apply_rigid_transform(shape,self.pose_transform,App))
+                     for name,shape in components.named_shapes())
+
+    def _machine_at(self,pose,*,collision=False):
+        import FreeCAD as App
         # Cache the neutral exact BReps; apply only the two actual rigid
         # movements. Never change collision tessellation or tolerances.
         if self.machine_cache is None:
@@ -123,12 +133,110 @@ class Geometry:
         lift=RigidTransform(translation=(0.,0.,pose.clamp_lift_mm))
         hinge=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),
                               (1.,p.pivot_y_mm,p.pivot_z_mm),pose.leaf_angle_deg)
-        machine=tuple((name,_apply_rigid_transform(shape,lift,App)
-                       if (name.startswith("finger:") or name=="clamp_beam") and pose.clamp_lift_mm
-                       else _apply_rigid_transform(shape,hinge,App)
-                       if name=="folding_leaf" and pose.leaf_angle_deg else shape)
-                      for name,shape in self.machine_cache)
-        return sheet,machine
+        def transformed(name,shape):
+            if name.startswith("finger:") or name=="clamp_beam":
+                value,tf=pose.clamp_lift_mm,lift
+            elif name=="folding_leaf":
+                value,tf=pose.leaf_angle_deg,hinge
+            else:
+                value,tf=0.,None
+            if collision:
+                previous=self._collision_machine.get(name)
+                if previous is not None and previous[0]==value:return previous[1]
+            result=_apply_rigid_transform(shape,tf,App) if value else shape
+            if collision:self._collision_machine[name]=(value,result)
+            return result
+        return tuple((name,transformed(name,shape)) for name,shape in self.machine_cache)
+
+    def at(self,pose):
+        return self._sheet_at(pose),self._machine_at(pose)
+
+    def _collision_sheet_at(self,pose):
+        import FreeCAD as App
+        # First use the existing complete native builder to validate the
+        # source faces/prisms, count and topology. Subsequent poses reuse
+        # exact unchanged component shapes and invoke the SAME builders
+        # for changed transforms/angles. No second approximation is used.
+        initial=self._collision_sheet is None
+        if initial:
+            built=dict(self._sheet_at(pose))
+        else:
+            self.state.set_angle(self.bid,pose.angle_deg)
+            built={}
+        current={}
+        for panel in self.session.panel_build.panels:
+            name=panel.panel_id
+            tf=self.state.transforms[name]
+            previous=self._collision_parts.get(name)
+            if previous is not None and previous[0]==tf:shape=previous[1]
+            elif initial:shape=built[name]
+            else:
+                solid=_apply_rigid_transform(self.panel_cache[name],tf,App)
+                shape=_apply_rigid_transform(solid,self.pose_transform,App)
+            current[name]=(tf,shape)
+        for bend in self.state.ordered_bends:
+            name="bend_zone:"+bend.bend_id
+            stamp=(self.state.angles[bend.bend_id],self.state.transforms[bend.fixed_panel])
+            previous=self._collision_parts.get(name)
+            if previous is not None and previous[0]==stamp:shape=previous[1]
+            elif initial:shape=built[name]
+            else:
+                zone=_cached_zone_solid(self.state,bend,segments=32,zone_shape_cache=self.zone_cache)
+                shape=_apply_rigid_transform(zone.shape,self.pose_transform,App)
+            current[name]=(stamp,shape)
+        self._collision_parts=current
+        return tuple((name,shape) for name,(_,shape) in current.items())
+
+    def collision_at(self,pose):
+        # The sheet is stationary throughout clamping, return and release.
+        # Cache only the latest full-angle snapshot, avoiding a large history
+        # of BReps. The caller treats these private native shapes as immutable.
+        if self._collision_sheet is None or self._collision_sheet[0]!=pose.angle_deg:
+            self._collision_sheet=(pose.angle_deg,self._collision_sheet_at(pose))
+            while len(self.zone_cache)>max(16,2*len(self.state.bends)):
+                self.zone_cache.pop(next(iter(self.zone_cache)))
+        return self._collision_sheet[1],self._machine_at(pose,collision=True)
+
+    def collision_box(self,name,pose):
+        # Local native bounds are exact supersets of the whole body,
+        # including holes/nonconvex profiles. Transform their complete box
+        # rather than treating tessellated surfaces as solid evidence.
+        if name in self.panel_cache:
+            source=self.panel_cache[name]
+            place=RigidTransform(self.pose_transform.rotation,self.pose_transform.translation)
+            tf=self.state.transforms[name].then(place)
+        elif name.startswith("bend_zone:"):
+            bend=self.state.bends[name.split(":",1)[1]]
+            zone=bend.bend_zone
+            # The native bend-zone solid is the exact polygon from this
+            # section extruded along its authoritative axis. These local
+            # bounds therefore include the entire polygon/prism, not a
+            # separate mesh of its curved surface.
+            angle=self.state.angles[bend.bend_id]
+            outline=zone_outline(zone,angle,segments=32)
+            ss,zz=zip(*outline)
+            from math import dist
+            side=1. if bend.moving_left else -1.
+            u,v=zone.axis_dir_xy
+            lx,ly=zone.left_xy
+            local=RigidTransform(((u,lx*side,0.),(v,ly*side,0.),(0.,0.,1.)),
+                                 (*zone.origin_xy,0.))
+            place=RigidTransform(self.pose_transform.rotation,self.pose_transform.translation)
+            tf=local.then(self.state.transforms[bend.fixed_panel]).then(place)
+            box=(0.,min(ss),min(zz),dist(*zone.axis_xy),max(ss),max(zz))
+            return oriented(box,tf.rotation,tf.translation)
+        else:
+            source=dict(self.machine_cache or ()).get(name)
+            if source is None:return None
+            if name.startswith("finger:") or name=="clamp_beam":
+                tf=RigidTransform(translation=(0.,0.,pose.clamp_lift_mm))
+            elif name=="folding_leaf":
+                p=self.profile
+                tf=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),
+                                   (1.,p.pivot_y_mm,p.pivot_z_mm),pose.leaf_angle_deg)
+            else:tf=RigidTransform()
+        if name not in self._neutral_bounds:self._neutral_bounds[name]=bounds(source.BoundBox)
+        return oriented(self._neutral_bounds[name],tf.rotation,tf.translation)
 
     def visual_at(self,pose):
         """Use the same sheet placement and kinematics, plus optional

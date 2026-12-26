@@ -1,13 +1,16 @@
 """Preliminary, bounded sampled clearance. Never a manufacturing release."""
 from dataclasses import dataclass
+from collections import OrderedDict
 from time import monotonic
 from math import isfinite
 from ..core.kinematics2d.native_collision_3d import (
     CollisionClass,check_pair_clearance,compute_aabb_gap,check_solid_validity,
+    _evaluate_common_volume,
 )
 from .kinematics import bend_length,cycle,folding_graph,timeline_state
 from .segments import validate_layout,candidates
 from .geometry import Geometry,effective_profile
+from .collision_bounds import bounds,separated,contains,face_tree,proven_separate,oriented,slab_proof
 from .diagnostics import enabled, emit, pose_data, report_data, layout_data, operation_data, trace_validation
 
 _WARNINGS = ("VIRTUAL_TOOLING", "PREBEND_UNVERIFIED", "REFERENCE_GEOMETRY")
@@ -108,6 +111,84 @@ def _pair(a,b,names,pose,*,frame_contact=False,validity=None):
     return None
 
 
+class _PairCache:
+    """All proof and bounds state is owned by ONE folding screen.
+
+    No native shapes or verdicts survive a change of source/tool/layout.
+    The LRU bounds/tree cache and clear-pair cache are explicitly bounded.
+    """
+    def __init__(self):
+        self.items=OrderedDict()
+        self.cleared=OrderedDict()
+        self.counts=dict(aabb=0,slab=0,bvh=0,reused=0,exact=0,frame=0)
+
+    def metadata(self,key,shape,hint=None):
+        row=self.items.get(key)
+        if row is None:
+            box=bounds(shape.BoundBox)
+            row=[box,None,False,None,hint or oriented(box)]
+            self.items[key]=row
+        self.items.move_to_end(key)
+        while len(self.items)>128:self.items.popitem(last=False)
+        return row
+
+    def remember(self,key):
+        self.cleared[key]=None
+        self.cleared.move_to_end(key)
+        while len(self.cleared)>8192:self.cleared.popitem(last=False)
+
+    def pair(self,a,b,ka,kb,name,pose,frame_contact,hinta=None,hintb=None):
+        ra,rb=self.metadata(ka,a,hinta),self.metadata(kb,b,hintb)
+        ba,bb=ra[0],rb[0]
+        if ba is not None and bb is not None and separated(ba,bb,1e-7):
+            self.counts["aabb"]+=1
+            return None
+        for row,shape in ((ra,a),(rb,b)):
+            if row[3] is None:row[3]=check_solid_validity(shape)
+            if not row[3][0]:
+                return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,name,pose=pose)
+        if slab_proof(ra[4],rb[4],frame_contact=frame_contact):
+            self.counts["slab"]+=1
+            return None
+        # Exact boundary-box hierarchy, with containment and a numerical
+        # margin. Do not use approximate mesh negatives as geometric proof.
+        if (ba is not None and bb is not None and
+                not contains(ba,bb,1e-4) and not contains(bb,ba,1e-4)):
+            for row,shape in ((ra,a),(rb,b)):
+                if not row[2]:
+                    row[1]=face_tree(shape);row[2]=True
+            if proven_separate(ba,bb,ra[1],rb[1],1e-4):
+                self.counts["bvh"]+=1
+                return None
+        # For frame contact, exact boundary distance is itself evidence.
+        # All other folding pairs only classify positive overlap volume;
+        # exact Common is sufficient, including containment and touching.
+        if frame_contact or ba is None or bb is None:
+            self.counts["frame"]+=1
+            return _pair(a,b,name,pose,frame_contact=frame_contact)
+        self.counts["exact"]+=1
+        try:
+            volume=_evaluate_common_volume(a,b)
+        except Exception:
+            return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,name,pose=pose)
+        if volume>1e-4:
+            return Finding("COLLISION",pose.phase,pose.angle_deg,name,volume,pose)
+        return None
+
+
+def _rigid_groups(g):
+    # Every component other than the active bend zone belongs to one of two
+    # rigid subtrees. Their internal relative positions do not change during
+    # this step, even when the entire moving subtree rotates.
+    moving={g.state.bends[g.bid].moving_panel}
+    for bend in g.state.ordered_bends:
+        if bend.fixed_panel in moving:moving.add(bend.moving_panel)
+    groups={name:(1 if name in moving else 0) for name in g.state.transforms}
+    groups.update(("bend_zone:"+b.bend_id,groups[b.fixed_panel])
+                  for b in g.state.ordered_bends if b.bend_id!=g.bid)
+    return groups
+
+
 @dataclass(frozen=True)
 class _ExtrudedRejection:
     """Positive overlap of a whole component with an X-uniform machine prism.
@@ -128,12 +209,66 @@ class _ExtrudedRejection:
         return ml+1e-7 <= lo+shift and hi+shift <= mh-1e-7
 
 
+class ScreenCheckpoint:
+    """A bounded, in-memory continuation for one immutable check request."""
+    def __init__(self):
+        self.iterator=None
+        self.identity=None
+        self.report=Report("TIME_LIMIT")
+        self.total=0
+
+    def close(self):
+        if self.iterator is not None:self.iterator.close()
+        self.iterator=None
+
+
 @trace_validation("SCREEN")
 def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
            cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None,
-           rejection_proofs=None,reuse_static=True,diagnose_geometry=False):
+           rejection_proofs=None,reuse_static=True,diagnose_geometry=False,checkpoint=None):
     if not isfinite(step_deg) or not 1<=step_deg<=10:
         raise ValueError("Invalid folding sample step")
+    if deadline is None:deadline=monotonic()+max(.01,seconds)
+    owned=checkpoint is None
+    job=ScreenCheckpoint() if owned else checkpoint
+    # Resuming is legal only for the identical source, program and layout.
+    identity=(id(session),tuple(steps),index,profile,layout,graph,step_deg,
+              dict(prior_layouts or {}),id(rejection_proofs),reuse_static,diagnose_geometry)
+    if job.identity is not None and job.identity!=identity:
+        raise ValueError("Cannot resume a different folding check")
+    if job.iterator is None:
+        if job.identity is not None:raise ValueError("Folding check has closed")
+        job.identity=identity
+        job.iterator=_screen_steps(session,steps,index,profile,layout,graph=graph,
+                  step_deg=step_deg,prior_layouts=prior_layouts,rejection_proofs=rejection_proofs,
+                  reuse_static=reuse_static,diagnose_geometry=diagnose_geometry)
+    try:
+        while True:
+            if cancelled():
+                job.close()
+                return Report("CANCELLED",job.report.findings,job.report.samples)
+            if monotonic()>=deadline:
+                return job.report
+            try:
+                sample=next(job.iterator)
+            except StopIteration as finished:
+                job.close()
+                result=finished.value
+                # An exact collision is evidence even if one native call
+                # overran its soft time slice; never turn a late clear into
+                # a claimed completed check beyond the global deadline.
+                return result
+            if sample is not None:
+                n,total,constraints=sample
+                job.report=Report("TIME_LIMIT",constraints,n)
+                job.total=total
+                if n:progress(n,total)
+    finally:
+        if owned:job.close()
+
+
+def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
+                  prior_layouts=None,rejection_proofs=None,reuse_static=True,diagnose_geometry=False):
     graph=graph or folding_graph(session.graph)
     try:
         validate_layout(profile,layout,bend_length(session,steps[index].bend_id))
@@ -146,21 +281,16 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
     # geometry. Keep production/Auto strict and retain all capacity blockers.
     if blockers and (not diagnose_geometry or any(f.code not in ("GRIP_LIMIT", "FLANGE_LIMIT") for f in blockers)):
         return Report("BLOCKED",constraints)
-    if deadline is None:
-        deadline=monotonic()+max(.01,seconds)
     n=0
-    def stop():
-        if cancelled():return "CANCELLED"
-        if monotonic()>=deadline:return "TIME_LIMIT"
-        return None
+    yield n,0,constraints
+    cache=_PairCache() if reuse_static else None
     try:
         g=Geometry(session,steps,index,profile,layout,graph,prior_layouts)
         poses=cycle(g.start,g.target,profile.clamp_opening_mm,step_deg)
-        previous_clear=set()
+        groups=_rigid_groups(g) if cache is not None else {}
         for pose in poses:
-            code=stop()
-            if code:return Report(code,constraints,n)
-            sheet,machine=g.at(pose)
+            yield None
+            sheet,machine=g.collision_at(pose) if cache is not None else g.at(pose)
             if enabled():emit("SCREEN_SAMPLE",sample=n+1,total=len(poses),pose=pose_data(pose),**operation_data(steps,index))
             # Within a single job/profile/layout the exact component CAD is
             # determined by these full (not rounded) kinematic inputs.
@@ -176,21 +306,30 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
             for name,shape in machine:
                 signature[id(shape)]=("machine",name,pose.leaf_angle_deg if name=="folding_leaf" else
                                  pose.clamp_lift_mm if name.startswith("finger:") or name=="clamp_beam" else 0.)
-            current_clear=set()
             validity={}
+            hints={}
+            def hint(name):
+                if name not in hints:hints[name]=g.collision_box(name,pose)
+                return hints[name]
             def pair(name,a,other,b,*,frame_contact=False):
-                key=(signature[id(a)],signature[id(b)],frame_contact)
-                if reuse_static and key in previous_clear:
-                    current_clear.add(key);return None
-                finding=_pair(a,b,name+" / "+other,pose,frame_contact=frame_contact,validity=validity)
-                if finding is None and reuse_static:current_clear.add(key)
+                if cache is None:
+                    return _pair(a,b,name+" / "+other,pose,frame_contact=frame_contact,validity=validity)
+                ka,kb=signature[id(a)],signature[id(b)]
+                # Internal geometry of a rigid subtree is exactly invariant.
+                # Active deforming zone and all cross-machine pairs retain
+                # their full absolute transform and angle identity.
+                key=("rigid",name,other) if name in groups and other in groups and groups[name]==groups[other] else (ka,kb,frame_contact)
+                if key in cache.cleared:
+                    cache.counts["reused"]+=1
+                    return None
+                finding=cache.pair(a,b,ka,kb,name+" / "+other,pose,frame_contact,hint(name),hint(other))
+                if finding is None:cache.remember(key)
                 return finding
             # Check every sheet component against the machine, including
             # already formed flanges on both sides. No end-zone exceptions.
             for i,(name,shape) in enumerate(sheet):
                 for other,solid in (*sheet[i+1:],*machine):
-                    code=stop()
-                    if code:return Report(code,constraints,n)
+                    yield None
                     f=pair(name,shape,other,solid,frame_contact=other.startswith("frame"))
                     if f:
                         status="COLLISION" if f.code in ("COLLISION","FRAME_CONTACT") else "BLOCKED" if blockers else "UNVERIFIED"
@@ -208,21 +347,21 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
             leaf=next(shape for name,shape in machine if name=="folding_leaf")
             for name,shape in machine:
                 if name=="folding_leaf":continue
-                code=stop()
-                if code:return Report(code,constraints,n)
+                yield None
                 f=pair("folding_leaf",leaf,name,shape)
                 if f:
                     status="COLLISION" if f.code=="COLLISION" else "BLOCKED" if blockers else "UNVERIFIED"
                     return Report(status,constraints+(f,),n+1)
-            previous_clear=current_clear
             n+=1
-            progress(n,len(poses))
-        if stop():return Report(stop(),constraints,n)
+            yield n,len(poses),constraints
     except (RuntimeError,ValueError,TypeError,AttributeError,ImportError) as exc:
         if enabled():
             from traceback import format_exc
             emit("SCREEN_GEOMETRY_ERROR",error=str(exc),traceback=format_exc(),samples=n,**operation_data(steps,index))
         return Report("BLOCKED" if blockers else "UNVERIFIED",constraints+(Finding("GEOMETRY_UNVERIFIED"),),n)
+    finally:
+        if cache is not None and enabled():
+            emit("SCREEN_PERFORMANCE",**cache.counts,samples=n,**operation_data(steps,index))
     return Report("BLOCKED" if blockers else "UNVERIFIED" if constraints else "SAMPLED_CLEAR",constraints,n)
 
 
@@ -299,67 +438,94 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
     last=Report("BLOCKED",(Finding("NO_FINGERS"),))
     incomplete=False
     timed_out=None
-    while families:
-        if cancelled():return None,Report("CANCELLED")
-        if monotonic()>=deadline:
-            incomplete=True;break
-        remaining=[]
-        # Rank the next proposal of every family, retaining independent proofs
-        # and a time slice for each tool and clamping side.
-        proposals=[]
-        for rows,proofs in families:
+    active={}
+    max_live=8
+    try:
+        while families:
             if cancelled():return None,Report("CANCELLED")
             if monotonic()>=deadline:
                 incomplete=True;break
-            try:
-                layout=next(rows)
-            except StopIteration:
+            remaining=[]
+            proposals=[]
+            for rows,proofs in families:
+                if cancelled():return None,Report("CANCELLED")
+                if monotonic()>=deadline:
+                    incomplete=True;break
+                key=id(rows)
+                saved=active.get(key)
+                if saved is not None:
+                    proposals.append((saved[0],rows,proofs));continue
+                try:
+                    layout=next(rows)
+                except StopIteration:
+                    continue
+                except ValueError as exc:
+                    incomplete=True
+                    if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
+                    continue
+                proposals.append((layout,rows,proofs))
+            if weights:
+                from .priorities import cost
+                proposals.sort(key=lambda row:cost(row[0],previous,weights))
+            for ordinal,(layout,rows,proofs) in enumerate(proposals):
+                if cancelled():return None,Report("CANCELLED")
+                now=monotonic()
+                if now>=deadline:
+                    incomplete=True;break
+                count=len(remaining)+len(proposals)-ordinal
+                candidate_end=min(deadline,now+max(.25,(deadline-now)/max(1,count)))
+                key=id(rows)
+                saved=active.get(key)
+                proof=next((x for x in proofs if x.applies(layout)),None)
+                if proof is not None:
+                    if saved is not None:
+                        if saved[1] is not None:saved[1].close()
+                        active.pop(key,None)
+                    report=proof.report
+                else:
+                    # Do not silently discard a candidate because it needed
+                    # another time slice. Bound live native geometry to eight
+                    # jobs; defer other proposals without advancing their stock
+                    # or station iterator.
+                    if saved is None:
+                        if sum(job is not None for _,job in active.values())>=max_live:
+                            active[key]=(layout,None)
+                            remaining.append((rows,proofs));continue
+                        job=ScreenCheckpoint();active[key]=(layout,job)
+                    else:
+                        job=saved[1]
+                        if job is None:
+                            if sum(j is not None for _,j in active.values())>=max_live:
+                                remaining.append((rows,proofs));continue
+                            job=ScreenCheckpoint();active[key]=(layout,job)
+                    report=screen(session,steps,index,profile,layout,deadline=candidate_end,
+                        cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
+                        prior_layouts=prior_layouts,rejection_proofs=proofs,checkpoint=job)
+                    if report.status!="TIME_LIMIT" or job.iterator is None:
+                        job.close();active.pop(key,None)
+                if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
+                                  report=report_data(report),**operation_data(steps,index))
+                if report.status=="SAMPLED_CLEAR":return layout,report
+                if report.status=="CANCELLED":return None,report
+                if report.status=="UNVERIFIED" and report.samples and all(
+                        f.code in _WARNINGS for f in report.findings):
+                    if fallback is None:fallback=(layout,report)
+                    if virtual or profile.geometry_estimated or (tools and all(t.geometry_estimated for t in tools)):
+                        return layout,report
+                    continue
+                if report.status=="TIME_LIMIT":
+                    if key not in active:incomplete=True
+                    if timed_out is None or report.samples>timed_out.samples:timed_out=report
+                if representative is None and report.status in ("COLLISION","UNVERIFIED"):representative=report
+                last=report
+                remaining.append((rows,proofs))
+            else:
+                families=remaining
                 continue
-            except ValueError as exc:
-                incomplete=True
-                if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
-                continue
-            proposals.append((layout,rows,proofs))
-        if weights:
-            from .priorities import cost
-            proposals.sort(key=lambda row:cost(row[0],previous,weights))
-        for ordinal,(layout,rows,proofs) in enumerate(proposals):
-            if cancelled():return None,Report("CANCELLED")
-            now=monotonic()
-            if now>=deadline:
-                incomplete=True;break
-            # Reserve at least one turn for every other family rather than
-            # allowing the first expensive geometry to consume all time.
-            count=len(remaining)+len(proposals)-ordinal
-            candidate_end=min(deadline,now+max(2.5,(deadline-now)/max(1,count)))
-            proof=next((x for x in proofs if x.applies(layout)),None)
-            report=proof.report if proof is not None else screen(
-                session,steps,index,profile,layout,deadline=candidate_end,
-                cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
-                prior_layouts=prior_layouts,rejection_proofs=proofs)
-            if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
-                              report=report_data(report),**operation_data(steps,index))
-            if report.status=="SAMPLED_CLEAR":return layout,report
-            if report.status=="CANCELLED":return None,report
-            if report.status=="UNVERIFIED" and report.samples and all(
-                    f.code in _WARNINGS for f in report.findings):
-                if fallback is None:fallback=(layout,report)
-                if virtual or profile.geometry_estimated or (tools and all(t.geometry_estimated for t in tools)):
-                    # All candidates carry a warning even after complete sampling.
-                    return layout,report
-                # A fully sampled but unverified candidate is useful as a
-                # fallback, yet a measured clear alternative may exist.
-                continue
-            if report.status=="TIME_LIMIT":
-                incomplete=True
-                if timed_out is None:timed_out=report
-            if representative is None and report.status in ("COLLISION","UNVERIFIED"):representative=report
-            last=report
-            remaining.append((rows,proofs))
-        else:
-            families=remaining
-            continue
-        break
+            break
+    finally:
+        for _,job in active.values():
+            if job is not None:job.close()
     if fallback is not None:return fallback
     if incomplete:
         timed_out=timed_out or Report("TIME_LIMIT")
