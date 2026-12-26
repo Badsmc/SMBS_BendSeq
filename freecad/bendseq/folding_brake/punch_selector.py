@@ -111,7 +111,7 @@ def punch_selector(mode):
             if panel._folding_mode is mode:
                 self.apply(virtual=checked)
 
-        def apply(self, tool=None, *, virtual=None):
+        def apply(self, tool=None, *, virtual=None, stock_updates=None):
             try:
                 if mode.busy or panel.playing or panel._task_progress_busy or panel._manual_selection_enabled:
                     panel.status.setText(tr("finish_edit"))
@@ -127,10 +127,19 @@ def punch_selector(mode):
                     tools = {step.operation_id: tool for step in mode.steps}
                 else:
                     tools = assignments(mode)
+                    if stock_updates:
+                        from .tool_library_task import updated_inventory
+                        tools = {key: updated_inventory(active, stock_updates)
+                                 for key, active in tools.items()}
                 proposed, missing = common_layouts(mode, tools, virtual)
                 if (proposed, missing, virtual) == (mode.layouts, mode.pending, mode.virtual):
                     return
                 mode.layouts, mode.pending, mode.virtual = proposed, missing, virtual
+                from .diagnostics import enabled
+                if enabled():
+                    mode.diagnostic("SEGMENTS_UPDATED", virtual=virtual,
+                                    assigned={key: row.lengths_mm for key, row in proposed.items()},
+                                    missing=list(missing))
                 mode.invalidate()
                 mode.select(mode.index)
                 saved = mode.save(quiet=True)

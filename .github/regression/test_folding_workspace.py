@@ -120,6 +120,46 @@ class FoldingWorkspaceTests(TestCase):
                     mode.ignore_quantity.click()
                     self.assertFalse(mode.virtual)
                     self.assertEqual(len(mode.pending),2)
+                    # Save additional stock and close, without pressing Use or
+                    # selecting a different profile to force the old UI to reload.
+                    from freecad.bendseq.folding_brake import tool_library_task, stations
+                    from freecad.bendseq.folding_brake.storage import read
+                    from freecad.bendseq.folding_brake.program import bound
+                    from dataclasses import replace
+                    def save_quantity(dialog):
+                        if dialog.objectName()=="SMBS_FoldingToolLibrary":
+                            dialog.findChild(W.QPushButton,"SMBS_FoldingToolSegments").click()
+                            dialog.reject()
+                        else:
+                            table=dialog.findChild(W.QTableWidget,"SMBS_FoldingToolStock")
+                            table.cellWidget(0,1).setValue(2)
+                            dialog.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.Save).click()
+                    with patch.object(tool_library_task,"_exec",side_effect=save_quantity):
+                        mode.library_button.click()
+                    self.assertFalse(mode.pending)
+                    self.assertEqual(len(mode.layouts),2)
+                    self.assertTrue(all(row.lengths_mm==(50,50) for row in mode.layouts.values()))
+                    self.assertEqual(bound(s,read(panel._activated_unfold,s))[1],mode.layouts)
+                    self.assertIn("50 + 50 mm",panel._coin_frame_status.text())
+                    first,second=[op.operation_id for op in mode.steps]
+                    mode.assign(0,replace(mode.layouts[first],part_x_mm=10.,start_x_mm=-40.))
+                    previous=mode.layouts[second]
+                    def save_length(dialog):
+                        if dialog.objectName()=="SMBS_FoldingToolLibrary":
+                            dialog.findChild(W.QPushButton,"SMBS_FoldingToolSegments").click()
+                            dialog.reject()
+                        else:
+                            dialog.findChild(W.QPushButton,"SMBS_FoldingToolAddStock").click()
+                            dialog.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.Save).click()
+                    def apply_station(dialog):
+                        dialog.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.Apply).click()
+                    with patch.object(tool_library_task,"_exec",side_effect=save_length), \
+                         patch.object(stations,"_exec",side_effect=apply_station):
+                        mode.edit_layout(first,browse=True)
+                    self.assertEqual(mode.layouts[first].tool.stock[-1],FingerStock(25.,1))
+                    self.assertEqual(mode.layouts[first].part_x_mm,10.)
+                    self.assertEqual(mode.layouts[first].lengths_mm,(50,50))
+                    self.assertEqual(mode.layouts[second],previous)
                     selector.choose(0)
                 self.assertEqual(len(mode.layouts),2)
                 self.assertNotIn("MATERIAL",panel._activated_unfold.BendSeqFoldingBCode)

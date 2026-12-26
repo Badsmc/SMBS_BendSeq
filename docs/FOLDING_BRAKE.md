@@ -198,8 +198,10 @@ For each operation, open its punch cell and choose **Tooling** in the bend
 parameters. Select the profile fingers or a library punch, adjust the segments
 and position, then **Apply**. The assigned punch snapshot and segments belong to
 that operation only. The manual library is stored separately from CNC tooling;
-editing or deleting stock in the library does not silently alter an existing
-project. The common bend order is unchanged. FCStd/B-Code save the geometry
+saving segment changes from **Tooling** refreshes matching punches in the
+active plan when the library closes. Valid custom rows keep their order and
+position. Changes made through a station apply to its draft until **Apply**.
+Opening a saved project still uses its embedded snapshots. The common bend order is unchanged. FCStd/B-Code save the geometry
 snapshot once per distinct tool version and reference it from each bend.
 The collision check uses assigned layouts. An unassigned bend cannot pass.
 Auto Tooling searches the manual library independently of the current

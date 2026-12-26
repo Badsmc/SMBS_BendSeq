@@ -20,6 +20,14 @@ def _rgb(value):
     return tuple(int(value[i:i+2],16)/255 for i in (1,3,5))
 
 
+def _segment_color(color, number):
+    # Adjacent CAD solids share a face. Show their joints without introducing
+    # gaps, shrinking imported punches, or creating one draw call per finger.
+    if number % 2:
+        return color
+    return "#" + "".join(f"{round(int(color[i:i+2],16)*.76):02x}" for i in (1,3,5))
+
+
 class FoldingScene:
     def __init__(self,viewer):
         self.viewer=viewer
@@ -48,14 +56,19 @@ class FoldingScene:
             grouped=defaultdict(list)
             if profile.visual_model in ("xws070","section_v2"):
                 for part in parts(profile,layout,thickness,neutral):
-                    grouped[(part.group,STYLES[part.style][0],STYLES[part.style][1])].append(part.shape)
+                    color,layer=STYLES[part.style]
+                    if part.name.startswith("Finger") and part.name[6:].isdigit():
+                        color=_segment_color(color,int(part.name[6:]))
+                    grouped[(part.group,color,layer)].append(part.shape)
             else:
                 for name,shape in machine_shapes(profile,layout,thickness,neutral):
                     kind=name.partition(":")[0]
                     if kind.startswith("frame"):kind="frame"
                     group=("clamping" if kind in ("finger","clamp_beam") else
                            "folding" if kind=="folding_leaf" else "static")
-                    grouped[(group,COLORS[kind],"frame" if kind=="frame" else "die")].append(shape)
+                    color=COLORS[kind]
+                    if kind=="finger":color=_segment_color(color,int(name.partition(":")[2]))
+                    grouped[(group,color,"frame" if kind=="frame" else "die")].append(shape)
             root=coin.SoSeparator()
             motions={}
             switches={}

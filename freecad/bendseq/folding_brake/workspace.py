@@ -169,11 +169,15 @@ class FoldingWorkspace:
         selector=self.punch_selector
         index=selector.currentIndex()
         current=selector.profiles[index] if index>=0 else None
-        chosen=manage_library(p,self.qt,self.tool_library,current.id if current else None)
+        changes={}
+        chosen=manage_library(p,self.qt,self.tool_library,current.id if current else None,
+                              stock_updates=changes)
         if p._folding_mode is not self:return
         selector.reload()
         if chosen is not None and chosen in selector.profiles:
             selector.choose(selector.profiles.index(chosen))
+        elif changes:
+            selector.apply(virtual=self.virtual,stock_updates=changes)
 
     def fail(self,exc):
         self.panel.status.setText("⚠ "+str(exc))
@@ -460,6 +464,8 @@ class FoldingWorkspace:
             msg=tr("folding_phase_"+self.pose.phase.lower())+f" · {self.pose.angle_deg:+.1f}°"
             op=self.steps[self.index]
             msg+=" · "+(tr("rejected")+" · " if op.operation_id in self.rejected else "")+status(self.reports.get(op.operation_id) or self.rejected.get(op.operation_id))
+            if self.geometry.layout.lengths_mm:
+                msg+=" · "+" + ".join(f"{n:g}" for n in self.geometry.layout.lengths_mm)+" mm"
             if self.geometry.layout.virtual:msg+=" · "+tr("folding_finding_virtual_tooling")
             if self.layouts.get(op.operation_id)!=self.geometry.layout:
                 msg+=" · "+tr("suggested_segment_layout_visual_only" if self.geometry.layout.lengths_mm else "folding_finding_no_fingers")

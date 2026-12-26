@@ -258,12 +258,20 @@ def _preview(tool):
     return gui.QPixmap.fromImage(image)
 
 
-def manage_library(parent, qt, library, current_id=None):
-    """Open native manual-tool catalogue and return the explicitly chosen tool.
+def updated_inventory(tool, updates):
+    """Only take stock saved here for this exact punch geometry."""
+    if tool is not None and tool.id in updates:
+        revised = updates[tool.id]
+        if replace(tool, stock=revised.stock) == revised:
+            return revised
+    return tool
 
-    Deletion or edits affect future library selections only. Existing bend
-    assignments are immutable snapshots managed by the caller, not pointers
-    whose geometry could silently change underneath a saved program.
+
+def manage_library(parent, qt, library, current_id=None, *, stock_updates=None):
+    """Return the chosen punch and report successful stock edits separately.
+
+    Closing the library does not choose a different punch. Callers may apply
+    changes to the current plan or to a single draft station.
     """
     dialog = qt.QDialog(parent)
     dialog.setObjectName("SMBS_FoldingToolLibrary")
@@ -397,7 +405,10 @@ def manage_library(parent, qt, library, current_id=None):
                                       segments_only=segments_only)
         _exec(editor)
         if saved:
-            refresh(saved[0].id)
+            revised = saved[0]
+            if stock_updates is not None and tool is not None and tool.stock != revised.stock:
+                stock_updates[revised.id] = revised
+            refresh(revised.id)
         editor.deleteLater()
 
     def create_new():
@@ -424,6 +435,8 @@ def manage_library(parent, qt, library, current_id=None):
             return
         try:
             library.delete(tool.id)
+            if stock_updates is not None:
+                stock_updates.pop(tool.id, None)
         except (ValueError, TypeError, OSError, RuntimeError) as exc:
             _error(qt, dialog, exc)
             return

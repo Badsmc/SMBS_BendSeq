@@ -33,6 +33,29 @@ class VirtualStock(TestCase):
             self.assertEqual(len(missing), 8)
             self.assertFalse(any(row.virtual for row in real.values()))
 
+    def test_new_sizes_cover_remaining_bends_without_overwriting_other_tools(self):
+        from freecad.bendseq.folding_brake.tool_library_task import updated_inventory
+        from freecad.bendseq.folding_brake.diagnostics import layout_data
+        lengths = dict(B07=498.177582, B08=296.355164, B10=293.)
+        steps = [SimpleNamespace(operation_id=k, bend_id=k) for k in lengths]
+        mode = SimpleNamespace(steps=steps, session=None, profile=FoldingProfile(), layouts={}, pending={})
+        tool = create_tool("Test", tuple(FingerStock(n, 2) for n in (25., 50., 100., 150., 200.)))
+        other = create_tool("Other", (FingerStock(300., 1),))
+        revised = replace(tool, stock=tool.stock+(FingerStock(75., 1), FingerStock(20., 1)))
+        changes = {tool.id: revised}
+        with patch.object(punch_selector, "bend_length", side_effect=lambda s, k: lengths[k]):
+            mode.layouts, mode.pending = punch_selector.common_layouts(
+                mode, dict(B07=tool, B08=other, B10=tool), False)
+            self.assertEqual(mode.pending, {"B10": tool})
+            tools = {k: updated_inventory(t, changes) for k,t in punch_selector.assignments(mode).items()}
+            rows, missing = punch_selector.common_layouts(mode, tools, False)
+            self.assertFalse(missing)
+            self.assertEqual(rows["B08"], mode.layouts["B08"])
+            self.assertEqual(rows["B10"].lengths_mm, (200., 75., 20.))
+            self.assertEqual(layout_data(rows["B10"])["tool"]["stock"], revised.record()["stock"])
+            embedded = replace(tool, finger_height_mm=80.)
+            self.assertEqual(updated_inventory(embedded, changes), embedded)
+
     def test_saved_virtual_and_pending_profiles(self):
         s = session()
         s.controller.add_prebend("B01", 30., append=True)

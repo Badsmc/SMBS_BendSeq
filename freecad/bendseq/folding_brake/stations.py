@@ -7,7 +7,7 @@ from .kinematics import bend_length
 from .labels import status, details
 from .profile import MAX_STOCK
 from .segments import FingerLayout, candidates, validate_layout
-from .tool_library_task import _dimension, _value, _exec, manage_library
+from .tool_library_task import _dimension, _value, _exec, manage_library, updated_inventory
 
 
 def station_page(mode, tabs):
@@ -269,10 +269,23 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
 
     def browse_library():
         current = tool()
-        chosen = manage_library(dialog, W, mode.tool_library, current.id if current else None)
+        changes = {}
+        chosen = manage_library(dialog, W, mode.tool_library, current.id if current else None,
+                                stock_updates=changes)
         try:
-            populate(chosen or current)
-            if chosen and chosen != current:
+            revised = updated_inventory(current, changes)
+            selected = chosen or revised
+            populate(selected)
+            if selected != current:
+                if selected == revised and lengths:
+                    # An inventory edit must not reset a valid custom station.
+                    try:
+                        validate_layout(profile, layout(), length)
+                    except ValueError:
+                        pass
+                    else:
+                        refresh(pieces.currentRow())
+                        return
                 suggest()
         except (ValueError, OSError) as exc:
             notice.setText(str(exc))

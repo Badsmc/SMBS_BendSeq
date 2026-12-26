@@ -27,7 +27,8 @@ def layout_data(layout):
     if tool is not None:
         # Never duplicate native shape payloads in the opt-in frame journal.
         fields["tool"]={"id":tool.id,"name":tool.name,"imported":bool(tool.brep),
-                        "geometry_estimated":tool.geometry_estimated}
+                        "geometry_estimated":tool.geometry_estimated,
+                        "stock":fields["tool"]["stock"]}
     return fields
 
 
