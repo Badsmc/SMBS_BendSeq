@@ -21,10 +21,10 @@ class FoldingToolGeometry(TestCase):
         s=session();p=FoldingProfile()
         custom=create_tool("Radius limited",(FingerStock(100,1),),nose_radius_mm=5.)
         layout=next(candidates(p,100.,tool=custom))
-        findings=v.limits(s,s.controller.operation_steps,0,p,layout,"Mild steel")
+        findings=v.limits(s,s.controller.operation_steps,0,p,layout)
         self.assertIn("RADIUS_LIMIT",{item.code for item in findings})
         self.assertIn("REFERENCE_GEOMETRY",{item.code for item in findings})
-        self.assertEqual(v.screen(s,s.controller.operation_steps,0,p,layout,"Mild steel").status,
+        self.assertEqual(v.screen(s,s.controller.operation_steps,0,p,layout).status,
                          "BLOCKED")
 
     def test_auto_independent_stock_and_distinct_proofs(self):
@@ -32,7 +32,7 @@ class FoldingToolGeometry(TestCase):
         a=create_tool("A",(FingerStock(100.,1),))
         b=create_tool("B",(FingerStock(100.,1),))
         calls=[]
-        def oracle(session,steps,index,profile,layout,material,**kwargs):
+        def oracle(session,steps,index,profile,layout,**kwargs):
             calls.append((layout.tool,layout.opposite,kwargs["rejection_proofs"]))
             if layout.tool==b:
                 return v.Report("UNVERIFIED",(v.Finding("REFERENCE_GEOMETRY"),),5)
@@ -40,7 +40,7 @@ class FoldingToolGeometry(TestCase):
                 return v.Report("BLOCKED",(v.Finding("FLANGE_LIMIT"),))
             return v.Report("COLLISION",(v.Finding("COLLISION"),),2)
         with patch.object(v,"screen",side_effect=oracle):
-            layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,"Mild steel",
+            layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,
                                         seconds=10.,tools=(b,a))
         self.assertEqual(layout.tool,b)
         self.assertEqual(result.status,"UNVERIFIED")
@@ -57,7 +57,7 @@ class FoldingToolGeometry(TestCase):
         s=session();p=FoldingProfile()
         impossible=create_tool("Only short segment",(FingerStock(20.,1),))
         with patch.object(v,"screen") as oracle:
-            layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,"Mild steel",
+            layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,
                                         seconds=10.,tools=(impossible,))
         self.assertIsNone(layout);self.assertEqual(result.status,"BLOCKED")
         oracle.assert_not_called()
@@ -66,21 +66,21 @@ class FoldingToolGeometry(TestCase):
         s=session();p=FoldingProfile()
         a=create_tool("A slow",(FingerStock(100.,1),))
         b=create_tool("B useful",(FingerStock(100.,1),))
-        def oracle(session,steps,index,profile,layout,material,**kwargs):
+        def oracle(session,steps,index,profile,layout,**kwargs):
             if layout.tool==a:return v.Report("TIME_LIMIT",samples=1)
             return v.Report("UNVERIFIED",(v.Finding("REFERENCE_GEOMETRY"),),5)
         with patch.object(v,"screen",side_effect=oracle):
-            layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,"Mild steel",
+            layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,
                                         seconds=10.,tools=(a,b))
         self.assertEqual(layout.tool,b);self.assertEqual(result.status,"UNVERIFIED")
 
     def test_timing_and_cancel_are_not_clear(self):
         s=session();p=FoldingProfile()
         custom=create_tool("Stock",(FingerStock(100,1),))
-        layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,"Mild steel",
+        layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,
                                     tools=(custom,),seconds=0.)
         self.assertIsNone(layout);self.assertEqual(result.status,"TIME_LIMIT")
-        layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,"Mild steel",
+        layout,result=v.auto_layout(s,s.controller.operation_steps,0,p,
                                     tools=(custom,),cancelled=lambda:True)
         self.assertIsNone(layout);self.assertEqual(result.status,"CANCELLED")
 
@@ -103,11 +103,11 @@ class FoldingToolGeometry(TestCase):
         opened=dict(g2.at(Pose("CLAMP",0.,0.,12.))[1])
         self.assertAlmostEqual(opened["finger:1"].Volume,b["finger:1"].Volume)
         self.assertAlmostEqual(opened["finger:1"].BoundBox.ZMin-b["finger:1"].BoundBox.ZMin,12.)
-        report=v.screen(s,s.controller.operation_steps,0,p,la,"Mild steel",step_deg=10.,seconds=30.)
+        report=v.screen(s,s.controller.operation_steps,0,p,la,step_deg=10.,seconds=30.)
         self.assertEqual(report.status,"UNVERIFIED",repr(report))
         self.assertGreater(report.samples,0)
         self.assertEqual({f.code for f in report.findings},{"REFERENCE_GEOMETRY"})
-        selected,result=v.auto_layout(s,s.controller.operation_steps,0,p,"Mild steel",
+        selected,result=v.auto_layout(s,s.controller.operation_steps,0,p,
                                       tools=(first,),step_deg=10.,seconds=30.)
         self.assertEqual(result.status,"UNVERIFIED",repr(result))
         self.assertEqual(selected.tool,first)

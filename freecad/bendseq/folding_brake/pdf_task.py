@@ -99,8 +99,8 @@ def show_folding_pdf_task(mode):
             if enabled():
                 mode.diagnostic("PDF_STARTED", file=str(destination), operations=len(mode.steps))
             export(str(destination), mode.session, mode.steps, mode.profile, mode.name,
-                   mode.material_value, mode.layouts, mode.reports, options, core, gui,
-                   preview_layouts=getattr(mode,"checked_layouts",{}))
+                   mode.layouts, mode.reports, options, core, gui,
+                   pending=getattr(mode,"pending",{}), preview_layouts=getattr(mode,"checked_layouts",{}))
             with destination.open("rb") as stream:
                 if stream.read(5) != b"%PDF-":
                     raise OSError(tr("pdf_bad_header"))

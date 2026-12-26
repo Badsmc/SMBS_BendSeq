@@ -16,8 +16,8 @@ from freecad.bendseq.ui.localization import tr,_SUPPORTED
 class XWS070(TestCase):
     def test_published_dimensions_and_illustrative_stock(self):
         p=xws070.profile()
-        self.assertEqual((p.width_mm,p.clamp_opening_mm,p.max_angle_deg,p.max_thickness_mm,p.capacity_material),
-                         (1020.,46.,135.,2.5,"S235JR"))
+        self.assertEqual((p.width_mm,p.clamp_opening_mm,p.max_angle_deg,p.max_thickness_mm),
+                         (1020.,46.,135.,2.5))
         self.assertTrue(p.geometry_estimated)
         self.assertEqual(sum(r.count for r in p.stock),11)
         layout=xws070.full_layout(p)
@@ -41,7 +41,7 @@ class XWS070(TestCase):
         name="Steeltec XWS070 — reference"
         self.assertEqual(xws070.neutral_reference_name(name,p),xws070.REFERENCE_NAME)
         self.assertEqual(xws070.neutral_reference_name("My measured shop profile",p),"My measured shop profile")
-        program=generate(s,name,p,{},"S235JR")
+        program=generate(s,name,p,{})
         self.assertEqual(program.machine,xws070.REFERENCE_NAME)
         legacy=replace(program,machine=name)
         restored,layouts=bound(s,legacy)
@@ -53,7 +53,7 @@ class XWS070(TestCase):
         from test_folding_brake import session
         s=session()
         p=xws070.profile();layout=next(candidates(p,100))
-        fs=limits(s,s.controller.operation_steps,0,p,layout,"S235JR")
+        fs=limits(s,s.controller.operation_steps,0,p,layout)
         self.assertIn("REFERENCE_GEOMETRY",{f.code for f in fs})
 
     def test_native_components_motion_and_document(self):

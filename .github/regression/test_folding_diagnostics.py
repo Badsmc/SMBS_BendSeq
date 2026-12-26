@@ -25,7 +25,7 @@ class FoldingDiagnosticsTests(TestCase):
         @d.trace_validation("SCREEN")
         def fn(*args,**kwargs):return result
         with patch.object(d,"enabled",return_value=True),patch.object(d,"debug_event") as log:
-            self.assertIs(fn(None,steps,0,p,layout,"Mild steel"),result)
+            self.assertIs(fn(None,steps,0,p,layout),result)
         start,end=log.call_args_list
         self.assertEqual(start.args[0],"FOLDING_SCREEN_START")
         self.assertEqual(end.args[0],"FOLDING_SCREEN_RESULT")
@@ -40,6 +40,6 @@ class FoldingDiagnosticsTests(TestCase):
         def fn(*args,**kwargs):raise ValueError("solver error")
         op=SimpleNamespace(operation_id="P01",bend_id="B01",target_angle_deg=90.)
         with patch.object(d,"enabled",return_value=True),patch.object(d,"debug_event") as log:
-            with self.assertRaisesRegex(ValueError,"solver error"):fn(None,[op],0,FoldingProfile(),"Steel")
+            with self.assertRaisesRegex(ValueError,"solver error"):fn(None,[op],0,FoldingProfile(),virtual=True)
             self.assertEqual(log.call_args.args[0],"FOLDING_AUTO_ERROR")
             self.assertIn("solver error",log.call_args.kwargs["traceback"])

@@ -22,7 +22,7 @@ from .geometry import Geometry
 from .segments import FingerLayout,candidates,validate_layout
 from .tool_library import ToolLibrary
 from .validation import Report,Finding,screen,auto_layout
-from .program import generate,bound
+from .program import generate,bound,pending_tools
 from .storage import read,stage,import_file,export_file
 from .labels import status,details
 from .coin_scene import FoldingScene
@@ -63,7 +63,8 @@ class FoldingWorkspace:
         self.face_key=None;self.faces=();self.dirty=False;self.busy=False
         self.hit_index=-1;self.reviewing=False;self.review_bounds=()
         self._debug_frame_key=None;self._debug_frame_time=0.
-        self.material_value=str(getattr(panel,"_program_meta",{}).get("material",""))
+        self.virtual=False
+        self.pending={}
         self.protected_snapshot=False
         try:
             stored=read(self.obj,self.session)
@@ -112,9 +113,15 @@ class FoldingWorkspace:
         priorities=getattr(p,"_task_dialogs",{}).get("tooling_priorities")
         if priorities is not None and p._qt_is_valid(priorities):priorities.reject()
         from .punch_selector import punch_selector
+        self.ignore_quantity=self.qt.QCheckBox(tr("folding_ignore_quantity"),p._page_tooling)
+        self.ignore_quantity.setObjectName("SMBS_FoldingIgnoreQuantity")
+        self.ignore_quantity.setChecked(self.virtual)
+        self.ignore_quantity.setToolTip(tr("folding_virtual_hint"))
         self.punch_selector=punch_selector(self)
+        self.ignore_quantity.clicked.connect(self.punch_selector.toggle_quantity)
         p._cnc_tooling_card.hide()
         p._page_tooling.layout().addWidget(self.punch_selector)
+        p._page_tooling.layout().addWidget(self.ignore_quantity)
         from ..ui.pressbrake_theme import style_action
         self.library_button=style_action(self.qt.QPushButton(tr("tooling_library"),p._page_tooling))
         self.library_button.setObjectName("SMBS_FoldingToolLibraryButton")
@@ -123,7 +130,7 @@ class FoldingWorkspace:
         p._page_tooling.layout().addWidget(self.library_button)
         p._folding_mode=self
         p._machine_mode="folding"
-        if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),material=self.material_value,
+        if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),virtual=self.virtual,
                                     operations=[operation_data(self.steps,i) for i in range(len(self.steps))],
                                     layouts={k:layout_data(v) for k,v in self.layouts.items()})
         p.press_cycle=None
@@ -176,7 +183,10 @@ class FoldingWorkspace:
 
     def restore(self,program):
         self.profile,self.layouts=bound(self.session,program)
-        self.name=neutral_reference_name(program.machine,self.profile);self.material_value=program.material
+        self.name=neutral_reference_name(program.machine,self.profile)
+        self.pending=pending_tools(program)
+        self.virtual=any(op.virtual for op in program.operations)
+        if hasattr(self,"ignore_quantity"):self.ignore_quantity.setChecked(self.virtual)
         self.reports.clear();self.rejected.clear();self.dirty=False
         if enabled():self.diagnostic("PROGRAM_RESTORED",layouts={k:layout_data(v) for k,v in self.layouts.items()})
 
@@ -189,16 +199,23 @@ class FoldingWorkspace:
         prior={s.operation_id:s for s in self.steps}
         self.layouts={op.operation_id:self.layouts[op.operation_id] for op in now
                       if prior.get(op.operation_id)==op and op.operation_id in self.layouts}
+        self.pending={op.operation_id:self.pending[op.operation_id] for op in now
+                      if prior.get(op.operation_id)==op and op.operation_id in self.pending}
         self.steps=now;self.index=min(self.index,max(0,len(now)-1))
         if enabled():self.diagnostic("SEQUENCE_CHANGED",operations=[operation_data(now,i) for i in range(len(now))])
         self.reports.clear();self.rejected.clear();self.geometry=None;self.dirty=True;self.reviewing=False
         self.panel._set_task_result("Mesh","idle",tr("not_checked"))
 
+    def shortage(self,key):
+        report=self.rejected.get(key) or self.reports.get(key)
+        return key in self.pending or any(f.code=="NO_FINGERS" for f in getattr(report,"findings",()))
+
     def layout(self):
         op=self.steps[self.index]
+        if self.shortage(op.operation_id):return self.layouts.get(op.operation_id)
         # An unassigned operation may be previewed, but checks only use saved layouts.
         return self.layouts.get(op.operation_id) or next(candidates(
-            self.profile,bend_length(self.session,op.bend_id)),None)
+            self.profile,bend_length(self.session,op.bend_id),virtual=self.virtual),None)
 
     def tool_name(self,tool):
         return tool.name if tool is not None else tr("folding_profile_fingers")
@@ -255,7 +272,7 @@ class FoldingWorkspace:
         if key==1:self.profile=reference_profile();self.name=REFERENCE_NAME
         elif key==0:self.profile=FoldingProfile();self.name="Folding example (unmeasured)"
         else:self.profile=FoldingProfile.from_record(self.profiles[key]);self.name=neutral_reference_name(key,self.profile)
-        self.layouts.clear();self.invalidate();self.select(self.index);self.save(quiet=True)
+        self.pending.clear();self.layouts.clear();self.invalidate();self.select(self.index);self.save(quiet=True)
         if enabled():self.diagnostic("PROFILE_CHANGED",profile=self.profile.record())
 
     def edit_profile(self):
@@ -272,11 +289,12 @@ class FoldingWorkspace:
                 box=self.qt.QMessageBox
                 if box.question(self.panel,tr("machine_profiles"),tr("machine_profile_exists"),box.Yes|box.No,box.No)!=box.Yes:return
             self.catalogue.save(name,p.record(),overwrite=bool(found))
-            self.profile=p;self.name=name;self.layouts.clear();self.invalidate()
+            self.profile=p;self.name=name;self.pending.clear();self.layouts.clear();self.invalidate()
             self.select(self.index);self.save(quiet=True)
         except (ValueError,OSError) as exc:self.fail(exc)
 
     def assign(self,index,layout):
+        self.pending.pop(self.steps[index].operation_id,None)
         self.layouts[self.steps[index].operation_id]=layout
         if enabled():self.diagnostic("LAYOUT_APPLIED",layout=layout_data(layout))
         self.invalidate()
@@ -315,8 +333,12 @@ class FoldingWorkspace:
                 cur=(self.pose.angle_deg if i==self.index and self.pose is not None else
                      op.target_angle_deg if i<self.index else self.session.controller.operation_start_deg(i))
                 flat=self.session.local_bend_dimensions_mm.get(op.bend_id)
+                missing=self.shortage(op.operation_id)
+                note=tr("folding_finding_virtual_tooling") if layout and layout.virtual else ""
+                if missing:note="⚠ "+tr("folding_finding_no_fingers")
                 evaluation=status(report)
                 if op.operation_id in self.rejected:evaluation=tr("rejected")+" · "+evaluation
+                if note:evaluation=note+" · "+evaluation
                 vals=(str(i+1),op.operation_id,"",f"{op.target_angle_deg:+.1f}°",f"{cur:+.1f}°",
                       f"{flat:.2f}" if flat is not None else "—","",evaluation,"",""," + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "—")
                 for col,val in enumerate(vals):item.setText(col,val)
@@ -333,16 +355,21 @@ class FoldingWorkspace:
                 tool.setProperty("operation",op.operation_id)
                 tool.setText(layout.tool.name if layout and layout.tool else vals[10])
                 tool.setToolTip((self.tool_name(layout.tool)+"\n"+vals[10]) if layout else vals[10])
+                if note:
+                    tool.setToolTip(op.operation_id+" · "+note+"\n"+tool.toolTip())
+                    tool.setText(("⚠ " if missing else "∞ ")+tool.text())
                 action.setEnabled(editable);tool.setEnabled(editable)
                 tool.setAccessibleName(op.operation_id+" · "+tr("punch")+" · "+tool.text())
                 from ..ui.operation_checks import badge
                 key=("idle" if report is None else "clear" if report.status=="SAMPLED_CLEAR" else
                      "collision" if report.status=="COLLISION" and op.operation_id not in self.rejected else "warning")
+                if note and key!="collision":key="warning"
                 icons=p.__dict__.setdefault("_operation_icons",{})
                 if key not in icons:icons[key]=badge(self.gui,C,key)
                 item.setIcon(1,icons[key])
-                item.setToolTip(1,op.operation_id+" · "+vals[3]+" · "+vals[10]+"\n"+status(report)+"\n"+details(report))
-                item.setToolTip(7,evaluation+"\n"+details(report));item.setToolTip(10,vals[10] if layout is not None else tr("suggested_segment_layout_visual_only")+" · "+tr("apply")+" / "+tr("folding_auto"))
+                item.setToolTip(1,op.operation_id+" · "+vals[3]+" · "+vals[10]+"\n"+evaluation+"\n"+details(report))
+                item.setToolTip(7,evaluation+"\n"+details(report))
+                item.setToolTip(10,tool.toolTip() if layout or missing else tr("suggested_segment_layout_visual_only")+" · "+tr("apply")+" / "+tr("folding_auto"))
             if not editing and steps:tree.setCurrentItem(tree.topLevelItem(self.index))
         finally:tree.blockSignals(old)
         self.collision_button()
@@ -433,6 +460,7 @@ class FoldingWorkspace:
             msg=tr("folding_phase_"+self.pose.phase.lower())+f" · {self.pose.angle_deg:+.1f}°"
             op=self.steps[self.index]
             msg+=" · "+(tr("rejected")+" · " if op.operation_id in self.rejected else "")+status(self.reports.get(op.operation_id) or self.rejected.get(op.operation_id))
+            if self.geometry.layout.virtual:msg+=" · "+tr("folding_finding_virtual_tooling")
             if self.layouts.get(op.operation_id)!=self.geometry.layout:
                 msg+=" · "+tr("suggested_segment_layout_visual_only" if self.geometry.layout.lengths_mm else "folding_finding_no_fingers")
             if p._coin_frame_status.text()!=msg:p._coin_frame_status.setText(msg)
@@ -641,7 +669,7 @@ class FoldingWorkspace:
                     W.QApplication.processEvents()
                 attempted.add(key)
                 if automatic:
-                    layout,report=auto_layout(self.session,self.steps,i,self.profile,self.material_value,
+                    layout,report=auto_layout(self.session,self.steps,i,self.profile,virtual=self.virtual,
                         seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,
                         tools=library_tools,weights=weights)
                     if layout is None:
@@ -652,13 +680,15 @@ class FoldingWorkspace:
                         for later in self.steps[i:]:
                             self.reports.pop(later.operation_id,None)
                             self.rejected.pop(later.operation_id,None)
+                        self.pending.pop(key,None)
                         self.layouts[key]=layout;self.dirty=True
                 else:
                     layout=preview.get(key)
                     if layout is None:
-                        report=Report("BLOCKED",(Finding("NO_FINGERS"),))
+                        code="NO_FINGERS" if key in self.pending else "UNASSIGNED"
+                        report=Report("BLOCKED",(Finding(code),))
                     else:
-                        report=screen(self.session,self.steps,i,self.profile,layout,self.material_value,
+                        report=screen(self.session,self.steps,i,self.profile,layout,
                             deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
                             prior_layouts=preview,diagnose_geometry=True)
                 self.reports[key]=report
@@ -683,9 +713,10 @@ class FoldingWorkspace:
             for op in self.steps:
                 report=reports.get(op.operation_id)
                 row=op.operation_id+" · "+status(report)
+                if self.virtual and op.operation_id in self.layouts:row+=" · "+tr("folding_finding_virtual_tooling")
                 if report and report.findings:
-                    finding=next((f for f in report.findings if f.code in ("COLLISION","FRAME_CONTACT","GEOMETRY_UNVERIFIED","NO_FINGERS","LAYOUT_INVALID","GRIP_LIMIT","FLANGE_LIMIT","ANGLE_LIMIT","PREVIEW_LAYOUT")),report.findings[0])
-                    row+=" · "+details(Report(report.status,(finding,),report.samples))
+                    finding=next((f for f in report.findings if f.code in ("COLLISION","FRAME_CONTACT","GEOMETRY_UNVERIFIED","NO_FINGERS","LAYOUT_INVALID","GRIP_LIMIT","FLANGE_LIMIT","ANGLE_LIMIT","RADIUS_LIMIT","THICKNESS_LIMIT","PREBEND_SIDE","PREVIEW_LAYOUT")),report.findings[0])
+                    if finding.code!="VIRTUAL_TOOLING":row+=" · "+details(Report(report.status,(finding,),report.samples))
                 rows.append(row)
             summary="\n".join(rows)
             if error:summary="⚠ "+error+"\n"+summary
@@ -715,7 +746,7 @@ class FoldingWorkspace:
             self.sync_steps()
             from ..commands.collision_identity import verify_source
             verify_source(self.panel)
-            stage(self.obj,self.session,generate(self.session,self.name,self.profile,self.layouts,self.material_value))
+            stage(self.obj,self.session,generate(self.session,self.name,self.profile,self.layouts,virtual=self.virtual,pending=self.pending))
             self.dirty=False
             if enabled():self.diagnostic("FCSTD_SAVED",embedded=True,disk_write=False,document=self.panel._smbs_document_name,layouts=list(self.layouts))
             if not quiet:self.panel.status.setText(tr("folding_saved"))
@@ -739,7 +770,7 @@ class FoldingWorkspace:
             try:
                 from ..commands.collision_identity import verify_source
                 verify_source(self.panel)
-                export_file(path,generate(self.session,self.name,self.profile,self.layouts,self.material_value))
+                export_file(path,generate(self.session,self.name,self.profile,self.layouts,virtual=self.virtual,pending=self.pending))
                 if enabled():self.diagnostic("BCODE_EXPORTED",file=path,layouts=list(self.layouts))
             except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
 
@@ -759,7 +790,7 @@ class FoldingWorkspace:
         for key in ("folding_pdf_export","folding_machine_profiles","tooling_priorities"):
             dialog=getattr(p,"_task_dialogs",{}).get(key)
             if dialog is not None and p._qt_is_valid(dialog):dialog.reject()
-        for widget in (self.punch_selector,self.library_button):
+        for widget in (self.punch_selector,self.ignore_quantity,self.library_button):
             p._page_tooling.layout().removeWidget(widget)
             widget.hide()
             widget.deleteLater()

@@ -29,7 +29,7 @@ class FoldingPdfTask(unittest.TestCase):
         panel._apply_typed_manual_order = lambda: True
         mode = SimpleNamespace(panel=panel, session=panel.session, core=core, gui=gui,
                                qt=qt, busy=False, steps=(), profile=None, layouts={}, reports={},
-                               material_value="", name="example", sync_steps=Mock(), fail=Mock())
+                               name="example", sync_steps=Mock(), fail=Mock())
         panel._folding_mode = mode
         opened = {}
 

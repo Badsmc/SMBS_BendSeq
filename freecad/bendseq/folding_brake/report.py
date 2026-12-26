@@ -29,7 +29,7 @@ def dimension(session,steps,index,profile,layout,prior_layouts=None):
         return None
 
 
-def export(path,session,steps,profile,name,material,layouts,reports,options,core,gui,*,preview_layouts=None):
+def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pending=None,preview_layouts=None):
     from ..ui.bend_instructions_pdf import _flat_pattern_image
     path=Path(path)
     name=neutral_reference_name(name,profile)
@@ -60,7 +60,7 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
             thickness=getattr(session.unfold_data,"thickness_mm",None)
             thickness_text=f"{thickness:.2f}" if isinstance(thickness,(float,int)) else "-"
             txt(4,round(35*options.text_scale/100),w-8,round(26*options.text_scale/100),
-                name+" · "+(material or "-")+" · "+tr("thickness_mm")+": "+thickness_text+
+                name+" · "+tr("thickness_mm")+": "+thickness_text+
                 " · "+tr("pdf_operations")+": "+str(len(steps)),10)
             yy=round(62*options.text_scale/100)
             txt(4,yy,w-8,top-yy-4,tr("folding_warning"),10,True)
@@ -68,6 +68,8 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
             txt(4,h-44,w-8,40,tr("folding_transfer_unchecked"),9)
         def newpage():
             writer.newPage();header();footer()
+        def missing(key):
+            return tr("folding_finding_no_fingers" if key in (pending or {}) else "folding_finding_unassigned")
         def measurements(i):
             op=steps[i];f=getattr(session,"local_bend_dimensions_mm",{}).get(op.bend_id)
             l=dimension(session,steps,i,profile,render_layouts.get(op.operation_id),render_layouts) if options.includes("folded_edge_length") else None
@@ -86,9 +88,11 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                 row_height=max(46,round(46*options.text_scale/100))
                 if y+row_height>h-44:newpage();y=top
                 box(4,y,w-8,row_height-3)
-                txt(12,y,w*.36,row_height-3,f"{i+1:02d} · {op.operation_id} · {op.target_angle_deg:+.1f}°",12,True,accent)
+                layout=render_layouts.get(op.operation_id)
+                marker=" · "+tr("folding_finding_virtual_tooling") if layout and layout.virtual else ""
+                txt(12,y,w*.36,row_height-3,f"{i+1:02d} · {op.operation_id} · {op.target_angle_deg:+.1f}°"+marker,12,True,accent)
                 txt(w*.37,y,w*.32,row_height-3,measurements(i),10)
-                txt(w*.72,y,w*.26,row_height-3,status(reports.get(op.operation_id)),10,True)
+                txt(w*.72,y,w*.26,row_height-3,status(reports.get(op.operation_id)) if layout else missing(op.operation_id),10,True)
                 y+=row_height
         if options.includes("cards"):
             # Never split an operation card. At larger font sizes reduce the
@@ -105,6 +109,8 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                 txt(12,y+4,w-24,29,f"{i+1:02d}/{len(steps):02d} · {op.operation_id} · {op.target_angle_deg:+.2f}°   |   {status(report)}",13,True,heading_color)
                 lines=[measurements(i),tr("folding_bend_length")+f": {bend_length(session,op.bend_id):.2f} mm"]
                 if layout is not None:
+                    if layout.virtual and not any(f.code=="VIRTUAL_TOOLING" for f in getattr(report,"findings",())):
+                        lines.append(tr("folding_finding_virtual_tooling"))
                     tool=getattr(layout,"tool",None)
                     if tool is not None:
                         lines.append(tr("punch")+": "+tool.name)
@@ -113,7 +119,8 @@ def export(path,session,steps,profile,name,material,layouts,reports,options,core
                     if options.includes("segment_text"):
                         lines.append(tr("folding_fingers")+": "+" + ".join(f"{v:g}" for v in layout.lengths_mm)+" mm")
                     lines.append("X: "+f"{layout.part_x_mm:+.2f} mm · "+tr("folding_opposite" if layout.opposite else "folding_normal"))
-                else:lines.append(tr("folding_finding_no_fingers"))
+                elif not any(f.code in ("NO_FINGERS","UNASSIGNED") for f in getattr(report,"findings",())):
+                    lines.append(missing(op.operation_id))
                 if report and report.findings:lines.append(details(report))
                 text_width=w*.34
                 txt(12,y+39,text_width-12,height-49,"\n".join(lines),10,top_align=True)

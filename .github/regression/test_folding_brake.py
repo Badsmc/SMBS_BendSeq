@@ -95,7 +95,7 @@ class Folding(TestCase):
 
     def test_bcode_and_common_geometry(self):
         s=session();p=FoldingProfile();layout=next(candidates(p,100))
-        program=generate(s,"Manual",p,{"B01":layout},"Mild steel")
+        program=generate(s,"Manual",p,{"B01":layout})
         portable=loads(dumps(program))
         self.assertEqual(bound(s,portable),(p,{"B01":layout}))
         with self.assertRaises(ValueError):apply(NS(),portable)
@@ -128,18 +128,18 @@ class Folding(TestCase):
         from freecad.bendseq.folding_brake.validation import screen
         from freecad.bendseq.folding_brake.storage import stage,read
         s=session(native=True);p=FoldingProfile();layout=next(candidates(p,100))
-        report=screen(s,s.controller.operation_steps,0,p,layout,"Mild steel",seconds=30.,step_deg=10.)
+        report=screen(s,s.controller.operation_steps,0,p,layout,seconds=30.,step_deg=10.)
         self.assertEqual(report.status,"SAMPLED_CLEAR",repr(report))
-        collision=screen(s,s.controller.operation_steps,0,replace(p,pivot_z_mm=0.),layout,
-                         "Mild steel",seconds=30.,step_deg=10.)
+        collision=screen(s,s.controller.operation_steps,0,replace(p,pivot_z_mm=0.),layout,seconds=30.,step_deg=10.)
         self.assertEqual(collision.status,"COLLISION",repr(collision))
         self.assertTrue(collision.findings[-1].volume_mm3>0.)
-        unknown=screen(s,s.controller.operation_steps,0,p,layout,"",seconds=30.,step_deg=10.)
+        unknown=screen(s,s.controller.operation_steps,0,p,replace(layout,virtual=True),seconds=30.,step_deg=10.)
         self.assertEqual(unknown.status,"UNVERIFIED")
+        self.assertIn("VIRTUAL_TOOLING",{f.code for f in unknown.findings})
         doc=App.newDocument("FoldTest")
         try:
             obj=doc.addObject("Part::Feature","Unfold")
-            program=generate(s,"Manual",p,{"B01":layout},"Mild steel")
+            program=generate(s,"Manual",p,{"B01":layout})
             stage(obj,s,program)
             self.assertEqual(dumps(read(obj,s)),dumps(program))
             with TemporaryDirectory() as folder:
@@ -153,7 +153,7 @@ class Folding(TestCase):
         from freecad.bendseq.folding_brake.validation import limits
         from freecad.bendseq.folding_brake.program import rebase
         s=session();p=FoldingProfile();layout=next(candidates(p,100))
-        old=generate(s,"Manual",p,{"B01":layout},"Mild steel")
+        old=generate(s,"Manual",p,{"B01":layout})
         s.controller.add_prebend("B01",30.,append=True)
         a,b=s.controller.operation_steps
         recovered=rebase(s,loads(dumps(old)))
@@ -162,18 +162,17 @@ class Folding(TestCase):
         first={a.operation_id:layout}
         st=timeline_state(s,s.controller.operation_steps,1,replace(layout,opposite=True),prior_layouts=first)
         self.assertTrue(st.bends["B01"].bend_zone.leading_rest)
-        f=limits(s,s.controller.operation_steps,1,p,replace(layout,opposite=True),
-                 "Mild steel",prior_layouts=first)
+        f=limits(s,s.controller.operation_steps,1,p,replace(layout,opposite=True),prior_layouts=first)
         self.assertIn("PREBEND_SIDE",{r.code for r in f})
-        f=limits(s,s.controller.operation_steps,1,p,layout,"Mild steel")
+        f=limits(s,s.controller.operation_steps,1,p,layout)
         self.assertIn("PREBEND_UNVERIFIED",{r.code for r in f})
 
     def test_cancellation_and_timeout_do_not_claim_clear(self):
         from freecad.bendseq.folding_brake.validation import screen
         s=session();p=FoldingProfile();layout=next(candidates(p,100))
-        self.assertEqual(screen(s,s.controller.operation_steps,0,p,layout,"Mild steel",
+        self.assertEqual(screen(s,s.controller.operation_steps,0,p,layout,
                                 cancelled=lambda:True).status,"CANCELLED")
-        self.assertEqual(screen(s,s.controller.operation_steps,0,p,layout,"Mild steel",
+        self.assertEqual(screen(s,s.controller.operation_steps,0,p,layout,
                                 deadline=0.).status,"TIME_LIMIT")
 
     def test_localization_and_status_keys(self):
@@ -199,7 +198,7 @@ class Folding(TestCase):
         s=session(native=True)
         with TemporaryDirectory() as folder:
             p=FoldingProfile();layout=next(candidates(p,100));target=Path(folder)/"manual.pdf"
-            export(target,s,s.controller.operation_steps,p,"Example","Mild steel",{"B01":layout},
+            export(target,s,s.controller.operation_steps,p,"Example",{"B01":layout},
                    {"B01":Report("SAMPLED_CLEAR",samples=29)},PdfOptions(),core,gui)
             self.assertTrue(target.read_bytes().startswith(b"%PDF-"))
             self.assertGreater(target.stat().st_size,5000)

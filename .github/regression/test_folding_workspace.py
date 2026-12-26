@@ -78,7 +78,6 @@ class FoldingWorkspaceTests(TestCase):
             panel.deleteLater();App.closeDocument(doc.Name);self.skipTest("Coin3D unavailable")
         panel.session=s;panel._activated_unfold=doc.addObject("Part::Feature","Unfold")
         panel._smbs_document_name=doc.Name;panel._simulation_source=(doc.Name,panel._activated_unfold.Name)
-        panel._program_meta={"material":"S235JR"}
         panel._machine_mode=None;machine_ready(panel,False)
         self.assertFalse(panel.play_btn.isEnabled())
         timer=panel.timer;tree=panel.operations
@@ -94,17 +93,43 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertEqual(tree.topLevelItemCount(),2)
                 self.assertEqual(panel._task_stack.currentWidget(),panel._page_simulation)
                 self.assertTrue(panel.play_btn.isEnabled())
-                # Check the displayed suggestions without assigning them.
                 from freecad.bendseq.folding_brake.validation import Report
+                from freecad.bendseq.folding_brake.tool_library import ToolLibrary,create_tool
+                from freecad.bendseq.folding_brake.profile import FingerStock
+                from freecad.bendseq.folding_brake.stations import station_page
+                mode.tool_library=ToolLibrary(Path(folder)/"library.json")
+                tool=create_tool("Short",(FingerStock(50,1),))
+                mode.tool_library.save(tool)
+                mode.show_tooling()
+                selector=mode.punch_selector
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"):
+                    selector.choose(selector.profiles.index(tool))
+                    self.assertFalse(mode.layouts)
+                    self.assertEqual(len(mode.pending),2)
+                    for i,op in enumerate(mode.steps):
+                        self.assertIn(op.operation_id,panel.status.text())
+                        self.assertIn(tr("folding_finding_no_fingers"),tree.topLevelItem(i).text(7))
+                    mode.ignore_quantity.click()
+                    self.assertTrue(mode.virtual)
+                    self.assertFalse(mode.pending)
+                    self.assertTrue(all(row.virtual for row in mode.layouts.values()))
+                    page=station_page(mode,panel)
+                    self.assertIsNone(page.findChild(W.QLineEdit,"SMBS_FoldingMaterial"))
+                    self.assertIn(tr("folding_finding_virtual_tooling"),page.findChild(W.QTableWidget).item(0,7).text())
+                    page.deleteLater()
+                    mode.ignore_quantity.click()
+                    self.assertFalse(mode.virtual)
+                    self.assertEqual(len(mode.pending),2)
+                    selector.choose(0)
+                self.assertEqual(len(mode.layouts),2)
+                self.assertNotIn("MATERIAL",panel._activated_unfold.BendSeqFoldingBCode)
+                mode.show_simulation()
                 with patch("freecad.bendseq.commands.collision_identity.verify_source"),\
                      patch("freecad.bendseq.folding_brake.workspace.screen",return_value=Report("SAMPLED_CLEAR",(),45)) as screen:
                     panel._run_mesh_sequence_check()
                 self.assertEqual(screen.call_count,2)
                 self.assertTrue(all(call.kwargs["diagnose_geometry"] for call in screen.call_args_list))
                 self.assertEqual(len(mode.reports),2)
-                self.assertTrue(all(r.status=="UNVERIFIED" and r.findings[-1].code=="PREVIEW_LAYOUT" for r in mode.reports.values()))
-                self.assertFalse(mode.layouts)
-                self.assertEqual(len(mode.checked_layouts),2)
                 self.assertIs(panel._task_stack.currentWidget(),panel._page_simulation)
                 panel._manual_selection_enabled=True
                 try:
@@ -122,7 +147,7 @@ class FoldingWorkspaceTests(TestCase):
                 panel.slider.setValue(500);self.assertGreater(mode.elapsed,0)
                 panel.next_step();self.assertEqual(mode.index,1)
                 panel.previous_step();self.assertEqual(mode.index,0)
-                mode.apply();self.assertTrue(mode.layouts)
+                self.assertTrue(mode.layouts)
                 self.assertTrue(panel._activated_unfold.BendSeqFoldingBCode)
                 with patch("freecad.bendseq.commands.collision_identity.verify_source"),\
                      patch("freecad.bendseq.folding_brake.workspace.screen",side_effect=RuntimeError("test solver failure")):
@@ -186,11 +211,11 @@ class FoldingWorkspaceTests(TestCase):
         lines=[((0,0),(240,0)),((240,0),(240,100)),((240,100),(0,100)),((0,100),(0,0)),((60,0),(60,100)),((150,0),(150,100))]
         s=build_session("Example",lines,{4:90,5:-90},1.5,2.,.4)
         p=profile();layouts=list(candidates(p,100));proofs=[]
-        baseline=screen(s,s.controller.operation_steps,0,p,layouts[0],"S235JR",seconds=30.,rejection_proofs=proofs)
+        baseline=screen(s,s.controller.operation_steps,0,p,layouts[0],seconds=30.,rejection_proofs=proofs)
         self.assertEqual(baseline.status,"COLLISION")
         self.assertTrue(proofs)
         tested=next(x for x in layouts[1:] if proofs[0].applies(x))
-        actual=screen(s,s.controller.operation_steps,0,p,tested,"S235JR",seconds=30.)
+        actual=screen(s,s.controller.operation_steps,0,p,tested,seconds=30.)
         self.assertEqual(actual.status,proofs[0].report.status)
         self.assertEqual(actual.findings[-1].component,proofs[0].report.findings[-1].component)
         self.assertAlmostEqual(actual.findings[-1].volume_mm3,proofs[0].report.findings[-1].volume_mm3,places=5)
@@ -205,9 +230,9 @@ class FoldingWorkspaceTests(TestCase):
         from dataclasses import replace
         p=FoldingProfile();s=session(30.,native=True);layout=next(candidates(p,100))
         for candidate in (p,replace(p,pivot_z_mm=0.)):
-            uncached=screen(s,s.controller.operation_steps,0,candidate,layout,"Mild steel",
+            uncached=screen(s,s.controller.operation_steps,0,candidate,layout,
                             seconds=120.,step_deg=10.,reuse_static=False)
-            cached=screen(s,s.controller.operation_steps,0,candidate,layout,"Mild steel",
+            cached=screen(s,s.controller.operation_steps,0,candidate,layout,
                           seconds=120.,step_deg=10.,reuse_static=True)
             self.assertNotEqual(cached.status,"TIME_LIMIT")
             self.assertEqual(cached,uncached)

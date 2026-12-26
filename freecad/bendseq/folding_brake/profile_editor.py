@@ -8,7 +8,7 @@ from ..ui.pressbrake_theme import style_surface
 def edit(parent,qt,profile,name):
     dlg=qt.QDialog(parent);dlg.setWindowTitle(tr("folding_profile_edit"))
     outer=qt.QVBoxLayout(dlg)
-    notice=qt.QLabel(tr("folding_profile_notice"));notice.setWordWrap(True);outer.addWidget(notice)
+    notice=qt.QLabel(tr("folding_dimensions_notice"));notice.setWordWrap(True);outer.addWidget(notice)
     scroll=qt.QScrollArea(dlg);scroll.setWidgetResizable(True)
     body=qt.QWidget();form=qt.QFormLayout(body);scroll.setWidget(body);outer.addWidget(scroll)
     name_box=qt.QLineEdit(name);form.addRow(tr("name"),name_box)
@@ -35,7 +35,6 @@ def edit(parent,qt,profile,name):
                         length,count=item.strip().lower().split("x")
                         rows.append(FingerStock(float(length.replace(",",".")),int(count)))
                     values[key]=tuple(rows)
-                elif key=="capacity_material":values[key]=text
                 else:values[key]=float(text.replace(",","."))
             result.append((name_box.text().strip(),FoldingProfile(**dict(values,visual_model=profile.visual_model,geometry_estimated=profile.geometry_estimated))))
             dlg.accept()
@@ -64,7 +63,7 @@ def show_profiles(mode):
     active = W.QLabel(dialog)
     active.setTextFormat(mode.core.Qt.PlainText)
     layout.addWidget(active)
-    notice = W.QLabel(tr("folding_profile_notice"), dialog)
+    notice = W.QLabel(tr("folding_dimensions_notice"), dialog)
     notice.setWordWrap(True)
     layout.addWidget(notice)
     combo = W.QComboBox(dialog)

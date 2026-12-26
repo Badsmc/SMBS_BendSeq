@@ -20,6 +20,7 @@ class FingerLayout:
     part_x_mm: float
     opposite: bool = False
     tool: object = None  # immutable, portable folding-specific punch snapshot
+    virtual: bool = False
 
     @property
     def span(self):
@@ -37,6 +38,8 @@ class FingerLayout:
     def record(self):
         row=dict(lengths_mm=list(self.lengths_mm),start_x_mm=self.start_x_mm,
                  part_x_mm=self.part_x_mm,opposite=self.opposite)
+        if self.virtual is not False:
+            row["virtual"]=self.virtual
         if self.tool is not None:
             row["tool"]=self.tool.record()
         return row
@@ -44,7 +47,7 @@ class FingerLayout:
     @classmethod
     def from_record(cls,data):
         required={"lengths_mm","start_x_mm","part_x_mm","opposite"}
-        if not isinstance(data,dict) or not required<=set(data)<=required|{"tool"}:
+        if not isinstance(data,dict) or not required<=set(data)<=required|{"tool","virtual"}:
             raise ValueError("Invalid folding finger layout")
         lengths=data["lengths_mm"]
         if not isinstance(lengths,(list,tuple)) or not 0<len(lengths)<=MAX_STOCK:
@@ -54,11 +57,13 @@ class FingerLayout:
             raise ValueError("Invalid folding finger dimensions")
         if any(x<=0 for x in lengths) or type(data["opposite"]) is not bool:
             raise ValueError("Invalid folding finger layout")
+        if type(data.get("virtual",False)) is not bool:
+            raise ValueError("Invalid virtual tooling flag")
         tool=None
         if "tool" in data:
             from .tool_library import FingerTool
             tool=FingerTool.from_record(data["tool"])
-        return cls(tuple(lengths),data["start_x_mm"],data["part_x_mm"],data["opposite"],tool)
+        return cls(tuple(lengths),data["start_x_mm"],data["part_x_mm"],data["opposite"],tool,data.get("virtual",False))
 
 
 def validate_layout(profile, layout, bend_length):
@@ -70,7 +75,8 @@ def validate_layout(profile, layout, bend_length):
     if layout.tool is not None:
         profile=layout.tool.profile(profile)
     inventory={s.length_mm:s.count for s in profile.stock}
-    if any(n>inventory.get(length,0) for length,n in Counter(layout.lengths_mm).items()):
+    if any(length not in inventory or (not layout.virtual and n>inventory[length])
+           for length,n in Counter(layout.lengths_mm).items()):
         raise ValueError("Finger inventory exceeded")
     lo,hi=layout.span
     limit=profile.width_mm/2
@@ -84,39 +90,40 @@ def validate_layout(profile, layout, bend_length):
     return layout
 
 
-def combinations(profile,bend_length):
+def combinations(profile,bend_length,*,virtual=False):
     if not isfinite(bend_length) or bend_length<=0 or bend_length>profile.width_mm+_TOL:
         return ()
     upper=min(profile.width_mm,bend_length+2*profile.end_overhang_mm)
-    # Bounded knapsack over real inventory. Keep shortest number of pieces
-    # per total. No fabricated virtual fingers or shortening.
+    # Virtual rows may repeat stock sizes. Never resize a segment or its solid.
     cap=ceil(upper*_RESOLUTION)+MAX_STOCK
     states={0:()}
     for item in sorted(profile.stock,key=lambda a:-a.length_mm):
         units=round(item.length_mm*_RESOLUTION)
         before=tuple(states.items())
         for base,pieces in before:
-            for n in range(1,item.count+1):
+            count=MAX_STOCK-len(pieces) if virtual else item.count
+            for n in range(1,count+1):
                 key=base+units*n
                 if key>cap:
                     break
                 row=pieces+(item.length_mm,)*n
                 if key not in states or (len(row),row)<(len(states[key]),states[key]):
                     states[key]=row
-        if len(states)>_MAX_STATES:
-            # Search incomplete is different from proof that no stock fits.
-            raise ValueError("Folding finger search limit")
+                    if len(states)>_MAX_STATES:
+                        raise ValueError("Folding finger search limit")
     rows=[row for row in states.values() if row and
           bend_length-_TOL<=sum(row)<=upper+_TOL]
     return tuple(sorted(rows,key=lambda r:(sum(r)-bend_length,len(r),r))[:_MAX_CANDIDATES])
 
 
-def candidates(profile,bend_length,opposite=False,*,tool=None,previous=None,weights=None):
+def candidates(profile,bend_length,opposite=False,*,tool=None,previous=None,weights=None,virtual=False):
+    if tool is not None and not any(item.length_mm<=profile.width_mm for item in tool.stock):
+        return
     effective=tool.profile(profile) if tool is not None else profile
     ranked=[]
     if weights is not None:
         from .priorities import cost
-    for lengths in combinations(effective,bend_length):
+    for lengths in combinations(effective,bend_length,virtual=virtual):
         if previous and previous.tool==tool and Counter(previous.lengths_mm)==Counter(lengths):
             lengths=previous.lengths_mm
         width=sum(lengths)
@@ -130,7 +137,7 @@ def candidates(profile,bend_length,opposite=False,*,tool=None,previous=None,weig
             lo=x-width/2
             # Move the part within the continuous row, preserving coverage.
             for left in dict.fromkeys((extra/2,0.,extra)):
-                layout=FingerLayout(lengths,lo,lo+left+bend_length/2,opposite,tool)
+                layout=FingerLayout(lengths,lo,lo+left+bend_length/2,opposite,tool,virtual)
                 try:
                     valid=validate_layout(profile,layout,bend_length)
                     if weights is None:

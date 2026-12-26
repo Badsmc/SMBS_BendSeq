@@ -127,9 +127,8 @@ folding, and pedal assemblies are separate editable groups.
 
 The current machine is a **parametric approximation** with simplified
 extruded sections and side-frame envelopes, not a fully measured CAD assembly.
-The profile's rated maximum material thickness is user input, not a force
-or structural calculation. Material not matching that rating remains
-unverified. Nose radius and forming geometry are preliminary; springback,
+The profile's maximum thickness is checked for every operation. This check
+does not calculate forming force or structural capacity. Nose radius and forming geometry are preliminary; springback,
 overbend calibration, material strength, clamping force, handle/counterweight
 travel and true machine stiffness require real measurements and validation.
 Manual loading, removal, repositioning between operations and continuous
@@ -202,7 +201,20 @@ that operation only. The manual library is stored separately from CNC tooling;
 editing or deleting stock in the library does not silently alter an existing
 project. The common bend order is unchanged. FCStd/B-Code save the geometry
 snapshot once per distinct tool version and reference it from each bend.
-Simple collision checks use the applied or explicitly displayed provisional
-setup. Auto Tooling searches the manual library independently of the current
+The collision check uses assigned layouts. An unassigned bend cannot pass.
+Auto Tooling searches the manual library independently of the current
 choice, falling back to profile stock only if the library is empty. The same
 geometry and dimensions drive simulation, native collision sampling and PDF.
+
+### Segment quantities
+
+In **Tooling**, choose a common punch profile to assign all feasible bends.
+The simulation and Stations tables identify each bend with insufficient
+matching segments. Other bends retain their assignments.
+
+**Ignore segment quantities** permits repeated use of existing segment sizes
+without changing the library. Every layout in this mode is marked as virtual,
+including in PDF output. The bed width, bend coverage, end overhang, thickness
+limit and sampled collision checks still apply. Switching back rechecks each
+row against its own punch inventory. FCStd and B-Code retain the mode and
+the selected punch for bends still missing a suitable layout.

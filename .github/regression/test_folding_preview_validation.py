@@ -15,7 +15,7 @@ class FoldingPreviewValidation(TestCase):
         s = session(native=native)
         profile = replace(FoldingProfile(), min_flange_mm=100., min_grip_mm=100.)
         layout = next(candidates(profile, 100.))
-        return s, s.controller.operation_steps, 0, profile, layout, "Mild steel"
+        return s, s.controller.operation_steps, 0, profile, layout
 
     def test_strict_auto_and_structural_validation_unchanged(self):
         args = self.setup_case()
@@ -24,12 +24,12 @@ class FoldingPreviewValidation(TestCase):
         self.assertFalse(report.candidate)
         self.assertTrue({"FLANGE_LIMIT", "GRIP_LIMIT"}.issubset({f.code for f in report.findings}))
         with patch.object(v, "Geometry") as geometry:
-            bad = (*args[:4], FingerLayout((100.,), -60., 0.), args[-1])
+            bad = (*args[:4], FingerLayout((100.,), -60., 0.))
             report = v.screen(*bad, diagnose_geometry=True)
             self.assertEqual((report.status, report.samples), ("BLOCKED", 0))
             self.assertEqual(report.findings[0].code, "LAYOUT_INVALID")
             geometry.assert_not_called()
-            layout, auto = v.auto_layout(*args[:4], args[-1], seconds=2.)
+            layout, auto = v.auto_layout(*args[:4], seconds=2.)
             self.assertIsNone(layout)
             self.assertFalse(auto.candidate)
             geometry.assert_not_called()

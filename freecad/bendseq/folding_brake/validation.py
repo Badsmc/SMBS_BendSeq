@@ -10,6 +10,9 @@ from .segments import validate_layout,candidates
 from .geometry import Geometry,effective_profile
 from .diagnostics import enabled, emit, pose_data, report_data, layout_data, operation_data, trace_validation
 
+_WARNINGS = ("VIRTUAL_TOOLING", "PREBEND_UNVERIFIED", "REFERENCE_GEOMETRY")
+
+
 # Explicit failure states: insufficient capacity, unknown capacity,
 # native errors, cancellation, timeout and collision remain distinct.
 @dataclass(frozen=True)
@@ -33,7 +36,7 @@ class Report:
         return self.status in ("SAMPLED_CLEAR","UNVERIFIED")
 
 
-def limits(session,steps,index,profile,layout,material,graph=None,prior_layouts=None):
+def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
     profile=effective_profile(profile,layout)
     state=timeline_state(session,steps,index,layout,graph,prior_layouts)
     op=steps[index]
@@ -56,9 +59,9 @@ def limits(session,steps,index,profile,layout,material,graph=None,prior_layouts=
         results.append(Finding("ANGLE_LIMIT"))
     if zone.inner_radius_mm+1e-6<profile.nose_radius_mm:
         results.append(Finding("RADIUS_LIMIT"))
-    if material.strip().casefold()!=profile.capacity_material.strip().casefold():
-        results.append(Finding("MATERIAL_UNVERIFIED"))
-    elif zone.thickness_mm>profile.max_thickness_mm+1e-6:
+    if layout.virtual:
+        results.append(Finding("VIRTUAL_TOOLING"))
+    if zone.thickness_mm>profile.max_thickness_mm+1e-6:
         results.append(Finding("THICKNESS_LIMIT"))
     side=1 if bend.moving_left else -1
     def extent(pid,sign):
@@ -126,7 +129,7 @@ class _ExtrudedRejection:
 
 
 @trace_validation("SCREEN")
-def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=None,
+def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
            cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None,
            rejection_proofs=None,reuse_static=True,diagnose_geometry=False):
     if not isfinite(step_deg) or not 1<=step_deg<=10:
@@ -134,12 +137,11 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
     graph=graph or folding_graph(session.graph)
     try:
         validate_layout(profile,layout,bend_length(session,steps[index].bend_id))
-        constraints=limits(session,steps,index,profile,layout,material,graph,prior_layouts)
+        constraints=limits(session,steps,index,profile,layout,graph,prior_layouts)
     except (ValueError,TypeError,KeyError) as exc:
         if enabled():emit("SCREEN_INVALID_LAYOUT",error=str(exc),**operation_data(steps,index))
         return Report("BLOCKED",(Finding("LAYOUT_INVALID"),))
-    warnings = ("MATERIAL_UNVERIFIED", "PREBEND_UNVERIFIED", "REFERENCE_GEOMETRY")
-    blockers = tuple(f for f in constraints if f.code not in warnings)
+    blockers = tuple(f for f in constraints if f.code not in _WARNINGS)
     # Diagnostic-only Mesh may examine a physically blocked part's displayed
     # geometry. Keep production/Auto strict and retain all capacity blockers.
     if blockers and (not diagnose_geometry or any(f.code not in ("GRIP_LIMIT", "FLANGE_LIMIT") for f in blockers)):
@@ -225,10 +227,10 @@ def screen(session,steps,index,profile,layout,material,*,seconds=20.,deadline=No
 
 
 @trace_validation("AUTO")
-def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lambda:False,
+def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelled=lambda:False,
                 progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=(),weights=None):
     if tools or weights is not None:
-        return _library_auto(session,steps,index,profile,material,tuple(tools),seconds=seconds,
+        return _library_auto(session,steps,index,profile,tuple(tools),virtual=virtual,seconds=seconds,
                              cancelled=cancelled,progress=progress,step_deg=step_deg,prior_layouts=prior_layouts,weights=weights)
     deadline=monotonic()+seconds
     graph=folding_graph(session.graph)
@@ -238,12 +240,12 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
     try:
         for opposite in (False,True):
             proofs=[]  # orientation and preceding steps fixed within this loop
-            for layout in candidates(profile,length,opposite):
+            for layout in candidates(profile,length,opposite,virtual=virtual):
                 if cancelled():return None,Report("CANCELLED")
                 if monotonic()>=deadline:return None,Report("TIME_LIMIT")
                 proof=next((x for x in proofs if x.applies(layout)),None)
                 report=proof.report if proof is not None else screen(
-                    session,steps,index,profile,layout,material,deadline=deadline,
+                    session,steps,index,profile,layout,deadline=deadline,
                     cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
                     prior_layouts=prior_layouts,rejection_proofs=proofs)
                 if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
@@ -251,8 +253,8 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
                 if report.status=="SAMPLED_CLEAR":
                     return layout,report
                 if report.status=="UNVERIFIED" and report.samples and all(
-                        f.code in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in report.findings):
-                    # Geometry tested to completion, but capacity unverified.
+                        f.code in _WARNINGS for f in report.findings):
+                    # Geometry tested to completion, with non-blocking warnings.
                     return layout,report
                 if report.status in ("TIME_LIMIT","CANCELLED"):
                     return None,report
@@ -270,7 +272,7 @@ def auto_layout(session,steps,index,profile,material,*,seconds=30.,cancelled=lam
         return None,Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples)
     return None,last
 
-def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled,
+def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                   progress,step_deg,prior_layouts,weights=None):
     """Round-robin independent tool/orientation families under one time limit.
 
@@ -290,9 +292,7 @@ def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled
     previous=(prior_layouts or {}).get(steps[index-1].operation_id) if index and weights else None
     for opposite in (False,True):
         for tool in ordered:
-            stock=tool.stock if tool else profile.stock
-            if not any(s.length_mm<=profile.width_mm for s in stock):continue
-            families.append((iter(candidates(profile,length,opposite,tool=tool,
+            families.append((iter(candidates(profile,length,opposite,tool=tool,virtual=virtual,
                                               previous=previous,weights=weights)),[]))
     fallback=None
     representative=None
@@ -334,7 +334,7 @@ def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled
             candidate_end=min(deadline,now+max(2.5,(deadline-now)/max(1,count)))
             proof=next((x for x in proofs if x.applies(layout)),None)
             report=proof.report if proof is not None else screen(
-                session,steps,index,profile,layout,material,deadline=candidate_end,
+                session,steps,index,profile,layout,deadline=candidate_end,
                 cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
                 prior_layouts=prior_layouts,rejection_proofs=proofs)
             if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
@@ -342,13 +342,10 @@ def _library_auto(session,steps,index,profile,material,tools,*,seconds,cancelled
             if report.status=="SAMPLED_CLEAR":return layout,report
             if report.status=="CANCELLED":return None,report
             if report.status=="UNVERIFIED" and report.samples and all(
-                    f.code in ("MATERIAL_UNVERIFIED","PREBEND_UNVERIFIED","REFERENCE_GEOMETRY") for f in report.findings):
+                    f.code in _WARNINGS for f in report.findings):
                 if fallback is None:fallback=(layout,report)
-                if (profile.geometry_estimated or (tools and all(t.geometry_estimated for t in tools)) or
-                    material.strip().casefold()!=profile.capacity_material.strip().casefold()):
-                    # In these circumstances every candidate necessarily
-                    # carries a machine/material warning; no clear verdict
-                    # can be achieved by trying an arbitrary other stock.
+                if virtual or profile.geometry_estimated or (tools and all(t.geometry_estimated for t in tools)):
+                    # All candidates carry a warning even after complete sampling.
                     return layout,report
                 # A fully sampled but unverified candidate is useful as a
                 # fallback, yet a measured clear alternative may exist.

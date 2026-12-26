@@ -30,7 +30,6 @@ SOURCE="https://www.ikh.fi/en/box-and-pan-folder-1020mmx2-5mm-steel-w-stand-xws0
 MANUAL="https://cdn.ikh.fi/products/XWS070/file/liitetiedosto1/original/view"
 RATED_WIDTH_MM=1020.
 RATED_THICKNESS_MM=2.5
-RATED_MATERIAL="S235JR"
 MAX_ANGLE_DEG=135.
 CLAMP_LIFT_MM=46.
 RATED_WEIGHT_KG=285.
@@ -47,7 +46,7 @@ def profile():
                           pivot_y_mm=0.,pivot_z_mm=2.5,frame_width_mm=65.,frame_height_mm=170.,
                           max_angle_deg=MAX_ANGLE_DEG,nose_radius_mm=1.,min_grip_mm=12.,
                           min_flange_mm=10.,end_overhang_mm=3.,
-                          capacity_material=RATED_MATERIAL,max_thickness_mm=RATED_THICKNESS_MM,
+                          max_thickness_mm=RATED_THICKNESS_MM,
                           stock=(FingerStock(25.,2),FingerStock(35.,2),FingerStock(50.,2),
                                  FingerStock(100.,2),FingerStock(150.,2),FingerStock(300.,1)),
                           visual_model=MODEL_ID,geometry_estimated=True)
@@ -297,7 +296,6 @@ def make_document(path=None):
         ("Model",REFERENCE_NAME,"App::PropertyString","Reference machine"),
         ("WorkingWidth",RATED_WIDTH_MM,"App::PropertyLength","Published working width"),
         ("RatedThickness",RATED_THICKNESS_MM,"App::PropertyLength","Rated thickness for S235JR only"),
-        ("RatedMaterial",RATED_MATERIAL,"App::PropertyString","Published rated material"),
         ("MaximumAngle",MAX_ANGLE_DEG,"App::PropertyAngle","Published maximum bend angle"),
         ("ClampLift",CLAMP_LIFT_MM,"App::PropertyLength","Published clamp lift"),
         ("RatedWeight",RATED_WEIGHT_KG,"App::PropertyFloat","Published weight in kg"),

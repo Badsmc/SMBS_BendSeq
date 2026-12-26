@@ -51,7 +51,6 @@ class FoldingProfile:
     min_grip_mm: float = 10.
     min_flange_mm: float = 8.
     end_overhang_mm: float = 3.
-    capacity_material: str = "Mild steel"
     max_thickness_mm: float = 1.5
     stock: tuple = (FingerStock(10., 4), FingerStock(20., 4), FingerStock(25., 4),
                     FingerStock(50., 4), FingerStock(100., 4), FingerStock(200., 1))
@@ -78,9 +77,6 @@ class FoldingProfile:
         _num(self.nose_radius_mm, 0., 100., "nose_radius_mm")
         _num(self.end_overhang_mm, 0., 100., "end_overhang_mm")
         _num(self.max_thickness_mm, .05, 100., "max_thickness_mm")
-        if (not isinstance(self.capacity_material,str) or not self.capacity_material.strip()
-                or len(self.capacity_material)>120 or not self.capacity_material.isprintable()):
-            raise ValueError("Invalid capacity material")
         if (not isinstance(self.stock,tuple) or not self.stock or
                 not all(isinstance(s,FingerStock) for s in self.stock) or
                 sum(s.count for s in self.stock)>MAX_STOCK or
@@ -97,6 +93,10 @@ class FoldingProfile:
                 or data["kind"]!=KIND or type(data["version"]) is not int or data["version"]!=1):
             raise ValueError("Invalid folding machine profile")
         row=data["geometry"]
+        if isinstance(row,dict) and "capacity_material" in row:
+            # Legacy profiles included a material name. Never use or re-save it.
+            row=dict(row)
+            row.pop("capacity_material")
         new={"visual_model","geometry_estimated"}
         expected={f.name for f in fields(cls)}
         if not isinstance(row,dict) or not expected-new<=set(row)<=expected:

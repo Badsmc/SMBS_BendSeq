@@ -5,6 +5,7 @@ from ..ui.localization import tr
 from ..ui.pressbrake_theme import style_action, style_table, style_surface
 from .kinematics import bend_length
 from .labels import status, details
+from .profile import MAX_STOCK
 from .segments import FingerLayout, candidates, validate_layout
 from .tool_library_task import _dimension, _value, _exec, manage_library
 
@@ -19,16 +20,15 @@ def station_page(mode, tabs):
 
         def refresh(self):
             mode.sync_steps()
-            if material.text() != mode.material_value:
-                material.setText(mode.material_value)
             program.setEnabled(not mode.panel._manual_selection_enabled and not mode.busy)
-            material.setEnabled(program.isEnabled())
             selected = table.currentRow()
             table.setRowCount(len(mode.steps))
             for i, op in enumerate(mode.steps):
                 layout = mode.layouts.get(op.operation_id)
                 values = [op.operation_id, f"{bend_length(mode.session, op.bend_id):.2f}",
-                          tr("folding_finding_no_fingers"), "-", "-", "-", "-"]
+                          "-", "-", "-", "-", "-"]
+                if op.operation_id in mode.pending:
+                    values[2] = mode.tool_name(mode.pending[op.operation_id])
                 if layout:
                     values[2:] = [mode.tool_name(layout.tool),
                                   " + ".join(f"{n:g}" for n in layout.lengths_mm),
@@ -36,6 +36,11 @@ def station_page(mode, tabs):
                                   tr("folding_opposite" if layout.opposite else "folding_normal")]
                 report = mode.reports.get(op.operation_id) or mode.rejected.get(op.operation_id)
                 prefix = tr("rejected")+" · " if op.operation_id in mode.rejected else ""
+                if layout and layout.virtual:
+                    values[3] = "∞ "+values[3]
+                    prefix += tr("folding_finding_virtual_tooling")+" · "
+                if mode.shortage(op.operation_id):
+                    prefix = "⚠ "+tr("folding_finding_no_fingers")+" · "+prefix
                 values.append(prefix+status(report))
                 for col, value in enumerate(values):
                     cell = W.QTableWidgetItem(value)
@@ -54,10 +59,7 @@ def station_page(mode, tabs):
     page.setObjectName("SMBS_FoldingStations")
     body = W.QVBoxLayout(page)
     toolbar = W.QHBoxLayout()
-    toolbar.addWidget(W.QLabel(tr("program_material")))
-    material = W.QLineEdit(mode.material_value, page)
-    material.setObjectName("SMBS_FoldingMaterial")
-    toolbar.addWidget(material, 1)
+    toolbar.addStretch()
     program = style_action(W.QPushButton("B-Code", page), compact=True)
     program.setObjectName("SMBS_FoldingBCode")
     menu = W.QMenu(program)
@@ -68,13 +70,6 @@ def station_page(mode, tabs):
     toolbar.addWidget(program)
     body.addLayout(toolbar)
 
-    def update_material(value):
-        if mode.material_value != value:
-            mode.material_value = value
-            mode.invalidate()
-
-    material.textEdited.connect(update_material)
-    material.editingFinished.connect(lambda: mode.save(quiet=True) if mode.dirty else None)
     table = W.QTableWidget(0, 8, page)
     table.setObjectName("SMBS_FoldingStationRows")
     table.setHorizontalHeaderLabels([tr(k) for k in ("bend", "folding_bend_length", "punch",
@@ -109,6 +104,8 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
     dialog.setWindowTitle(f"{op.operation_id} · "+tr("punch")+" / "+tr("segments"))
     body = W.QVBoxLayout(dialog)
     body.addWidget(W.QLabel(tr("folding_bend_length")+f"  {length:.3f} mm"))
+    if mode.virtual:
+        body.addWidget(W.QLabel("∞ "+tr("folding_finding_virtual_tooling")))
     top = W.QHBoxLayout()
     punch = W.QComboBox()
     punch.setObjectName("SMBS_StationPunch")
@@ -154,7 +151,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
         return tool().stock if tool() else profile.stock
 
     def layout():
-        return FingerLayout(tuple(lengths), _value(row_x), _value(part_x), bool(side.currentIndex()), tool())
+        return FingerLayout(tuple(lengths), _value(row_x), _value(part_x), bool(side.currentIndex()), tool(), mode.virtual)
 
     class Strip(W.QWidget):
         def paintEvent(self, event):
@@ -197,12 +194,13 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
         left.setEnabled(i > 0)
         right.setEnabled(0 <= i < len(lengths)-1)
         remove.setEnabled(i >= 0)
-        add.setEnabled(stock.currentIndex() >= 0)
+        add.setEnabled(stock.currentIndex() >= 0 and len(lengths) < MAX_STOCK)
         strip.update()
         try:
             validate_layout(profile, layout(), length)
         except (ValueError, TypeError) as exc:
-            notice.setText(str(exc) if lengths else tr("folding_finding_no_fingers"))
+            short = not lengths or (not stock.count() and sum(lengths) < length-1e-6)
+            notice.setText(op.operation_id+" · "+(tr("folding_finding_no_fingers") if short else str(exc)))
             apply.setEnabled(False)
         else:
             notice.setText(tr("not_checked"))
@@ -213,7 +211,9 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
         stock.clear()
         for row in inventory():
             count = row.count-used[row.length_mm]
-            if count > 0:
+            if mode.virtual:
+                stock.addItem(f"{row.length_mm:g} mm × ∞", row.length_mm)
+            elif count > 0:
                 stock.addItem(f"{row.length_mm:g} mm × {count}", row.length_mm)
         old = pieces.blockSignals(True)
         pieces.clear()
@@ -245,7 +245,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
 
     def suggest(*_):
         try:
-            candidate = next(candidates(profile, length, bool(side.currentIndex()), tool=tool()), None)
+            candidate = next(candidates(profile, length, bool(side.currentIndex()), tool=tool(), virtual=mode.virtual), None)
         except ValueError:
             candidate = None
         lengths[:] = candidate.lengths_mm if candidate else ()
@@ -291,7 +291,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
         mode.assign(index, validated)
         dialog.accept()
 
-    populate(initial.tool if initial else None)
+    populate(initial.tool if initial else mode.pending.get(op.operation_id))
     if initial:
         refresh()
     else:

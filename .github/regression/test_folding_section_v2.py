@@ -35,7 +35,7 @@ class FoldingSection(TestCase):
         s=session()
         for p in (old,new):
             layout=next(candidates(p,100.))
-            program=generate(s,xws070.REFERENCE_NAME,p,{"B01":layout},"S235JR")
+            program=generate(s,xws070.REFERENCE_NAME,p,{"B01":layout})
             self.assertEqual(bound(s,loads(dumps(program))),(p,{"B01":layout}))
 
     def test_native_section_and_motion(self):

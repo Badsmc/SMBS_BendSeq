@@ -57,10 +57,9 @@ def trace_validation(kind):
             try:
                 fields=operation_data(steps,index)
                 if kind=="SCREEN":
-                    fields.update(layout=layout_data(args[0] if args else kwargs.get("layout")),
-                                  material=args[1] if len(args)>1 else kwargs.get("material"))
+                    fields.update(layout=layout_data(args[0] if args else kwargs.get("layout")))
                 else:
-                    fields.update(material=args[0] if args else kwargs.get("material"),
+                    fields.update(virtual=kwargs.get("virtual",False),
                                   tools=[{"id":tool.id,"name":tool.name} for tool in kwargs.get("tools",())])
                 emit(kind+"_START", job_id=job, **fields,
                      profile=profile.record(), step_deg=kwargs.get("step_deg",5.),

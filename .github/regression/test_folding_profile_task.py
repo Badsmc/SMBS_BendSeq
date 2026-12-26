@@ -19,17 +19,18 @@ class FoldingProfileTask(unittest.TestCase):
         panel = qt.QWidget()
         self.addCleanup(panel.close)
         panel._task_dialogs = {}
-        box = qt.QComboBox(panel)
-        box.addItem("first", 1)
-        box.addItem("second", "second")
-        mode = SimpleNamespace(panel=panel, qt=qt, core=core, profile_box=box,
+        mode = SimpleNamespace(panel=panel, qt=qt, core=core,
                                name="first", pause=Mock(), edit_profile=Mock(),
-                               refresh_profile_box=Mock(), fail=Mock(), busy=False,
-                               show_tooling=Mock())
+                               fail=Mock(), busy=False, show_tooling=Mock())
         panel._folding_mode = mode
-        def changed(i):
-            mode.name = box.itemText(i)
-        box.currentIndexChanged.connect(changed)
+        def populate(box):
+            box.clear()
+            for name in ("first", "second"):
+                box.addItem(name, name)
+            box.setCurrentIndex(box.findData(mode.name))
+        mode.populate_profiles = populate
+        mode.profile_changed = lambda key: setattr(mode, "name", key)
+        mode.display_name = lambda: mode.name
         def embed(_, dialog, title, key):
             panel._task_dialogs[key] = dialog
         with patch("freecad.bendseq.commands.workspace_commands._loaded_workspace", return_value=panel), \

@@ -101,7 +101,7 @@ class FingerTool:
     def profile(self,base):
         if not isinstance(base,FoldingProfile):
             raise ValueError("Invalid folding machine profile")
-        # Keep all material limits and machine dimensions; tool replacement
+        # Keep thickness limits and machine dimensions; tool replacement
         # changes only the finger envelope, nose radius and available stock.
         compatible=tuple(item for item in self.stock if item.length_mm<=base.width_mm)
         if not compatible:

@@ -6,38 +6,45 @@ from .kinematics import bend_length
 from .segments import candidates, validate_layout
 
 
-def common_layouts(mode, tool):
-    """Prepare every assignment before touching the plan or collision results."""
-    proposed = {}
-    defaults = {}
+def assignments(mode):
+    return {**mode.pending, **{key:row.tool for key,row in mode.layouts.items()}}
+
+
+def common_layouts(mode, tools, virtual):
+    """Keep good rows and remember the selected profile on uncovered bends."""
+    proposed, missing, defaults = {}, {}, {}
     for step in mode.steps:
         key = step.operation_id
+        if key not in tools:
+            continue
+        tool = tools[key]
         old = mode.layouts.get(key)
         length = bend_length(mode.session, step.bend_id)
         if old is not None:
             try:
-                proposed[key] = validate_layout(mode.profile, replace(old, tool=tool), length)
+                proposed[key] = validate_layout(mode.profile, replace(old, tool=tool, virtual=virtual), length)
                 continue
             except ValueError:
-                # The previous sections are not available in this inventory.
                 pass
         opposite = old.opposite if old else False
-        try:
-            if (length, opposite) not in defaults:
-                defaults[length, opposite] = next(
-                    candidates(mode.profile, length, opposite, tool=tool), None)
-            choice = defaults[length, opposite]
-            if choice is None:
-                raise ValueError(tr("folding_finding_no_fingers"))
-            if old is not None:
-                # Keep the sheet at its previous station when the new row fits.
-                shift = old.part_x_mm - choice.part_x_mm
+        cache_key = (length, opposite, id(tool))
+        if cache_key not in defaults:
+            defaults[cache_key] = next(
+                candidates(mode.profile, length, opposite, tool=tool, virtual=virtual), None)
+        choice = defaults[cache_key]
+        if choice is None:
+            missing[key] = tool
+            continue
+        if old is not None:
+            shift = old.part_x_mm - choice.part_x_mm
+            try:
                 choice = validate_layout(mode.profile, replace(
                     choice, start_x_mm=choice.start_x_mm + shift, part_x_mm=old.part_x_mm), length)
-            proposed[key] = choice
-        except ValueError as exc:
-            raise ValueError(f"{key} · {length:g} mm · {exc}") from exc
-    return proposed
+            except ValueError:
+                # The new row fits only when recentered.
+                pass
+        proposed[key] = choice
+    return proposed, missing
 
 
 def punch_selector(mode):
@@ -70,6 +77,7 @@ def punch_selector(mode):
         def reload(self):
             old = self.blockSignals(True)
             try:
+                mode.ignore_quantity.setChecked(mode.virtual)
                 self.clear()
                 self.profiles = []
                 tools = sorted(mode.tool_library.read().values(), key=lambda t: t.name.casefold())
@@ -77,10 +85,13 @@ def punch_selector(mode):
                 for tool in self.profiles:
                     self.addItem(mode.tool_name(tool))
                 self.setPlaceholderText(tr("punch"))
-                assigned = [mode.layouts.get(op.operation_id) for op in mode.steps]
+                assigned = assignments(mode)
                 index = -1
-                if assigned and all(assigned) and all(row.tool == assigned[0].tool for row in assigned):
-                    current = assigned[0].tool
+                if assigned and len(assigned) == len(mode.steps):
+                    current = next(iter(assigned.values()))
+                    if any(tool != current for tool in assigned.values()):
+                        self.setCurrentIndex(-1)
+                        return
                     if current not in self.profiles:
                         self.profiles.append(current)
                         self.addItem(current.name + " · " + tr("folding_embedded_profile"))
@@ -94,6 +105,13 @@ def punch_selector(mode):
         def choose(self, index):
             if panel._folding_mode is not mode or not 0 <= index < len(self.profiles):
                 return
+            self.apply(self.profiles[index])
+
+        def toggle_quantity(self, checked):
+            if panel._folding_mode is mode:
+                self.apply(virtual=checked)
+
+        def apply(self, tool=None, *, virtual=None):
             try:
                 if mode.busy or panel.playing or panel._task_progress_busy or panel._manual_selection_enabled:
                     panel.status.setText(tr("finish_edit"))
@@ -104,16 +122,26 @@ def punch_selector(mode):
                     return
                 from ..commands.collision_identity import verify_source
                 verify_source(panel)
-                proposed = common_layouts(mode, self.profiles[index])
-                if proposed == mode.layouts:
+                if virtual is None:
+                    virtual = mode.virtual
+                    tools = {step.operation_id: tool for step in mode.steps}
+                else:
+                    tools = assignments(mode)
+                proposed, missing = common_layouts(mode, tools, virtual)
+                if (proposed, missing, virtual) == (mode.layouts, mode.pending, mode.virtual):
                     return
-                mode.layouts = proposed
+                mode.layouts, mode.pending, mode.virtual = proposed, missing, virtual
                 mode.invalidate()
                 mode.select(mode.index)
-                if mode.save(quiet=True):
-                    panel.status.setText(tr("not_checked"))
-                elif mode.protected_snapshot:
-                    panel.status.setText(tr("folding_preserved"))
+                saved = mode.save(quiet=True)
+                if saved:
+                    messages = [tr("not_checked")]
+                else:
+                    messages = [tr("folding_preserved") if mode.protected_snapshot else panel.status.text()]
+                if virtual:
+                    messages.append(tr("folding_finding_virtual_tooling"))
+                messages.extend(f"⚠ {key} · "+tr("folding_finding_no_fingers") for key in missing)
+                panel.status.setText("\n".join(messages))
             except (ValueError, TypeError, RuntimeError, OSError) as exc:
                 mode.fail(exc)
             finally:

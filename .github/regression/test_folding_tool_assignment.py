@@ -22,17 +22,17 @@ class FoldingToolAssignment(TestCase):
         b=create_tool("Manual B",(FingerStock(50.,2),),finger_height_mm=80.)
         la=next(candidates(p,100.,tool=a));lb=next(candidates(p,100.,tool=b))
         assigned={first.operation_id:la,second.operation_id:lb}
-        program=generate(s,"Manual",p,assigned,"Mild steel")
+        program=generate(s,"Manual",p,assigned)
         self.assertEqual(len(program.options[TOOLS]),2)
         self.assertEqual(bound(s,loads(dumps(program))),(p,assigned))
         self.assertEqual(FingerLayout.from_record(la.record()),la)
         with self.assertRaises(ValueError):
             validate_layout(p,replace(lb,lengths_mm=(100.,)),100.)
-        same=generate(s,"Manual",p,{first.operation_id:la,second.operation_id:la},"Mild steel")
+        same=generate(s,"Manual",p,{first.operation_id:la,second.operation_id:la})
         self.assertEqual(len(same.options[TOOLS]),1)
         a2=replace(a,finger_height_mm=90.)
         revised=next(candidates(p,100.,tool=a2))
-        versioned=generate(s,"Manual",p,{first.operation_id:la,second.operation_id:revised},"Mild steel")
+        versioned=generate(s,"Manual",p,{first.operation_id:la,second.operation_id:revised})
         self.assertEqual(len(versioned.options[TOOLS]),2)
         self.assertEqual(bound(s,loads(dumps(versioned)))[1][first.operation_id].tool,a)
         # Local edit or deletion is never dereferenced when restoring a saved operation.
@@ -44,7 +44,7 @@ class FoldingToolAssignment(TestCase):
 
     def test_invalid_manual_tool_references_and_cnc_rejected(self):
         s=session();p=FoldingProfile();t=create_tool("Manual",(FingerStock(100,1),))
-        layout=next(candidates(p,100.,tool=t));program=generate(s,"Manual",p,{"B01":layout},"Mild steel")
+        layout=next(candidates(p,100.,tool=t));program=generate(s,"Manual",p,{"B01":layout})
         op=program.operations[0];ref=op.setup['folding_layout']['tool_ref']
         with self.assertRaises(ValueError):
             dumps(replace(program,options={**program.options,TOOLS:{}}))
@@ -55,13 +55,13 @@ class FoldingToolAssignment(TestCase):
             dumps(replace(program,options={TOOLS:program.options[TOOLS]}))
         with self.assertRaises(ValueError):
             dumps(replace(program,operations=(replace(op,punch="P",die="D"),)))
-        legacy=generate(s,"Manual",p,{"B01":next(candidates(p,100.))},"Mild steel")
+        legacy=generate(s,"Manual",p,{"B01":next(candidates(p,100.))})
         self.assertNotIn(TOOLS,legacy.options)
         self.assertEqual(bound(s,loads(dumps(legacy)))[1]["B01"].tool,None)
 
     def test_rebase_preserves_only_matching_operation_tool(self):
         s=session();p=FoldingProfile();t=create_tool("Manual",(FingerStock(100.,1),))
-        layout=next(candidates(p,100.,tool=t));program=generate(s,"Manual",p,{"B01":layout},"Mild steel")
+        layout=next(candidates(p,100.,tool=t));program=generate(s,"Manual",p,{"B01":layout})
         s.controller.add_prebend("B01",30.,append=True)
         recovered=rebase(s,loads(dumps(program)))
         self.assertNotIn(TOOLS,recovered.options)
