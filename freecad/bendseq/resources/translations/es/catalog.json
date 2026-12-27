@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "Apariencia 3D",
+  "sheet_edge_color": "Color de los cantos de la chapa",
+  "sheet_edge_color_hint": "Resalta el espesor de la chapa y los extremos de los pliegues en 3D. No cambia la geometría, los resultados de colisión ni los colores del PDF.",
   "pdf_content_tool_layout": "Disposición de herramientas (vista frontal)",
   "pdf_layout_operator": "Vista del operario · +X a la izquierda · medidas en mm",
   "pdf_layout_virtual": "Disposición virtual; verificar las existencias y el montaje reales.",

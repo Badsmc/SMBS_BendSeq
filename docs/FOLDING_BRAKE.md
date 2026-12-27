@@ -37,6 +37,11 @@ specifications from illustrative geometry.
    transforms. The part is drawn with the original indexed panel/bend
    meshes and adaptive display-only bend resolution. There is no second
    preview window, software triangle painter or playback timer.
+   **Preferences → Simulation → 3D appearance → Sheet edge color**
+   highlights true thickness surfaces (including bend ends and cutouts) in
+   both CNC and folding previews. The default turquoise is independent of
+   lighting; collision highlighting takes precedence. The color is a local
+   display preference, not part of the bend program or PDF styling.
 7. Save the folding B-Code into the source Unfold's FCStd properties,
    then use native File → Save. Import/export folding B-Code on the
    Tooling page and export the preliminary PDF using the normal

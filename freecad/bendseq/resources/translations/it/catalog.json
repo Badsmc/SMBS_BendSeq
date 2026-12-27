@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "Aspetto 3D",
+  "sheet_edge_color": "Colore dei bordi della lamiera",
+  "sheet_edge_color_hint": "Evidenzia lo spessore della lamiera e le estremità delle pieghe in 3D. Non modifica la geometria, i risultati delle collisioni o i colori del PDF.",
   "pdf_content_tool_layout": "Disposizione utensili (vista frontale)",
   "pdf_layout_operator": "Vista operatore · +X a sinistra · misure in mm",
   "pdf_layout_virtual": "Disposizione virtuale; verificare disponibilità e montaggio reali.",

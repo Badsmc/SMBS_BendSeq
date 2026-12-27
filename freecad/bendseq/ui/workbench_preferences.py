@@ -106,6 +106,29 @@ def _group():
     return FreeCAD.ParamGet(ROOT + "/Simulation")
 
 
+DEFAULT_SHEET_EDGE_COLOR = "#24d3ae"
+
+
+def valid_sheet_edge_color(value):
+    return (isinstance(value, str) and len(value) == 7 and value[0] == "#"
+            and all(c in "0123456789abcdefABCDEF" for c in value[1:]))
+
+
+def sheet_edge_color():
+    # Keep headless/standalone Coin previews usable without FreeCAD.
+    try:
+        value = _group().GetString("SheetEdgeColor", DEFAULT_SHEET_EDGE_COLOR)
+    except (ImportError, AttributeError, RuntimeError):
+        return DEFAULT_SHEET_EDGE_COLOR
+    return value.lower() if valid_sheet_edge_color(value) else DEFAULT_SHEET_EDGE_COLOR
+
+
+def sheet_edge_rgb(value):
+    if not valid_sheet_edge_color(value):
+        raise ValueError("Invalid sheet edge color")
+    return tuple(int(value[i:i+2],16)/255. for i in (1,3,5))
+
+
 def simulation_defaults():
     from ..core.kinematics2d.press_cycle import CycleConfig, CycleExecutionMode
     group = _group()
@@ -127,7 +150,7 @@ class SimulationPreferences:
         from ..commands.workspace_runtime import _qt
         from ..core.kinematics2d.press_cycle import CycleExecutionMode
         from .localization import tr
-        _, _, qt = _qt()
+        _, self._gui, qt = _qt()
         from .preference_layout import group, row, scroll_page
         self.form, layout = scroll_page(qt, tr("simulation"))
         self.mode = qt.QComboBox()
@@ -148,15 +171,43 @@ class SimulationPreferences:
                 spin.setObjectName(key)
                 row(qt, form, label, spin)
                 self.inputs[key] = spin
+        _, appearance = group(qt, layout, tr("sheet_edge_appearance"))
+        controls = qt.QWidget()
+        line = qt.QHBoxLayout(controls)
+        line.setContentsMargins(0,0,0,0)
+        self.edge_color = qt.QPushButton()
+        self.edge_color.setObjectName("SheetEdgeColor")
+        self.edge_color.setAccessibleName(tr("sheet_edge_color"))
+        self.edge_color.setToolTip(tr("sheet_edge_color_hint"))
+        reset = qt.QPushButton(tr("reset"))
+        reset.clicked.connect(lambda: self._set_edge_color(DEFAULT_SHEET_EDGE_COLOR))
+        def choose():
+            color = qt.QColorDialog.getColor(self._gui.QColor(self._edge_value),
+                                             self.form, tr("sheet_edge_color"))
+            if color.isValid():
+                self._set_edge_color(color.name())
+        self.edge_color.clicked.connect(choose)
+        line.addWidget(self.edge_color,1)
+        line.addWidget(reset)
+        row(qt, appearance, "sheet_edge_color", controls)
         layout.addStretch()
         self.mode.currentIndexChanged.connect(self._sync_mode)
         self.loadSettings()
+
+    def _set_edge_color(self, value):
+        self._edge_value = value.lower()
+        chip = self._gui.QPixmap(20,16)
+        chip.fill(self._gui.QColor(self._edge_value))
+        self.edge_color.setIcon(self._gui.QIcon(chip))
+        self.edge_color.setText(self._edge_value.upper())
 
     def _sync_mode(self, *_):
         self.cycle_group.setEnabled(self.mode.currentData() == "FULL_CYCLE")
 
     def loadSettings(self):
         self.original = simulation_defaults()
+        self._edge_original = sheet_edge_color()
+        self._set_edge_color(self._edge_original)
         mode, config = self.original
         self.mode.setCurrentIndex(self.mode.findData(mode.value))
         self._sync_mode()
@@ -168,16 +219,27 @@ class SimulationPreferences:
         from ..commands.workspace_windows import get_workspace_widget
         mode = CycleExecutionMode(self.mode.currentData())
         config = CycleConfig(**{k: spin.value() for k, spin in self.inputs.items()})
-        if (mode, config) == self.original:
+        cycle_changed = (mode, config) != self.original
+        edge_changed = self._edge_value != self._edge_original
+        if not (cycle_changed or edge_changed):
             return
         group = _group()
-        group.SetString("ExecutionMode", mode.value)
-        for key in self.inputs:
-            group.SetFloat(key, getattr(config, key))
-        self.original = mode, config
+        if cycle_changed:
+            group.SetString("ExecutionMode", mode.value)
+            for key in self.inputs:
+                group.SetFloat(key, getattr(config, key))
+            self.original = mode, config
+        if edge_changed:
+            group.SetString("SheetEdgeColor", self._edge_value)
+            self._edge_original = self._edge_value
         workspace = get_workspace_widget()
         if workspace is not None and not workspace._closing:
-            workspace.apply_simulation_preferences(mode, config)
+            if cycle_changed:
+                workspace.apply_simulation_preferences(mode, config)
+            if edge_changed:
+                setter = getattr(getattr(workspace, "_preview_3d", None), "set_sheet_edge_color", None)
+                if setter is not None:
+                    setter(self._edge_value)
 
 
 class PdfPreferences:

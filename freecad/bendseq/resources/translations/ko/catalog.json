@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "3D 표시",
+  "sheet_edge_color": "판재 단면 색상",
+  "sheet_edge_color_hint": "3D 보기에서 판재 두께와 절곡 단면을 강조합니다. 형상, 충돌 결과 또는 PDF 색상은 변경하지 않습니다.",
   "pdf_content_tool_layout": "공구 배치 (정면도)",
   "pdf_layout_operator": "작업자 시점 · +X는 왼쪽 · 치수 mm",
   "pdf_layout_virtual": "가상 배치입니다. 실제 공구 재고와 장착을 확인하세요.",

@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "3D 外观",
+  "sheet_edge_color": "板材端面颜色",
+  "sheet_edge_color_hint": "在 3D 视图中突出显示板材厚度和折弯端面。不改变几何形状、碰撞结果或 PDF 颜色。",
   "pdf_content_tool_layout": "模具布置（正视图）",
   "pdf_layout_operator": "操作员视角 · +X 在左侧 · 尺寸单位 mm",
   "pdf_layout_virtual": "虚拟布置；使用前核实实际模具库存和安装。",

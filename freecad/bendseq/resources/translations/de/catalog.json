@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "3D-Darstellung",
+  "sheet_edge_color": "Farbe der Blechkanten",
+  "sheet_edge_color_hint": "Hebt die Blechdicke und Biegeenden in der 3D-Ansicht hervor. Ändert weder Geometrie, Kollisionsergebnisse noch PDF-Farben.",
   "pdf_content_tool_layout": "Werkzeuganordnung (Vorderansicht)",
   "pdf_layout_operator": "Bedieneransicht · +X links · Maße in mm",
   "pdf_layout_virtual": "Virtuelle Anordnung; tatsächlichen Bestand und Montage prüfen.",

@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "Vzhled 3D",
+  "sheet_edge_color": "Barva hran plechu",
+  "sheet_edge_color_hint": "Zvýrazní tloušťku plechu a konce ohybů ve 3D. Nemění geometrii, výsledky kolizí ani barvy PDF.",
   "pdf_content_tool_layout": "Rozmístění nástrojů (pohled zepředu)",
   "pdf_layout_operator": "Pohled obsluhy · +X vlevo · rozměry v mm",
   "pdf_layout_virtual": "Virtuální sestava; ověřte skutečné segmenty a montáž.",

@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "Aparência 3D",
+  "sheet_edge_color": "Cor das bordas da chapa",
+  "sheet_edge_color_hint": "Realça a espessura da chapa e as extremidades das dobras em 3D. Não altera a geometria, os resultados de colisão ou as cores do PDF.",
   "pdf_content_tool_layout": "Disposição das ferramentas (vista frontal)",
   "pdf_layout_operator": "Vista do operador · +X à esquerda · medidas em mm",
   "pdf_layout_virtual": "Disposição virtual; verificar o stock e a montagem reais.",

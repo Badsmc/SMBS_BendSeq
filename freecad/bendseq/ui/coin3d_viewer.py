@@ -49,6 +49,8 @@ def _document_is_open(app, name):
     return bool(name) and str(name) in app.listDocuments()
 
 # Lazily imported from the UI constructor: headless imports remain supported.
+_SHEET_EDGE_KINDS = frozenset(("panel_edge", "zone_end"))
+
 COLORS = {
     "panel_top": (0.55, 0.72, 0.84),
     "panel_bottom": (0.43, 0.53, 0.61),
@@ -239,6 +241,9 @@ def create_coin_viewer(parent=None):
             if not self._native:
                 self.setSceneGraph(self._root)
             self._sheet_batches = {}
+            self._sheet_edge_materials = []
+            from .workbench_preferences import sheet_edge_color, sheet_edge_rgb
+            self._sheet_edge_rgb = sheet_edge_rgb(sheet_edge_color())
             self._tool_key = None
             self._tool_base_ram_z = 0.0
             self._punch_motion = None
@@ -448,6 +453,7 @@ def create_coin_viewer(parent=None):
             self._collision_count = 0
             self._machine.clear()
             self._sheet_batches.clear()
+            self._sheet_edge_materials.clear()
             self._sheet_topology = None
             self._tool_key = None
             self._punch_motion = None
@@ -456,6 +462,15 @@ def create_coin_viewer(parent=None):
             self._sheet_style = None
             self._sheet_motion.matrix.setValue(coin.SbMatrix.identity())
             self._sheet_placement = None
+
+        def set_sheet_edge_color(self, value):
+            """Recolor existing edge batches without touching geometry or pose."""
+            from .workbench_preferences import sheet_edge_rgb
+            rgb = sheet_edge_rgb(value)
+            if rgb != self._sheet_edge_rgb:
+                self._sheet_edge_rgb = rgb
+                for material in self._sheet_edge_materials:
+                    material.diffuseColor.setValue(*rgb)
 
         def set_sheet_faces(self, faces, highlighted=(), transparency=0.0, *, placement=None):
             """Batch persistent panel/bend meshes by material, not by face.
@@ -497,11 +512,21 @@ def create_coin_viewer(parent=None):
             if self._sheet_topology != topology:
                 self._sheet_root.removeAllChildren()
                 self._sheet_batches = {}
+                self._sheet_edge_materials.clear()
                 for key, lengths in topology:
                     kind, mark, alpha = key
                     node = coin.SoSeparator()
                     material = coin.SoMaterial()
+                    edge = not mark and kind in _SHEET_EDGE_KINDS
+                    if edge:
+                        # Keep cut surfaces legible in a strict side view,
+                        # independent of illumination/normal orientation.
+                        light = coin.SoLightModel()
+                        light.model = coin.SoLightModel.BASE_COLOR
+                        node.addChild(light)
+                        self._sheet_edge_materials.append(material)
                     material.diffuseColor.setValue(*(
+                        self._sheet_edge_rgb if edge else
                         (0.91, 0.14, 0.12) if mark==1 else
                         (1.0,0.52,0.12) if mark==2 else COLORS.get(kind, (0.55, 0.65, 0.75))
                     ))

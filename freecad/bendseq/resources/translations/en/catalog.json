@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "3D appearance",
+  "sheet_edge_color": "Sheet edge color",
+  "sheet_edge_color_hint": "Highlights the sheet thickness and bend ends in the 3D view. Does not change geometry, collision results or PDF colors.",
   "pdf_content_tool_layout": "Tooling arrangement (front view)",
   "pdf_layout_operator": "Operator view · +X on the left · dimensions in mm",
   "pdf_layout_virtual": "Virtual layout; verify physical stock and mounting before use.",

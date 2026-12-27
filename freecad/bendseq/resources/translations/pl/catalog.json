@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "Wygląd 3D",
+  "sheet_edge_color": "Kolor krawędzi blachy",
+  "sheet_edge_color_hint": "Wyróżnia grubość blachy i końce zagięć w widoku 3D. Nie zmienia geometrii, wyników kolizji ani kolorów PDF.",
   "pdf_content_tool_layout": "Rozmieszczenie narzędzi (widok z przodu)",
   "pdf_layout_operator": "Widok operatora · +X po lewej · wymiary w mm",
   "pdf_layout_virtual": "Układ wirtualny; sprawdź rzeczywiste segmenty i montaż.",

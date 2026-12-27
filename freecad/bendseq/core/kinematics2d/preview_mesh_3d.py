@@ -8,7 +8,7 @@ angle solver is used. This is surface preview, not a BRep collision engine.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot, isfinite
+from math import dist, isfinite
 from functools import cache
 
 
@@ -239,7 +239,9 @@ def build_sheet_preview_faces(
             bottom = polygon(ring, -thickness)
             for i in range(len(top)):
                 j = (i + 1) % len(top)
-                if hypot(top[i][0]-top[j][0], top[i][1]-top[j][1]) < 1e-7:
+                # Test in the full 3D space: at 90 degrees a valid
+                # vertical flange edge has zero projected XY length.
+                if dist(top[i], top[j]) < 1e-7:
                     continue
                 faces.append(PreviewFace3D(
                     (top[i], top[j], bottom[j], bottom[i]), "panel_edge", str(panel_id)

@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "Apparence 3D",
+  "sheet_edge_color": "Couleur des chants de la tôle",
+  "sheet_edge_color_hint": "Met en évidence l’épaisseur de la tôle et les extrémités des plis en 3D. Ne modifie ni la géométrie, ni les résultats de collision, ni les couleurs du PDF.",
   "pdf_content_tool_layout": "Disposition des outils (vue de face)",
   "pdf_layout_operator": "Vue opérateur · +X à gauche · dimensions en mm",
   "pdf_layout_virtual": "Disposition virtuelle ; vérifier le stock et le montage réels.",

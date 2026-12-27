@@ -1,4 +1,7 @@
 {
+  "sheet_edge_appearance": "3D-weergave",
+  "sheet_edge_color": "Kleur van plaatranden",
+  "sheet_edge_color_hint": "Benadrukt de plaatdikte en de buiguiteinden in 3D. Verandert de geometrie, botsingsresultaten of PDF-kleuren niet.",
   "pdf_content_tool_layout": "Gereedschapsopstelling (vooraanzicht)",
   "pdf_layout_operator": "Bedienersaanzicht · +X links · maten in mm",
   "pdf_layout_virtual": "Virtuele opstelling; controleer werkelijke segmenten en montage.",
