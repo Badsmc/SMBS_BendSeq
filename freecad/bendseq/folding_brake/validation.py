@@ -97,7 +97,12 @@ def _pair(a,b,names,pose,*,frame_contact=False,validity=None):
             entry=(shape,check_solid_validity(shape,label))
             validity[id(shape)]=entry
         return entry
-    r=check_pair_clearance(a,b,near_tolerance_mm=0.,volume_tolerance_mm3=1e-4,
+    # OCC may report a tiny positive boundary distance (e.g. 1.8e-15 mm)
+    # for intersecting solids. The folding oracle must evaluate Common
+    # first for overlapping boxes, including release and frame contacts.
+    # This is local to folding, without changing the CNC clearance engine.
+    r=check_pair_clearance(a,b,near_tolerance_mm=1e-7,volume_tolerance_mm3=1e-4,
+                           prefer_overlap_first=True,
                            _shared_shape_a_check=shared(a,"shape_a"),
                            _shared_shape_b_check=shared(b,"shape_b"))
     if r.status==CollisionClass.PENETRATION:

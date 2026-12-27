@@ -53,7 +53,7 @@ class FoldingWorkspace:
     def __init__(self,panel,core,gui,qt,catalogue=None,tool_library=None):
         self.panel=panel;self.core=core;self.gui=gui;self.qt=qt
         self.session=panel.session;self.obj=panel._activated_unfold
-        self.catalogue=catalogue or Catalogue()
+        self.catalogue=catalogue or Catalogue(folding=True)
         self.tool_library=tool_library or ToolLibrary()
         self.profile=reference_profile();self.name=REFERENCE_NAME
         self.layouts={};self.reports={};self.rejected={}
@@ -286,9 +286,9 @@ class FoldingWorkspace:
     def profile_changed(self,key):
         if key=="embedded":return
         self.pause(render=False)
-        if key==1:self.profile=reference_profile();self.name=REFERENCE_NAME
-        else:self.profile=FoldingProfile.from_record(self.profiles[key]);self.name=neutral_reference_name(key,self.profile)
-        self.pending.clear();self.layouts.clear();self.invalidate();self.select(self.index);self.save(quiet=True)
+        profile=reference_profile() if key==1 else FoldingProfile.from_record(self.profiles[key])
+        name=REFERENCE_NAME if key==1 else neutral_reference_name(key,profile)
+        self._apply_profile(name,profile)
         if enabled():self.diagnostic("PROFILE_CHANGED",profile=self.profile.record())
 
     def edit_profile(self):
@@ -305,9 +305,31 @@ class FoldingWorkspace:
                 box=self.qt.QMessageBox
                 if box.question(self.panel,tr("machine_profiles"),tr("machine_profile_exists"),box.Yes|box.No,box.No)!=box.Yes:return
             self.catalogue.save(name,p.record(),overwrite=bool(found))
-            self.profile=p;self.name=name;self.pending.clear();self.layouts.clear();self.invalidate()
-            self.select(self.index);self.save(quiet=True)
+            self._apply_profile(name,p)
         except (ValueError,OSError) as exc:self.fail(exc)
+
+    def _apply_profile(self,name,profile):
+        # A stock or machine setting change invalidates collision evidence,
+        # not the operator's choice of punch. Preserve placements only for
+        # the same model and layouts still valid under the updated profile.
+        self.sync_steps()
+        if (self.name,self.profile)==(name,profile):return
+        pending=dict(self.pending)
+        layouts={}
+        for operation in self.steps:
+            key=operation.operation_id
+            row=self.layouts.get(key)
+            if row is None:continue
+            if profile.visual_model==self.profile.visual_model:
+                try:
+                    layouts[key]=validate_layout(profile,row,bend_length(self.session,operation.bend_id))
+                    pending.pop(key,None)
+                    continue
+                except (ValueError,TypeError):pass
+            pending[key]=row.tool
+        self.name,self.profile=name,profile
+        self.pending,self.layouts=pending,layouts
+        self.invalidate();self.select(self.index);self.save(quiet=True)
 
     def assign(self,index,layout):
         self.pending.pop(self.steps[index].operation_id,None)

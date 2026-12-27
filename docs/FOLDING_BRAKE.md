@@ -77,12 +77,15 @@ and rerun checks. No CNC configuration is migrated or changed.
   without reflecting the model. Prior partial folds preserve their forming
   side; a missing prior setup is unverified and opposite-side finishing is
   blocked until that operation is separately modelled/validated.
-- Same `machine_profiles.json` catalogue, with an explicit
-  `FOLDING_BRAKE` record. Press profiles remain unchanged, and each
-  machine editor filters the correct type. The original catalogue is backed
-  up before introducing the first folding record: older 0.3.4 builds don't
-  understand the new record, so test in an isolated FreeCAD profile or restore
-  the pre-feature catalogue backup before switching to an older branch.
+- Shared machine catalogue API, independent local stores: CNC continues to
+  use `machine_profiles.json`; folding profiles use `folding_machine_profiles.json`.
+  Older experimental mixed catalogues are split without discarding records:
+  manual records are written first, then the original CNC-only catalogue is
+  atomically rewritten. Conflicting records are not overwritten. Stable CNC
+  builds can therefore read their original catalogue without restoring a stale
+  backup. A corrupt file in either separate store does not affect the other.
+  Changing a folding profile invalidates collision evidence, preserves valid
+  placements on the same model, and retains incompatible selections as pending.
 - B-Code 1.0 uses the common Program/Operation records with a strict
   `OPTIONS.folding_brake` extension containing the full named machine
   snapshot. Per-operation `SETUP_SAMPLE.folding_layout` contains real
@@ -103,6 +106,11 @@ and rerun checks. No CNC configuration is migrated or changed.
   accessories; enable fit-to-machine to include the full reference model.
   The section view uses native working sections; confirmed collision cards
   include the exact recorded angle and a highlighted overlap section when visible.
+  Automatic-tooling rejections are reported separately from assigned-tool
+  collision evidence. Long warnings enlarge whole cards rather than being clipped;
+  collision-only export includes confirmed collision cards. The exact decimal
+  stock search avoids losing feasible fractional lengths and reuses bounded
+  combination results for identical inventory and bend length.
   The native viewer caches the rigid machine meshes and updates only changed
   poses; unchanged saved folding snapshots do not dirty the FCStd.
 

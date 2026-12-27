@@ -1,14 +1,15 @@
 """Bounded deterministic finger combinations and explicit machine-X layout."""
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal
+from functools import lru_cache
 from math import isfinite, ceil
 
 from .profile import FoldingProfile, MAX_STOCK
 
 _TOL = 1e-6
-# One hundredth of a mm is only an index for finding combinations. Every
-# actual span is revalidated against original measured floating-point lengths.
-_RESOLUTION = 100
+# Stock widths can contain fractional measurements. Exact decimal keys
+# avoid discarding a feasible total in favour of a shorter rounded sum.
 _MAX_STATES = 16000
 _MAX_CANDIDATES = 48
 
@@ -93,19 +94,25 @@ def validate_layout(profile, layout, bend_length):
 def combinations(profile,bend_length,*,virtual=False):
     if not isfinite(bend_length) or bend_length<=0 or bend_length>profile.width_mm+_TOL:
         return ()
-    upper=min(profile.width_mm,bend_length+2*profile.end_overhang_mm)
-    # Virtual rows may repeat stock sizes. Never resize a segment or its solid.
-    cap=ceil(upper*_RESOLUTION)+MAX_STOCK
+    return _combinations(profile.stock,profile.width_mm,profile.end_overhang_mm,bend_length,virtual)
+
+
+@lru_cache(maxsize=64)
+def _combinations(stock,width,overhang,bend_length,virtual):
+    upper=min(width,bend_length+2*overhang)
+    # Convert decimal input lengths to a common integer scale once. The
+    # bounded search does not round measured sizes to a fixed 0.01 mm grid.
+    sizes=tuple((item,Decimal(str(item.length_mm))) for item in stock)
+    scale=10**max(0,*(-value.as_tuple().exponent for _,value in sizes))
+    cap=ceil(Decimal(str(upper+_TOL))*scale)
     states={0:()}
-    for item in sorted(profile.stock,key=lambda a:-a.length_mm):
-        units=round(item.length_mm*_RESOLUTION)
+    for item,size in sorted(sizes,key=lambda pair:-pair[0].length_mm):
+        units=int(size*scale)
         before=tuple(states.items())
         for base,pieces in before:
             count=MAX_STOCK-len(pieces) if virtual else item.count
-            for n in range(1,count+1):
+            for n in range(1,min(count,(cap-base)//units)+1):
                 key=base+units*n
-                if key>cap:
-                    break
                 row=pieces+(item.length_mm,)*n
                 if key not in states or (len(row),row)<(len(states[key]),states[key]):
                     states[key]=row

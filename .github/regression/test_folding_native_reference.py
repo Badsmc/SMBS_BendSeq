@@ -99,6 +99,31 @@ class NativeReference(TestCase):
         self.assertEqual(result.status,"BLOCKED",repr(result))
         self.assertIn("MOUNTING_LIMIT",{f.code for f in result.findings})
 
+    def test_release_collision_exact_oracle_cannot_miss_tiny_positive_distance(self):
+        try:import FreeCAD,Part
+        except ImportError:self.skipTest("Native OCC unavailable")
+        from freecad.bendseq.folding_brake.validation import _pair,_PairCache,screen
+        p=r.profile();s=session(135.,native=True)
+        tool=create_tool("Native template",(FingerStock(100,1),),section="reference")
+        layout=next(candidates(p,100.,tool=tool))
+        g=Geometry(s,s.controller.operation_steps,0,p,layout)
+        pose=Pose("RELEASE",135.,0.,11.75)
+        sheet,machine=g.at(pose)
+        a,b=dict(sheet)["B"],dict(machine)["finger:1"]
+        volume=a.common(b).Volume
+        self.assertGreater(volume,1.)
+        direct=_pair(a,b,"B / finger:1",pose)
+        cached=_PairCache().pair(a,b,("sheet",),("finger",),"B / finger:1",pose,False)
+        self.assertEqual(direct,cached)
+        self.assertEqual(direct.code,"COLLISION")
+        self.assertAlmostEqual(direct.volume_mm3,volume,places=5)
+        # The complete cycle, not merely one pair, must agree with the
+        # exact uncached oracle. A model collision is not suppressed.
+        first=screen(s,s.controller.operation_steps,0,p,layout,seconds=75.,step_deg=10.,reuse_static=False)
+        fast=screen(s,s.controller.operation_steps,0,p,layout,seconds=75.,step_deg=10.)
+        self.assertEqual(first,fast)
+        self.assertEqual(fast.status,"COLLISION")
+
     def test_native_pdf_and_preview(self):
         try:
             import FreeCAD,Part
@@ -107,9 +132,11 @@ class NativeReference(TestCase):
         except ImportError:self.skipTest("Native OCC/Qt unavailable")
         from pathlib import Path
         from tempfile import TemporaryDirectory
+        from unittest.mock import patch
         from freecad.bendseq.folding_brake.report import export
+        app=qt.QApplication.instance() or qt.QApplication([])
         from freecad.bendseq.folding_brake.preview import rows_for_geometry
-        from freecad.bendseq.folding_brake.validation import Report
+        from freecad.bendseq.folding_brake.validation import Report,Finding
         from freecad.bendseq.ui.pdf_export_options import PdfOptions
         s=session(native=True);p=r.profile();layout=next(candidates(p,100.))
         g=Geometry(s,s.controller.operation_steps,0,p,layout)
@@ -120,7 +147,20 @@ class NativeReference(TestCase):
         self.assertIs(cache,g.visual_mesh_cache)
         with TemporaryDirectory() as directory:
             target=Path(directory)/"native-reference.pdf"
-            export(target,s,s.controller.operation_steps,p,r.REFERENCE_NAME,{"B01":layout},
-                   {"B01":Report("UNVERIFIED")},PdfOptions(),core,gui)
+            with patch("freecad.bendseq.folding_brake.report.dimension",return_value=12.) as dimension:
+                export(target,s,s.controller.operation_steps,p,r.REFERENCE_NAME,{"B01":layout},
+                       {},PdfOptions(text_scale=140),core,gui,
+                       rejected={"B01":Report("BLOCKED",(Finding("MOUNTING_LIMIT"),))})
+                dimension.assert_called_once()
             self.assertTrue(target.read_bytes().startswith(b"%PDF-"))
             self.assertGreater(target.stat().st_size,5000)
+            # A collision-only preset must still produce its operation card.
+            options=PdfOptions(content=dict.fromkeys(PdfOptions().content,False),
+                               visible=dict(PdfOptions().visible,collision=True))
+            actual=Report("COLLISION",(Finding("COLLISION","FOLD",30.,"A / finger:1",1.,Pose("FOLD",30.,30.,0.)),),3)
+            with patch("freecad.bendseq.folding_brake.report.section_image",wraps=__import__(
+                    "freecad.bendseq.folding_brake.preview",fromlist=["section_image"]).section_image) as image:
+                export(target,s,s.controller.operation_steps,p,r.REFERENCE_NAME,{"B01":layout},
+                       {"B01":actual},options,core,gui)
+                image.assert_called_once()
+            self.assertTrue(target.read_bytes().startswith(b"%PDF-"))

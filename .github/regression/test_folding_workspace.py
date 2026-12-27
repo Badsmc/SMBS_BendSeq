@@ -36,6 +36,31 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertEqual(middle.phase,b.phase)
                 self.assertGreaterEqual(middle.leaf_angle_deg,0.)
 
+    def test_profile_changes_keep_valid_layouts_or_pending_punches(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from test_folding_brake import session
+        from freecad.bendseq.folding_brake.workspace import FoldingWorkspace
+        from freecad.bendseq.folding_brake.models.reference import profile
+        from freecad.bendseq.folding_brake.profile import FoldingProfile,FingerStock
+        from freecad.bendseq.folding_brake.segments import candidates
+        from freecad.bendseq.folding_brake.tool_library import create_tool
+        s=session();p=profile();steps=s.controller.operation_steps
+        tool=create_tool("Native",(FingerStock(100,1),),section="reference")
+        layout=next(candidates(p,100.,tool=tool))
+        mode=SimpleNamespace(name="A",profile=p,session=s,steps=steps,index=0,
+            pending={},layouts={"B01":layout},sync_steps=Mock(),invalidate=Mock(),
+            select=Mock(),save=Mock())
+        FoldingWorkspace._apply_profile(mode,"B",replace(p,clamp_opening_mm=45.))
+        self.assertEqual(mode.layouts,{"B01":layout});self.assertFalse(mode.pending)
+        mode.invalidate.assert_called_once()
+        FoldingWorkspace._apply_profile(mode,"Generic",FoldingProfile())
+        self.assertFalse(mode.layouts);self.assertEqual(mode.pending,{"B01":tool})
+        self.assertEqual(mode.invalidate.call_count,2)
+        # Applying the same profile does not discard state or save again.
+        FoldingWorkspace._apply_profile(mode,"Generic",FoldingProfile())
+        self.assertEqual(mode.invalidate.call_count,2)
+
     def test_native_collision_cache_matches_uncached_machine(self):
         try:import FreeCAD,Part
         except ImportError:self.skipTest("Native OCC unavailable")
@@ -86,7 +111,7 @@ class FoldingWorkspaceTests(TestCase):
         try:
             with TemporaryDirectory() as folder,patch.object(viewer,"attach_document"),patch.object(viewer,"show_view"),\
                  patch.object(viewer,"reset_camera"),patch("freecad.bendseq.commands.workspace_windows.show_workspace_controls",side_effect=controls):
-                mode=FoldingWorkspace(panel,C,G,W,Catalogue(Path(folder)/"profiles.json"))
+                mode=FoldingWorkspace(panel,C,G,W,Catalogue(Path(folder)/"profiles.json",folding=True))
                 mode.start();machine_ready(panel,True)
                 self.assertIs(panel._preview_3d,viewer);self.assertIs(panel.operations,tree);self.assertIs(panel.timer,timer)
                 self.assertEqual(panel._machine_mode,"folding")
@@ -225,7 +250,7 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertEqual(panel._task_results["Mesh"][0],tr("not_checked"))
                 self.assertIn(tr("cnc_brake"),panel.status.text())
                 self.assertIs(panel._preview_3d,viewer);self.assertIs(panel.timer,timer)
-                mode=FoldingWorkspace(panel,C,G,W,Catalogue(Path(folder)/"profiles.json"))
+                mode=FoldingWorkspace(panel,C,G,W,Catalogue(Path(folder)/"profiles.json",folding=True))
                 self.assertTrue(mode.layouts)
                 mode.start()
                 self.assertTrue(mode.exit(redraw=False))

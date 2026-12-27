@@ -3,6 +3,7 @@ from dataclasses import replace
 import json
 import os
 from tempfile import NamedTemporaryFile
+from pathlib import Path
 
 from .. import paths
 from ..bcode.runtime import machine_settings, resolve_settings
@@ -55,8 +56,8 @@ def resolve(data):
 
 
 def validate_entry(data):
-    # Existing press records remain byte-compatible. Both machine types
-    # occupy the same named catalogue; neither can be applied to the other.
+    # Existing press records remain byte-compatible; machine types have
+    # independent stores and can never be applied to one another.
     from ..folding_brake.profile import is_folding_record, FoldingProfile
     return FoldingProfile.from_record(data) if is_folding_record(data) else resolve(data)
 
@@ -67,73 +68,126 @@ def is_press_profile(data):
 
 
 class Catalogue:
-    def __init__(self, path=None):
-        self.path = paths.configuration() / "machine_profiles.json" if path is None else path
+    """One API, independent on-disk files for the two machine families.
 
-    def read(self):
+    CNC must remain readable by the released press-only add-on, even after
+    saving a manual profile. Mixed catalogues from experimental builds are
+    split losslessly on first use; a failed migration never drops a record.
+    """
+    def __init__(self, path=None, *, folding=False):
+        self.press_path = paths.configuration() / "machine_profiles.json" if path is None else Path(path)
+        self.folding_path = self.press_path.with_name("folding_" + self.press_path.name)
+        self.folding = folding
+        self.path = self.folding_path if folding else self.press_path
+
+    @staticmethod
+    def _read_rows(path):
         try:
-            with self.path.open("rb") as stream:
+            with path.open("rb") as stream:
                 raw = stream.read(_MAX_BYTES + 1)
         except FileNotFoundError:
             return {}
         if len(raw) > _MAX_BYTES:
             raise ValueError(tr("invalid_configuration"))
-        data = json.loads(raw)
+        def unique(items):
+            result = {}
+            for key, value in items:
+                if key in result:
+                    raise ValueError(tr("invalid_configuration"))
+                result[key] = value
+            return result
+        data = json.loads(raw, object_pairs_hook=unique)
         if (not isinstance(data, dict) or set(data) != {"version", "profiles"}
-                or data["version"] != 1 or not isinstance(data["profiles"], dict)
-                or len(data["profiles"]) > _MAX_PROFILES):
+                or type(data["version"]) is not int or data["version"] != 1
+                or not isinstance(data["profiles"], dict) or len(data["profiles"]) > _MAX_PROFILES):
             raise ValueError(tr("invalid_configuration"))
         rows = data["profiles"]
         if len(set(key.casefold() for key in rows)) != len(rows):
             raise ValueError(tr("invalid_configuration"))
-        for name, profile in rows.items():
+        for name in rows:
             _name(name)
+        return rows
+
+    @staticmethod
+    def _validate_rows(rows, *, folding):
+        for profile in rows.values():
+            if is_press_profile(profile) == folding:
+                raise ValueError(tr("invalid_configuration"))
             validate_entry(profile)
         return rows
 
-    def _write(self, profiles):
+    def _migrate(self, legacy):
+        press = {name: data for name, data in legacy.items() if is_press_profile(data)}
+        folding = {name: data for name, data in legacy.items() if not is_press_profile(data)}
+        self._validate_rows(press, folding=False)
+        self._validate_rows(folding, folding=True)
+        if not folding:
+            return press
+        rows = self._validate_rows(self._read_rows(self.folding_path), folding=True)
+        names = {name.casefold(): name for name in rows}
+        for name, data in folding.items():
+            existing = names.get(name.casefold())
+            if existing is not None and (existing != name or rows[existing] != data):
+                raise ValueError(tr("machine_profile_exists"))
+            rows[name] = data
+        # First make a complete copy of the manual records. If interrupted
+        # before the press rewrite, exactly identical records can be retried.
+        self._write_rows(self.folding_path, rows)
+        self._write_rows(self.press_path, press)
+        return press
+
+    def read(self):
+        # Only the legacy mixed file requires coordinating the two catalogues.
+        # An unrelated corrupt CNC file must not make manual profiles unreadable.
+        try:
+            legacy = self._read_rows(self.press_path)
+        except (ValueError, OSError):
+            if not self.folding:
+                raise
+            legacy = {}
+        if any(not is_press_profile(data) for data in legacy.values()):
+            legacy = self._migrate(legacy)
+        if self.folding:
+            return self._validate_rows(self._read_rows(self.folding_path), folding=True)
+        return self._validate_rows(legacy, folding=False)
+
+    @staticmethod
+    def _write_rows(path, profiles):
         if len(profiles) > _MAX_PROFILES:
             raise ValueError(tr("invalid_configuration"))
         data = json.dumps(dict(version=1, profiles=profiles), ensure_ascii=False,
                           indent=2, allow_nan=False).encode("utf-8")
         if len(data) > _MAX_BYTES:
             raise ValueError(tr("invalid_configuration"))
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:
-            with NamedTemporaryFile(dir=self.path.parent, delete=False) as stream:
+            with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
                 temporary = stream.name
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
+            os.replace(temporary, path)
         finally:
             if temporary and os.path.exists(temporary):
                 os.unlink(temporary)
 
     def save(self, name, data, *, overwrite=False):
         _name(name)
-        validate_entry(data)
+        self._validate_rows({name: data}, folding=self.folding)
         rows = self.read()
-        if not is_press_profile(data) and all(is_press_profile(row) for row in rows.values()) and self.path.is_file():
-            backup=self.path.with_name(self.path.name+".press-brake-backup")
-            if not backup.exists():
-                with backup.open("xb") as stream:
-                    stream.write(self.path.read_bytes())
-                    stream.flush()
-                    os.fsync(stream.fileno())
         existing = next((key for key in rows if key.casefold() == name.casefold()), None)
         if existing is not None:
             if not overwrite:
                 raise ValueError(tr("machine_profile_exists"))
             del rows[existing]
         rows[name] = data
-        self._write(rows)
+        self._write_rows(self.path, rows)
 
     def delete(self, name):
         rows = self.read()
         del rows[name]
-        self._write(rows)
+        self._write_rows(self.path, rows)
 
 
 def apply(panel, name, data):

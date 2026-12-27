@@ -29,6 +29,7 @@ class FoldingPdfTask(unittest.TestCase):
         panel._apply_typed_manual_order = lambda: True
         mode = SimpleNamespace(panel=panel, session=panel.session, core=core, gui=gui,
                                qt=qt, busy=False, steps=(), profile=None, layouts={}, reports={},
+                               rejected={"B01": "rejected automatic trial"},
                                name="example", sync_steps=Mock(), fail=Mock())
         panel._folding_mode = mode
         opened = {}
@@ -72,6 +73,7 @@ class FoldingPdfTask(unittest.TestCase):
                 generate.click()
                 exporter.assert_called_once()
                 self.assertEqual(Path(exporter.call_args.args[0]), target)
+                self.assertEqual(exporter.call_args.kwargs["rejected"], mode.rejected)
                 self.assertTrue(target.exists())
                 # Confirmation applies only to the same existing path.
                 generate.click()

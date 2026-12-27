@@ -121,6 +121,7 @@ assert not any(n.startswith(("freecad_smbs", "smbs_core")) for n in sys.modules)
             "Backgauge/Backgauge.FCStd", "Clamp/Clamp.FCStd",
             "machine_frame/machine_frame.FCStd",
         )}
+        expected.add("freecad/bendseq/folding_brake/models/ManualFoldingBrake.FCStd")
         # Check that Git exports only the maintained CAD assets, never test parts
         # or a local punch/die library.
         self.assertEqual({name for name in members if name.lower().endswith(".fcstd")}, expected)

@@ -105,22 +105,64 @@ class Folding(TestCase):
         s.controller.add_prebend("B01",30.,append=True)
         with self.assertRaises(ValueError):bound(s,portable)
 
-    def test_shared_catalogue(self):
-        from freecad.bendseq.commands.machine_profile_catalog import Catalogue,capture,is_press_profile
+    def test_independent_catalogues_and_legacy_migration(self):
+        import json
+        from freecad.bendseq.commands.machine_profile_catalog import Catalogue,capture
         from test_machine_profile_catalog import Profiles
         m=Profiles();m.setUp()
         try:
             with TemporaryDirectory() as folder:
-                cat=Catalogue(Path(folder)/"profiles.json")
-                raw=capture(m.panel)
-                cat.save("Press",raw);cat.save("Folder",FoldingProfile().record())
-                rows=cat.read()
-                self.assertEqual(rows["Press"],raw)
-                self.assertTrue(is_press_profile(rows["Press"]))
-                self.assertFalse(is_press_profile(rows["Folder"]))
-                self.assertEqual(FoldingProfile.from_record(rows["Folder"]),FoldingProfile())
-                with self.assertRaises(ValueError):cat.save("press",FoldingProfile().record())
+                path=Path(folder)/"profiles.json"
+                press=Catalogue(path);manual=Catalogue(path,folding=True)
+                raw=capture(m.panel);folding=FoldingProfile().record()
+                press.save("Press",raw)
+                before=path.read_bytes()
+                manual.save("Folder",folding)
+                self.assertEqual(path.read_bytes(),before)
+                self.assertEqual(press.read(),{"Press":raw})
+                self.assertEqual(manual.read(),{"Folder":folding})
+                with self.assertRaises(ValueError):press.save("Wrong",folding)
+                with self.assertRaises(ValueError):manual.save("Wrong",raw)
+                # Mixed legacy file with an already copied manual record:
+                # interrupted migration must be safe and idempotent.
+                path.write_text(json.dumps({"version":1,"profiles":{"Press":raw,"Folder":folding,"Second":folding}}))
+                self.assertEqual(manual.read(),{"Folder":folding,"Second":folding})
+                self.assertEqual(json.loads(path.read_text())["profiles"],{"Press":raw})
+                self.assertEqual(press.read(),{"Press":raw})
+                # An unrelated corrupt file does not disable the other mode.
+                good=manual.path.read_bytes()
+                manual.path.write_text("bad")
+                self.assertEqual(press.read(),{"Press":raw})
+                manual.path.write_bytes(good)
+                path.write_text("bad")
+                self.assertEqual(manual.read(),{"Folder":folding,"Second":folding})
+                self.assertEqual(path.read_text(),"bad")
         finally:m.doCleanups()
+
+    def test_migration_conflict_never_overwrites_either_file(self):
+        import json
+        from freecad.bendseq.commands.machine_profile_catalog import Catalogue
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/"profiles.json"
+            manual=Catalogue(path,folding=True)
+            original=FoldingProfile().record()
+            manual.save("Folder",original)
+            other=replace(FoldingProfile(),clamp_opening_mm=50.).record()
+            path.write_text(json.dumps({"version":1,"profiles":{"Folder":other}}))
+            previous=(path.read_bytes(),manual.path.read_bytes())
+            with self.assertRaises(ValueError):manual.read()
+            self.assertEqual((path.read_bytes(),manual.path.read_bytes()),previous)
+
+    def test_fractional_segment_lengths_are_not_rounded_away(self):
+        from freecad.bendseq.folding_brake.segments import combinations,_combinations
+        p=FoldingProfile(end_overhang_mm=0.,stock=(FingerStock(50.001,1),FingerStock(25.0015,2)))
+        self.assertEqual(combinations(p,50.003),((25.0015,25.0015),))
+        row=next(candidates(p,50.003))
+        self.assertEqual(validate_layout(p,row,50.003),row)
+        before=_combinations.cache_info().hits
+        self.assertEqual(combinations(p,50.003),((25.0015,25.0015),))
+        self.assertEqual(_combinations.cache_info().hits,before+1)
+        self.assertEqual(combinations(replace(p,stock=(FingerStock(50.001,1),)),50.003),())
 
     def test_native_clearance_and_embedded_storage(self):
         try:import FreeCAD as App,Part
