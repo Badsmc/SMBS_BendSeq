@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Zijframehoogte (mm)",
   "folding_field_max_angle_deg": "Maximale hoek (°)",
   "folding_field_nose_radius_mm": "Segmentneusradius (mm)",
+  "folding_limit_straight_hint": "Limieten gelden voor de rechte materiaallengte vanaf de buigraaklijn, niet de afgewerkte buitenmaat. Gebruik geverifieerde machinelimieten.",
   "folding_field_min_grip_mm": "Minimale klemming (mm)",
   "folding_field_min_flange_mm": "Minimale flens (mm)",
   "folding_field_end_overhang_mm": "Toegestane overhang (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Segmenten niet toegewezen",
   "folding_ignore_quantity": "Segmentaantallen negeren",
   "folding_virtual_hint": "Hergebruik segmentmaten zonder aantallimiet. Geometrie- en botsingscontroles blijven actief.",
+  "folding_tool_modeled_nose": "Neusradius modelleren (CAD)",
+  "folding_tool_modeled_nose_hint": "Maakt een echte cilindrische afronding van de neus. Zonder deze optie blijft de oorspronkelijke scherpe contour behouden. Geschatte geometrie; controleer het echte gereedschap.",
   "folding_reference_tool_notice": "De nieuwe stempel gebruikt het vaste montageprofiel van de handzetbank. Stel segmentlengten, aantallen en neusradius in; de radius wordt niet als afronding gemodelleerd.",
   "folding_finding_mounting_limit": "De stempel bereikt de klembalk niet",
   "folding_model_changed": "Zetbank vervangen. Wijs segmenten opnieuw toe en herhaal de botsingscontrole."

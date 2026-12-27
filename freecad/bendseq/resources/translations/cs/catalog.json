@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Výška bočního rámu (mm)",
   "folding_field_max_angle_deg": "Maximální úhel (°)",
   "folding_field_nose_radius_mm": "Poloměr nosu (mm)",
+  "folding_limit_straight_hint": "Limity se vztahují k přímé délce materiálu od tečny ohybu, nikoli k vnějšímu rozměru hotové příruby. Používejte ověřené limity stroje.",
   "folding_field_min_grip_mm": "Minimální upnutí (mm)",
   "folding_field_min_flange_mm": "Minimální příruba (mm)",
   "folding_field_end_overhang_mm": "Přípustný přesah (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Segmenty nejsou přiřazeny",
   "folding_ignore_quantity": "Ignorovat počty segmentů",
   "folding_virtual_hint": "Používejte dostupné velikosti segmentů bez omezení počtu. Kontroly geometrie a kolizí zůstávají aktivní.",
+  "folding_tool_modeled_nose": "Modelovat poloměr špičky (CAD)",
+  "folding_tool_modeled_nose_hint": "Vytvoří skutečné válcové zaoblení špičky. Bez volby zůstane původní ostrý obrys. Geometrie je odhad; ověřte skutečný nástroj.",
   "folding_reference_tool_notice": "Nový razník používá pevný upínací profil ruční ohýbačky. Nastavte délky, počty segmentů a poloměr špičky; poloměr není modelován jako zaoblení.",
   "folding_finding_mounting_limit": "Razník nedosahuje upínacího nosníku",
   "folding_model_changed": "Ohýbačka byla nahrazena. Znovu přiřaďte segmenty a zkontrolujte kolize."

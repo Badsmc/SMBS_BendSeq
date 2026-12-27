@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Seitenrahmenhöhe (mm)",
   "folding_field_max_angle_deg": "Maximalwinkel (°)",
   "folding_field_nose_radius_mm": "Klemmnasenradius (mm)",
+  "folding_limit_straight_hint": "Grenzwerte beziehen sich auf die gerade Materiallänge ab der Biegetangente, nicht auf das fertige Außenmaß. Verwenden Sie geprüfte Maschinenwerte.",
   "folding_field_min_grip_mm": "Minimale Klemmung (mm)",
   "folding_field_min_flange_mm": "Mindestschenkel (mm)",
   "folding_field_end_overhang_mm": "Zulässiger Überhang (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Segmente nicht zugewiesen",
   "folding_ignore_quantity": "Segmentanzahlen ignorieren",
   "folding_virtual_hint": "Vorhandene Segmentgrößen ohne Mengenbegrenzung wiederverwenden. Geometrie und Kollisionsprüfung bleiben aktiv.",
+  "folding_tool_modeled_nose": "Nasenradius modellieren (CAD)",
+  "folding_tool_modeled_nose_hint": "Erzeugt eine zylindrische Rundung der Werkzeugnase. Ohne diese Option bleibt die ursprüngliche scharfe Kontur erhalten. Geschätzte Geometrie; echtes Werkzeug prüfen.",
   "folding_reference_tool_notice": "Der neue Stempel verwendet das feste Aufnahmeprofil der manuellen Schwenkbiegemaschine. Segmentlängen, Stückzahlen und Nasenradius einstellen; der Radius wird nicht als Rundung modelliert.",
   "folding_finding_mounting_limit": "Stempel erreicht die Klemmwange nicht",
   "folding_model_changed": "Biegemaschine ersetzt. Segmente neu zuweisen und Kollisionen erneut prüfen."

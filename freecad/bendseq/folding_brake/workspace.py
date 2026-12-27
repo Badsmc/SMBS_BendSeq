@@ -546,8 +546,7 @@ class FoldingWorkspace:
             viewer.set_detail_refresh(p._refresh_camera_detail)
             viewer.set_sheet_faces(self.faces,placement=self.geometry.pose_transform,
                                    transparency=p._mesh_sheet_transparency/100 if self.reviewing else 0.)
-            if not self.reviewing:viewer.set_collision_boxes(())
-            elif self.review_bounds:viewer.set_collision_boxes(self.review_bounds)
+            viewer.set_collision_boxes(self.review_bounds if self.reviewing else ())
             msg=tr("folding_phase_"+self.pose.phase.lower())+f" · {self.pose.angle_deg:+.1f}°"
             op=self.steps[self.index]
             msg+=" · "+(tr("rejected")+" · " if op.operation_id in self.rejected else "")+status(self.reports.get(op.operation_id) or self.rejected.get(op.operation_id))
@@ -662,15 +661,25 @@ class FoldingWorkspace:
         self.elapsed=next((t for t,q in zip(self.stamps,self.poses) if q==self.pose),0.)
         self.review_bounds=()
         try:
-            # One exact OCC geometry read only for a deliberate collision
-            # review; highlight the overlapping component bounds.
-            sheet,machine=self.geometry.at(self.pose)
-            shapes=dict((*sheet,*machine))
-            a,b=(shapes[name] for name in finding.component.split(" / "))
-            lo=(max(a.BoundBox.XMin,b.BoundBox.XMin),max(a.BoundBox.YMin,b.BoundBox.YMin),max(a.BoundBox.ZMin,b.BoundBox.ZMin))
-            hi=(min(a.BoundBox.XMax,b.BoundBox.XMax),min(a.BoundBox.YMax,b.BoundBox.YMax),min(a.BoundBox.ZMax,b.BoundBox.ZMax))
-            if all(x<=y for x,y in zip(lo,hi)):
-                self.review_bounds=(dict(zip(("xmin","ymin","zmin","xmax","ymax","zmax"),(*lo,*hi))),)
+            # Positive collision evidence already contains the exact Common
+            # bounds. Do not highlight the intersection of full component
+            # AABBs (which may be much bigger than the real penetration).
+            box=finding.overlap_bbox_mm
+            if box is None and finding.component:
+                sheet,machine=self.geometry.at(self.pose)
+                shapes=dict((*sheet,*machine))
+                a,b=(shapes[name] for name in finding.component.split(" / "))
+                if finding.volume_mm3>0:
+                    from ..core.kinematics2d.native_collision_3d import _evaluate_common_volume
+                    from .validation import _bbox_tuple
+                    _,bound=_evaluate_common_volume(a,b,include_bbox=True)
+                    box=_bbox_tuple(bound)
+                elif finding.code=="FRAME_CONTACT":
+                    lo=(max(a.BoundBox.XMin,b.BoundBox.XMin),max(a.BoundBox.YMin,b.BoundBox.YMin),max(a.BoundBox.ZMin,b.BoundBox.ZMin))
+                    hi=(min(a.BoundBox.XMax,b.BoundBox.XMax),min(a.BoundBox.YMax,b.BoundBox.YMax),min(a.BoundBox.ZMax,b.BoundBox.ZMax))
+                    if all(x<=y for x,y in zip(lo,hi)):box=(*lo,*hi)
+            if box is not None:
+                self.review_bounds=(dict(zip(("xmin","ymin","zmin","xmax","ymax","zmax"),box)),)
         except (ValueError,RuntimeError,KeyError,AttributeError):pass
         self.controls()
         if navigate:self.show_simulation()

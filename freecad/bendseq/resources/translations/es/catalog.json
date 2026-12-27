@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Altura bastidor lateral (mm)",
   "folding_field_max_angle_deg": "Ángulo máximo (°)",
   "folding_field_nose_radius_mm": "Radio de nariz (mm)",
+  "folding_limit_straight_hint": "Los límites usan la longitud recta del material desde la tangente del pliegue, no la medida exterior final. Use límites verificados para su máquina.",
   "folding_field_min_grip_mm": "Sujeción mínima (mm)",
   "folding_field_min_flange_mm": "Ala mínima (mm)",
   "folding_field_end_overhang_mm": "Voladizo permitido (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Segmentos sin asignar",
   "folding_ignore_quantity": "Ignorar cantidades de segmentos",
   "folding_virtual_hint": "Reutilice los tamaños de segmento sin límite de cantidad. Se mantienen los controles geométricos y de colisión.",
+  "folding_tool_modeled_nose": "Modelar el radio de punta (CAD)",
+  "folding_tool_modeled_nose_hint": "Crea un redondeo cilíndrico real en la punta. Sin esta opción se conserva el contorno afilado original. Geometría estimada; compruebe la herramienta real.",
   "folding_reference_tool_notice": "El nuevo punzón utiliza el perfil de montaje fijo de la plegadora manual. Configure longitudes, cantidades y radio de punta; el radio no se modela como redondeo.",
   "folding_finding_mounting_limit": "El punzón no alcanza la viga de sujeción",
   "folding_model_changed": "Plegadora sustituida. Reasigne los segmentos y repita la comprobación de colisiones."

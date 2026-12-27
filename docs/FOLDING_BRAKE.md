@@ -165,7 +165,14 @@ Simple collision checking tests the committed finger layouts only. An
 unassigned operation stays blocked and never obtains a clear result from a
 visual-only suggestion. Invalid inventory or line coverage stays blocked
 with its concrete reason. Positive collisions remain visible even when
-grip/flange limits prohibit forming.
+grip/flange limits prohibit forming. Reports show the available and required
+straight lengths. A still-flat, parallel, full-span connecting bend between
+proven rectangular panels can extend the available reach; a previously formed
+bend, a cutout or an unproven bridge cannot. A layout-independent limit
+rejects the remaining positions for that punch/loading-side family.
+Collision review highlights the actual native intersection bounds rather than
+overlapping component bounding boxes. Passive already-formed bend zones
+reuse their exact local solid under rigid transforms.
 
 ### Folding-only collision performance
 
@@ -205,8 +212,13 @@ unambiguous Part feature). Orient the tool length along X, the nose toward +Y,
 and the bottom toward -Z before import. The imported BRep is translated to its
 reference planes, not rotated, stretched or recomputed. Imported tools retain
 their actual segment length; use separate models for non-identical geometry.
-New parametric tools use the fixed reference mounting section; older saved tools retain their original section and imported tools retain their exact solids. The beam no longer follows changes in tool dimensions. The selected tool is checked for beam overlap or missing contact. The template is an estimated sharp-nose envelope; the declared nose radius
-is a forming constraint, not a CAD fillet. These models do not certify mounting,
+New parametric tools use the fixed reference mounting section; older saved tools retain their original section and imported tools retain their exact solids. The beam no longer follows changes in tool dimensions. The selected tool is checked for beam overlap or missing contact. The original template remains an estimated sharp-nose envelope. In the
+reference punch editor, explicitly enable **Model nose radius (CAD)** to create
+a native cylindrical fillet on the working longitudinal edge. A radius that
+cannot fit the section is rejected, not silently reduced. Existing saved
+snapshots retain the original shape; imported CAD is never rounded or scaled.
+The rounded section's lost flat bearing land is excluded from the grip check.
+These models do not certify mounting,
 material capacity or real-machine clearance.
 
 For each operation, open its punch cell and choose **Tooling** in the bend

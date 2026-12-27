@@ -10,7 +10,7 @@ from ..icon_theme import set_action_icon
 from ..ui.localization import tr
 from ..ui.pressbrake_theme import style_action, style_surface, style_table
 from .profile import FingerStock, MAX_STOCK, MAX_WIDTH
-from .tool_library import create_tool, import_fcstd, tool_shape
+from .tool_library import create_tool, import_fcstd, tool_shape, _rounded_reference_solid
 from .models.reference import D,H,SETBACK,STOCK,punch_outline
 
 
@@ -56,7 +56,7 @@ def _error(qt, parent, exc):
 def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=False):
     """Edit a saved tool, create a parametric tool, or import a native solid."""
     imported = source is not None or (tool is not None and tool.brep is not None)
-    reference = not imported and (tool is None or tool.section=="reference")
+    reference = not imported and (tool is None or tool.section in ("reference","reference_rounded"))
     dialog = qt.QDialog(parent)
     dialog.setObjectName("SMBS_FoldingToolEditor")
     dialog.setWindowTitle(tr("edit" if tool is not None else
@@ -66,7 +66,8 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
     if imported:
         outer.addWidget(_notice(qt, "folding_tool_axes_notice", dialog))
     else:
-        outer.addWidget(_notice(qt, "folding_reference_tool_notice" if reference else "folding_tool_parametric_notice", dialog))
+        profile_notice=_notice(qt, "folding_reference_tool_notice" if reference else "folding_tool_parametric_notice", dialog)
+        outer.addWidget(profile_notice)
 
     form = qt.QFormLayout()
     name = qt.QLineEdit(tool.name if tool else Path(source).stem if source else "")
@@ -95,8 +96,18 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
         form.addRow(tr("folding_field_finger_depth_mm"), depth)
     form.addRow(tr("folding_field_nose_radius_mm"), radius)
     form.addRow(tr("folding_field_finger_top_setback_mm"), setback)
+    rounded=None
     if reference:
         for field in (height,depth,setback):field.setReadOnly(True)
+        rounded=qt.QCheckBox(tr("folding_tool_modeled_nose"),dialog)
+        rounded.setObjectName("SMBS_FoldingModeledNose")
+        rounded.setChecked(tool is not None and tool.section=="reference_rounded")
+        rounded.setToolTip(tr("folding_tool_modeled_nose_hint"))
+        def refresh_notice(checked):
+            profile_notice.setText(tr("folding_tool_modeled_nose_hint" if checked else "folding_reference_tool_notice"))
+        rounded.toggled.connect(refresh_notice)
+        refresh_notice(rounded.isChecked())
+        form.addRow(rounded)
     outer.addLayout(form)
 
     quantities = None
@@ -163,6 +174,7 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
         dialog.setWindowTitle(tr("punch_segments")+" · "+tool.name)
         for field in (name, radius, height, depth, setback):
             field.setReadOnly(True)
+        if rounded is not None:rounded.setEnabled(False)
         (quantities if imported else stock_table).setFocus()
     elif not imported:
         # Live side section of the same four vertices used by tool_shape().
@@ -179,7 +191,17 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
                         return
                     scale = min((self.width()-24)/d, (self.height()-12)/h)
                     x, y = (self.width()-d*scale)/2, (self.height()-h*scale)/2
-                    points = [(d+y,h-z) for y,z in punch_outline()] if reference else [(0, 0), (d-cut, 0), (d, h), (0, h)]
+                    if rounded is not None and rounded.isChecked() and radius.value()>0:
+                        try:
+                            solid=_rounded_reference_solid(100.,_value(radius))
+                            end=max((face for face in solid.Faces if face.BoundBox.XLength<1e-6),
+                                    key=lambda face:face.Area)
+                            points=[(d+float(v.y),h-float(v.z)) for v in end.OuterWire.discretize(Deflection=.03)]
+                        except (ValueError,RuntimeError,TypeError):
+                            painter.drawText(self.rect(),core.Qt.AlignCenter,tr("invalid_configuration"))
+                            return
+                    else:
+                        points = [(d+y,h-z) for y,z in punch_outline()] if reference else [(0, 0), (d-cut, 0), (d, h), (0, h)]
                     painter.setRenderHint(gui.QPainter.Antialiasing)
                     painter.setPen(self.palette().text().color())
                     painter.setBrush(self.palette().highlight())
@@ -190,8 +212,9 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
         section = Section(dialog)
         section.setMinimumHeight(98)
         outer.insertWidget(3, section)
-        for field in (height, depth, setback):
+        for field in (height, depth, setback,radius):
             field.valueChanged.connect(lambda *_: section.update())
+        if rounded is not None:rounded.toggled.connect(lambda *_:section.update())
 
     buttons = qt.QDialogButtonBox(qt.QDialogButtonBox.Save | qt.QDialogButtonBox.Cancel, dialog)
     outer.addWidget(buttons)
@@ -215,7 +238,9 @@ def _build_editor(parent, qt, save, tool=None, source=None, *, segments_only=Fal
                 fields = dict(name=name.text().strip(), stock=stock,
                               nose_radius_mm=_value(radius), finger_height_mm=_value(height),
                               finger_depth_mm=_value(depth), finger_top_setback_mm=_value(setback))
-                saved = create_tool(**fields,section="reference") if tool is None else replace(tool, **fields)
+                if rounded is not None:
+                    fields["section"]="reference_rounded" if rounded.isChecked() else "reference"
+                saved = create_tool(**fields) if tool is None else replace(tool, **fields)
             # Do not close the editor if validation or atomic persistence fails.
             save(saved, overwrite=tool is not None)
         except (ValueError, TypeError, OSError, RuntimeError) as exc:

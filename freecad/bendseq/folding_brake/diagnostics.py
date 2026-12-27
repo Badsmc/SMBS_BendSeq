@@ -27,7 +27,9 @@ def layout_data(layout):
     if tool is not None:
         # Never duplicate native shape payloads in the opt-in frame journal.
         fields["tool"]={"id":tool.id,"name":tool.name,"imported":bool(tool.brep),
-                        "geometry_estimated":tool.geometry_estimated,
+                        "geometry_estimated":tool.geometry_estimated,"section":tool.section,
+                        "nose_radius_mm":tool.nose_radius_mm,"finger_height_mm":tool.finger_height_mm,
+                        "finger_depth_mm":tool.finger_depth_mm,"finger_top_setback_mm":tool.finger_top_setback_mm,
                         "stock":fields["tool"]["stock"]}
     return fields
 
@@ -37,7 +39,8 @@ def report_data(report):
         return None
     return dict(status=report.status, samples=report.samples, findings=[
         dict(code=f.code, phase=f.phase, angle_deg=f.angle_deg, component=f.component,
-             volume_mm3=f.volume_mm3, pose=pose_data(f.pose)) for f in report.findings])
+             volume_mm3=f.volume_mm3, pose=pose_data(f.pose),available_mm=f.available_mm,
+             required_mm=f.required_mm,overlap_bbox_mm=f.overlap_bbox_mm) for f in report.findings])
 
 
 def operation_data(steps, index):

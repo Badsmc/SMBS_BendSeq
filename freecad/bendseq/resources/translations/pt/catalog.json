@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Altura estrutura lateral (mm)",
   "folding_field_max_angle_deg": "Ângulo máximo (°)",
   "folding_field_nose_radius_mm": "Raio do nariz (mm)",
+  "folding_limit_straight_hint": "Os limites usam o comprimento reto do material a partir da tangente da dobra, não a dimensão externa final. Use limites verificados para a máquina.",
   "folding_field_min_grip_mm": "Aperto mínimo (mm)",
   "folding_field_min_flange_mm": "Aba mínima (mm)",
   "folding_field_end_overhang_mm": "Saliência permitida (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Segmentos não atribuídos",
   "folding_ignore_quantity": "Ignorar quantidades de segmentos",
   "folding_virtual_hint": "Reutilize os tamanhos de segmentos sem limite de quantidade. As verificações geométricas e de colisão continuam ativas.",
+  "folding_tool_modeled_nose": "Modelar raio da ponta (CAD)",
+  "folding_tool_modeled_nose_hint": "Cria um arredondamento cilíndrico real na ponta. Sem esta opção mantém-se o contorno agudo original. Geometria estimada; verificar a ferramenta real.",
   "folding_reference_tool_notice": "O novo punção utiliza o perfil de montagem fixo da dobradeira manual. Defina comprimentos, quantidades e raio da ponta; o raio não é modelado como arredondamento.",
   "folding_finding_mounting_limit": "O punção não alcança a viga de aperto",
   "folding_model_changed": "Dobradeira substituída. Reatribua os segmentos e repita a verificação de colisões."

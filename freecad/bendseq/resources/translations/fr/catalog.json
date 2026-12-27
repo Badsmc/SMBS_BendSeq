@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Hauteur bâti latéral (mm)",
   "folding_field_max_angle_deg": "Angle maximal (°)",
   "folding_field_nose_radius_mm": "Rayon du doigt (mm)",
+  "folding_limit_straight_hint": "Les limites portent sur la longueur droite de matière depuis la tangente du pli, pas sur la cote extérieure finale. Utilisez des limites vérifiées pour votre machine.",
   "folding_field_min_grip_mm": "Serrage minimal (mm)",
   "folding_field_min_flange_mm": "Aile minimale (mm)",
   "folding_field_end_overhang_mm": "Dépassement admissible (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Segments non affectés",
   "folding_ignore_quantity": "Ignorer les quantités de segments",
   "folding_virtual_hint": "Réutilisez les tailles de segments sans limite de quantité. Les contrôles de géométrie et de collision restent actifs.",
+  "folding_tool_modeled_nose": "Modéliser le rayon du nez (CAO)",
+  "folding_tool_modeled_nose_hint": "Crée un congé cylindrique réel au nez de l’outil. Sans cette option, le contour anguleux d’origine est conservé. Géométrie estimée ; vérifier l’outil réel.",
   "folding_reference_tool_notice": "Le nouveau poinçon utilise le profil de montage fixe de la plieuse manuelle. Réglez les longueurs et quantités des segments et le rayon du nez ; ce rayon n’est pas modélisé en congé.",
   "folding_finding_mounting_limit": "Le poinçon n’atteint pas la traverse de serrage",
   "folding_model_changed": "Plieuse remplacée. Réaffectez les segments et recommencez le contrôle des collisions."

@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "侧架高度 (mm)",
   "folding_field_max_angle_deg": "最大角度 (°)",
   "folding_field_nose_radius_mm": "压头半径 (mm)",
+  "folding_limit_straight_hint": "限制基于从折弯切点起的直线材料长度，而不是折弯后外侧尺寸。请使用实际设备已验证的限制值。",
   "folding_field_min_grip_mm": "最小夹紧量 (mm)",
   "folding_field_min_flange_mm": "最小折边 (mm)",
   "folding_field_end_overhang_mm": "允许端部伸出 (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "未分配分段",
   "folding_ignore_quantity": "忽略分段数量",
   "folding_virtual_hint": "可不限数量重复使用现有分段尺寸。仍进行几何和碰撞检查。",
+  "folding_tool_modeled_nose": "建模刀尖圆角（CAD）",
+  "folding_tool_modeled_nose_hint": "为参考刀尖创建真实的圆柱圆角。未勾选时保留原有尖角轮廓。几何为估算值，请核对实际工具。",
   "folding_reference_tool_notice": "新冲头采用手动折弯机的固定安装轮廓。设置分段长度、数量和刀尖半径；半径不作为圆角建模。",
   "folding_finding_mounting_limit": "冲头未接触夹紧梁",
   "folding_model_changed": "折弯机已更换。请重新分配分段并再次检查碰撞。"

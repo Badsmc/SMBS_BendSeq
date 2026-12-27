@@ -1,5 +1,5 @@
 """Preliminary, bounded sampled clearance. Never a manufacturing release."""
-from dataclasses import dataclass
+from dataclasses import dataclass,field
 from collections import OrderedDict
 from time import monotonic
 from math import isfinite
@@ -26,6 +26,9 @@ class Finding:
     component: str = ""
     volume_mm3: float = 0.
     pose: object = None  # exact sampled pose, not inferred from bend angle
+    available_mm: float = None
+    required_mm: float = None
+    overlap_bbox_mm: tuple = field(default=None,compare=False)  # exact Common bounds
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,77 @@ class Report:
     @property
     def candidate(self):
         return self.status in ("SAMPLED_CLEAR","UNVERIFIED")
+
+
+def _flat_reach(session,state,bend,panel,sign):
+    """Straight connected material from the active tangent.
+
+    Include another panel only if the connecting bend is still flat and
+    the complete active span is covered by both rectangular panels and the
+    connecting zone. Complex outlines keep the original local reach;
+    do not infer missing material from their bounding boxes.
+    """
+    zone=bend.bend_zone
+    side=1 if bend.moving_left else -1
+    ox,oy=zone.origin_xy
+    ux,uy=zone.axis_dir_xy
+    length=bend_length(session,bend.bend_id)
+    margin=1e-6
+    def coords(v):
+        return ((v[0]-ox)*ux+(v[1]-oy)*uy,
+                zone.signed_offset(v)*side*sign-zone.half_width_mm)
+    # Exact area check for native faces rejects even interior cut-outs.
+    build=getattr(session,"panel_build",None)
+    faces=dict((p.panel_id,f) for p,f in zip(getattr(build,"panels",()),getattr(build,"panel_faces",())))
+    zone_faces=dict((z.bend_id,f) for z,f in zip(getattr(build,"bend_zones",()),getattr(build,"bend_zone_faces",())))
+    def interval(pid):
+        points=tuple(coords(v) for v in session.panel_vertices_xy[pid])
+        if len(points)<4:return None
+        xs,ds=zip(*points)
+        x0,x1,d0,d1=min(xs),max(xs),min(ds),max(ds)
+        if x0>margin or x1<length-margin or d0< -margin:return None
+        area=(x1-x0)*(d1-d0)
+        if area<=0:return None
+        polygon=abs(sum(a[0]*b[1]-a[1]*b[0] for a,b in zip(points,points[1:]+points[:1])))*.5
+        tol=max(1e-8,area*1e-10)
+        if abs(polygon-area)>tol:return None
+        if pid in faces and abs(float(faces[pid].Area)-area)>tol:return None
+        return d0,d1
+    local=max((coords(v)[1] for v in session.panel_vertices_xy[panel]),default=0.)
+    direct=interval(panel)
+    if direct is None or direct[0]>margin:return max(0.,local)
+    intervals=[direct]
+    seen={panel}
+    queue=[panel]
+    for pid in queue:
+        for neighbor,edge in session.graph.adj[pid]:
+            if neighbor in seen or edge.bend_id==bend.bend_id or abs(state.angles[edge.bend_id])>1e-9:continue
+            other=interval(neighbor)
+            z=edge.bend_zone
+            if other is None or z is None:continue
+            vx,vy=z.axis_dir_xy
+            if abs(ux*vy-uy*vx)>1e-9:continue
+            x0,x1=sorted(coords(v)[0] for v in z.axis_xy)
+            if x0>margin or x1<length-margin:continue
+            if faces:
+                # The native zone must really contain the connecting strip;
+                # a notch or interrupted bend is not a continuous bridge.
+                face=zone_faces.get(edge.bend_id)
+                expected=(x1-x0)*2*z.half_width_mm
+                if face is None or abs(float(face.Area)-expected)>max(1e-8,expected*1e-10):continue
+            d=coords(z.axis_xy[0])[1]
+            bridge=(d-z.half_width_mm,d+z.half_width_mm)
+            # Do not bridge a geometric gap that was not represented by
+            # this unformed bend zone.
+            here=interval(pid)
+            if any(max(a[0],bridge[0])>min(a[1],bridge[1])+margin for a in (here,other)):continue
+            intervals.extend((bridge,other))
+            seen.add(neighbor);queue.append(neighbor)
+    reach=0.
+    for lo,hi in sorted(intervals):
+        if lo>reach+margin:break
+        reach=max(reach,hi)
+    return max(0.,local,reach)
 
 
 def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
@@ -66,15 +140,22 @@ def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
         results.append(Finding("VIRTUAL_TOOLING"))
     if zone.thickness_mm>profile.max_thickness_mm+1e-6:
         results.append(Finding("THICKNESS_LIMIT"))
-    side=1 if bend.moving_left else -1
-    def extent(pid,sign):
-        values=[zone.signed_offset(v)*side*sign-zone.half_width_mm
-                for v in session.panel_vertices_xy[pid]]
-        return max(values) if values else 0.
-    if extent(bend.fixed_panel,-1)<profile.min_grip_mm-1e-6:
-        results.append(Finding("GRIP_LIMIT"))
-    if extent(bend.moving_panel,1)<profile.min_flange_mm-1e-6:
-        results.append(Finding("FLANGE_LIMIT"))
+    grip=_flat_reach(session,state,bend,bend.fixed_panel,-1)
+    flange=_flat_reach(session,state,bend,bend.moving_panel,1)
+    if getattr(getattr(layout,"tool",None),"section",None)=="reference_rounded":
+        # The bottom land of the 44-degree reference profile is 15 mm.
+        # Its cylindrical fillet removes r*cot(44/2) of straight bearing
+        # surface from the nominal corner. Do not count this curved area
+        # as planar clamp contact.
+        from math import radians,tan
+        grip=max(0.,min(grip,15.)-layout.tool.nose_radius_mm/tan(radians(22.)))
+    if grip<profile.min_grip_mm-1e-6:
+        results.append(Finding("GRIP_LIMIT",available_mm=grip,required_mm=profile.min_grip_mm))
+    if flange<profile.min_flange_mm-1e-6:
+        results.append(Finding("FLANGE_LIMIT",available_mm=flange,required_mm=profile.min_flange_mm))
+    if enabled():emit("LIMIT_DIMENSIONS",grip_mm=grip,required_grip_mm=profile.min_grip_mm,
+                      flange_mm=flange,required_flange_mm=profile.min_flange_mm,
+                      opposite=layout.opposite,**operation_data(steps,index))
     return tuple(results)
 
 
@@ -83,6 +164,10 @@ def _potential(a,b):
     # is still used for overlapping or touching boxes.
     gap=compute_aabb_gap(a.BoundBox,b.BoundBox)
     return gap is None or gap<=1e-7
+
+
+def _bbox_tuple(box):
+    return tuple(box[k] for k in ("xmin","ymin","zmin","xmax","ymax","zmax")) if box else None
 
 
 def _pair(a,b,names,pose,*,frame_contact=False,validity=None):
@@ -106,7 +191,8 @@ def _pair(a,b,names,pose,*,frame_contact=False,validity=None):
                            _shared_shape_a_check=shared(a,"shape_a"),
                            _shared_shape_b_check=shared(b,"shape_b"))
     if r.status==CollisionClass.PENETRATION:
-        return Finding("COLLISION",pose.phase,pose.angle_deg,names,r.overlap_volume_mm3,pose)
+        return Finding("COLLISION",pose.phase,pose.angle_deg,names,r.overlap_volume_mm3,pose,
+                       overlap_bbox_mm=_bbox_tuple(r.overlap_bbox_xyz_mm))
     if r.status in (CollisionClass.INVALID_GEOMETRY,CollisionClass.MISSING_EVIDENCE):
         return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,names,pose=pose)
     if frame_contact and r.status==CollisionClass.TOUCHING:
@@ -173,11 +259,12 @@ class _PairCache:
             return _pair(a,b,name,pose,frame_contact=frame_contact)
         self.counts["exact"]+=1
         try:
-            volume=_evaluate_common_volume(a,b)
+            volume,box=_evaluate_common_volume(a,b,include_bbox=True)
         except Exception:
             return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,name,pose=pose)
         if volume>1e-4:
-            return Finding("COLLISION",pose.phase,pose.angle_deg,name,volume,pose)
+            return Finding("COLLISION",pose.phase,pose.angle_deg,name,volume,pose,
+                           overlap_bbox_mm=_bbox_tuple(box))
         return None
 
 
@@ -382,6 +469,18 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
     return Report("BLOCKED" if blockers else "UNVERIFIED" if constraints else "SAMPLED_CLEAR",constraints,n)
 
 
+_FAMILY_LIMITS=("GRIP_LIMIT","FLANGE_LIMIT","ANGLE_LIMIT","RADIUS_LIMIT",
+                "THICKNESS_LIMIT","PREBEND_SIDE")
+
+
+def _family_blocked(report):
+    """Only proven layout-independent preflight blockers prune a family."""
+    codes={f.code for f in report.findings}
+    return (report.status=="BLOCKED" and not report.samples and
+            bool(codes.intersection(_FAMILY_LIMITS)) and
+            codes <= set(_FAMILY_LIMITS+_WARNINGS))
+
+
 @trace_validation("AUTO")
 def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelled=lambda:False,
                 progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=(),weights=None):
@@ -417,6 +516,7 @@ def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelle
                 if representative is None and report.status in ("COLLISION","UNVERIFIED"):
                     representative=report
                 last=report
+                if _family_blocked(report):break
     except ValueError as exc:
         if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
         return None,Report("TIME_LIMIT",(Finding("SEARCH_LIMIT"),))
@@ -535,6 +635,10 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                     if timed_out is None or report.samples>timed_out.samples:timed_out=report
                 if representative is None and report.status in ("COLLISION","UNVERIFIED"):representative=report
                 last=report
+                if _family_blocked(report):
+                    if enabled():emit("AUTO_FAMILY_BLOCKED",layout=layout_data(layout),
+                                      report=report_data(report),**operation_data(steps,index))
+                    continue
                 remaining.append((rows,proofs))
             else:
                 families=remaining

@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Wysokość ramy bocznej (mm)",
   "folding_field_max_angle_deg": "Maksymalny kąt (°)",
   "folding_field_nose_radius_mm": "Promień nosa segmentu (mm)",
+  "folding_limit_straight_hint": "Limity dotyczą prostej długości materiału od stycznej gięcia, nie końcowego wymiaru zewnętrznego. Stosuj zweryfikowane limity maszyny.",
   "folding_field_min_grip_mm": "Minimalny docisk (mm)",
   "folding_field_min_flange_mm": "Minimalna półka (mm)",
   "folding_field_end_overhang_mm": "Dopuszczalny naddatek (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Nie przypisano segmentów",
   "folding_ignore_quantity": "Ignoruj liczby segmentów",
   "folding_virtual_hint": "Używaj dostępnych rozmiarów segmentów bez limitu ilości. Kontrole geometrii i kolizji nadal obowiązują.",
+  "folding_tool_modeled_nose": "Modeluj promień nosa (CAD)",
+  "folding_tool_modeled_nose_hint": "Tworzy rzeczywiste zaokrąglenie walcowe nosa. Bez tej opcji pozostaje pierwotny ostry obrys. Geometria szacunkowa; sprawdź rzeczywiste narzędzie.",
   "folding_reference_tool_notice": "Nowy stempel wykorzystuje stały profil mocowania ręcznej zaginarki. Ustaw długości, ilości segmentów i promień nosa; promień nie jest modelowany jako zaokrąglenie.",
   "folding_finding_mounting_limit": "Stempel nie sięga belki dociskowej",
   "folding_model_changed": "Zaginarka została zmieniona. Ponownie przypisz segmenty i sprawdź kolizje."

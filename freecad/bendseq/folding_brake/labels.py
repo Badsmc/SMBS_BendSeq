@@ -14,6 +14,8 @@ def details(report):
         label=tr("suggested_segment_layout_visual_only" if f.code=="PREVIEW_LAYOUT" else "folding_finding_"+f.code.lower())
         if f.phase:label+=f" · {tr('folding_phase_'+f.phase.lower())} {f.angle_deg:.1f}°"
         if f.component:label+=" · "+f.component
+        if f.available_mm is not None and f.required_mm is not None:
+            label+=f" · {f.available_mm:.2f} < {f.required_mm:.2f} mm"
         if f.volume_mm3:label+=f" · {f.volume_mm3:.3g} mm³"
         out.append(label)
     return "\n".join(out)

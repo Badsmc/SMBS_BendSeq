@@ -2,9 +2,9 @@
 
 CAD assets are read without opening a FreeCAD document or executing its
 Python objects. Imported solids are never scaled: each stock item is an
-exact-length copy of the saved normalized solid. Generated tools use a
-conservative sharp-nose envelope; a declared radius is a forming limit,
-not a measured fillet. These tools do not certify actual machine capacity.
+exact-length copy of the saved normalized solid. Generated tools retain the conservative sharp envelope unless the user
+explicitly selects a rounded native reference nose. Neither model certifies
+actual machine capacity or a measured tool.
 """
 from dataclasses import dataclass, fields, replace
 from functools import lru_cache
@@ -68,9 +68,9 @@ class FingerTool:
         # measured machine mounting interface: preserve the warning.
         if self.geometry_estimated is not True:
             raise ValueError("Manual finger tool mounting geometry is not verified")
-        if self.section not in ("legacy","reference") or (self.section=="reference" and self.brep is not None):
+        if self.section not in ("legacy","reference","reference_rounded") or (self.section!="legacy" and self.brep is not None):
             raise ValueError("Invalid manual punch section")
-        if self.section=="reference":
+        if self.section in ("reference","reference_rounded"):
             from .models.reference import D,H,SETBACK
             if any(abs(a-b)>_TOL for a,b in zip((self.finger_depth_mm,self.finger_height_mm,self.finger_top_setback_mm),(D,H,SETBACK))):
                 raise ValueError("Reference punch mounting dimensions are fixed")
@@ -124,7 +124,7 @@ class FingerTool:
 
 def create_tool(name,stock,*,nose_radius_mm=1.,finger_height_mm=None,
                 finger_depth_mm=None,finger_top_setback_mm=None,section="legacy"):
-    if section=="reference":
+    if section in ("reference","reference_rounded"):
         from .models.reference import D,H,SETBACK
         defaults=(H,D,SETBACK)
     else:defaults=(65.,45.,25.)
@@ -232,6 +232,40 @@ def import_fcstd(path,name,count=1,*,nose_radius_mm=1.,finger_top_setback_mm=0.)
     return tool
 
 
+@lru_cache(maxsize=32)
+def _rounded_reference_solid(length,radius):
+    """Exact OCC cylindrical fillet on the reference nose longitudinal edge.
+
+    A new explicit snapshot type keeps old sharp envelopes unchanged.
+    No imported geometry is modified and no radius is silently reduced.
+    """
+    from .models.reference import reference_finger
+    solid=reference_finger(0.,length,0.)
+    if radius==0:return solid
+    edges=[]
+    for edge in solid.Edges:
+        box=edge.BoundBox
+        if (abs(box.XLength-length)<_TOL and abs(box.YMin)<_TOL and
+                abs(box.YMax)<_TOL and abs(box.ZMin)<_TOL and abs(box.ZMax)<_TOL):
+            edges.append(edge)
+    if len(edges)!=1:raise ValueError("Reference nose longitudinal edge is ambiguous")
+    try:
+        rounded=solid.makeFillet(radius,edges)
+        if (rounded.isNull() or not rounded.isValid() or not rounded.isClosed() or
+                len(rounded.Solids)!=1 or not 0<rounded.Volume<solid.Volume or
+                abs(rounded.BoundBox.XLength-length)>_TOL):
+            raise ValueError("Invalid reference nose fillet")
+        # Require the requested cylindrical radius, not just a successful
+        # operation that silently changed some other edge.
+        if not any(abs(float(getattr(face.Surface,"Radius",-1.))-radius)<_TOL
+                   and abs(getattr(getattr(face.Surface,"Axis",None),"x",0.))>.999
+                   for face in rounded.Faces):
+            raise ValueError("Requested nose fillet not present")
+        return rounded
+    except (RuntimeError,ValueError,TypeError) as exc:
+        raise ValueError("Requested nose radius does not fit the reference section") from exc
+
+
 def tool_shape(tool,lo,hi,z):
     """Build the exact manual finger geometry in the selected machine span."""
     import FreeCAD as App
@@ -244,6 +278,10 @@ def tool_shape(tool,lo,hi,z):
         raise ValueError("Manual finger segment is not in the tool inventory")
     if tool.brep is not None:
         shape=_normalized_solid(tool).copy()
+        shape.translate(App.Vector(lo,0.,z))
+        return shape
+    if tool.section=="reference_rounded":
+        shape=_rounded_reference_solid(length,tool.nose_radius_mm).copy()
         shape.translate(App.Vector(lo,0.,z))
         return shape
     if tool.section=="reference":
@@ -319,6 +357,8 @@ class ToolLibrary:
             raise ValueError("Invalid manual finger tool")
         if tool.brep is not None:
             _normalized_solid(tool)
+        if tool.section=="reference_rounded":
+            for stock in tool.stock:_rounded_reference_solid(stock.length_mm,tool.nose_radius_mm)
         tools=self.read()
         if tool.id in tools and not overwrite:
             raise ValueError("Manual finger tool already exists")

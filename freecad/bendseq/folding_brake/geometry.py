@@ -170,6 +170,18 @@ class Geometry:
             previous=self._collision_parts.get(name)
             if previous is not None and previous[0]==stamp:shape=previous[1]
             elif initial:shape=built[name]
+            elif bend.bend_id!=self.bid:
+                # A passive zone has a constant section for this entire
+                # operation. Cache its validated local BRep, then move it
+                # rigidly with its parent instead of extruding at each pose.
+                from copy import copy
+                local=copy(self.state)
+                local.transforms=dict(self.state.transforms)
+                local.transforms[bend.fixed_panel]=RigidTransform()
+                zone=_cached_zone_solid(local,bend,segments=32,zone_shape_cache=self.zone_cache)
+                place=RigidTransform(self.pose_transform.rotation,self.pose_transform.translation)
+                tf=self.state.transforms[bend.fixed_panel].then(place)
+                shape=_apply_rigid_transform(zone.shape,tf,App)
             else:
                 zone=_cached_zone_solid(self.state,bend,segments=32,zone_shape_cache=self.zone_cache)
                 shape=_apply_rigid_transform(zone.shape,self.pose_transform,App)

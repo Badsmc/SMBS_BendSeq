@@ -1372,6 +1372,7 @@
   "folding_field_frame_height_mm": "Altezza telaio laterale (mm)",
   "folding_field_max_angle_deg": "Angolo massimo (°)",
   "folding_field_nose_radius_mm": "Raggio del naso (mm)",
+  "folding_limit_straight_hint": "I limiti si riferiscono alla lunghezza rettilinea del materiale dalla tangente della piega, non alla quota esterna finale. Usare limiti verificati per la macchina.",
   "folding_field_min_grip_mm": "Presa minima (mm)",
   "folding_field_min_flange_mm": "Flangia minima (mm)",
   "folding_field_end_overhang_mm": "Sporgenza consentita (mm)",
@@ -1413,6 +1414,8 @@
   "folding_finding_unassigned": "Segmenti non assegnati",
   "folding_ignore_quantity": "Ignora quantità dei segmenti",
   "folding_virtual_hint": "Riutilizza le dimensioni dei segmenti senza limiti di quantità. Le verifiche geometriche e di collisione restano attive.",
+  "folding_tool_modeled_nose": "Modella il raggio del naso (CAD)",
+  "folding_tool_modeled_nose_hint": "Crea un raccordo cilindrico reale del naso. Senza questa opzione resta il profilo a spigolo vivo originale. Geometria stimata; verificare l’utensile reale.",
   "folding_reference_tool_notice": "Il nuovo punzone usa il profilo di montaggio fisso della piegatrice manuale. Impostare lunghezze, quantità e raggio della punta; il raggio non è modellato come raccordo.",
   "folding_finding_mounting_limit": "Il punzone non raggiunge la trave di serraggio",
   "folding_model_changed": "Piegatrice sostituita. Riassegnare i segmenti e ripetere il controllo collisioni."

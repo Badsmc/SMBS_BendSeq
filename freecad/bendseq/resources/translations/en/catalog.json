@@ -1375,6 +1375,7 @@
   "folding_field_frame_height_mm": "Side frame height (mm)",
   "folding_field_max_angle_deg": "Maximum angle (°)",
   "folding_field_nose_radius_mm": "Finger nose radius (mm)",
+  "folding_limit_straight_hint": "Limits use straight material length from the bend tangent, not the finished outside flange size. Use verified limits for your machine.",
   "folding_field_min_grip_mm": "Minimum grip (mm)",
   "folding_field_min_flange_mm": "Minimum flange (mm)",
   "folding_field_end_overhang_mm": "Allowed end overhang (mm)",
@@ -1413,6 +1414,8 @@
   "folding_profile_fingers": "Machine profile fingers",
   "folding_tool_parametric_notice": "Generated profile is a sharp-nose envelope. Nose radius is a forming constraint; it is not a modeled fillet.",
   "folding_tool_preview_unavailable": "Preview unavailable",
+  "folding_tool_modeled_nose": "Model nose radius (CAD)",
+  "folding_tool_modeled_nose_hint": "Create an actual cylindrical fillet for the reference nose. Without this option the original sharp envelope is retained. Estimated geometry; check the real tool.",
   "folding_reference_tool_notice": "The new punch uses the fixed mounting profile of the manual folding brake. Set the segment lengths, quantities and forming nose radius; the radius is not a modeled fillet.",
   "folding_finding_mounting_limit": "Punch does not reach the clamping beam",
   "folding_model_changed": "Folding machine replaced. Reassign segments and repeat collision checks."
