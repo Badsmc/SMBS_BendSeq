@@ -1381,6 +1381,8 @@
   "folding_auto_all": "すべての曲げのパンチとセグメントを選択",
   "folding_finding_prebend_unverified": "前の予備曲げ段取り未検証",
   "folding_finding_prebend_side": "反対側からの予備曲げ仕上げは検証不可",
+  "folding_side_transparency": "側面部品の透明度",
+  "folding_side_transparency_hint": "0%：側面部品を不透明にします。100%：端面から見やすくするため非表示にします。表示のみ変更され、衝突チェックには影響しません。",
   "folding_xws070_reference": "手動分割式折り曲げ機 — 参考モデル（未測定）",
   "folding_finding_reference_geometry": "機械形状とフィンガー寸法は推定値であり、未測定です。",
   "cnc_brake": "CNCプレスブレーキ",

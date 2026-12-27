@@ -1386,6 +1386,8 @@
   "folding_auto_all": "Select punch and segments for all bends",
   "folding_finding_prebend_unverified": "Previous pre-bend setup unverified",
   "folding_finding_prebend_side": "Cannot verify finishing this pre-bend from the opposite clamping side",
+  "folding_side_transparency": "Side transparency",
+  "folding_side_transparency_hint": "0%: solid side elements. 100%: hide them for an unobstructed end view. Only the display changes; collision checks are unaffected.",
   "folding_xws070_reference": "Manual segmented folding brake — reference (unmeasured)",
   "folding_finding_reference_geometry": "Machine geometry and finger sizes are estimates, not measured.",
   "cnc_brake": "CNC press brake",

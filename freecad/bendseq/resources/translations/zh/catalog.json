@@ -1381,6 +1381,8 @@
   "folding_auto_all": "为所有折弯选择上模和分段",
   "folding_finding_prebend_unverified": "前一预弯装夹未验证",
   "folding_finding_prebend_side": "无法验证从相反夹紧侧完成预弯",
+  "folding_side_transparency": "侧部件透明度",
+  "folding_side_transparency_hint": "0%：侧部件不透明。100%：隐藏侧部件，以便从端部清楚观察。仅改变显示效果，不影响碰撞检查。",
   "folding_xws070_reference": "手动分段折弯机 — 参考模型（未测量）",
   "folding_finding_reference_geometry": "机床几何和分段尺寸为估计值，未实测。",
   "cnc_brake": "数控折弯机",

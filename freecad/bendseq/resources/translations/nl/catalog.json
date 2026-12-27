@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Stempels en segmenten voor alle buigingen selecteren",
   "folding_finding_prebend_unverified": "Voorzetting niet geverifieerd",
   "folding_finding_prebend_side": "Afwerken vanaf andere klemzijde niet verifieerbaar",
+  "folding_side_transparency": "Transparantie van zijonderdelen",
+  "folding_side_transparency_hint": "0%: ondoorzichtige zijonderdelen. 100%: verbergen voor een vrij zijaanzicht. Alleen de weergave verandert; de botsingscontrole blijft ongewijzigd.",
   "folding_xws070_reference": "Handmatige segmentzetbank — referentie (niet gemeten)",
   "folding_finding_reference_geometry": "Machinegeometrie en segmentmaten geschat, niet gemeten.",
   "cnc_brake": "CNC-kantbank",

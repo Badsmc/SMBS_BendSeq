@@ -30,6 +30,17 @@ from .coin_scene import FoldingScene
 from .diagnostics import enabled, emit, pose_data, layout_data, report_data, operation_data
 
 
+# View preferences are local to the manual machine and never enter B-Code.
+_SIDE_PREFS="User parameter:BaseApp/Preferences/Mod/BendSeq/FoldingPreview"
+_SIDE_DEFAULT=80
+
+
+def _side_transparency():
+    import FreeCAD as App
+    value=App.ParamGet(_SIDE_PREFS).GetInt("SideTransparency",_SIDE_DEFAULT)
+    return value if 0<=value<=100 else _SIDE_DEFAULT
+
+
 def timed_cycle(poses,rate):
     """Time the original sampled cycle and interpolate only display poses."""
     stamps=[0.]
@@ -61,6 +72,7 @@ class FoldingWorkspace:
         self.index=0;self.pose=None;self.geometry=None;self.poses=();self.stamps=()
         self.elapsed=0.;self.last_tick=None;self.state=PlaybackStatus.IDLE
         self.scene=FoldingScene(panel._preview_3d)
+        self.side_transparency=_side_transparency()
         self.face_key=None;self.faces=();self.dirty=False;self.busy=False
         self.hit_index=-1;self.reviewing=False;self.review_bounds=()
         self._debug_frame_key=None;self._debug_frame_time=0.
@@ -133,6 +145,7 @@ class FoldingWorkspace:
         p._page_tooling.layout().addWidget(self.library_button)
         p._folding_mode=self
         p._machine_mode="folding"
+        self._add_side_transparency_control()
         if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),virtual=self.virtual,
                                     operations=[operation_data(self.steps,i) for i in range(len(self.steps))],
                                     layouts={k:layout_data(v) for k,v in self.layouts.items()})
@@ -151,6 +164,45 @@ class FoldingWorkspace:
         self.select(min(p.session.active_bend_index,len(self.steps)-1),render=False)
         self.show_simulation()
         if self.migrated_profile:p.status.setText(tr("folding_model_changed"))
+
+    def _add_side_transparency_control(self):
+        p=self.panel
+        row=self.qt.QWidget(p._page_simulation)
+        row.setObjectName("SMBS_FoldingSideTransparencyRow")
+        layout=self.qt.QVBoxLayout(row)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(4)
+        header=self.qt.QHBoxLayout()
+        label=self.qt.QLabel(tr("folding_side_transparency"),row)
+        header.addWidget(label)
+        header.addStretch()
+        self.side_transparency_value=self.qt.QLabel(f"{self.side_transparency}%",row)
+        header.addWidget(self.side_transparency_value)
+        layout.addLayout(header)
+        slider=self.qt.QSlider(self.core.Qt.Horizontal,row)
+        slider.setObjectName("SMBS_FoldingSideTransparency")
+        slider.setRange(0,100);slider.setSingleStep(5);slider.setPageStep(20)
+        slider.setValue(self.side_transparency)
+        slider.setAccessibleName(label.text())
+        tip=tr("folding_side_transparency_hint")
+        slider.setToolTip(tip);label.setToolTip(tip)
+        label.setBuddy(slider)
+        slider.valueChanged.connect(self._change_side_transparency)
+        layout.addWidget(slider)
+        p._page_simulation.layout().addWidget(row)
+        self.side_transparency_row=row
+        self.side_transparency_slider=slider
+
+    def _change_side_transparency(self,value):
+        if self.panel._folding_mode is not self:return
+        import FreeCAD as App
+        self.side_transparency=value
+        self.side_transparency_value.setText(f"{value}%")
+        App.ParamGet(_SIDE_PREFS).SetInt("SideTransparency",value)
+        # A Coin material notification repaints the existing scene. No
+        # geometry, playback pose, camera, or collision evidence changes.
+        if self.panel._preview_3d._available:
+            self.scene.set_view_options(self.panel.machine_preview_checkbox.isChecked(),value)
 
     def show_simulation(self):
         from ..commands.workspace_windows import show_workspace_controls
@@ -479,7 +531,8 @@ class FoldingWorkspace:
         try:
             viewer.attach_document(p._smbs_document_name)
             self.scene.update(self.profile,self.geometry.layout,self.geometry.thickness,self.pose,
-                              frame_visible=p.machine_preview_checkbox.isChecked())
+                              frame_visible=p.machine_preview_checkbox.isChecked(),
+                              side_transparency=self.side_transparency)
             segments=_preview_segments(moving=p.timer.isActive() or viewer.camera_motion_active(),
                                        collision_review=self.reviewing,tooling_proposal=False)
             key=(id(self.geometry),round(self.pose.angle_deg,7),segments)
@@ -886,6 +939,10 @@ class FoldingWorkspace:
             p._page_tooling.layout().removeWidget(widget)
             widget.hide()
             widget.deleteLater()
+        p._page_simulation.layout().removeWidget(self.side_transparency_row)
+        self.side_transparency_row.hide()
+        self.side_transparency_row.setParent(None)
+        self.side_transparency_row.deleteLater()
         p._cnc_tooling_card.show()
         p._folding_mode=None;p._machine_mode="cnc"
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")

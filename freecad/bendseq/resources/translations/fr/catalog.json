@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Sélectionner les poinçons et segments pour tous les plis",
   "folding_finding_prebend_unverified": "Montage du prépli non vérifié",
   "folding_finding_prebend_side": "Finition du prépli depuis le côté opposé non vérifiable",
+  "folding_side_transparency": "Transparence des éléments latéraux",
+  "folding_side_transparency_hint": "0 % : éléments latéraux opaques. 100 % : les masquer pour dégager la vue latérale. Seul l’affichage change ; les contrôles de collision restent inchangés.",
   "folding_xws070_reference": "Plieuse manuelle à segments — référence (non mesurée)",
   "folding_finding_reference_geometry": "Géométrie machine et tailles des doigts estimées, non mesurées.",
   "cnc_brake": "Presse plieuse CNC",

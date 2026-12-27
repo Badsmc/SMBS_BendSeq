@@ -1381,6 +1381,8 @@
   "folding_auto_all": "모든 절곡의 펀치 및 세그먼트 선택",
   "folding_finding_prebend_unverified": "이전 예비 절곡 설정 미검증",
   "folding_finding_prebend_side": "반대 고정 측에서 예비 절곡 마무리 검증 불가",
+  "folding_side_transparency": "측면 부품 투명도",
+  "folding_side_transparency_hint": "0%: 측면 부품을 불투명하게 표시합니다. 100%: 끝단에서 잘 보이도록 숨깁니다. 표시만 변경되며 충돌 검사에는 영향을 주지 않습니다.",
   "folding_xws070_reference": "수동 분할형 절곡기 — 참고 모델(미측정)",
   "folding_finding_reference_geometry": "기계 형상과 핑거 치수는 추정값이며 실측되지 않았습니다.",
   "cnc_brake": "CNC 프레스 브레이크",

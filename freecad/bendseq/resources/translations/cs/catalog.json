@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Vybrat razníky a segmenty pro všechny ohyby",
   "folding_finding_prebend_unverified": "Nastavení předohybu neověřeno",
   "folding_finding_prebend_side": "Dokončení z opačné strany nelze ověřit",
+  "folding_side_transparency": "Průhlednost bočních dílů",
+  "folding_side_transparency_hint": "0 %: neprůhledné boční díly. 100 %: skryje je pro nerušený boční pohled. Mění se pouze zobrazení; kontrola kolizí zůstává beze změny.",
   "folding_xws070_reference": "Ruční segmentová ohýbačka — referenční model (nezměřený)",
   "folding_finding_reference_geometry": "Geometrie stroje a rozměry segmentů odhadnuty, nezměřeny.",
   "cnc_brake": "CNC ohraňovací lis",

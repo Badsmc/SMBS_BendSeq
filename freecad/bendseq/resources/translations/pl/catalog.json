@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Dobierz stemple i segmenty dla wszystkich gięć",
   "folding_finding_prebend_unverified": "Ustawienie gięcia wstępnego niepotwierdzone",
   "folding_finding_prebend_side": "Dogięcie od przeciwnej strony niezweryfikowane",
+  "folding_side_transparency": "Przezroczystość elementów bocznych",
+  "folding_side_transparency_hint": "0%: nieprzezroczyste elementy boczne. 100%: ukryj je, aby odsłonić widok z boku. Zmienia się tylko wyświetlanie; kontrola kolizji pozostaje bez zmian.",
   "folding_xws070_reference": "Ręczna zaginarka segmentowa — model poglądowy (bez pomiarów)",
   "folding_finding_reference_geometry": "Geometria maszyny i rozmiary segmentów oszacowane, niezmierzone.",
   "cnc_brake": "Prasa krawędziowa CNC",

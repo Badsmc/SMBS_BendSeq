@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Seleziona punzoni e segmenti per tutte le pieghe",
   "folding_finding_prebend_unverified": "Configurazione prepiega non verificata",
   "folding_finding_prebend_side": "Finitura prepiega dal lato opposto non verificabile",
+  "folding_side_transparency": "Trasparenza dei componenti laterali",
+  "folding_side_transparency_hint": "0%: componenti laterali opachi. 100%: nasconderli per liberare la vista laterale. Cambia solo la visualizzazione; i controlli delle collisioni restano invariati.",
   "folding_xws070_reference": "Piegatrice manuale a segmenti — riferimento (non misurato)",
   "folding_finding_reference_geometry": "Geometria macchina e dimensioni segmenti stimate, non misurate.",
   "cnc_brake": "Pressa piegatrice CNC",

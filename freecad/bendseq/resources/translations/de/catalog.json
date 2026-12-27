@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Stempel und Segmente für alle Biegungen auswählen",
   "folding_finding_prebend_unverified": "Vorbiegeeinrichtung ungeprüft",
   "folding_finding_prebend_side": "Fertigbiegen von Gegenseite nicht verifizierbar",
+  "folding_side_transparency": "Transparenz der Seitenteile",
+  "folding_side_transparency_hint": "0 %: undurchsichtige Seitenteile. 100 %: ausblenden für freie Seitenansicht. Nur die Darstellung ändert sich; die Kollisionsprüfung bleibt unverändert.",
   "folding_xws070_reference": "Manuelle Segment-Abkantmaschine — Referenz (unvermessen)",
   "folding_finding_reference_geometry": "Maschinengeometrie und Segmentgrößen geschätzt, nicht vermessen.",
   "cnc_brake": "CNC-Abkantpresse",

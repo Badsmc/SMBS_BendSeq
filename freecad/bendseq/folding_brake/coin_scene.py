@@ -35,7 +35,8 @@ class FoldingScene:
         self.motions={}
         self.switches={}
         self.last_transforms={}
-        self.frame_visible=None
+        self.view_options=None
+        self.side_nodes=[]
 
     def clear(self):
         self.viewer._tool_root.removeAllChildren()
@@ -43,9 +44,10 @@ class FoldingScene:
         self.motions.clear()
         self.switches.clear()
         self.last_transforms.clear()
-        self.frame_visible=None
+        self.view_options=None
+        self.side_nodes.clear()
 
-    def update(self,profile,layout,thickness,pose,*,frame_visible=True):
+    def update(self,profile,layout,thickness,pose,*,frame_visible=True,side_transparency=0):
         viewer=self.viewer
         coin=viewer._coin
         profile=effective_profile(profile,layout)
@@ -59,6 +61,11 @@ class FoldingScene:
                     color,layer=STYLES[part.style]
                     if part.name.startswith("Finger") and part.name[6:].isdigit():
                         color=_segment_color(color,int(part.name[6:]))
+                    # Lateral uprights, housings and their accessories must
+                    # remain separate from central beams and tooling. This is
+                    # only a display classification, not a collision layer.
+                    if part.name.startswith(("Left","Right","frame_","CounterBalance")):
+                        layer="side"
                     grouped[(part.group,color,layer)].append(part.shape)
             else:
                 for name,shape in machine_shapes(profile,layout,thickness,neutral):
@@ -68,10 +75,11 @@ class FoldingScene:
                            "folding" if kind=="folding_leaf" else "static")
                     color=COLORS[kind]
                     if kind=="finger":color=_segment_color(color,int(name.partition(":")[2]))
-                    grouped[(group,color,"frame" if kind=="frame" else "die")].append(shape)
+                    grouped[(group,color,"side" if kind=="frame" else "die")].append(shape)
             root=coin.SoSeparator()
             motions={}
             switches={}
+            side_nodes=[]
             for (group,color,layer),solids in grouped.items():
                 if group not in motions:
                     node=coin.SoSeparator()
@@ -87,15 +95,22 @@ class FoldingScene:
                                deflection=.5 if (profile.visual_model!="native_reference" or
                                                  (getattr(layout,"tool",None) is not None
                                                   and group=="clamping" and layer=="punch")) else 2.0)
-                # Opaque static bodies allow Coin to cache display lists and
-                # avoid scheduling a transparent pass on every moving frame.
-                # Frame visibility remains a separate operator control.
-                switch.addChild(_mesh_node(coin,mesh,_rgb(color)))
+                # Only lateral parts need a transparent pass. Retain the
+                # material and switch so changing the control never retessellates.
+                mesh_node=_mesh_node(coin,mesh,_rgb(color))
+                if layer=="side":
+                    material=mesh_node.getChild(0)
+                    transparency=coin.SoTransparencyType()
+                    transparency.value=coin.SoTransparencyType.SORTED_OBJECT_BLEND
+                    mesh_node.insertChild(transparency,0)
+                    side_nodes.append((switch,material))
+                switch.addChild(mesh_node)
                 node.addChild(switch)
                 switches.setdefault(layer,[]).append(switch)
             self.clear()
             viewer._tool_root.addChild(root)
             self.motions=motions;self.switches=switches;self.key=key
+            self.side_nodes=side_nodes
         transforms={
             "clamping":RigidTransform(translation=(0.,0.,pose.clamp_lift_mm)),
             "folding":hinge_transform((0.,profile.pivot_y_mm,profile.pivot_z_mm),
@@ -107,7 +122,18 @@ class FoldingScene:
                 self.motions[group][1].matrix.setValue(_sheet_matrix(
                     coin,PlacementTransform3D(tf.rotation,tf.translation)))
                 self.last_transforms[group]=tf
-        if self.frame_visible!=frame_visible:
+        self.set_view_options(frame_visible,side_transparency)
+
+    def set_view_options(self,frame_visible,side_transparency):
+        """Apply display-only changes directly to existing Coin nodes."""
+        options=(bool(frame_visible),max(0,min(100,int(side_transparency))))
+        if options==self.view_options:return
+        coin=self.viewer._coin
+        visible,percent=options
+        if self.view_options is None or self.view_options[0]!=visible:
             for switch in self.switches.get("frame",()):
-                switch.whichChild=coin.SO_SWITCH_ALL if frame_visible else coin.SO_SWITCH_NONE
-            self.frame_visible=frame_visible
+                switch.whichChild=coin.SO_SWITCH_ALL if visible else coin.SO_SWITCH_NONE
+        for switch,material in self.side_nodes:
+            material.transparency.setValue(percent/100.)
+            switch.whichChild=coin.SO_SWITCH_ALL if visible and percent<100 else coin.SO_SWITCH_NONE
+        self.view_options=options

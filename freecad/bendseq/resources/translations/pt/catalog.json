@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Selecionar punções e segmentos para todas as dobras",
   "folding_finding_prebend_unverified": "Configuração da pré-dobra não verificada",
   "folding_finding_prebend_side": "Finalização da pré-dobra pelo lado oposto não verificável",
+  "folding_side_transparency": "Transparência dos elementos laterais",
+  "folding_side_transparency_hint": "0%: elementos laterais opacos. 100%: ocultá-los para desobstruir a vista lateral. Só a visualização muda; as verificações de colisões não são afetadas.",
   "folding_xws070_reference": "Dobradeira manual segmentada — referência (não medida)",
   "folding_finding_reference_geometry": "Geometria e tamanhos dos dedos estimados, não medidos.",
   "cnc_brake": "Prensa dobradeira CNC",

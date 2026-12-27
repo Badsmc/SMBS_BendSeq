@@ -1381,6 +1381,8 @@
   "folding_auto_all": "Seleccionar punzones y segmentos para todos los pliegues",
   "folding_finding_prebend_unverified": "Montaje del prepliegue no verificado",
   "folding_finding_prebend_side": "Acabado del prepliegue desde lado opuesto no verificable",
+  "folding_side_transparency": "Transparencia de los laterales",
+  "folding_side_transparency_hint": "0 %: elementos laterales opacos. 100 %: ocultarlos para despejar la vista lateral. Solo cambia la visualización; las comprobaciones de colisiones no se modifican.",
   "folding_xws070_reference": "Plegadora manual segmentada — referencia (sin medir)",
   "folding_finding_reference_geometry": "Geometría y tamaños de dedos estimados, no medidos.",
   "cnc_brake": "Plegadora CNC",
