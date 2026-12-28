@@ -12,8 +12,12 @@ FLAT_DARK = dict(canvas="#1B1D21", sheet="#30353D", outline="#8794A5",
                  badge="#24272D", ink="#F3F4F6")
 
 
-def flat_colors():
-    return FLAT_DARK if theme_colors() is DARK else FLAT_LIGHT
+def flat_colors(overrides=None):
+    from .visual_palette import read_flat_palette
+    base = FLAT_DARK if theme_colors() is DARK else FLAT_LIGHT
+    if overrides is None:
+        overrides = read_flat_palette()
+    return dict(base, **overrides) if overrides else base
 
 
 def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
@@ -74,6 +78,10 @@ def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
             if self._flat_view.backgroundBrush() != brush:
                 self._flat_view.setBackgroundBrush(brush)
 
+        def set_flat_palette(self, overrides):
+            self._flat_palette = dict(overrides)
+            self._draw_flat_pattern(reset_camera=False)
+
         def _draw_flat_pattern(self, reset_camera=False):
             view = getattr(self, "_flat_view", None)
             if self._closing or view is None or not self._qt_is_valid(view):
@@ -84,7 +92,10 @@ def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
                 scene = self._create_flat_scene()
                 self._trace_event("FLAT_PATTERN_SCENE_RECREATED", qt_state=self._qt_debug_state())
             self._flat_scene = scene
-            colors = flat_colors()
+            if not hasattr(self, "_flat_palette"):
+                from .visual_palette import read_flat_palette
+                self._flat_palette = read_flat_palette()
+            colors = flat_colors(self._flat_palette)
             self._set_flat_background(scene, colors)
             self._flat_drawn_operation_ids = ()
             if self.session is None:
@@ -141,7 +152,7 @@ def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
                     view.set_bend_targets(tuple((c.bend_id, l.line()) for c,(l,_,_) in zip(connections,items)),
                                           self._manual_selection_enabled)
             _, items, styles, contours, bounds = self._flat_render_cache
-            if styles.get("theme") is not colors:
+            if styles.get("theme") != colors:
                 pen = self._flat_outline_pen(colors)
                 for item in contours:
                     item.setPen(pen)

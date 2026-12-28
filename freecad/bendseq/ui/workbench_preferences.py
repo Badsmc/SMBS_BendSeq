@@ -106,27 +106,17 @@ def _group():
     return FreeCAD.ParamGet(ROOT + "/Simulation")
 
 
-DEFAULT_SHEET_EDGE_COLOR = "#24d3ae"
+from .visual_palette import (
+    DEFAULTS as VISUAL_DEFAULTS, GROUPS as VISUAL_GROUPS,
+    valid_color as valid_sheet_edge_color, rgb as sheet_edge_rgb, read_palette,
+    FLAT_FIELDS, read_flat_palette,
+)
 
-
-def valid_sheet_edge_color(value):
-    return (isinstance(value, str) and len(value) == 7 and value[0] == "#"
-            and all(c in "0123456789abcdefABCDEF" for c in value[1:]))
+DEFAULT_SHEET_EDGE_COLOR = VISUAL_DEFAULTS["SheetEdgeColor"]
 
 
 def sheet_edge_color():
-    # Keep headless/standalone Coin previews usable without FreeCAD.
-    try:
-        value = _group().GetString("SheetEdgeColor", DEFAULT_SHEET_EDGE_COLOR)
-    except (ImportError, AttributeError, RuntimeError):
-        return DEFAULT_SHEET_EDGE_COLOR
-    return value.lower() if valid_sheet_edge_color(value) else DEFAULT_SHEET_EDGE_COLOR
-
-
-def sheet_edge_rgb(value):
-    if not valid_sheet_edge_color(value):
-        raise ValueError("Invalid sheet edge color")
-    return tuple(int(value[i:i+2],16)/255. for i in (1,3,5))
+    return read_palette()["SheetEdgeColor"]
 
 
 def simulation_defaults():
@@ -171,43 +161,102 @@ class SimulationPreferences:
                 spin.setObjectName(key)
                 row(qt, form, label, spin)
                 self.inputs[key] = spin
-        _, appearance = group(qt, layout, tr("sheet_edge_appearance"))
-        controls = qt.QWidget()
-        line = qt.QHBoxLayout(controls)
-        line.setContentsMargins(0,0,0,0)
-        self.edge_color = qt.QPushButton()
-        self.edge_color.setObjectName("SheetEdgeColor")
-        self.edge_color.setAccessibleName(tr("sheet_edge_color"))
-        self.edge_color.setToolTip(tr("sheet_edge_color_hint"))
+        _, appearance = group(qt, layout, tr("palette_appearance"))
+        from .preference_layout import note
+        from .pressbrake_theme import style_form, layout_spacing, SECTION_PADDING
+        appearance.addRow(note(qt, "palette_hint"))
         reset = qt.QPushButton(tr("reset"))
-        reset.clicked.connect(lambda: self._set_edge_color(DEFAULT_SHEET_EDGE_COLOR))
-        def choose():
-            color = qt.QColorDialog.getColor(self._gui.QColor(self._edge_value),
-                                             self.form, tr("sheet_edge_color"))
-            if color.isValid():
-                self._set_edge_color(color.name())
-        self.edge_color.clicked.connect(choose)
-        line.addWidget(self.edge_color,1)
-        line.addWidget(reset)
-        row(qt, appearance, "sheet_edge_color", controls)
+        reset.clicked.connect(self._reset_colors)
+        appearance.addRow(reset)
+        self.color_buttons = {}
+        self._colors = {}
+        tabs = qt.QTabWidget()
+        tabs.setUsesScrollButtons(True)
+        appearance.addRow(tabs)
+        def new_tab(title):
+            body = qt.QWidget()
+            form = style_form(qt, qt.QFormLayout(body))
+            layout_spacing(form, margin=SECTION_PADDING)
+            tabs.addTab(body, title)
+            return form
+        for title, fields in VISUAL_GROUPS:
+            form = new_tab("CNC" if title == "palette_cnc" else tr(title))
+            for key, label, _ in fields:
+                button = qt.QPushButton()
+                button.setObjectName(key)
+                button.setAccessibleName(tr(label))
+                button.clicked.connect(lambda checked=False, k=key, l=label: self._choose_color(k,l))
+                self.color_buttons[key] = button
+                row(qt, form, label, button)
+        flat_form = new_tab(tr("palette_flat"))
+        flat_form.addRow(note(qt, "palette_flat_hint"))
+        self._flat_roles = {key: role for key, _, role in FLAT_FIELDS}
+        for key, label, _ in FLAT_FIELDS:
+            button = qt.QPushButton()
+            button.setObjectName(key)
+            button.clicked.connect(lambda checked=False, k=key, l=label: self._choose_color(k,l))
+            self.color_buttons[key] = button
+            row(qt, flat_form, label, button)
+        flat_reset = qt.QPushButton(tr("palette_theme"))
+        flat_reset.clicked.connect(self._reset_flat_colors)
+        flat_form.addRow(flat_reset)
+        self.edge_color = self.color_buttons["SheetEdgeColor"]
+        self.edge_color.setToolTip(tr("sheet_edge_color_hint"))
         layout.addStretch()
         self.mode.currentIndexChanged.connect(self._sync_mode)
         self.loadSettings()
 
-    def _set_edge_color(self, value):
-        self._edge_value = value.lower()
+    def _choose_color(self, key, label):
+        from ..commands.workspace_runtime import _qt
+        from .localization import tr
+        _, _, qt = _qt()
+        current = self._colors[key]
+        if not current:
+            from .flat_pattern import flat_colors
+            current = flat_colors({})[self._flat_roles[key]]
+        color = qt.QColorDialog.getColor(self._gui.QColor(current),
+                                         self.form, tr(label))
+        if color.isValid():
+            self._set_color(key, color.name())
+
+    def _set_color(self, key, value):
+        self._colors[key] = value.lower()
+        button = self.color_buttons[key]
         chip = self._gui.QPixmap(20,16)
-        chip.fill(self._gui.QColor(self._edge_value))
-        self.edge_color.setIcon(self._gui.QIcon(chip))
-        self.edge_color.setText(self._edge_value.upper())
+        display = self._colors[key]
+        if not display:
+            from .flat_pattern import flat_colors
+            from .localization import tr
+            chip.fill(self._gui.QColor(flat_colors({})[self._flat_roles[key]]))
+            button.setText(tr("palette_theme"))
+        else:
+            chip.fill(self._gui.QColor(display))
+            button.setText(display.upper())
+        button.setIcon(self._gui.QIcon(chip))
+
+    def _set_edge_color(self, value):
+        self._set_color("SheetEdgeColor", value)
+
+    def _reset_flat_colors(self):
+        for key in self._flat_roles:
+            self._set_color(key, "")
+
+    def _reset_colors(self):
+        for key, value in VISUAL_DEFAULTS.items():
+            self._set_color(key, value)
+        self._reset_flat_colors()
 
     def _sync_mode(self, *_):
         self.cycle_group.setEnabled(self.mode.currentData() == "FULL_CYCLE")
 
     def loadSettings(self):
         self.original = simulation_defaults()
-        self._edge_original = sheet_edge_color()
-        self._set_edge_color(self._edge_original)
+        group = _group()
+        self._colors_original = read_palette(group)
+        flat = read_flat_palette(group)
+        self._colors_original.update({key: flat.get(role, "") for key, role in self._flat_roles.items()})
+        for key, value in self._colors_original.items():
+            self._set_color(key, value)
         mode, config = self.original
         self.mode.setCurrentIndex(self.mode.findData(mode.value))
         self._sync_mode()
@@ -220,8 +269,11 @@ class SimulationPreferences:
         mode = CycleExecutionMode(self.mode.currentData())
         config = CycleConfig(**{k: spin.value() for k, spin in self.inputs.items()})
         cycle_changed = (mode, config) != self.original
-        edge_changed = self._edge_value != self._edge_original
-        if not (cycle_changed or edge_changed):
+        colors_changed = any(self._colors[key] != self._colors_original[key]
+                             for key in VISUAL_DEFAULTS)
+        flat_changed = any(self._colors[key] != self._colors_original[key]
+                           for key in self._flat_roles)
+        if not (cycle_changed or colors_changed or flat_changed):
             return
         group = _group()
         if cycle_changed:
@@ -229,17 +281,24 @@ class SimulationPreferences:
             for key in self.inputs:
                 group.SetFloat(key, getattr(config, key))
             self.original = mode, config
-        if edge_changed:
-            group.SetString("SheetEdgeColor", self._edge_value)
-            self._edge_original = self._edge_value
+        if colors_changed or flat_changed:
+            for key, value in self._colors.items():
+                if value != self._colors_original[key]:
+                    group.SetString(key, value)
+            self._colors_original = dict(self._colors)
         workspace = get_workspace_widget()
         if workspace is not None and not workspace._closing:
             if cycle_changed:
                 workspace.apply_simulation_preferences(mode, config)
-            if edge_changed:
-                setter = getattr(getattr(workspace, "_preview_3d", None), "set_sheet_edge_color", None)
+            if colors_changed:
+                setter = getattr(getattr(workspace, "_preview_3d", None), "set_visual_palette", None)
                 if setter is not None:
-                    setter(self._edge_value)
+                    setter(self._colors)
+            if flat_changed:
+                setter = getattr(workspace, "set_flat_palette", None)
+                if setter is not None:
+                    setter({role: self._colors[key] for key, role in self._flat_roles.items()
+                            if self._colors[key]})
 
 
 class PdfPreferences:

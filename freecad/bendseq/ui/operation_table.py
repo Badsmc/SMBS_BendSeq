@@ -257,13 +257,14 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         from html import escape
                         from .tool_segment_display import segment_strip
                         hint = escape(label)
+                        palette = getattr(getattr(self, "_preview_3d", None), "_palette", None)
                         parts = getattr(assigned, "virtual_segments", ())
                         for i, kind in enumerate(("punch", "die")):
                             sizes = ([row[0] for row in parts[i]] if parts else
                                      [b-a for a,b in getattr(assigned, kind + "_section_spans_xm", ())])
                             if sizes:
                                 text = " + ".join(f"{size:g}" for size in sizes)
-                                hint += f"<br>{escape(tr(kind))} · {segment_strip(kind, text)} {tr('unit_mm')}"
+                                hint += f"<br>{escape(tr(kind))} · {segment_strip(kind, text, palette)} {tr('unit_mm')}"
                         hint = "<html>" + hint + "</html>"
                     tool_btn.setToolTip(hint)
                     tool_btn.setAccessibleName(label)

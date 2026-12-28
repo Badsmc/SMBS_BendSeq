@@ -252,3 +252,16 @@ including in PDF output. The bed width, bend coverage, end overhang, thickness
 limit and sampled collision checks still apply. Switching back rechecks each
 row against its own punch inventory. FCStd and B-Code retain the mode and
 the selected punch for bends still missing a suitable layout.
+
+### Visualization colors
+
+In FreeCAD **Edit → Preferences → BendSeq → Simulation → Visualization colors**,
+choose individual colors for sheet faces, bend surfaces, cut edges, collision
+and conditional highlights, CNC segments/frame/clamps/backgauge, and the
+manual folding machine (including the bed, clamping beam, folding beam and
+side assemblies). The three CNC segment colors repeat in order; adjacent
+manual fingers retain alternating brightness. The 2D tab also lets you
+customize the flat pattern, or follow the FreeCAD light/dark theme. Apply
+saves global preferences and recolors current scene materials without
+recalculating geometry or changing the camera. Reset restores all defaults.
+Collision results, machine profiles, B-Code and PDF colors are unchanged.

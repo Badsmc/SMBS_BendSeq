@@ -2,6 +2,8 @@
 from __future__ import annotations
 from freecad.bendseq.ui.localization import tr
 
+from .visual_palette import read_palette, set_material
+
 import json
 from contextlib import contextmanager
 from pathlib import Path
@@ -269,6 +271,8 @@ def _virtual_clamps(coin, spans, height, depth):
 class CoinMachineScene:
     def __init__(self, coin):
         self.coin = coin
+        self._palette = read_palette()
+        self._materials = {}
         self.root = coin.SoSeparator()
         self.frame = coin.SoSwitch()
         self.gauges = coin.SoSwitch()
@@ -302,6 +306,19 @@ class CoinMachineScene:
         self.stations = ()
         self.fingers = ()
         self.clear()
+
+    def _bind_color(self, role, material):
+        # Each machine layer owns one shared material, replaced when its mesh changes.
+        if not hasattr(self, "_materials"):
+            self._materials = {}
+            self._palette = read_palette()
+        self._materials[role] = material
+        set_material(material, self._palette, role)
+
+    def set_visual_palette(self, palette):
+        self._palette = dict(palette)
+        for role, material in self._materials.items():
+            set_material(material, self._palette, role)
 
     def clear(self):
         self.frame.whichChild.setValue(self.coin.SO_SWITCH_NONE)
@@ -351,7 +368,9 @@ class CoinMachineScene:
             self.clamps.removeAllChildren()
             mounted = self.coin.SoSeparator()
             mounted.addChild(self.ram_motion)
-            mounted.addChild(_virtual_clamps(self.coin, spans, self.clamp_height, self.clamp_depth))
+            clamp_row = _virtual_clamps(self.coin, spans, self.clamp_height, self.clamp_depth)
+            self._bind_color("ClampColor", clamp_row.getChild(0))
+            mounted.addChild(clamp_row)
             self.clamps.addChild(mounted)
         self.clamps.whichChild.setValue(self.coin.SO_SWITCH_ALL)
         return ""
@@ -366,6 +385,8 @@ class CoinMachineScene:
         source_key = _frame_file_key(library_root)
         if self.frame_key != source_key:
             self.frame.removeAllChildren()
+            self._materials.pop("FrameColor", None)
+            self._materials.pop("RamColor", None)
             self.frame_key = source_key
             self.mount_key = None
             self.rest_z = self.ram_mount_width = 0.0
@@ -373,6 +394,8 @@ class CoinMachineScene:
                 frame_mesh, beam_mesh, self.rest_z, self.ram_mount_width = load_frame_meshes(library_root)
                 frame = _mesh_node(self.coin, frame_mesh, (0.44, 0.49, 0.54), 0.47)
                 beam = _mesh_node(self.coin, beam_mesh, (0.50, 0.54, 0.60), 0.35)
+                self._bind_color("FrameColor", frame.getChild(0))
+                self._bind_color("RamColor", beam.getChild(0))
                 for motion, item in ((self.frame_mount, frame), (self.ram_motion, beam)):
                     component = self.coin.SoSeparator()
                     component.addChild(motion)
@@ -411,10 +434,12 @@ class CoinMachineScene:
             return tr("backgauges_9460a8d0", error=exc)
         if self.gauge_key != source_key:
             self.gauges.removeAllChildren()
+            self._materials.pop("BackgaugeColor", None)
             self.stations = ()
             self.gauge_key = source_key
             try:
                 self.gauge_mesh = _mesh_node(self.coin, load_gauge_mesh(library_root), (0.83, 0.49, 0.19))
+                self._bind_color("BackgaugeColor", self.gauge_mesh.getChild(0))
             except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError) as exc:
                 self.gauge_error = tr("backgauges_9460a8d0", error=exc)
             else:

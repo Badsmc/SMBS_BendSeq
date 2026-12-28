@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from .operator_view import EYE, orientation
+from .visual_palette import read_palette, sheet_role, segment_role, set_material, rgb
 
 from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.ui.tool_segment_display import (
-    profile_faces, marked_sections, segment_color, section_boundary_edges,
+    profile_faces, marked_sections, section_boundary_edges,
 )
 
 
@@ -51,19 +52,6 @@ def _document_is_open(app, name):
 # Lazily imported from the UI constructor: headless imports remain supported.
 _SHEET_EDGE_KINDS = frozenset(("panel_edge", "zone_end"))
 
-COLORS = {
-    "panel_top": (0.55, 0.72, 0.84),
-    "panel_bottom": (0.43, 0.53, 0.61),
-    "panel_edge": (0.38, 0.51, 0.62),
-    "zone_inner": (0.91, 0.77, 0.48),
-    "zone_outer": (0.86, 0.70, 0.40),
-    "zone_end": (0.76, 0.62, 0.38),
-    "punch_cap": (0.92, 0.40, 0.34),
-    "punch_side": (0.79, 0.28, 0.23),
-    "die_cap": (0.40, 0.51, 0.60),
-    "die_side": (0.25, 0.36, 0.45),
-}
-
 
 @dataclass
 class _FaceNode:
@@ -98,13 +86,6 @@ def _face_node(coin, face):
 
     node = coin.SoSeparator()
     material = coin.SoMaterial()
-    color = COLORS.get(face.kind, (0.55, 0.65, 0.75))
-    if face.kind.endswith("_seam"):
-        color = (0.18, 0.12, 0.12)
-        material.emissiveColor.setValue(*color)
-    elif face.kind.startswith(("punch_", "die_")):
-        color = segment_color(face.kind.split("_", 1)[0], face.section_index)
-    material.diffuseColor.setValue(*color)
     coordinates = coin.SoCoordinate3()
     coordinates.point.setValues(0, len(face.vertices), list(face.vertices))
     if triangles is not None:
@@ -242,8 +223,11 @@ def create_coin_viewer(parent=None):
                 self.setSceneGraph(self._root)
             self._sheet_batches = {}
             self._sheet_edge_materials = []
-            from .workbench_preferences import sheet_edge_color, sheet_edge_rgb
-            self._sheet_edge_rgb = sheet_edge_rgb(sheet_edge_color())
+            self._palette = read_palette()
+            self._sheet_edge_rgb = rgb(self._palette["SheetEdgeColor"])
+            self._sheet_materials = []
+            self._tool_materials = []
+            self._collision_materials = []
             self._tool_key = None
             self._tool_base_ram_z = 0.0
             self._punch_motion = None
@@ -454,6 +438,9 @@ def create_coin_viewer(parent=None):
             self._machine.clear()
             self._sheet_batches.clear()
             self._sheet_edge_materials.clear()
+            self._sheet_materials.clear()
+            self._tool_materials.clear()
+            self._collision_materials.clear()
             self._sheet_topology = None
             self._tool_key = None
             self._punch_motion = None
@@ -463,14 +450,30 @@ def create_coin_viewer(parent=None):
             self._sheet_motion.matrix.setValue(coin.SbMatrix.identity())
             self._sheet_placement = None
 
+        def _bind_color(self, collection, material, role, shade=1., field="diffuseColor"):
+            binding = (material, role, shade, field)
+            set_material(material, self._palette, role, shade, field)
+            collection.append(binding)
+
+        def set_visual_palette(self, palette):
+            """Recolor existing Coin materials; preserve topology, camera and pose."""
+            from .visual_palette import DEFAULTS, valid_color
+            updated = {key: value.lower() if valid_color(value) else default
+                       for key, default in DEFAULTS.items()
+                       for value in (palette.get(key, default),)}
+            if updated == self._palette:
+                return
+            self._palette = updated
+            self._sheet_edge_rgb = rgb(updated["SheetEdgeColor"])
+            for collection in (self._sheet_materials, self._tool_materials, self._collision_materials):
+                for material, role, shade, field in collection:
+                    set_material(material, updated, role, shade, field)
+            self._machine.set_visual_palette(updated)
+
         def set_sheet_edge_color(self, value):
-            """Recolor existing edge batches without touching geometry or pose."""
-            from .workbench_preferences import sheet_edge_rgb
-            rgb = sheet_edge_rgb(value)
-            if rgb != self._sheet_edge_rgb:
-                self._sheet_edge_rgb = rgb
-                for material in self._sheet_edge_materials:
-                    material.diffuseColor.setValue(*rgb)
+            # Maintain the earlier public setter and preference key.
+            rgb(value)
+            self.set_visual_palette(dict(self._palette, SheetEdgeColor=value))
 
         def set_sheet_faces(self, faces, highlighted=(), transparency=0.0, *, placement=None):
             """Batch persistent panel/bend meshes by material, not by face.
@@ -513,6 +516,7 @@ def create_coin_viewer(parent=None):
                 self._sheet_root.removeAllChildren()
                 self._sheet_batches = {}
                 self._sheet_edge_materials.clear()
+                self._sheet_materials.clear()
                 for key, lengths in topology:
                     kind, mark, alpha = key
                     node = coin.SoSeparator()
@@ -525,11 +529,7 @@ def create_coin_viewer(parent=None):
                         light.model = coin.SoLightModel.BASE_COLOR
                         node.addChild(light)
                         self._sheet_edge_materials.append(material)
-                    material.diffuseColor.setValue(*(
-                        self._sheet_edge_rgb if edge else
-                        (0.91, 0.14, 0.12) if mark==1 else
-                        (1.0,0.52,0.12) if mark==2 else COLORS.get(kind, (0.55, 0.65, 0.75))
-                    ))
+                    self._bind_color(self._sheet_materials, material, sheet_role(kind, mark))
                     material.transparency.setValue(0.0 if mark else alpha)
                     coordinates = coin.SoCoordinate3()
                     geometry = coin.SoIndexedFaceSet()
@@ -606,6 +606,7 @@ def create_coin_viewer(parent=None):
                     tool_faces = profile_faces(tooling, active_bend_length_mm, marks,
                                                section_preview or virtual_spans)
                 self._tool_root.removeAllChildren()
+                self._tool_materials.clear()
                 lighting = coin.SoLightModel()
                 lighting.model = coin.SoLightModel.BASE_COLOR
                 lighting.setOverride(True)
@@ -621,8 +622,8 @@ def create_coin_viewer(parent=None):
                     for section_index, span, facets, marked in groups:
                         group = coin.SoSeparator()
                         material = coin.SoMaterial()
-                        color = (1.0, 0.62, 0.08) if marked else segment_color(kind, section_index)
-                        material.diffuseColor.setValue(*color)
+                        role = "ConditionalColor" if marked else segment_role(kind, section_index)
+                        self._bind_color(self._tool_materials, material, role)
                         opacity = (1.0 - float(transparency)) * (0.28 if marked else 1.0)
                         material.transparency.setValue(1.0 - opacity)
                         coordinates = coin.SoCoordinate3()
@@ -642,7 +643,7 @@ def create_coin_viewer(parent=None):
                         if edges:
                             outline = coin.SoSeparator()
                             ink = coin.SoMaterial()
-                            ink.diffuseColor.setValue(0.08, 0.08, 0.10)
+                            self._bind_color(self._tool_materials, ink, "ToolOutlineColor")
                             ink.transparency.setValue(float(transparency))
                             ink.setOverride(True)
                             outline.addChild(ink)
@@ -661,8 +662,15 @@ def create_coin_viewer(parent=None):
                     node = _face_node(coin, face)
                     if node is None:
                         continue
+                    if face.kind.endswith("_seam"):
+                        role = "ToolOutlineColor"
+                        self._bind_color(self._tool_materials, node.material, role, field="emissiveColor")
+                    elif face.kind == "punch_conditional":
+                        role = "ConditionalColor"
+                    else:
+                        role = segment_role(face.kind.split("_", 1)[0], face.section_index)
+                    self._bind_color(self._tool_materials, node.material, role)
                     if face.kind == "punch_conditional":
-                        node.material.diffuseColor.setValue(1.0, 0.62, 0.08)
                         node.material.transparency.setValue(1 - (1 - float(transparency)) * 0.28)
                     else:
                         node.material.transparency.setValue(float(transparency))
@@ -691,6 +699,7 @@ def create_coin_viewer(parent=None):
             if not boxes and self._collision_count == 0:
                 return
             self._collision_root.removeAllChildren()
+            self._collision_materials.clear()
             self._collision_count = len(boxes)
             if not boxes:
                 return
@@ -703,7 +712,9 @@ def create_coin_viewer(parent=None):
                 vertices = [corners[i] for edge in BOX_EDGES for i in edge]
                 root = coin.SoSeparator()
                 color = coin.SoBaseColor()
-                color.rgb.setValue(*( (1.0,0.52,0.12) if bound.get("conditional") else (1.0,0.08,0.08) ))
+                self._bind_color(self._collision_materials, color,
+                                 "ConditionalColor" if bound.get("conditional") else "CollisionColor",
+                                 field="rgb")
                 style = coin.SoDrawStyle()
                 style.lineWidth.setValue(3.0)
                 root.addChild(style)

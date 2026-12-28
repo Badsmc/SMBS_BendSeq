@@ -49,14 +49,18 @@ def section_boundary_edges(span, triangles):
     return tuple(sorted(rims | {edge for edge, count in caps.items() if count == 1}))
 
 
-def segment_strip(kind, text):
+def segment_strip(kind, text, palette=None):
     """Use the same left-to-right colour key as the 3D assembly."""
     labels = text.split(" + ")
     if len(labels) < 2:
         return text
     chips = []
     for index, label in enumerate(labels):
-        color = "#%02x%02x%02x" % tuple(round(c*255) for c in segment_color(kind, index))
+        if palette is None:
+            color = "#%02x%02x%02x" % tuple(round(c*255) for c in segment_color(kind, index))
+        else:
+            from .visual_palette import segment_role
+            color = palette[segment_role(kind, index)]
         chips.append(f'<span style="color:{color}">■</span>{label}')
     return " + ".join(chips)
 

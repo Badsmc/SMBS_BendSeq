@@ -13,19 +13,17 @@ from ..ui.coin3d_viewer import _sheet_matrix
 from .geometry import machine_shapes, effective_profile
 from .kinematics import Pose
 from .models.reference import STYLES, parts, pedal_transform
-from .preview import COLORS
+from ..ui.visual_palette import rgb
 
-
-def _rgb(value):
-    return tuple(int(value[i:i+2],16)/255 for i in (1,3,5))
-
-
-def _segment_color(color, number):
-    # Adjacent CAD solids share a face. Show their joints without introducing
-    # gaps, shrinking imported punches, or creating one draw call per finger.
-    if number % 2:
-        return color
-    return "#" + "".join(f"{round(int(color[i:i+2],16)*.76):02x}" for i in (1,3,5))
+_STYLE_ROLES = {
+    "reference_bed": "FoldingBedColor", "reference_beam": "FoldingBeamColor",
+    "reference_punch": "FoldingPunchColor", "reference_leaf": "FoldingLeafColor",
+    "reference_frame": "FoldingFrameColor", "reference_dark": "FoldingDarkColor",
+    "reference_handle": "FoldingHandleColor", "reference_screw": "FoldingScrewColor",
+    "bed": "FoldingBedColor", "finger": "FoldingPunchColor",
+    "clamp_beam": "FoldingBeamColor", "folding_leaf": "FoldingLeafColor",
+    "frame": "FoldingSideColor",
+}
 
 
 class FoldingScene:
@@ -40,6 +38,7 @@ class FoldingScene:
 
     def clear(self):
         self.viewer._tool_root.removeAllChildren()
+        self.viewer._tool_materials.clear()
         self.key=None
         self.motions.clear()
         self.switches.clear()
@@ -58,29 +57,34 @@ class FoldingScene:
             grouped=defaultdict(list)
             if profile.visual_model in ("native_reference",):
                 for part in parts(profile,layout,thickness,neutral):
-                    color,layer=STYLES[part.style]
+                    _,layer=STYLES[part.style]
+                    role=_STYLE_ROLES[part.style]
+                    shade=1.
                     if part.name.startswith("Finger") and part.name[6:].isdigit():
-                        color=_segment_color(color,int(part.name[6:]))
+                        shade=1. if int(part.name[6:])%2 else .76
                     # Lateral uprights, housings and their accessories must
                     # remain separate from central beams and tooling. This is
                     # only a display classification, not a collision layer.
                     if part.name.startswith(("Left","Right","frame_","CounterBalance")):
                         layer="side"
-                    grouped[(part.group,color,layer)].append(part.shape)
+                        if role=="FoldingFrameColor":role="FoldingSideColor"
+                    grouped[(part.group,role,shade,layer)].append(part.shape)
             else:
                 for name,shape in machine_shapes(profile,layout,thickness,neutral):
                     kind=name.partition(":")[0]
                     if kind.startswith("frame"):kind="frame"
                     group=("clamping" if kind in ("finger","clamp_beam") else
                            "folding" if kind=="folding_leaf" else "static")
-                    color=COLORS[kind]
-                    if kind=="finger":color=_segment_color(color,int(name.partition(":")[2]))
-                    grouped[(group,color,"side" if kind=="frame" else "die")].append(shape)
+                    role=_STYLE_ROLES[kind]
+                    shade=.76 if kind=="finger" and int(name.partition(":")[2])%2==0 else 1.
+                    layer="side" if kind=="frame" else "die"
+                    grouped[(group,role,shade,layer)].append(shape)
             root=coin.SoSeparator()
             motions={}
             switches={}
             side_nodes=[]
-            for (group,color,layer),solids in grouped.items():
+            materials=[]
+            for (group,role,shade,layer),solids in grouped.items():
                 if group not in motions:
                     node=coin.SoSeparator()
                     motion=coin.SoMatrixTransform()
@@ -97,9 +101,10 @@ class FoldingScene:
                                                   and group=="clamping" and layer=="punch")) else 2.0)
                 # Only lateral parts need a transparent pass. Retain the
                 # material and switch so changing the control never retessellates.
-                mesh_node=_mesh_node(coin,mesh,_rgb(color))
+                mesh_node=_mesh_node(coin,mesh,rgb(viewer._palette[role]))
+                material=mesh_node.getChild(0)
+                materials.append((material,role,shade))
                 if layer=="side":
-                    material=mesh_node.getChild(0)
                     transparency=coin.SoTransparencyType()
                     transparency.value=coin.SoTransparencyType.SORTED_OBJECT_BLEND
                     mesh_node.insertChild(transparency,0)
@@ -108,6 +113,8 @@ class FoldingScene:
                 node.addChild(switch)
                 switches.setdefault(layer,[]).append(switch)
             self.clear()
+            for material,role,shade in materials:
+                viewer._bind_color(viewer._tool_materials,material,role,shade)
             viewer._tool_root.addChild(root)
             self.motions=motions;self.switches=switches;self.key=key
             self.side_nodes=side_nodes
