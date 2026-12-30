@@ -266,27 +266,13 @@ saves global preferences and recolors current scene materials without
 recalculating geometry or changing the camera. Reset restores all defaults.
 Collision results, machine profiles, B-Code and PDF colors are unchanged.
 
-### Readable tooling and collision diagnostics
+### Collision diagnostic evidence
 
-The active bend shows assigned tooling (or explicitly unassigned tooling), bend
-length, segment lengths, part X and clamped side in both Tooling and Simulation.
-The operation editor has a measured-X coverage diagram, native punch-profile
-preview, and a side-section diagram identifying the fixed and moving panels.
-The straight grip and flange dimensions on the side diagram come from the same
-limit calculation as the solver, including contiguous flat reach and rounded
-nose bearing land. They are **not** finished outside flange dimensions. The
-dashed target is a preview, not a clearance result. Apply still commits only
-the edited operation; the global punch selector is explicitly labeled for all
-bends. A rejected automatic trial never becomes assigned tooling.
-
-The manual result badge distinguishes real collisions (red), machine/setup
-limits (orange), unverified/incomplete results (yellow), sampled clear results
-(green only for confirmed inputs), and unassigned/unchecked layouts (gray).
-The number of sampled positions and limits are visible separately. A geometrically
-clear but unmeasured reference remains unverified. If a candidate fails before
-sampling, the result says that geometry was not checked. On automatic failure,
-the details retain one representative rejection for each tool/loading side,
-including the matching segment row, dimensions, and whether that family's search
-finished; this is not a proof over all possible setups. The current-bend details
-and station overview show this evidence without changing the saved layout.
+The existing operation results and diagnostic log retain representative
+automatic-search rejections for each tool and loading orientation, including
+segment lengths, measured versus required straight lengths, sampling count and
+whether that tool/side search finished. A rejected candidate is not assigned
+tooling and does not prove a collision of the committed setup. A check that
+failed before geometry sampling is not a geometric collision. The original
+tooling editor, operation tables and simulation controls are unchanged.
 Neither CNC validation nor the manual physical limits have been relaxed.

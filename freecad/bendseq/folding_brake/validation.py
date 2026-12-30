@@ -116,31 +116,6 @@ def _flat_reach(session,state,bend,panel,sign):
     return max(0.,local,reach)
 
 
-def _grip_dimensions(session,state,bend,profile,layout):
-    grip=_flat_reach(session,state,bend,bend.fixed_panel,-1)
-    flange=_flat_reach(session,state,bend,bend.moving_panel,1)
-    if getattr(getattr(layout,"tool",None),"section",None)=="reference_rounded":
-        # The bottom land of the 44-degree reference profile is 15 mm.
-        # Its cylindrical fillet removes r*cot(44/2) of straight bearing
-        # surface from the nominal corner. Do not count this curved area
-        # as planar clamp contact.
-        from math import radians,tan
-        grip=max(0.,min(grip,15.)-layout.tool.nose_radius_mm/tan(radians(22.)))
-    return grip,profile.min_grip_mm,flange,profile.min_flange_mm
-
-
-def grip_dimensions(session,steps,index,profile,layout,graph=None,prior_layouts=None):
-    """The same actual and required straight lengths used by limits().
-
-    Return (grip, minimum grip, flange, minimum flange). This is available
-    even for an incomplete finger row so the operator can diagnose a draft
-    without asking the collision solver or relaxing any limit.
-    """
-    profile=effective_profile(profile,layout)
-    state=timeline_state(session,steps,index,layout,graph,prior_layouts)
-    return _grip_dimensions(session,state,state.bends[steps[index].bend_id],profile,layout)
-
-
 def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
     profile=effective_profile(profile,layout)
     state=timeline_state(session,steps,index,layout,graph,prior_layouts)
@@ -168,13 +143,21 @@ def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
         results.append(Finding("VIRTUAL_TOOLING"))
     if zone.thickness_mm>profile.max_thickness_mm+1e-6:
         results.append(Finding("THICKNESS_LIMIT"))
-    grip,min_grip,flange,min_flange=_grip_dimensions(session,state,bend,profile,layout)
-    if grip<min_grip-1e-6:
-        results.append(Finding("GRIP_LIMIT",available_mm=grip,required_mm=min_grip))
-    if flange<min_flange-1e-6:
-        results.append(Finding("FLANGE_LIMIT",available_mm=flange,required_mm=min_flange))
-    if enabled():emit("LIMIT_DIMENSIONS",grip_mm=grip,required_grip_mm=min_grip,
-                      flange_mm=flange,required_flange_mm=min_flange,
+    grip=_flat_reach(session,state,bend,bend.fixed_panel,-1)
+    flange=_flat_reach(session,state,bend,bend.moving_panel,1)
+    if getattr(getattr(layout,"tool",None),"section",None)=="reference_rounded":
+        # The bottom land of the 44-degree reference profile is 15 mm.
+        # Its cylindrical fillet removes r*cot(44/2) of straight bearing
+        # surface from the nominal corner. Do not count this curved area
+        # as planar clamp contact.
+        from math import radians,tan
+        grip=max(0.,min(grip,15.)-layout.tool.nose_radius_mm/tan(radians(22.)))
+    if grip<profile.min_grip_mm-1e-6:
+        results.append(Finding("GRIP_LIMIT",available_mm=grip,required_mm=profile.min_grip_mm))
+    if flange<profile.min_flange_mm-1e-6:
+        results.append(Finding("FLANGE_LIMIT",available_mm=flange,required_mm=profile.min_flange_mm))
+    if enabled():emit("LIMIT_DIMENSIONS",grip_mm=grip,required_grip_mm=profile.min_grip_mm,
+                      flange_mm=flange,required_flange_mm=profile.min_flange_mm,
                       opposite=layout.opposite,**operation_data(steps,index))
     return tuple(results)
 

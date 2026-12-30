@@ -4,7 +4,7 @@ from collections import Counter
 from ..ui.localization import tr
 from ..ui.pressbrake_theme import style_action, style_table, style_surface
 from .kinematics import bend_length
-from .labels import status, details, compact, badge, badge_state
+from .labels import status, details
 from .profile import MAX_STOCK
 from .segments import FingerLayout, candidates, validate_layout
 from .tool_library_task import _dimension, _value, _exec, manage_library, updated_inventory
@@ -41,26 +41,14 @@ def station_page(mode, tabs):
                     prefix += tr("folding_finding_virtual_tooling")+" · "
                 if mode.shortage(op.operation_id):
                     prefix = "⚠ "+tr("folding_finding_no_fingers")+" · "+prefix
-                values.append(prefix+(status(report) if report is not None or layout is not None else tr("folding_finding_unassigned")))
+                values.append(prefix+status(report))
                 for col, value in enumerate(values):
                     cell = W.QTableWidgetItem(value)
-                    cell.setToolTip(value+"\n"+details(report,all_trials=True) if col == 7 else value)
-                    if col == 7:cell.setIcon(badge(mode.gui,mode.core,badge_state(report,assigned=layout is not None)))
+                    cell.setToolTip(value+"\n"+details(report,diagnostic=True) if col == 7 else value)
                     table.setItem(i, col, cell)
             table.selectRow(selected if 0 <= selected < len(mode.steps) else mode.index)
-            edit.setEnabled(bool(mode.steps) and not mode.panel._manual_selection_enabled and not mode.busy)
-            self.show_row_result()
+            edit.setEnabled(bool(mode.steps) and not mode.panel._manual_selection_enabled)
             notice.setText(tr("finish_edit") if mode.panel._manual_selection_enabled else tr("folding_warning")+"\n"+tr("folding_transfer_unchecked"))
-
-        def show_row_result(self):
-            row=table.currentRow()
-            if not 0<=row<len(mode.steps):
-                detail.clear();return
-            op=mode.steps[row]
-            report=mode.reports.get(op.operation_id) or mode.rejected.get(op.operation_id)
-            info=mode._setup_text(op)+"\n"+compact(report)
-            if report is not None:info+="\n\n"+details(report,all_trials=True)
-            detail.setPlainText(info)
 
         def edit_row(self, row):
             if row >= 0 and table.item(row, 0):
@@ -90,17 +78,10 @@ def station_page(mode, tabs):
     table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
     table.setSelectionMode(W.QAbstractItemView.SingleSelection)
     table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
-    header=table.horizontalHeader()
-    for i in range(7):header.setSectionResizeMode(i,W.QHeaderView.ResizeToContents)
-    header.setSectionResizeMode(7,W.QHeaderView.Stretch)
-    header.setMinimumSectionSize(65)
+    table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
     table.verticalHeader().hide()
     style_table(table)
     body.addWidget(table, 1)
-    detail=W.QPlainTextEdit(page);detail.setReadOnly(True)
-    detail.setObjectName("SMBS_FoldingStationResult");detail.setMaximumHeight(155)
-    body.addWidget(detail)
-    table.itemSelectionChanged.connect(page.show_row_result)
     edit = style_action(W.QPushButton(tr("edit")+" · "+tr("punch")+" / "+tr("segments")), primary=True)
     edit.clicked.connect(lambda: page.edit_row(table.currentRow()))
     table.cellDoubleClicked.connect(lambda row, column: page.edit_row(row))
@@ -118,42 +99,16 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
     op = mode.steps[index]
     length = bend_length(mode.session, op.bend_id)
     profile = mode.profile
-    class StationEditor(W.QDialog):
-        def resizeEvent(self,event):
-            super().resizeEvent(event)
-            # Use dialog width rather than the scroll content's minimum,
-            # otherwise long translated labels can lock rows in wide mode.
-            split=self.width()>=920
-            compact=self.width()<500 or split
-            direction=W.QBoxLayout.TopToBottom if compact else W.QBoxLayout.LeftToRight
-            for row in getattr(self,"_responsive_rows",()):row.setDirection(direction)
-            columns=getattr(self,"_content_columns",None)
-            if columns is not None:
-                columns.setDirection(W.QBoxLayout.LeftToRight if split else W.QBoxLayout.TopToBottom)
-    dialog = StationEditor(parent)
+    dialog = W.QDialog(parent)
     dialog.setObjectName("SMBS_FoldingStationEditor")
     dialog.setWindowTitle(f"{op.operation_id} · "+tr("punch")+" / "+tr("segments"))
-    outer = W.QVBoxLayout(dialog)
-    scrolling = W.QScrollArea(dialog)
-    scrolling.setWidgetResizable(True)
-    content = W.QWidget()
-    columns=W.QBoxLayout(W.QBoxLayout.TopToBottom,content)
-    controls=W.QWidget(content)
-    body = W.QVBoxLayout(controls)
-    body.setContentsMargins(0,0,0,0)
-    columns.addWidget(controls,2)
-    dialog._content_columns=columns
-    scrolling.setWidget(content)
-    outer.addWidget(scrolling,1)
-    length_label=W.QLabel(tr("folding_bend_length")+f"  {length:.3f} mm")
-    length_label.setWordWrap(True);body.addWidget(length_label)
+    body = W.QVBoxLayout(dialog)
+    body.addWidget(W.QLabel(tr("folding_bend_length")+f"  {length:.3f} mm"))
     if mode.virtual:
         body.addWidget(W.QLabel("∞ "+tr("folding_finding_virtual_tooling")))
-    top = W.QBoxLayout(W.QBoxLayout.LeftToRight)
+    top = W.QHBoxLayout()
     punch = W.QComboBox()
     punch.setObjectName("SMBS_StationPunch")
-    punch.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
-    punch.setMinimumContentsLength(12)
     top.addWidget(punch, 1)
     library = style_action(W.QPushButton(tr("tooling_library")))
     top.addWidget(library)
@@ -165,17 +120,13 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
     pieces.setSpacing(3)
     pieces.setMaximumHeight(76)
     pieces.setAlternatingRowColors(True)
-    stock.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
-    stock.setMinimumContentsLength(8)
-    body.addWidget(stock)
-    line = W.QBoxLayout(W.QBoxLayout.LeftToRight)
+    line = W.QHBoxLayout()
+    line.addWidget(stock, 1)
     add = W.QPushButton(tr("folding_tool_add_segment"))
     remove = W.QPushButton(tr("remove"))
     left, right = W.QPushButton("←"), W.QPushButton("→")
-    for button in (add,remove):line.addWidget(button)
-    order=W.QHBoxLayout();order.addWidget(left);order.addWidget(right)
-    line.addLayout(order)
-    dialog._responsive_rows=(top,line)
+    for button in (add, remove, left, right):
+        line.addWidget(button)
     body.addLayout(line)
     body.addWidget(pieces)
     form = W.QFormLayout()
@@ -184,7 +135,6 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
     row_x.setObjectName("SMBS_StationStart")
     part_x.setObjectName("SMBS_StationPart")
     side = W.QComboBox()
-    side.setObjectName("SMBS_StationSide")
     side.addItems([tr("folding_normal"), tr("folding_opposite")])
     side.setCurrentIndex(int(opposite if opposite is not None else bool(initial and initial.opposite)))
     form.addRow(tr("folding_segment_start"), row_x)
@@ -203,17 +153,41 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
     def layout():
         return FingerLayout(tuple(lengths), _value(row_x), _value(part_x), bool(side.currentIndex()), tool(), mode.virtual)
 
-    from .station_visuals import station_visuals
-    visuals=station_visuals(mode,index,content,length)
-    body.addStretch()
-    columns.addWidget(visuals,3)
+    class Strip(W.QWidget):
+        def paintEvent(self, event):
+            painter = G.QPainter(self)
+            try:
+                current = layout()
+                lo, hi = current.span
+                a, b = current.part_x_mm-length/2, current.part_x_mm+length/2
+                start, end = min(lo, a), max(hi, b)
+                scale = (self.width()-24)/max(1., end-start)
+                def x(v):
+                    return 12+(v-start)*scale
+                for i, (l, r) in enumerate(current.spans):
+                    rect = C.QRectF(x(l), 6, max(.5, x(r)-x(l)-1), 28)
+                    painter.fillRect(rect, G.QColor("#0071e3" if i == pieces.currentRow() else "#466785"))
+                    painter.setPen(G.QColor("white"))
+                    text = f"{r-l:g}"
+                    if rect.width() > painter.fontMetrics().horizontalAdvance(text)+4:
+                        painter.drawText(rect, C.Qt.AlignCenter, text)
+                painter.fillRect(C.QRectF(x(a), 39, x(b)-x(a), 6), G.QColor("#ef9932"))
+                painter.setPen(self.palette().text().color())
+                painter.drawText(C.QRectF(0, 48, self.width(), 24), C.Qt.AlignCenter,
+                                 f"X  {lo:+.3f} … {hi:+.3f} mm     Σ {hi-lo:g} mm")
+            finally:
+                painter.end()
+
+    strip = Strip()
+    strip.setMinimumHeight(78)
+    body.addWidget(strip)
     notice = W.QLabel()
     notice.setWordWrap(True)
     notice.setTextFormat(C.Qt.PlainText)
-    outer.addWidget(notice)
+    body.addWidget(notice)
     buttons = W.QDialogButtonBox(W.QDialogButtonBox.Apply | W.QDialogButtonBox.Cancel)
     apply = buttons.button(W.QDialogButtonBox.Apply)
-    outer.addWidget(buttons)
+    body.addWidget(buttons)
 
     def update(*_):
         i = pieces.currentRow()
@@ -221,7 +195,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
         right.setEnabled(0 <= i < len(lengths)-1)
         remove.setEnabled(i >= 0)
         add.setEnabled(stock.currentIndex() >= 0 and len(lengths) < MAX_STOCK)
-        dimensions=visuals.refresh(layout(),i)
+        strip.update()
         try:
             validate_layout(profile, layout(), length)
         except (ValueError, TypeError) as exc:
@@ -229,11 +203,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
             notice.setText(op.operation_id+" · "+(tr("folding_finding_no_fingers") if short else str(exc)))
             apply.setEnabled(False)
         else:
-            messages=[tr("not_checked")]
-            if dimensions:
-                if dimensions[0]<dimensions[1]-1e-6:messages.append(tr("folding_finding_grip_limit"))
-                if dimensions[2]<dimensions[3]-1e-6:messages.append(tr("folding_finding_flange_limit"))
-            notice.setText(" · ".join(messages))
+            notice.setText(tr("not_checked"))
             apply.setEnabled(True)
 
     def refresh(index=0):
@@ -247,10 +217,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
                 stock.addItem(f"{row.length_mm:g} mm × {count}", row.length_mm)
         old = pieces.blockSignals(True)
         pieces.clear()
-        for i,v in enumerate(lengths):
-            item=W.QListWidgetItem(f"  {v:g} mm  ")
-            item.setBackground(visuals.segment_color(i));item.setForeground(visuals.segment_ink(i))
-            pieces.addItem(item)
+        pieces.addItems([f"  {v:g} mm  " for v in lengths])
         pieces.setCurrentRow(min(index, len(lengths)-1))
         pieces.blockSignals(old)
         update()
@@ -353,11 +320,7 @@ def edit_station(mode, index, parent, initial=None, opposite=None, *, browse=Fal
     buttons.rejected.connect(dialog.reject)
     apply.clicked.connect(commit)
     style_surface(W, dialog, primary=apply)
-    screen=G.QGuiApplication.primaryScreen()
-    if screen is None:dialog.resize(980,800)
-    else:
-        area=screen.availableGeometry()
-        dialog.resize(min(980,max(380,area.width()-48)),min(800,max(420,area.height()-48)))
+    dialog.resize(640, 470)
     try:
         if browse:
             browse_library()

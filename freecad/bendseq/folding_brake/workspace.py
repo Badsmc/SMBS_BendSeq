@@ -25,7 +25,7 @@ from .tool_library import ToolLibrary
 from .validation import Report,Finding,ScreenCheckpoint,screen,auto_layout
 from .program import generate,bound,pending_tools
 from .storage import read,stage,import_file,export_file
-from .labels import status,details,compact,badge,badge_state
+from .labels import status,details
 from .coin_scene import FoldingScene
 from .diagnostics import enabled, emit, pose_data, layout_data, report_data, operation_data
 
@@ -135,9 +135,6 @@ class FoldingWorkspace:
         self.punch_selector=punch_selector(self)
         self.ignore_quantity.clicked.connect(self.punch_selector.toggle_quantity)
         p._cnc_tooling_card.hide()
-        self.punch_scope=self.qt.QLabel(tr("folding_all_bends_punch"),p._page_tooling)
-        self.punch_scope.setWordWrap(True);self.punch_scope.setBuddy(self.punch_selector)
-        p._page_tooling.layout().addWidget(self.punch_scope)
         p._page_tooling.layout().addWidget(self.punch_selector)
         p._page_tooling.layout().addWidget(self.ignore_quantity)
         from ..ui.pressbrake_theme import style_action
@@ -149,9 +146,6 @@ class FoldingWorkspace:
         p._folding_mode=self
         p._machine_mode="folding"
         self._add_side_transparency_control()
-        self.setup_cards=[]
-        for page in (p._page_tooling,p._page_simulation):
-            self._add_setup_card(page)
         if enabled():self.diagnostic("MODE_ENTER",profile=self.profile.record(),virtual=self.virtual,
                                     operations=[operation_data(self.steps,i) for i in range(len(self.steps))],
                                     layouts={k:layout_data(v) for k,v in self.layouts.items()})
@@ -170,75 +164,6 @@ class FoldingWorkspace:
         self.select(min(p.session.active_bend_index,len(self.steps)-1),render=False)
         self.show_simulation()
         if self.migrated_profile:p.status.setText(tr("folding_model_changed"))
-
-    def _add_setup_card(self,page):
-        """One small current-operation summary, linked to the existing editor."""
-        W,C=self.qt,self.core
-        from ..ui.pressbrake_theme import section_card,style_action,heading
-        card,body=section_card(C,W,"")
-        title=heading(W.QLabel());title.setTextFormat(C.Qt.PlainText)
-        assigned=W.QLabel();assigned.setWordWrap(True);assigned.setTextFormat(C.Qt.PlainText)
-        result=W.QLabel();result.setWordWrap(True);result.setTextFormat(C.Qt.PlainText)
-        result.setObjectName("SMBS_FoldingSelectedResult")
-        body.addWidget(title);body.addWidget(assigned);body.addWidget(result)
-        edit=style_action(W.QPushButton(tr("folding_edit_selected_setup")),compact=True)
-        review=style_action(W.QPushButton(tr("folding_view_diagnostics")),compact=True)
-        review.setObjectName("SMBS_FoldingResultDetails")
-        edit.clicked.connect(lambda _=False:self.edit_layout(self.steps[self.index].operation_id) if self.steps else None)
-        review.clicked.connect(lambda _=False:self.show_result_details())
-        body.addWidget(edit);body.addWidget(review)
-        page.layout().addWidget(card)
-        self.setup_cards.append((page,card,title,assigned,result,edit,review))
-
-    def _setup_text(self,op):
-        key=op.operation_id
-        layout=self.layouts.get(key)
-        if layout is None:
-            if key in self.pending:
-                return self.tool_name(self.pending[key])+" · "+tr("folding_finding_no_fingers")
-            info=tr("folding_finding_unassigned")
-            if key not in self.rejected and not self.shortage(key):
-                info+=" · "+tr("suggested_segment_layout_visual_only")
-            return info
-        segments=" + ".join(f"{n:g}" for n in layout.lengths_mm)
-        return (tr("folding_selected_setup")+": "+self.tool_name(layout.tool)+" · "+segments+" mm\n"
-                +tr("folding_part_x")+f": {layout.part_x_mm:+.2f} mm · "
-                +tr("folding_opposite" if layout.opposite else "folding_normal")
-                +( " · "+tr("folding_finding_virtual_tooling") if layout.virtual else ""))
-
-    def _refresh_setup_cards(self):
-        for page,card,title,assigned,result,edit,review in getattr(self,"setup_cards",()):
-            card.setVisible(bool(self.steps))
-            if not self.steps:continue
-            op=self.steps[self.index]
-            report=self.reports.get(op.operation_id) or self.rejected.get(op.operation_id)
-            title.setText(f"{op.operation_id} · {op.target_angle_deg:+.1f}° · "
-                          +tr("folding_bend_length")+f" {bend_length(self.session,op.bend_id):.2f} mm")
-            assigned.setText(self._setup_text(op))
-            result.setText(compact(report))
-            result.setToolTip(compact(report))
-            edit.setEnabled(not (self.busy or self.panel.playing or self.panel._manual_selection_enabled))
-            review.setEnabled(report is not None and not self.busy)
-
-    def show_result_details(self):
-        if not self.steps or self.busy:return
-        op=self.steps[self.index]
-        key=op.operation_id
-        report=self.reports.get(key) or self.rejected.get(key)
-        if report is None:return
-        W,C=self.qt,self.core
-        from ..ui.pressbrake_theme import style_surface
-        dialog=W.QDialog(self.panel)
-        dialog.setWindowTitle(f"{key} · "+tr("folding_view_diagnostics"))
-        layout=W.QVBoxLayout(dialog)
-        title=W.QLabel(self._setup_text(op)+"\n"+status(report));title.setWordWrap(True)
-        title.setTextFormat(C.Qt.PlainText);layout.addWidget(title)
-        text=W.QPlainTextEdit(dialog);text.setReadOnly(True)
-        text.setPlainText(details(report,all_trials=True));layout.addWidget(text,1)
-        close=W.QDialogButtonBox(W.QDialogButtonBox.Close,dialog)
-        close.rejected.connect(dialog.reject);layout.addWidget(close)
-        style_surface(W,dialog);dialog.resize(550,340)
-        (getattr(dialog,"exec",None) or dialog.exec_)()
 
     def _add_side_transparency_control(self):
         p=self.panel
@@ -506,7 +431,7 @@ class FoldingWorkspace:
                 missing=self.shortage(op.operation_id)
                 note=tr("folding_finding_virtual_tooling") if layout and layout.virtual else ""
                 if missing:note="⚠ "+tr("folding_finding_no_fingers")
-                evaluation=status(report) if report is not None or layout is not None else tr("folding_finding_unassigned")
+                evaluation=status(report)
                 if op.operation_id in self.rejected:evaluation=tr("rejected")+" · "+evaluation
                 if note:evaluation=note+" · "+evaluation
                 vals=(str(i+1),op.operation_id,"",f"{op.target_angle_deg:+.1f}°",f"{cur:+.1f}°",
@@ -523,24 +448,25 @@ class FoldingWorkspace:
                     tool.clicked.connect(lambda _=False,b=tool:self.edit_layout(b.property("operation")))
                     tree.setItemWidget(item,10,tool)
                 tool.setProperty("operation",op.operation_id)
-                tool.setText(self.tool_name(layout.tool) if layout else self.tool_name(self.pending[op.operation_id]) if op.operation_id in self.pending else tr("edit"))
-                tool.setToolTip(self._setup_text(op))
+                tool.setText(layout.tool.name if layout and layout.tool else vals[10])
+                tool.setToolTip((self.tool_name(layout.tool)+"\n"+vals[10]) if layout else vals[10])
                 if note:
                     tool.setToolTip(op.operation_id+" · "+note+"\n"+tool.toolTip())
                     tool.setText(("⚠ " if missing else "∞ ")+tool.text())
                 action.setEnabled(editable);tool.setEnabled(editable)
                 tool.setAccessibleName(op.operation_id+" · "+tr("punch")+" · "+tool.text())
-                key=badge_state(report,assigned=layout is not None)
-                if note and key not in ("collision","conditional"):key="warning"
-                icons=self.__dict__.setdefault("_folding_operation_icons",{})
+                from ..ui.operation_checks import badge
+                key=("idle" if report is None else "clear" if report.status=="SAMPLED_CLEAR" else
+                     "collision" if report.status=="COLLISION" and op.operation_id not in self.rejected else "warning")
+                if note and key!="collision":key="warning"
+                icons=p.__dict__.setdefault("_operation_icons",{})
                 if key not in icons:icons[key]=badge(self.gui,C,key)
                 item.setIcon(1,icons[key])
-                item.setToolTip(1,op.operation_id+" · "+vals[3]+" · "+vals[10]+"\n"+evaluation+"\n"+details(report))
-                item.setToolTip(7,compact(report))
+                item.setToolTip(1,op.operation_id+" · "+vals[3]+" · "+vals[10]+"\n"+evaluation+"\n"+details(report,diagnostic=True))
+                item.setToolTip(7,evaluation+"\n"+details(report,diagnostic=True))
                 item.setToolTip(10,tool.toolTip() if layout or missing else tr("suggested_segment_layout_visual_only")+" · "+tr("apply")+" / "+tr("folding_auto"))
             if not editing and steps:tree.setCurrentItem(tree.topLevelItem(self.index))
         finally:tree.blockSignals(old)
-        self._refresh_setup_cards()
         self.collision_button()
 
     def change_side(self,item,opposite):
@@ -946,17 +872,19 @@ class FoldingWorkspace:
             rows=[]
             for op in self.steps:
                 report=reports.get(op.operation_id)
-                row=op.operation_id+" · "+compact(report)
-                if self.virtual and op.operation_id in self.layouts and not any(
-                        f.code=="VIRTUAL_TOOLING" for f in getattr(report,"findings",())):
-                    row+=" · "+tr("folding_finding_virtual_tooling")
+                row=op.operation_id+" · "+status(report)
+                if self.virtual and op.operation_id in self.layouts:row+=" · "+tr("folding_finding_virtual_tooling")
+                if report and report.findings:
+                    finding=next((f for f in report.findings if f.code in ("COLLISION","FRAME_CONTACT","GEOMETRY_UNVERIFIED","NO_FINGERS","LAYOUT_INVALID","GRIP_LIMIT","FLANGE_LIMIT","ANGLE_LIMIT","RADIUS_LIMIT","THICKNESS_LIMIT","PREBEND_SIDE","PREVIEW_LAYOUT")),report.findings[0])
+                    if finding.code!="VIRTUAL_TOOLING":row+=" · "+details(Report(report.status,(finding,),report.samples))
                 rows.append(row)
             summary="\n".join(rows)
             if error:summary="⚠ "+error+"\n"+summary
             elif not complete:summary="⚠ "+summary
             p._set_task_result("Mesh","done" if complete else "warning",summary,
-                               "", "\n\n".join(k+" · "+status(r)+"\n"+details(r,all_trials=True)
-                                                for k,r in reports.items()))
+                               "\n".join(details(r) for r in reports.values()),
+                               "\n\n".join(k+" · "+details(r,diagnostic=True)
+                                               for k,r in reports.items() if r is not None))
             if self.dirty:
                 if not self.save(quiet=True) and self.dirty:summary+="\n"+tr("folding_preserved")
             # Leave an existing Tasks page alone. If it was closed, present
@@ -1024,10 +952,7 @@ class FoldingWorkspace:
         for key in ("folding_pdf_export","folding_machine_profiles","tooling_priorities"):
             dialog=getattr(p,"_task_dialogs",{}).get(key)
             if dialog is not None and p._qt_is_valid(dialog):dialog.reject()
-        for page,card,*_ in getattr(self,"setup_cards",()):
-            page.layout().removeWidget(card);card.hide();card.deleteLater()
-        self.setup_cards=[]
-        for widget in (self.punch_scope,self.punch_selector,self.ignore_quantity,self.library_button):
+        for widget in (self.punch_selector,self.ignore_quantity,self.library_button):
             p._page_tooling.layout().removeWidget(widget)
             widget.hide()
             widget.deleteLater()
