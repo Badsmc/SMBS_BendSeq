@@ -1,5 +1,5 @@
 """Preliminary, bounded sampled clearance. Never a manufacturing release."""
-from dataclasses import dataclass,field
+from dataclasses import dataclass,field,replace
 from collections import OrderedDict
 from time import monotonic
 from math import isfinite
@@ -36,6 +36,9 @@ class Report:
     status: str
     findings: tuple = ()
     samples: int = 0
+    # Diagnostic examples from rejected automatic tool/loading families.
+    # They are not evidence of collision for the committed layout.
+    trials: tuple = field(default=(), compare=False)
 
     @property
     def candidate(self):
@@ -113,6 +116,31 @@ def _flat_reach(session,state,bend,panel,sign):
     return max(0.,local,reach)
 
 
+def _grip_dimensions(session,state,bend,profile,layout):
+    grip=_flat_reach(session,state,bend,bend.fixed_panel,-1)
+    flange=_flat_reach(session,state,bend,bend.moving_panel,1)
+    if getattr(getattr(layout,"tool",None),"section",None)=="reference_rounded":
+        # The bottom land of the 44-degree reference profile is 15 mm.
+        # Its cylindrical fillet removes r*cot(44/2) of straight bearing
+        # surface from the nominal corner. Do not count this curved area
+        # as planar clamp contact.
+        from math import radians,tan
+        grip=max(0.,min(grip,15.)-layout.tool.nose_radius_mm/tan(radians(22.)))
+    return grip,profile.min_grip_mm,flange,profile.min_flange_mm
+
+
+def grip_dimensions(session,steps,index,profile,layout,graph=None,prior_layouts=None):
+    """The same actual and required straight lengths used by limits().
+
+    Return (grip, minimum grip, flange, minimum flange). This is available
+    even for an incomplete finger row so the operator can diagnose a draft
+    without asking the collision solver or relaxing any limit.
+    """
+    profile=effective_profile(profile,layout)
+    state=timeline_state(session,steps,index,layout,graph,prior_layouts)
+    return _grip_dimensions(session,state,state.bends[steps[index].bend_id],profile,layout)
+
+
 def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
     profile=effective_profile(profile,layout)
     state=timeline_state(session,steps,index,layout,graph,prior_layouts)
@@ -140,21 +168,13 @@ def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
         results.append(Finding("VIRTUAL_TOOLING"))
     if zone.thickness_mm>profile.max_thickness_mm+1e-6:
         results.append(Finding("THICKNESS_LIMIT"))
-    grip=_flat_reach(session,state,bend,bend.fixed_panel,-1)
-    flange=_flat_reach(session,state,bend,bend.moving_panel,1)
-    if getattr(getattr(layout,"tool",None),"section",None)=="reference_rounded":
-        # The bottom land of the 44-degree reference profile is 15 mm.
-        # Its cylindrical fillet removes r*cot(44/2) of straight bearing
-        # surface from the nominal corner. Do not count this curved area
-        # as planar clamp contact.
-        from math import radians,tan
-        grip=max(0.,min(grip,15.)-layout.tool.nose_radius_mm/tan(radians(22.)))
-    if grip<profile.min_grip_mm-1e-6:
-        results.append(Finding("GRIP_LIMIT",available_mm=grip,required_mm=profile.min_grip_mm))
-    if flange<profile.min_flange_mm-1e-6:
-        results.append(Finding("FLANGE_LIMIT",available_mm=flange,required_mm=profile.min_flange_mm))
-    if enabled():emit("LIMIT_DIMENSIONS",grip_mm=grip,required_grip_mm=profile.min_grip_mm,
-                      flange_mm=flange,required_flange_mm=profile.min_flange_mm,
+    grip,min_grip,flange,min_flange=_grip_dimensions(session,state,bend,profile,layout)
+    if grip<min_grip-1e-6:
+        results.append(Finding("GRIP_LIMIT",available_mm=grip,required_mm=min_grip))
+    if flange<min_flange-1e-6:
+        results.append(Finding("FLANGE_LIMIT",available_mm=flange,required_mm=min_flange))
+    if enabled():emit("LIMIT_DIMENSIONS",grip_mm=grip,required_grip_mm=min_grip,
+                      flange_mm=flange,required_flange_mm=min_flange,
                       opposite=layout.opposite,**operation_data(steps,index))
     return tuple(results)
 
@@ -481,6 +501,54 @@ def _family_blocked(report):
             codes <= set(_FAMILY_LIMITS+_WARNINGS))
 
 
+@dataclass(frozen=True)
+class TrialSummary:
+    tool_name: str | None
+    opposite: bool
+    lengths_mm: tuple
+    status: str
+    findings: tuple
+    samples: int
+    finished: bool
+
+
+class _TrialEvidence:
+    """One concrete example per tool/side; no extra solver work or CAD objects."""
+
+    def __init__(self):
+        self.rows = {}
+
+    def add(self, key, tool, opposite):
+        self.rows[key] = TrialSummary(tool.name if tool is not None else None,
+                                     opposite, (), "UNCHECKED", (), 0, False)
+
+    def record(self, key, layout, report):
+        old = self.rows[key]
+        # Prefer an actual sampled collision or concrete completed rejection
+        # over a partial timeout; retain the central/early candidate otherwise.
+        rank = {"UNCHECKED": 0, "TIME_LIMIT": 1, "CANCELLED": 1,
+                "BLOCKED": 2, "UNVERIFIED": 3, "COLLISION": 4, "SAMPLED_CLEAR": 5}
+        if (rank.get(report.status, 0), report.samples if report.status == "TIME_LIMIT" else 0) > (
+                rank.get(old.status, 0), old.samples if old.status == "TIME_LIMIT" else 0):
+            self.rows[key] = replace(old, lengths_mm=layout.lengths_mm,
+                                    status=report.status, findings=report.findings,
+                                    samples=report.samples)
+
+    def finish(self, key):
+        row = self.rows[key]
+        if row.status == "UNCHECKED":
+            row = replace(row, status="BLOCKED", findings=(Finding("NO_FINGERS"),))
+        self.rows[key] = replace(row, finished=row.status not in ("TIME_LIMIT", "CANCELLED"))
+
+    def error(self, key):
+        row = self.rows[key]
+        if row.status == "UNCHECKED":
+            self.rows[key] = replace(row, status="TIME_LIMIT", findings=(Finding("SEARCH_LIMIT"),))
+
+    def result(self, report):
+        return None, replace(report, trials=tuple(self.rows.values()))
+
+
 @trace_validation("AUTO")
 def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelled=lambda:False,
                 progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=(),weights=None):
@@ -492,12 +560,14 @@ def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelle
     length=bend_length(session,steps[index].bend_id)
     last=Report("BLOCKED",(Finding("NO_FINGERS"),))
     representative=None
+    evidence=_TrialEvidence()
+    for opposite in (False,True):evidence.add(opposite,None,opposite)
     try:
         for opposite in (False,True):
             proofs=[]  # orientation and preceding steps fixed within this loop
             for layout in candidates(profile,length,opposite,virtual=virtual):
-                if cancelled():return None,Report("CANCELLED")
-                if monotonic()>=deadline:return None,Report("TIME_LIMIT")
+                if cancelled():return evidence.result(Report("CANCELLED"))
+                if monotonic()>=deadline:return evidence.result(Report("TIME_LIMIT"))
                 proof=next((x for x in proofs if x.applies(layout)),None)
                 report=proof.report if proof is not None else screen(
                     session,steps,index,profile,layout,deadline=deadline,
@@ -505,6 +575,7 @@ def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelle
                     prior_layouts=prior_layouts,rejection_proofs=proofs)
                 if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
                                   report=report_data(report),**operation_data(steps,index))
+                evidence.record(opposite,layout,report)
                 if report.status=="SAMPLED_CLEAR":
                     return layout,report
                 if report.status=="UNVERIFIED" and report.samples and all(
@@ -512,21 +583,22 @@ def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelle
                     # Geometry tested to completion, with non-blocking warnings.
                     return layout,report
                 if report.status in ("TIME_LIMIT","CANCELLED"):
-                    return None,report
+                    return evidence.result(report)
                 if representative is None and report.status in ("COLLISION","UNVERIFIED"):
                     representative=report
                 last=report
                 if _family_blocked(report):break
+            evidence.finish(opposite)
     except ValueError as exc:
         if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
-        return None,Report("TIME_LIMIT",(Finding("SEARCH_LIMIT"),))
+        return evidence.result(Report("TIME_LIMIT",(Finding("SEARCH_LIMIT"),)))
     # A finite set of station offsets cannot prove that every possible
     # setup is impossible. Retain the last concrete collision as evidence.
     if representative is not None:
         # Prefer the first (central, shortest-inventory) concrete rejection to
         # an incidental boundary contact at the final extreme trial offset.
-        return None,Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples)
-    return None,last
+        return evidence.result(Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples))
+    return evidence.result(last)
 
 def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                   progress,step_deg,prior_layouts,weights=None):
@@ -540,6 +612,7 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
     graph=folding_graph(session.graph)
     length=bend_length(session,steps[index].bend_id)
     families=[]
+    evidence=_TrialEvidence()
     # A nonempty user library is actual selected inventory; never substitute
     # the machine-profile example stock for it. Stable ordering is independent
     # of the active bend assignment. Try each tool in the normal orientation
@@ -548,8 +621,10 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
     previous=(prior_layouts or {}).get(steps[index-1].operation_id) if index and weights else None
     for opposite in (False,True):
         for tool in ordered:
-            families.append((iter(candidates(profile,length,opposite,tool=tool,virtual=virtual,
-                                              previous=previous,weights=weights)),[]))
+            rows=iter(candidates(profile,length,opposite,tool=tool,virtual=virtual,
+                                 previous=previous,weights=weights))
+            families.append((rows,[]))
+            evidence.add(id(rows),tool,opposite)
     fallback=None
     representative=None
     last=Report("BLOCKED",(Finding("NO_FINGERS"),))
@@ -559,13 +634,13 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
     max_live=8
     try:
         while families:
-            if cancelled():return None,Report("CANCELLED")
+            if cancelled():return evidence.result(Report("CANCELLED"))
             if monotonic()>=deadline:
                 incomplete=True;break
             remaining=[]
             proposals=[]
             for rows,proofs in families:
-                if cancelled():return None,Report("CANCELLED")
+                if cancelled():return evidence.result(Report("CANCELLED"))
                 if monotonic()>=deadline:
                     incomplete=True;break
                 key=id(rows)
@@ -575,8 +650,10 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                 try:
                     layout=next(rows)
                 except StopIteration:
+                    evidence.finish(key)
                     continue
                 except ValueError as exc:
+                    evidence.error(key)
                     incomplete=True
                     if enabled():emit("AUTO_SEARCH_ERROR",error=str(exc),**operation_data(steps,index))
                     continue
@@ -585,7 +662,7 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                 from .priorities import cost
                 proposals.sort(key=lambda row:cost(row[0],previous,weights))
             for ordinal,(layout,rows,proofs) in enumerate(proposals):
-                if cancelled():return None,Report("CANCELLED")
+                if cancelled():return evidence.result(Report("CANCELLED"))
                 now=monotonic()
                 if now>=deadline:
                     incomplete=True;break
@@ -622,8 +699,9 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                         job.close();active.pop(key,None)
                 if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
                                   report=report_data(report),**operation_data(steps,index))
+                evidence.record(key,layout,report)
                 if report.status=="SAMPLED_CLEAR":return layout,report
-                if report.status=="CANCELLED":return None,report
+                if report.status=="CANCELLED":return evidence.result(report)
                 if report.status=="UNVERIFIED" and report.samples and all(
                         f.code in _WARNINGS for f in report.findings):
                     if fallback is None:fallback=(layout,report)
@@ -636,6 +714,7 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                 if representative is None and report.status in ("COLLISION","UNVERIFIED"):representative=report
                 last=report
                 if _family_blocked(report):
+                    evidence.finish(key)
                     if enabled():emit("AUTO_FAMILY_BLOCKED",layout=layout_data(layout),
                                       report=report_data(report),**operation_data(steps,index))
                     continue
@@ -650,7 +729,7 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
     if fallback is not None:return fallback
     if incomplete:
         timed_out=timed_out or Report("TIME_LIMIT")
-        return None,Report("TIME_LIMIT",timed_out.findings+(Finding("SEARCH_LIMIT"),),timed_out.samples)
+        return evidence.result(Report("TIME_LIMIT",timed_out.findings+(Finding("SEARCH_LIMIT"),),timed_out.samples))
     if representative is not None:
-        return None,Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples)
-    return None,last
+        return evidence.result(Report("UNVERIFIED",representative.findings+(Finding("SEARCH_LIMIT"),),representative.samples))
+    return evidence.result(last)

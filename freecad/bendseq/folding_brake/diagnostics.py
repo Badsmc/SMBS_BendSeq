@@ -37,10 +37,16 @@ def layout_data(layout):
 def report_data(report):
     if report is None:
         return None
-    return dict(status=report.status, samples=report.samples, findings=[
-        dict(code=f.code, phase=f.phase, angle_deg=f.angle_deg, component=f.component,
-             volume_mm3=f.volume_mm3, pose=pose_data(f.pose),available_mm=f.available_mm,
-             required_mm=f.required_mm,overlap_bbox_mm=f.overlap_bbox_mm) for f in report.findings])
+    def findings(rows):
+        return [dict(code=f.code, phase=f.phase, angle_deg=f.angle_deg, component=f.component,
+                     volume_mm3=f.volume_mm3, pose=pose_data(f.pose),available_mm=f.available_mm,
+                     required_mm=f.required_mm,overlap_bbox_mm=f.overlap_bbox_mm) for f in rows]
+    result=dict(status=report.status, samples=report.samples, findings=findings(report.findings))
+    if report.trials:
+        result["trials"]=[dict(tool_name=t.tool_name, opposite=t.opposite, lengths_mm=t.lengths_mm,
+                               status=t.status, samples=t.samples, finished=t.finished,
+                               findings=findings(t.findings)) for t in report.trials]
+    return result
 
 
 def operation_data(steps, index):

@@ -196,6 +196,34 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertTrue(all(call.kwargs["diagnose_geometry"] for call in screen.call_args_list))
                 self.assertEqual(len(mode.reports),2)
                 self.assertIs(panel._task_stack.currentWidget(),panel._page_simulation)
+                # Manual diagnostics distinguish sampled but unmeasured from
+                # two rejected auto orientations on the real task pages.
+                from freecad.bendseq.folding_brake.validation import Finding,TrialSummary
+                from freecad.bendseq.folding_brake.labels import status as folding_status
+                key=mode.steps[mode.index].operation_id
+                reference=Report("UNVERIFIED",(Finding("REFERENCE_GEOMETRY"),),27)
+                mode.reports[key]=reference;mode.refresh_table()
+                label=panel._page_simulation.findChild(W.QLabel,"SMBS_FoldingSelectedResult")
+                self.assertIn("27",label.text())
+                self.assertIn(tr("folding_status_unverified"),label.text())
+                normal=Finding("FLANGE_LIMIT",available_mm=7.5,required_mm=10.)
+                opposite=Finding("GRIP_LIMIT",available_mm=7.5,required_mm=12.)
+                rejected=Report("BLOCKED",(opposite,),0,(
+                    TrialSummary("Test punch",False,(100.,),"BLOCKED",(normal,),0,True),
+                    TrialSummary("Test punch",True,(100.,),"BLOCKED",(opposite,),0,True)))
+                old_layout=mode.layouts[key]
+                mode.reports.pop(key);mode.rejected[key]=rejected;mode.refresh_table()
+                self.assertEqual(mode.layouts[key],old_layout)
+                self.assertIn("7.50 < 10.00",label.text());self.assertIn("7.50 < 12.00",label.text())
+                station=station_page(mode,panel)
+                details_widget=station.findChild(W.QPlainTextEdit,"SMBS_FoldingStationResult")
+                station.findChild(W.QTableWidget).selectRow(mode.index)
+                self.assertIn("7.50 < 10.00",details_widget.toPlainText())
+                self.assertIn("7.50 < 12.00",details_widget.toPlainText())
+                station.deleteLater()
+                mode.rejected.clear();mode.reports[key]=reference
+                mode.refresh_table()
+
                 panel._manual_selection_enabled=True
                 try:
                     panel._run_mesh_sequence_check()
