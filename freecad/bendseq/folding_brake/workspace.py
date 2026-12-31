@@ -17,7 +17,6 @@ from ..core.kinematics2d.preview_mesh_3d import build_sheet_preview_faces, IDENT
 from ..core.kinematics2d.workpiece_pose_2d import WorkpiecePose2D
 from ..commands.coin_preview import _preview_segments
 from ..commands.machine_profile_catalog import Catalogue
-from .profile import FoldingProfile,is_folding_record
 from .models.reference import REFERENCE_NAME,profile as reference_profile,neutral_reference_name,LEGACY_IDS
 from .kinematics import Pose,cycle,bend_length
 from .geometry import Geometry
@@ -100,48 +99,33 @@ class FoldingWorkspace:
         except Exception:
             pass
 
-    def populate_profiles(self,box):
-        box.clear();box.addItem(tr("folding_xws070_reference"),1)
-        self.profiles={k:v for k,v in self.catalogue.read().items() if is_folding_record(v)}
-        for name in sorted(self.profiles,key=str.casefold):
-            saved=FoldingProfile.from_record(self.profiles[name])
-            if saved.visual_model in LEGACY_IDS:continue
-            label=neutral_reference_name(name,saved)
-            if label==REFERENCE_NAME:
-                if saved==reference_profile():continue
-                label=tr("folding_xws070_reference")+" · "+tr("folding_embedded_profile")
-            box.addItem(label,name)
-        key=(1 if self.name==REFERENCE_NAME and self.profile==reference_profile() else
-             0 if self.name=="Folding example (unmeasured)" and self.profile==FoldingProfile() else self.name)
-        i=box.findData(key)
-        if i<0:
-            i=next((box.findData(name) for name,record in self.profiles.items()
-                    if FoldingProfile.from_record(record)==self.profile and
-                       neutral_reference_name(name,self.profile)==self.name and box.findData(name)>=0),-1)
-        if i<0:box.addItem(self.display_name()+" · "+tr("folding_embedded_profile"),"embedded");i=box.count()-1
-        box.setCurrentIndex(i)
-
     def start(self):
         p=self.panel
         p._preview_3d.clear_preview()
         priorities=getattr(p,"_task_dialogs",{}).get("tooling_priorities")
         if priorities is not None and p._qt_is_valid(priorities):priorities.reject()
         from .punch_selector import punch_selector
-        self.ignore_quantity=self.qt.QCheckBox(tr("folding_ignore_quantity"),p._page_tooling)
+        from ..ui.pressbrake_theme import style_form, SECTION_GAP
+        # The existing CNC tooling card, button, margins and layout remain.
+        # A machine-specific form replaces only the two CNC selector rows.
+        form_widget=self.qt.QWidget(p._tooling_forms)
+        form=style_form(self.qt,self.qt.QFormLayout(form_widget))
+        form.setContentsMargins(0,0,0,0)
+        form.setSpacing(SECTION_GAP)
+        self.ignore_quantity=self.qt.QCheckBox(tr("folding_ignore_quantity"),form_widget)
         self.ignore_quantity.setObjectName("SMBS_FoldingIgnoreQuantity")
         self.ignore_quantity.setChecked(self.virtual)
         self.ignore_quantity.setToolTip(tr("folding_virtual_hint"))
         self.punch_selector=punch_selector(self)
+        self.punch_selector.setMinimumContentsLength(8)
+        self.punch_selector.setMinimumWidth(0)
         self.ignore_quantity.clicked.connect(self.punch_selector.toggle_quantity)
-        p._cnc_tooling_card.hide()
-        p._page_tooling.layout().addWidget(self.punch_selector)
-        p._page_tooling.layout().addWidget(self.ignore_quantity)
-        from ..ui.pressbrake_theme import style_action
-        self.library_button=style_action(self.qt.QPushButton(tr("tooling_library"),p._page_tooling))
-        self.library_button.setObjectName("SMBS_FoldingToolLibraryButton")
-        set_action_icon(self.library_button,"btn_tooling_library.svg")
-        self.library_button.clicked.connect(p.open_full_tooling_library)
-        p._page_tooling.layout().addWidget(self.library_button)
+        form.addRow(tr("punch"),self.punch_selector)
+        form.addRow(self.ignore_quantity)
+        self.tooling_form_widget=form_widget
+        p._tooling_forms.addWidget(form_widget)
+        p._tooling_forms.setCurrentWidget(form_widget)
+        self.library_button=p.tool_library_btn
         p._folding_mode=self
         p._machine_mode="folding"
         self._add_side_transparency_control()
@@ -188,7 +172,7 @@ class FoldingWorkspace:
         label.setBuddy(slider)
         slider.valueChanged.connect(self._change_side_transparency)
         layout.addWidget(slider)
-        p._page_simulation.layout().addWidget(row)
+        p._machine_preview_options.addWidget(row)
         self.side_transparency_row=row
         self.side_transparency_slider=slider
 
@@ -391,31 +375,6 @@ class FoldingWorkspace:
         self.refresh_table()
         self.refresh_stations()
 
-    def profile_changed(self,key):
-        if key=="embedded":return
-        self.pause(render=False)
-        profile=reference_profile() if key==1 else FoldingProfile.from_record(self.profiles[key])
-        name=REFERENCE_NAME if key==1 else neutral_reference_name(key,profile)
-        self._apply_profile(name,profile)
-        if enabled():self.diagnostic("PROFILE_CHANGED",profile=self.profile.record())
-
-    def edit_profile(self):
-        from .profile_editor import edit
-        result=edit(self.panel,self.qt,self.profile,self.name)
-        if result is None:return
-        name,p=result
-        name=neutral_reference_name(name,p)
-        try:
-            existing=self.catalogue.read()
-            found=next((k for k in existing if k.casefold()==name.casefold()),None)
-            if found:
-                if not is_folding_record(existing[found]):raise ValueError(tr("machine_profile_exists"))
-                box=self.qt.QMessageBox
-                if box.question(self.panel,tr("machine_profiles"),tr("machine_profile_exists"),box.Yes|box.No,box.No)!=box.Yes:return
-            self.catalogue.save(name,p.record(),overwrite=bool(found))
-            self._apply_profile(name,p)
-        except (ValueError,OSError) as exc:self.fail(exc)
-
     def _apply_profile(self,name,profile):
         # A stock or machine setting change invalidates collision evidence,
         # not the operator's choice of punch. Preserve placements only for
@@ -453,9 +412,10 @@ class FoldingWorkspace:
     def refresh_stations(self):
         if self.panel._task_stack.currentWidget() is self.panel._page_tooling:
             self.punch_selector.reload()
-        host=getattr(self.panel,"_program_window",None)
-        station=getattr(host,"station",None)
-        if station is not None and station.isVisible():station.refresh()
+        for page in getattr(self.panel,"_program_pages",()):
+            if (getattr(page,"machine",None) is self and page.kind=="tool_stations" and page.isVisible()
+                    and page.refresh is not None):
+                page.refresh()
 
     def refresh_table(self):
         p=self.panel;tree=p.operations;C=self.core
@@ -1010,8 +970,6 @@ class FoldingWorkspace:
         if not path:return
         try:
             self.restore(import_file(path,self.session))
-            dialog=getattr(self.panel,"_task_dialogs",{}).get("folding_machine_profiles")
-            if dialog is not None and self.panel._qt_is_valid(dialog):dialog.refresh_profiles()
             self.invalidate();self.select(self.index);self.save(quiet=True)
             if enabled():self.diagnostic("BCODE_IMPORTED",file=path,layouts=list(self.layouts))
         except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
@@ -1039,18 +997,20 @@ class FoldingWorkspace:
             if box.question(p,tr("folding_title"),tr("folding_discard"),box.Yes|box.No,box.No)!=box.Yes:return False
         host=getattr(p,"_program_window",None)
         if host is not None and host.isVisible():host.close()
-        for key in ("folding_pdf_export","folding_machine_profiles","tooling_priorities"):
+        for key in ("folding_pdf_export","tooling_priorities"):
             dialog=getattr(p,"_task_dialogs",{}).get(key)
             if dialog is not None and p._qt_is_valid(dialog):dialog.reject()
-        for widget in (self.punch_selector,self.ignore_quantity,self.library_button):
-            p._page_tooling.layout().removeWidget(widget)
-            widget.hide()
-            widget.deleteLater()
-        p._page_simulation.layout().removeWidget(self.side_transparency_row)
+        p._tooling_forms.setCurrentWidget(p._tooling_form_widget)
+        p._tooling_forms.removeWidget(self.tooling_form_widget)
+        self.tooling_form_widget.hide()
+        self.tooling_form_widget.deleteLater()
+        p._machine_preview_options.removeWidget(self.side_transparency_row)
         self.side_transparency_row.hide()
         self.side_transparency_row.setParent(None)
         self.side_transparency_row.deleteLater()
         p._cnc_tooling_card.show()
+        for page in getattr(p,"_program_pages",()):
+            if getattr(page,"machine",None) is self:page.reset_session()
         p._folding_mode=None;p._machine_mode="cnc"
         p._task_page_titles[p._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
         self.scene.clear();p._preview_3d.clear_preview()

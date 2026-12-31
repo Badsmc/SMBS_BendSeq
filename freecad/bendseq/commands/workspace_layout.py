@@ -207,6 +207,7 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             preview_row.addWidget(self._manual_preview_notice)
             preview_row.addWidget(self._coin_frame_status)
             sim_body.addLayout(preview_row)
+            self._machine_preview_options = sim_body
             self._page_simulation = scroll_task_page(
                 simulation, "SMBS_SimulationScroll"
             )
@@ -646,7 +647,14 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             # as an extra paragraph below the two selectors.
             self.tooling_status.setParent(self)
             self.tooling_status.hide()
-            tooling_body.addWidget(tool_main)
+            self._tooling_form = tool_main_layout
+            self._tooling_form_widget = tool_main
+            # One CNC-style card and one library action for both machine types.
+            # Only the form content changes; switching never reuses CNC stock.
+            self._tooling_forms = CurrentTaskStack(tooling_card)
+            self._tooling_forms.setObjectName("SMBS_ToolingMachineForms")
+            self._tooling_forms.addWidget(tool_main)
+            tooling_body.addWidget(self._tooling_forms)
             self.tool_library_btn = style_action(
                 QtWidgets.QPushButton(tr("tooling_library"))
             )

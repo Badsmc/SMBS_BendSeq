@@ -291,3 +291,22 @@ previous folding collision results but preserves the program and assigned
 tooling. CNC cycle and collision defaults are unaffected. The manual machine
 uses a fixed overlap tolerance of 0.0001 mm³. Machine profiles and tooling
 libraries remain separate, and local preferences are not exported into B-Code.
+
+### Shared operator interface
+
+The existing CNC user interface is the reference for both machines. The
+Machine Profiles command opens the same modal catalogue manager (Save current
+as / Edit / Delete / Apply / Close). Editing a detached profile does not apply
+it; the built-in reference and embedded project snapshots cannot be deleted
+as catalogue items. The folding editor has machine-specific geometry tabs.
+
+The Tooling task reuses the CNC card and the same library button. The manual
+library uses the shared list/inspector/action layout with only the Punches tab.
+The CNC punch/die/clamp/backgauge data and manual finger inventory remain in
+independent libraries. The program window has the same Flat Pattern, Stations
+and B-Code pages for both modes; the manual station page shows the segment
+layout editor and operation list, with local drafts until Apply. The manual
+B-Code page shows the actual validated folding snapshot and permits raw edits
+only against the identical committed geometry and operation order. Edit the
+sequence in the common sequence editor, and tool placements in Stations.
+Changing the display or browsing a library does not change validation evidence.

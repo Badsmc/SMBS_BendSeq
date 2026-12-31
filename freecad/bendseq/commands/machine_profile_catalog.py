@@ -303,23 +303,36 @@ class MachineProfilesCommand:
         panel = _loaded_workspace()
         if panel is not None:
             mode=vars(panel).get("_folding_mode")
-            if mode is not None:
-                from ..folding_brake.profile_editor import show_profiles
-                return show_profiles(mode)
-            show(panel, _qt()[2])
+            if mode is None:
+                show(panel,_qt()[2])
+            else:
+                show(panel,_qt()[2],folding_mode=mode)
 
 
-def show(panel, W, catalogue=None):
-    catalogue = catalogue or Catalogue()
+def profile_dialog(panel, W, catalogue=None, *, folding_mode=None):
+    """The same CNC profile manager for both machine families.
+
+    Catalogue edits never change a project until Apply is pressed. Built-in
+    and embedded folding snapshots are not deletable catalogue entries.
+    """
+    folding = folding_mode is not None
+    catalogue = catalogue or (folding_mode.catalogue if folding else Catalogue())
+    if catalogue.folding != folding:
+        raise ValueError(tr("invalid_configuration"))
     dlg = W.QDialog(panel)
+    dlg.setObjectName("SMBS_MachineProfiles")
     dlg.setWindowTitle(tr("machine_profiles"))
     layout = W.QVBoxLayout(dlg)
-    notice = W.QLabel(tr("machine_profiles_tip"), dlg)
+    notice = W.QLabel(tr("folding_dimensions_notice" if folding else "machine_profiles_tip"), dlg)
     notice.setWordWrap(True)
     layout.addWidget(notice)
     active = W.QLabel(dlg)
+    active.setWordWrap(True)
     layout.addWidget(active)
     combo = W.QComboBox(dlg)
+    combo.setObjectName("SMBS_MachineProfileSelection")
+    combo.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(12)
     layout.addWidget(combo)
     buttons = W.QGridLayout()
     save = W.QPushButton(tr("machine_profile_save"), dlg)
@@ -327,99 +340,185 @@ def show(panel, W, catalogue=None):
     activate = W.QPushButton(tr("apply"), dlg)
     remove = W.QPushButton(tr("machine_profile_delete"), dlg)
     close = W.QPushButton(tr("close"), dlg)
-    for index, button in enumerate((save, edit, remove, close)):
+    for index, (button, key) in enumerate(((save,"Save"),(edit,"Edit"),(remove,"Delete"),(close,"Close"))):
+        button.setObjectName("SMBS_MachineProfile"+key)
         buttons.addWidget(button, index // 2, index % 2)
+    activate.setObjectName("SMBS_MachineProfileApply")
     buttons.addWidget(activate, 2, 0, 1, 2)
     layout.addLayout(buttons)
+    choices = []
 
     def warning(exc):
         W.QMessageBox.warning(dlg, tr("invalid_configuration"), bcode_error_text(exc))
 
+    def current():
+        return (folding_mode.display_name() if folding else
+                getattr(panel, "_program_meta", {}).get("machine", "OFFLINE"))
+
+    def selected():
+        index = combo.currentIndex()
+        return choices[index] if 0 <= index < len(choices) else (None,None,None)
+
+    def update_buttons(*_):
+        name, data, kind = selected()
+        edit.setEnabled(kind == "saved")
+        remove.setEnabled(kind == "saved")
+        activate.setEnabled(kind in ("saved","reference"))
+        if folding and data is not None and kind in ("saved","reference"):
+            from ..folding_brake.profile import FoldingProfile
+            from ..folding_brake.models.reference import neutral_reference_name
+            profile = FoldingProfile.from_record(data)
+            activate.setEnabled((folding_mode.name, folding_mode.profile) !=
+                                (neutral_reference_name(name,profile),profile))
+
     def refresh(select=None):
-        rows = {name:data for name,data in catalogue.read().items() if is_press_profile(data)}
-        combo.clear()
-        combo.addItems(sorted(rows, key=str.casefold))
-        if select in rows:
-            combo.setCurrentText(select)
-        current = getattr(panel, "_program_meta", {}).get("machine", "OFFLINE")
-        active.setText(tr("machine") + current)
-        for button in (edit, activate, remove):
-            button.setEnabled(bool(rows))
-        return rows
+        rows = catalogue.read()
+        choices.clear()
+        if folding:
+            from ..folding_brake.models.reference import REFERENCE_NAME, profile, LEGACY_IDS, neutral_reference_name
+            from ..folding_brake.profile import FoldingProfile
+            choices.append((REFERENCE_NAME,profile().record(),"reference"))
+            for name in sorted(rows,key=str.casefold):
+                record = rows[name]
+                saved = FoldingProfile.from_record(record)
+                if saved.visual_model not in LEGACY_IDS:
+                    choices.append((name,record,"saved"))
+            if not any((neutral_reference_name(name,FoldingProfile.from_record(data)),
+                        FoldingProfile.from_record(data)) == (folding_mode.name,folding_mode.profile)
+                       for name,data,_ in choices):
+                choices.append((folding_mode.name,folding_mode.profile.record(),"embedded"))
+        else:
+            choices.extend((name,rows[name],"saved") for name in sorted(rows,key=str.casefold))
+        old = combo.blockSignals(True)
+        try:
+            combo.clear()
+            index = -1
+            for i,(name,data,kind) in enumerate(choices):
+                label = name
+                if folding:
+                    label = (tr("folding_xws070_reference") if kind=="reference" else
+                             neutral_reference_name(name,FoldingProfile.from_record(data)))
+                    if kind=="embedded":
+                        label = current()+" · "+tr("folding_embedded_profile")
+                    elif kind=="saved" and label==REFERENCE_NAME:
+                        label = tr("folding_xws070_reference")+" · "+tr("folding_embedded_profile")
+                combo.addItem(label)
+                if name==select and kind=="saved":
+                    index=i
+                elif index<0 and folding and (neutral_reference_name(name,FoldingProfile.from_record(data)),
+                        FoldingProfile.from_record(data))==(folding_mode.name,folding_mode.profile):
+                    index=i
+            if index>=0:combo.setCurrentIndex(index)
+        finally:
+            combo.blockSignals(old)
+        active.setText(tr("machine") + current())
+        update_buttons()
+
+    def edit_record(data):
+        if folding:
+            from ..folding_brake.profile_editor import edit_record as editor
+            return editor(dlg,W,data)
+        return edit_profile(dlg,W,data)
 
     def save_current():
         name, ok = W.QInputDialog.getText(dlg, tr("machine_profile_save"), tr("name"),
-                                         text=combo.currentText())
+                                         text=selected()[0] or "")
         if not ok:
             return
         try:
-            all_rows = catalogue.read()
-            existing = next((key for key in all_rows if key.casefold() == name.casefold()),None)
-            if existing is not None and not is_press_profile(all_rows[existing]):
-                raise ValueError(tr("machine_profile_exists"))
-            overwrite = existing is not None
-            if overwrite and W.QMessageBox.question(dlg, tr("machine_profiles"),
-                    tr("machine_profile_exists"), W.QMessageBox.Yes | W.QMessageBox.No,
-                    W.QMessageBox.No) != W.QMessageBox.Yes:
+            _name(name)
+            existing = next((key for key in catalogue.read() if key.casefold() == name.casefold()),None)
+            if existing is not None and W.QMessageBox.question(dlg,tr("machine_profiles"),
+                    tr("machine_profile_exists"),W.QMessageBox.Yes|W.QMessageBox.No,
+                    W.QMessageBox.No)!=W.QMessageBox.Yes:
                 return
-            result = edit_profile(dlg, W, capture(panel))
+            result = edit_record(folding_mode.profile.record() if folding else capture(panel))
             if result is not None:
-                catalogue.save(name, result, overwrite=overwrite)
+                catalogue.save(name,result,overwrite=existing is not None)
                 refresh(name)
-        except (ValueError, OSError, RuntimeError, ClampValidatorError) as exc:
+        except (ValueError,OSError,RuntimeError,ClampValidatorError) as exc:
             warning(exc)
 
     def edit_selected():
+        name,_,kind=selected()
+        if kind!="saved":return
         try:
-            name = combo.currentText()
-            result = edit_profile(dlg, W, catalogue.read()[name])
+            result = edit_record(catalogue.read()[name])
             if result is not None:
-                catalogue.save(name, result, overwrite=True)
+                catalogue.save(name,result,overwrite=True)
                 refresh(name)
-        except (ValueError, OSError, RuntimeError, KeyError) as exc:
+        except (ValueError,OSError,RuntimeError,KeyError) as exc:
             warning(exc)
 
     def apply_selected():
-        name = combo.currentText()
+        name,data,kind=selected()
+        if kind not in ("saved","reference"):return
         try:
-            data = catalogue.read()[name]
-            if (getattr(panel, "_auto_plan", None) is not None
-                    and resolve(data)[0] != panel._virtual_clamps()
-                    and W.QMessageBox.question(dlg, tr("machine_profiles"),
-                            tr("machine_profile_clear_auto"), W.QMessageBox.Yes | W.QMessageBox.No,
-                            W.QMessageBox.No) != W.QMessageBox.Yes):
-                return
-            apply(panel, name, data)
+            if kind=="saved":data=catalogue.read()[name]
+            if folding:
+                from ..ui.program_window import draft_notice
+                from ..folding_brake.profile import FoldingProfile
+                from ..folding_brake.models.reference import neutral_reference_name
+                if (vars(panel).get("_folding_mode") is not folding_mode or folding_mode.busy
+                        or panel._task_progress_busy or panel._manual_selection_enabled
+                        or draft_notice(panel)):
+                    raise ValueError(tr("finish_edit"))
+                folding_mode.pause(render=False)
+                profile=FoldingProfile.from_record(data)
+                folding_mode._apply_profile(neutral_reference_name(name,profile),profile)
+                folding_mode.diagnostic("PROFILE_CHANGED",profile=profile.record())
+            else:
+                if (getattr(panel,"_auto_plan",None) is not None
+                        and resolve(data)[0]!=panel._virtual_clamps()
+                        and W.QMessageBox.question(dlg,tr("machine_profiles"),
+                            tr("machine_profile_clear_auto"),W.QMessageBox.Yes|W.QMessageBox.No,
+                            W.QMessageBox.No)!=W.QMessageBox.Yes):
+                    return
+                apply(panel,name,data)
             dlg.accept()
-        except (ValueError, OSError, RuntimeError, KeyError, TypeError, ClampValidatorError) as exc:
+        except (ValueError,OSError,RuntimeError,KeyError,TypeError,ClampValidatorError) as exc:
             warning(exc)
 
     def delete_selected():
-        name = combo.currentText()
-        if W.QMessageBox.question(dlg, tr("machine_profiles"),
-                tr("machine_profile_delete_confirm", name=name), W.QMessageBox.Yes | W.QMessageBox.No,
-                W.QMessageBox.No) != W.QMessageBox.Yes:
-            return
+        name,_,kind=selected()
+        if kind!="saved":return
+        if W.QMessageBox.question(dlg,tr("machine_profiles"),
+                tr("machine_profile_delete_confirm",name=name),W.QMessageBox.Yes|W.QMessageBox.No,
+                W.QMessageBox.No)!=W.QMessageBox.Yes:return
         try:
             catalogue.delete(name)
             refresh()
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError,ValueError,KeyError) as exc:
             warning(exc)
 
     try:
-        refresh(getattr(panel, "_program_meta", {}).get("machine"))
-    except (OSError, ValueError) as exc:
+        refresh(folding_mode.name if folding else current())
+    except (OSError,ValueError) as exc:
         warning(exc)
-        return
+        dlg.deleteLater()
+        return None
+    combo.currentIndexChanged.connect(update_buttons)
+    combo.currentTextChanged.connect(combo.setToolTip)
+    combo.setToolTip(combo.currentText())
     save.clicked.connect(save_current)
     edit.clicked.connect(edit_selected)
     activate.clicked.connect(apply_selected)
     remove.clicked.connect(delete_selected)
     close.clicked.connect(dlg.reject)
     from ..ui.pressbrake_theme import style_surface
-    style_surface(W, dlg, primary=activate)
+    style_surface(W,dlg,primary=activate)
+    return dlg
+
+
+def show(panel, W, catalogue=None, *, folding_mode=None):
+    if folding_mode is not None and (folding_mode.busy or panel._task_progress_busy):
+        return
+    if folding_mode is not None:
+        folding_mode.pause()
+    dlg=profile_dialog(panel,W,catalogue,folding_mode=folding_mode)
+    if dlg is None:return
     try:
-        (getattr(dlg, "exec", None) or dlg.exec_)()
+        (getattr(dlg,"exec",None) or dlg.exec_)()
     finally:
         dlg.deleteLater()
 
@@ -429,6 +528,7 @@ def edit_profile(parent, W, data):
     from copy import deepcopy
     data = deepcopy(data)
     dlg = W.QDialog(parent)
+    dlg.setObjectName("SMBS_MachineProfileEditor")
     dlg.setWindowTitle(tr("machine_profile_edit"))
     outer = W.QVBoxLayout(dlg)
     tabs = W.QTabWidget(dlg)

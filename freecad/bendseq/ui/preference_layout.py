@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .localization import tr
-from .pressbrake_theme import layout_spacing, style_form, style_group, SECTION_PADDING, theme_surface
+from .pressbrake_theme import layout_spacing, style_form, style_card, heading, SECTION_PADDING, theme_surface
 
 
 def scroll_page(qt, title):
@@ -19,10 +19,17 @@ def scroll_page(qt, title):
 
 
 def group(qt, layout, title):
-    box = style_group(qt.QGroupBox(title))
+    # Native QGroupBox titles have an unbreakable minimum width on Windows.
+    # Use the same wrapping header/card as the task panel instead.
+    box = style_card(qt.QFrame())
+    box.setAccessibleName(title)
     layout.addWidget(box)
     form = style_form(qt, qt.QFormLayout(box))
     layout_spacing(form, margin=SECTION_PADDING)
+    caption=heading(qt.QLabel(title))
+    caption.setMinimumWidth(0)
+    caption.setSizePolicy(qt.QSizePolicy.Ignored,qt.QSizePolicy.Preferred)
+    form.addRow(caption)
     return box, form
 
 
@@ -47,6 +54,8 @@ def row(qt, form, key, field):
 def note(qt, key):
     label = qt.QLabel(tr(key))
     label.setWordWrap(True)
+    label.setMinimumWidth(0)
+    label.setSizePolicy(qt.QSizePolicy.Ignored,qt.QSizePolicy.Preferred)
     return label
 
 

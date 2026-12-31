@@ -95,8 +95,11 @@ class FoldingToolLibraryTask(unittest.TestCase):
         self.library.save(first)
         self.library.save(second)
         def choose(dialog):
-            table = dialog.findChild(qt.QTableWidget, "SMBS_FoldingToolLibraryTable")
-            self.assertEqual(table.item(table.currentRow(), 0).text(), second.name)
+            listing = dialog.findChild(qt.QListWidget, "SMBS_FoldingToolLibraryList")
+            self.assertEqual(listing.currentItem().text(), second.name)
+            self.assertEqual(dialog.tabs.count(), 1)
+            self.assertIsNotNone(dialog._tooling_splitter)
+            self.assertIsNotNone(dialog.info_group)
             dialog.findChild(qt.QPushButton, "SMBS_FoldingToolUse").click()
         with patch.object(ui, "_exec", side_effect=choose):
             self.assertEqual(ui.manage_library(self.panel, qt, self.library, second.id), second)

@@ -43,10 +43,8 @@ class ToolingPanel:
                 def __init__(self, library: Any, parent: Any = None, *, clamps_only=False) -> None:
                     super().__init__(parent)
                     self.setWindowTitle(tr("smbs_tooling_library"))
-                    screen = QtWidgets.QApplication.primaryScreen()
-                    available = screen.availableGeometry() if screen else None
-                    self.resize(min(880, available.width() - 32) if available else 880,
-                                min(560, available.height() - 64) if available else 560)
+                    from .tool_library_shell import size_library
+                    size_library(self,QtWidgets)
 
                     self.library = library
                     self._workspace = parent if hasattr(parent, "_task_stack") else None
@@ -67,100 +65,33 @@ class ToolingPanel:
                     style_surface(QtWidgets, self)
 
                 def _init_ui(self) -> None:
-                    from freecad.bendseq.ui.pressbrake_theme import (
-                        OUTER_MARGIN, SECTION_PADDING,
-                        SECTION_GAP, style_action, style_tabs, heading,
-                    )
-                    layout = QtWidgets.QVBoxLayout(self)
-                    layout.setContentsMargins(
-                        OUTER_MARGIN, OUTER_MARGIN,
-                        OUTER_MARGIN, OUTER_MARGIN,
-                    )
-                    layout.setSpacing(SECTION_GAP)
-
-                    self.tabs = QtWidgets.QTabWidget()
-                    style_tabs(self.tabs)
-                    self.tabs.addTab(self._build_punch_tab(), tr("punches_0"))
-                    self.tabs.addTab(self._build_die_tab(), tr("dies_0"))
-                    clamps_scroll = QtWidgets.QScrollArea()
+                    from .tool_library_shell import build_library_shell
+                    self.tabs=QtWidgets.QTabWidget()
+                    self.tabs.addTab(self._build_punch_tab(),tr("punches_0"))
+                    self.tabs.addTab(self._build_die_tab(),tr("dies_0"))
+                    clamps_scroll=QtWidgets.QScrollArea()
                     clamps_scroll.setWidgetResizable(True)
                     clamps_scroll.setWidget(self._build_clamps_tab())
-                    self.tabs.addTab(clamps_scroll, tr("clamps"))
-                    self.tabs.addTab(self._build_backgauge_tab(), tr("backgauge"))
+                    self.tabs.addTab(clamps_scroll,tr("clamps"))
+                    self.tabs.addTab(self._build_backgauge_tab(),tr("backgauge"))
                     self.tabs.currentChanged.connect(self._on_selection_changed)
-
-                    # Selected item details group box
-                    self.info_group = QtWidgets.QFrame()
-                    from .pressbrake_theme import style_card
-                    style_card(self.info_group)
-                    info_layout = QtWidgets.QVBoxLayout(self.info_group)
-                    info_layout.setContentsMargins(
-                        SECTION_PADDING, SECTION_PADDING,
-                        SECTION_PADDING, SECTION_PADDING
-                    )
-                    info_layout.setSpacing(SECTION_GAP)
-                    heading_label = heading(QtWidgets.QLabel(tr("tool_details")))
-                    heading_label.setObjectName("SMBS_SectionTitle")
-                    heading_label.setAlignment(QtCore.Qt.AlignLeft)
-                    info_layout.addWidget(heading_label)
-                    self.lbl_selected_id = QtWidgets.QLabel(tr("selected_none"))
-                    self.lbl_selected_id.setWordWrap(True)
-                    self.lbl_selected_meta = QtWidgets.QLabel(tr("metadata"))
-                    self.lbl_selected_meta.setWordWrap(True)
-                    info_layout.addWidget(self.lbl_selected_id)
-                    info_layout.addWidget(self.lbl_selected_meta)
-                    self.tool_picture = QtWidgets.QLabel()
-                    self.tool_picture.setAlignment(QtCore.Qt.AlignCenter)
-                    info_layout.addWidget(self.tool_picture)
-                    info_layout.addStretch(1)
-                    self.tool_picture.setMinimumSize(140, 105)
-                    self.tool_picture.setMaximumSize(220, 145)
-                    # Allow the inspector to stack beneath the list in a narrow
-                    # native Tasks pane, rather than forcing the dock wider.
-                    content = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
-                    content.setChildrenCollapsible(False)
-                    content.addWidget(self.tabs)
-                    content.addWidget(self.info_group)
-                    content.setStretchFactor(0, 3)
-                    content.setStretchFactor(1, 2)
-                    self._tooling_splitter = content
-                    layout.addWidget(content, 1)
-
-                    self.tool_actions = QtWidgets.QWidget()
-                    btn_layout = QtWidgets.QGridLayout(self.tool_actions)
-                    btn_layout.setContentsMargins(0, 0, 0, 0)
-                    btn_layout.setSpacing(SECTION_GAP)
-                    self.import_tool_button = QtWidgets.QPushButton()
-                    self.remove_tool_button = QtWidgets.QPushButton()
-                    self.segments_button = QtWidgets.QPushButton()
-                    self.generate_tool_button = QtWidgets.QPushButton(tr("parametric_tool_generator"))
-                    for index, (button, callback) in enumerate((
-                        (self.import_tool_button, self._import_selected_kind),
-                        (self.generate_tool_button, self._generate_tool),
-                        (self.segments_button, self._configure_selected_kind),
-                        (self.remove_tool_button, self._remove_selected_kind),
-                    )):
+                    self.import_tool_button=QtWidgets.QPushButton()
+                    self.remove_tool_button=QtWidgets.QPushButton()
+                    self.segments_button=QtWidgets.QPushButton()
+                    self.generate_tool_button=QtWidgets.QPushButton(tr("parametric_tool_generator"))
+                    actions=((self.import_tool_button,self._import_selected_kind),
+                             (self.generate_tool_button,self._generate_tool),
+                             (self.segments_button,self._configure_selected_kind),
+                             (self.remove_tool_button,self._remove_selected_kind))
+                    for button,callback in actions:
                         button.clicked.connect(callback)
-                        btn_layout.addWidget(style_action(button), index // 2, index % 2)
-                    layout.addWidget(self.tool_actions)
-                    # Status bar label
-                    self.status_label = QtWidgets.QLabel(tr("status_ready"))
-                    self.status_label.setObjectName("SMBS_SectionCaption")
-                    self.status_label.setWordWrap(True)
-                    layout.addWidget(self.status_label)
+                    build_library_shell(self,QtCore,QtWidgets,self.tabs,
+                                        [button for button,_ in actions])
 
                 def resizeEvent(self, event):
                     super().resizeEvent(event)
-                    splitter = getattr(self, "_tooling_splitter", None)
-                    if splitter is None:
-                        return
-                    threshold = max(560, self.fontMetrics().height() * 32)
-                    orientation = (QtCore.Qt.Vertical if event.size().width() < threshold
-                                   else QtCore.Qt.Horizontal)
-                    if splitter.orientation() != orientation:
-                        splitter.setOrientation(orientation)
-                        splitter.setStretchFactor(0, 3)
-                        splitter.setStretchFactor(1, 2)
+                    from .tool_library_shell import resize_library_splitter
+                    resize_library_splitter(self,QtCore,event.size().width())
 
                 def _build_punch_tab(self) -> QtWidgets.QWidget:
                     widget = QtWidgets.QWidget()

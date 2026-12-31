@@ -115,6 +115,11 @@ class FoldingWorkspaceTests(TestCase):
                 mode.start();machine_ready(panel,True)
                 self.assertIs(panel._preview_3d,viewer);self.assertIs(panel.operations,tree);self.assertIs(panel.timer,timer)
                 self.assertEqual(panel._machine_mode,"folding")
+                self.assertIs(mode.library_button,panel.tool_library_btn)
+                self.assertIs(panel._tooling_forms.currentWidget(),mode.tooling_form_widget)
+                self.assertIs(mode.punch_selector.parentWidget(),mode.tooling_form_widget)
+                self.assertGreaterEqual(panel._machine_preview_options.indexOf(mode.side_transparency_row),0)
+
                 self.assertEqual(tree.topLevelItemCount(),2)
                 self.assertEqual(panel._task_stack.currentWidget(),panel._page_simulation)
                 self.assertTrue(panel.play_btn.isEnabled())
@@ -140,7 +145,7 @@ class FoldingWorkspaceTests(TestCase):
                     self.assertTrue(all(row.virtual for row in mode.layouts.values()))
                     page=station_page(mode,panel)
                     self.assertIsNone(page.findChild(W.QLineEdit,"SMBS_FoldingMaterial"))
-                    self.assertIn(tr("folding_finding_virtual_tooling"),page.findChild(W.QTableWidget).item(0,7).text())
+                    self.assertIn(tr("folding_finding_virtual_tooling"),page.findChild(W.QListWidget,"SMBS_FoldingStationRows").item(0).toolTip())
                     page.deleteLater()
                     mode.ignore_quantity.click()
                     self.assertFalse(mode.virtual)
@@ -166,6 +171,66 @@ class FoldingWorkspaceTests(TestCase):
                     self.assertTrue(all(row.lengths_mm==(50,50) for row in mode.layouts.values()))
                     self.assertEqual(bound(s,read(panel._activated_unfold,s))[1],mode.layouts)
                     self.assertIn("50 + 50 mm",panel._coin_frame_status.text())
+                    # Both modes borrow the very same program window, tabs,
+                    # sequence strip and viewer. The folding adapter alone
+                    # supplies the B-Code and station data.
+                    from freecad.bendseq.ui.program_window import open_program,draft_notice
+                    from freecad.bendseq.bcode import loads
+                    original_view_index=panel._viewer_tabs.indexOf(viewer)
+                    open_program(panel,C,G,W)
+                    host=panel._program_window
+                    tabs=panel._viewer_tabs
+                    station_page_common,code_page=panel._program_pages
+                    self.assertEqual(tabs.indexOf(viewer),original_view_index)
+                    self.assertGreaterEqual(tabs.indexOf(station_page_common),0)
+                    self.assertGreaterEqual(tabs.indexOf(code_page),0)
+                    tabs.setCurrentWidget(station_page_common)
+                    self.assertIs(station_page_common.machine,mode)
+                    self.assertIsNotNone(station_page_common.findChild(W.QListWidget,"SMBS_FoldingStationRows"))
+                    # The graphical station editor now lives in the program
+                    # page instead of requiring a second window/modal.
+                    editor=station_page_common.findChild(W.QWidget,"SMBS_FoldingStationEditor")
+                    self.assertIsNotNone(editor)
+                    self.assertFalse(isinstance(editor,W.QDialog))
+                    field=editor.findChild(W.QDoubleSpinBox,"SMBS_StationStart")
+                    initial=mode.layouts[mode.steps[mode.index].operation_id]
+                    field.setValue(initial.start_x_mm+1)
+                    self.assertTrue(station_page_common.dirty)
+                    self.assertEqual(mode.layouts[mode.steps[mode.index].operation_id],initial)
+                    editor.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.Cancel).click()
+                    self.assertFalse(station_page_common.dirty)
+                    self.assertEqual(mode.layouts[mode.steps[mode.index].operation_id],initial)
+                    editor=station_page_common.findChild(W.QWidget,"SMBS_FoldingStationEditor")
+                    # Cancel retires the prior editor with deleteLater.
+                    app.processEvents()
+                    editor=next(w for w in station_page_common.findChildren(W.QWidget)
+                                if w.objectName()=="SMBS_FoldingStationEditor" and not w.isHidden())
+                    row_x=editor.findChild(W.QDoubleSpinBox,"SMBS_StationStart")
+                    part_x=editor.findChild(W.QDoubleSpinBox,"SMBS_StationPart")
+                    row_x.setValue(initial.start_x_mm+2)
+                    part_x.setValue(initial.part_x_mm+2)
+                    editor.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.Apply).click()
+                    self.assertFalse(station_page_common.dirty)
+                    self.assertAlmostEqual(mode.layouts[mode.steps[mode.index].operation_id].part_x_mm,initial.part_x_mm+2)
+                    mode.assign(mode.index,initial)
+                    tabs.setCurrentWidget(code_page)
+                    self.assertIs(code_page.machine,mode)
+                    raw=code_page.findChild(W.QPlainTextEdit,"BCode_folding_raw")
+                    self.assertIsNotNone(raw)
+                    self.assertIn("folding_brake",loads(raw.toPlainText()).options)
+                    self.assertEqual(len(loads(raw.toPlainText()).operations),2)
+                    prior=mode.layouts.copy()
+                    raw.setPlainText("invalid")
+                    self.assertTrue(draft_notice(panel))
+                    apply_button=next(b for b in code_page.findChildren(W.QPushButton) if b.text()==tr("apply"))
+                    apply_button.click()
+                    self.assertEqual(mode.layouts,prior)
+                    self.assertTrue(code_page.dirty)
+                    code_page.refresh()
+                    self.assertFalse(draft_notice(panel))
+                    host.close()
+                    self.assertEqual(mode.layouts,prior)
+
                     first,second=[op.operation_id for op in mode.steps]
                     mode.assign(0,replace(mode.layouts[first],part_x_mm=10.,start_x_mm=-40.))
                     previous=mode.layouts[second]
@@ -340,6 +405,9 @@ class FoldingWorkspaceTests(TestCase):
                     CNCBrakeCommand().Activated()
                     open_view.assert_called_once()
                 self.assertIsNone(panel._folding_mode);self.assertEqual(panel._machine_mode,"cnc")
+                self.assertIs(panel._tooling_forms.currentWidget(),panel._tooling_form_widget)
+                self.assertEqual(panel._tooling_forms.count(),1)
+
                 self.assertEqual(panel._task_results["Mesh"][0],tr("not_checked"))
                 self.assertIn(tr("cnc_brake"),panel.status.text())
                 self.assertIs(panel._preview_3d,viewer);self.assertIs(panel.timer,timer)

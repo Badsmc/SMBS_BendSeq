@@ -61,7 +61,9 @@ class CNCBrakeCommand:
         if panel.playing:panel.pause()
         mode=vars(panel).get("_folding_mode")
         previous_mode=getattr(panel,"_machine_mode",None)
-        if mode is not None and not mode.exit(redraw=False):return
+        if mode is not None:
+            from ..ui.program_window import confirm_discard_draft
+            if not confirm_discard_draft(panel) or not mode.exit(redraw=False):return
         panel._machine_mode="cnc"
         from ..core.kinematics2d.developer_debug_log import debug_event
         debug_event("MACHINE_MODE_CHANGED",machine_mode="CNC",previous_mode=previous_mode)
