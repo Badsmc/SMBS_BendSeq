@@ -36,8 +36,10 @@ def discard_after(rows, steps, index):
 
 
 def source_key(panel):
+    from ..core.kinematics2d.source_geometry import face_revision
     session = panel.session
-    return (id(session), id(getattr(session, "panel_build", None)),
+    faces = getattr(getattr(session, "panel_build", None), "panel_faces", ()) or ()
+    return (id(session), face_revision(faces), id(getattr(session, "panel_build", None)),
             id(getattr(session, "graph", None)), id(getattr(session, "unfold_data", None)),
             source_stamp(panel), getattr(session, "thickness_mm", None),
             getattr(getattr(session, "unfold_data", None), "thickness_mm", None))

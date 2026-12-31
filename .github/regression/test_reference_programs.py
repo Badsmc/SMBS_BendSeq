@@ -59,6 +59,17 @@ class ReferencePrograms(TestCase):
                     self.assertEqual([round(s.target_angle_deg,5) for s in ops],expected)
                     before = signature(session)
                     self.compare_rows(session)
+                    from freecad.bendseq.core.kinematics2d.mesh_sequence_screen import PanelGeometry
+                    from time import perf_counter
+                    start = perf_counter()
+                    cache = PanelGeometry.for_session(session)
+                    data = cache.prepare(session, session.fold_state, lambda: None)
+                    mid = perf_counter()
+                    again = PanelGeometry.for_session(session).prepare(session, session.fold_state, lambda: None)
+                    end = perf_counter()
+                    self.assertIs(data, again)
+                    self.assertTrue(data[0])
+                    print(f"{name} source panels={len(data[0])}, cold={(mid-start)*1000:.2f}ms, warm={(end-mid)*1000:.2f}ms")
                     self.assertEqual(signature(session),before)
                 finally:
                     App.closeDocument(doc.Name)

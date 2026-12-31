@@ -218,9 +218,24 @@ def _native_tool_trees(tooling, virtual_length, check_budget, deadline, virtual_
 
 
 class PanelGeometry:
-    """One selection run only. Never cache poses, bend zones or findings."""
+    """Reusable source panels. Never cache poses, bend zones or findings."""
+
+    @classmethod
+    def for_session(cls, session):
+        # Auto, direct checks and folding consume the same unplaced solids.
+        state = getattr(session, "fold_state", None)
+        bends = getattr(state, "ordered_bends", None)
+        if not bends or not getattr(session, "panel_build", None):
+            return cls()
+        from .source_geometry import source_geometry
+        source = source_geometry(session, bends[0].bend_zone.thickness_mm)
+        if source.mesh is None:
+            source.mesh = cls()
+            source.mesh._shared = True
+        return source.mesh
 
     def __init__(self):
+        self._shared = False
         self._key = None
         self._sources = ()
         self._data = None
@@ -237,13 +252,22 @@ class PanelGeometry:
             return {}, {}
         ids = tuple(panel.panel_id for panel in panels)
         thickness = state.ordered_bends[0].bend_zone.thickness_mm
-        key = (ids, thickness, tuple(map(id, faces)), frozenset(state.graph.panels))
+        source = None
+        if self._shared:
+            from .source_geometry import source_geometry
+            source = source_geometry(session, thickness)
+        key = (ids, thickness, tuple(map(id, faces)), frozenset(state.graph.panels),
+               source.key if source is not None else None)
         if self._key != key or self._sources[0] is not build:
             # Publish only a complete, validated build. Hold face references
             # while using their identities, even if the session replaces them.
-            prisms = {}
+            prisms = dict(source.prisms) if source is not None else {}
             meshes = yield from _panel_meshes(session, state, check_budget, prisms)
             check_budget()
+            if source is not None and source.mesh is self:
+                source.prisms.update(prisms)
+                if sum(len(points) + len(tris) for points, tris in meshes.values()) > 300000:
+                    source.mesh = None  # Limit retention to this job for exceptionally large parts.
             self._sources = (build, faces)
             self._data = meshes, prisms
             self._key = key
@@ -337,13 +361,30 @@ class _SheetSample:
                 yield part.component, (part.points[i], part.points[j], part.points[k])
 
 
+class _PlacedMeshes(dict):
+    """Vertices are already in machine space."""
+
+
+def _place_panels(rows, placement, cancelled):
+    result = _PlacedMeshes()
+    for key, transform, points, facets in rows:
+        vertices = []
+        for i, point in enumerate(points):
+            if i % 512 == 0 and cancelled():
+                raise MeshBudgetExpired
+            vertices.append(placement.apply(transform.point(point)))
+        result[key] = (tuple(vertices), facets)
+    return result
+
+
 def _sheet_geometry(session, cycle, panel_meshes, placement):
     from freecad.bendseq.ui.tool_cap_triangulation import triangulate_tool_cap
 
     state = cycle.sequence.fold_state
     for panel_id, (points, facets) in panel_meshes.items():
         transform = state.transforms[panel_id]
-        placed = tuple(placement.apply(transform.point(p)) for p in points)
+        placed = (points if isinstance(panel_meshes, _PlacedMeshes)
+                  else tuple(placement.apply(transform.point(p)) for p in points))
         yield panel_id, placed, facets
 
     faces = build_sheet_preview_faces(
@@ -394,6 +435,16 @@ def _sheet_sample(session, cycle, panel_meshes, placement, check_budget):
     facet vertices for the actual intersection and loading-reach calculations.
     No OCC or Qt objects are retained in the sample.
     """
+    if panel_meshes and sum(len(points) for points, _ in panel_meshes.values()) >= 2048:
+        from .panel_kinematics import RigidTransform
+        from .workpiece_placement_3d import PlacementTransform3D
+        transforms = cycle.sequence.fold_state.transforms
+        if type(placement) is PlacementTransform3D and all(
+                type(transforms[k]) is RigidTransform for k in panel_meshes):
+            check_budget()
+            rows = tuple((k, transforms[k], pts, facets) for k, (pts, facets) in panel_meshes.items())
+            panel_meshes = yield partial(_place_panels, rows, placement)
+            check_budget()
     source = _sheet_triangles(session, cycle, panel_meshes, placement)
     if not isinstance(source, _SheetGeometry):
         # A caller supplying a flat triangle stream can still use the same
@@ -718,7 +769,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
     forming_contact_slivers = []
     conditional_findings = []
     if panel_geometry is None:
-        panel_geometry = PanelGeometry()
+        panel_geometry = PanelGeometry.for_session(session)
     samples = 0
     reason = ""
     try:

@@ -793,13 +793,39 @@ class FoldingWorkspace:
         self.busy=True;p._set_task_busy(True)
         p._set_playback_controls_enabled(False)
         p.operations.setEnabled(False);p._sequence_strip.setEnabled(False)
-        progress=None;error=None;attempted=set();checkpoints={}
+        progress=None;error=None;attempted=set();checkpoints={};numeric=None
         try:
             title=tr("auto_tooling" if automatic else "folding_check")
             progress=W.QProgressDialog(title,tr("cancel"),0,100,p)
             progress.setWindowModality(self.core.Qt.WindowModal);progress.setMinimumDuration(0)
             progress.setAutoClose(False);progress.setAutoReset(False)
+            from ..core.kinematics2d.numeric_job import NumericJob
+            from .numeric import FoldingWork
             settings=self.collision_settings
+            steps = self.steps
+            session = self.session
+            expected = dict(self.layouts)
+            last_event = monotonic()
+
+            def unchanged():
+                if (p.session is not session or p._folding_mode is not self or p._closing
+                        or tuple(session.controller.operation_steps) != steps
+                        or self.layouts != expected or generation != (source_key(p), self.profile, self.collision_settings.step_deg)):
+                    raise ValueError(tr("part_sequence_or_tooling_has_changed"))
+
+            def pulse():
+                nonlocal last_event
+                if monotonic()-last_event >= .025:
+                    W.QApplication.processEvents()
+                    last_event = monotonic()
+                    unchanged()
+
+            def cancelled():
+                pulse()
+                return progress.wasCanceled()
+
+            numeric = NumericJob(pulse, progress.wasCanceled)
+            work = FoldingWork(numeric)
             seconds=settings.seconds
             end=monotonic()+max(1.,seconds)
             if enabled():self.diagnostic("CHECK_STARTED",automatic=automatic,budget_s=seconds,sample_step_deg=settings.step_deg,
@@ -846,15 +872,18 @@ class FoldingWorkspace:
                     # Never substitute a different punch or forming side.
                     layout=self.layouts.get(key)
                     self.reports[key]=(screen(self.session,self.steps,i,self.profile,layout,
-                        deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
+                        deadline=operation_end,cancelled=cancelled,progress=update,work=work,
                         prior_layouts=self.layouts,diagnose_geometry=True,step_deg=settings.step_deg)
                         if layout else Report("BLOCKED",(Finding("UNASSIGNED"),)))
                     fractions[key]=1.
                     continue
                 if automatic:
                     layout,report=auto_layout(self.session,self.steps,i,self.profile,virtual=self.virtual,
-                        seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,
+                        seconds=max(.01,operation_end-monotonic()),cancelled=cancelled,progress=update,work=work,prior_layouts=self.layouts,
                         tools=library_tools,weights=weights,step_deg=settings.step_deg)
+                    unchanged()
+                    if progress.wasCanceled():
+                        layout,report = None,Report("CANCELLED")
                     if layout is None:
                         self.reports.pop(key,None);self.rejected[key]=report
                         if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),applied=False)
@@ -865,7 +894,7 @@ class FoldingWorkspace:
                                 self.reports.pop(later.operation_id,None)
                                 self.rejected.pop(later.operation_id,None)
                             self.pending.pop(key,None)
-                            self.layouts[key]=layout;self.dirty=True
+                            self.layouts[key]=layout;expected[key]=layout;self.dirty=True
                             if auto_retry:
                                 # Earlier forming sides can change subsequent
                                 # pre-bend geometry. Recheck the entire affected
@@ -891,7 +920,7 @@ class FoldingWorkspace:
                     if job is None and len(checkpoints)<max_live:
                         job=checkpoints[key]=ScreenCheckpoint()
                     report=screen(self.session,self.steps,i,self.profile,layout,
-                        deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
+                        deadline=operation_end,cancelled=cancelled,progress=update,work=work,
                         prior_layouts=preview,diagnose_geometry=True,checkpoint=job,step_deg=settings.step_deg)
                     if report.status=="TIME_LIMIT" and monotonic()<end and not progress.wasCanceled():
                         if job is not None and job.iterator is not None:
@@ -908,13 +937,16 @@ class FoldingWorkspace:
                 self.reports[key]=report
                 if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),
                                             layout=layout_data(layout),applied=layout is not None and self.layouts.get(key)==layout)
+            unchanged()
         except Exception as exc:
+            self.reports.clear();self.rejected.clear()
             error=str(exc);self.fail(exc)
             for i in indices:
                 key=self.steps[i].operation_id
                 if key not in self.reports and key not in self.rejected:
                     (self.rejected if automatic else self.reports)[key]=Report("UNVERIFIED",(Finding("GEOMETRY_UNVERIFIED"),))
         finally:
+            if numeric is not None:numeric.close()
             for job in checkpoints.values():job.close()
             if progress is not None:progress.close()
             self.busy=False;p._set_task_busy(False);p._set_playback_controls_enabled(True)

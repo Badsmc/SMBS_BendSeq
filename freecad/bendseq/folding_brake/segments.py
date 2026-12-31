@@ -123,7 +123,7 @@ def _combinations(stock,width,overhang,bend_length,virtual):
     return tuple(sorted(rows,key=lambda r:(sum(r)-bend_length,len(r),r))[:_MAX_CANDIDATES])
 
 
-def candidates(profile,bend_length,opposite=False,*,tool=None,previous=None,weights=None,virtual=False):
+def candidates(profile,bend_length,opposite=False,*,tool=None,previous=None,weights=None,virtual=False,stop=None):
     if tool is not None and not any(item.length_mm<=profile.width_mm for item in tool.stock):
         return
     effective=tool.profile(profile) if tool is not None else profile
@@ -140,6 +140,9 @@ def candidates(profile,bend_length,opposite=False,*,tool=None,previous=None,weig
         if previous:
             offsets=(sum(previous.span)/2,*offsets)
         for x in dict.fromkeys(offsets):
+            if stop is not None and stop.is_set():
+                from ..core.kinematics2d.numeric_job import JobCancelled
+                raise JobCancelled
             if abs(x)>spare+_TOL:continue
             lo=x-width/2
             # Move the part within the continuous row, preserving coverage.

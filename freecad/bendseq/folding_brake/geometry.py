@@ -93,7 +93,9 @@ class Geometry:
         zone=self.state.bends[self.bid].bend_zone
         self.thickness=zone.thickness_mm
         self.pose_transform=placement(self.state,self.bid,layout.part_x_mm)
-        self.panel_cache={}
+        from ..core.kinematics2d.source_geometry import source_geometry
+        self.sources = source_geometry(session, self.thickness)
+        self.panel_cache = self.sources.prisms
         self.zone_cache={}
         self.visual_mesh_cache=None
         self.machine_cache=None
@@ -118,7 +120,9 @@ class Geometry:
         # Cache the neutral exact BReps; apply only the two actual rigid
         # movements. Never change collision tessellation or tolerances.
         if self.machine_cache is None:
-            self.machine_cache=machine_shapes(self.profile,self.layout,self.thickness,Pose("CLAMP",0.,0.,0.))
+            self.machine_cache = self.sources.neutral_machine(
+                (self.profile, self.layout, self.thickness),
+                lambda: machine_shapes(self.profile, self.layout, self.thickness, Pose("CLAMP",0.,0.,0.)))
         p=self.profile
         lift=RigidTransform(translation=(0.,0.,pose.clamp_lift_mm))
         hinge=hinge_transform((0.,p.pivot_y_mm,p.pivot_z_mm),

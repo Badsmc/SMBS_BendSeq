@@ -533,7 +533,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
     chosen, blocked, incomplete = {}, [], {}
     choices, lengths = {}, {}
     base = search_base if search_base is not None else getattr(cycle, "manual_tooling", cycle.tooling)
-    panel_geometry = PanelGeometry()
+    panel_geometry = PanelGeometry.for_session(session)
     planner = None
     if clamps is not None and not base.match_active_bend_length:
         from ..core.kinematics2d.segment_assembly_planner import selection_planner

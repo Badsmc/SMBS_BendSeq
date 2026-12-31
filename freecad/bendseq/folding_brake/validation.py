@@ -7,6 +7,7 @@ from ..core.kinematics2d.native_collision_3d import (
     CollisionClass,check_pair_clearance,compute_aabb_gap,check_solid_validity,
     _evaluate_common_volume,
 )
+from ..core.kinematics2d.numeric_job import JobCancelled
 from .kinematics import bend_length,cycle,folding_graph,timeline_state
 from .segments import validate_layout,candidates
 from .geometry import Geometry,effective_profile
@@ -327,7 +328,7 @@ class ScreenCheckpoint:
 @trace_validation("SCREEN")
 def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
            cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None,
-           rejection_proofs=None,reuse_static=True,diagnose_geometry=False,checkpoint=None):
+           rejection_proofs=None,reuse_static=True,diagnose_geometry=False,checkpoint=None,work=None):
     if not isfinite(step_deg) or not 1<=step_deg<=10:
         raise ValueError("Invalid folding sample step")
     if deadline is None:deadline=monotonic()+max(.01,seconds)
@@ -343,7 +344,7 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
         job.identity=identity
         job.iterator=_screen_steps(session,steps,index,profile,layout,graph=graph,
                   step_deg=step_deg,prior_layouts=prior_layouts,rejection_proofs=rejection_proofs,
-                  reuse_static=reuse_static,diagnose_geometry=diagnose_geometry)
+                  reuse_static=reuse_static,diagnose_geometry=diagnose_geometry,work=work)
     try:
         while True:
             if cancelled():
@@ -365,12 +366,15 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
                 job.report=Report("TIME_LIMIT",constraints,n)
                 job.total=total
                 if n:progress(n,total)
+    except JobCancelled:
+        job.close()
+        return Report("CANCELLED", job.report.findings, job.report.samples)
     finally:
         if owned:job.close()
 
 
 def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
-                  prior_layouts=None,rejection_proofs=None,reuse_static=True,diagnose_geometry=False):
+                  prior_layouts=None,rejection_proofs=None,reuse_static=True,diagnose_geometry=False,work=None):
     graph=graph or folding_graph(session.graph)
     try:
         validate_layout(profile,layout,bend_length(session,steps[index].bend_id))
@@ -446,22 +450,26 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
                                       pose.phase,pose.angle_deg,name+" / clamp_beam",pose=pose),),n+1)
             # Check every sheet component against the machine, including
             # already formed flanges on both sides. No end-zone exceptions.
-            for i,(name,shape) in enumerate(sheet):
-                for other,solid in (*sheet[i+1:],*machine):
-                    yield None
-                    f=pair(name,shape,other,solid,frame_contact=other.startswith("frame"))
-                    if f:
-                        status="COLLISION" if f.code in ("COLLISION","FRAME_CONTACT") else "BLOCKED" if blockers else "UNVERIFIED"
-                        report=Report(status,constraints+(f,),n+1)
-                        if (rejection_proofs is not None and f.code=="COLLISION"
-                                and other in ("bed","clamp_beam","folding_leaf")):
-                            a,b=shape.BoundBox,solid.BoundBox
-                            # The three machine solids are extruded uniformly
-                            # along X, including rotation of the leaf about X.
-                            proof=_ExtrudedRejection(report,(a.XMin,a.XMax),
-                                                    (b.XMin,b.XMax),layout.part_x_mm)
-                            if proof.applies(layout):rejection_proofs.append(proof)
-                        return report
+            if work is not None and cache is not None and len(sheet)*(len(sheet)-1+2*len(machine)) >= 512:
+                pairs = work.pairs(sheet, machine)
+            else:
+                pairs = ((name, shape, other, solid) for i,(name,shape) in enumerate(sheet)
+                         for other,solid in (*sheet[i+1:],*machine))
+            for name,shape,other,solid in pairs:
+                yield None
+                f=pair(name,shape,other,solid,frame_contact=other.startswith("frame"))
+                if f:
+                    status="COLLISION" if f.code in ("COLLISION","FRAME_CONTACT") else "BLOCKED" if blockers else "UNVERIFIED"
+                    report=Report(status,constraints+(f,),n+1)
+                    if (rejection_proofs is not None and f.code=="COLLISION"
+                            and other in ("bed","clamp_beam","folding_leaf")):
+                        a,b=shape.BoundBox,solid.BoundBox
+                        # The three machine solids are extruded uniformly
+                        # along X, including rotation of the leaf about X.
+                        proof=_ExtrudedRejection(report,(a.XMin,a.XMax),
+                                                (b.XMin,b.XMax),layout.part_x_mm)
+                        if proof.applies(layout):rejection_proofs.append(proof)
+                    return report
             # A rotating leaf must also clear the fixed machine itself.
             leaf=next(shape for name,shape in machine if name=="folding_leaf")
             for name,shape in machine:
@@ -546,10 +554,10 @@ class _TrialEvidence:
 
 @trace_validation("AUTO")
 def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelled=lambda:False,
-                progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=(),weights=None):
+                progress=lambda n,total:None,step_deg=5.,prior_layouts=None,tools=(),weights=None,work=None):
     if tools or weights is not None:
         return _library_auto(session,steps,index,profile,tuple(tools),virtual=virtual,seconds=seconds,
-                             cancelled=cancelled,progress=progress,step_deg=step_deg,prior_layouts=prior_layouts,weights=weights)
+                             cancelled=cancelled,progress=progress,step_deg=step_deg,prior_layouts=prior_layouts,weights=weights,work=work)
     deadline=monotonic()+seconds
     graph=folding_graph(session.graph)
     length=bend_length(session,steps[index].bend_id)
@@ -567,7 +575,7 @@ def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelle
                 report=proof.report if proof is not None else screen(
                     session,steps,index,profile,layout,deadline=deadline,
                     cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
-                    prior_layouts=prior_layouts,rejection_proofs=proofs)
+                    prior_layouts=prior_layouts,rejection_proofs=proofs,work=work)
                 if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
                                   report=report_data(report),**operation_data(steps,index))
                 evidence.record(opposite,layout,report)
@@ -596,7 +604,7 @@ def auto_layout(session,steps,index,profile,*,virtual=False,seconds=30.,cancelle
     return evidence.result(last)
 
 def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
-                  progress,step_deg,prior_layouts,weights=None):
+                  progress,step_deg,prior_layouts,weights=None,work=None):
     """Round-robin independent tool/orientation families under one time limit.
 
     A tool without feasible stock never masks another tool. No rejection
@@ -614,9 +622,10 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
     # before trying opposite loadings.
     ordered=tuple(sorted(tools,key=lambda t:(t.name.casefold(),t.id))) or (None,)
     previous=(prior_layouts or {}).get(steps[index-1].operation_id) if index and weights else None
+    generate_rows = work.candidates if work is not None else candidates
     for opposite in (False,True):
         for tool in ordered:
-            rows=iter(candidates(profile,length,opposite,tool=tool,virtual=virtual,
+            rows=iter(generate_rows(profile,length,opposite,tool=tool,virtual=virtual,
                                  previous=previous,weights=weights))
             families.append((rows,[]))
             evidence.add(id(rows),tool,opposite)
@@ -644,6 +653,8 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                     proposals.append((saved[0],rows,proofs));continue
                 try:
                     layout=next(rows)
+                except JobCancelled:
+                    return evidence.result(Report("CANCELLED"))
                 except StopIteration:
                     evidence.finish(key)
                     continue
@@ -689,7 +700,7 @@ def _library_auto(session,steps,index,profile,tools,*,virtual,seconds,cancelled,
                             job=ScreenCheckpoint();active[key]=(layout,job)
                     report=screen(session,steps,index,profile,layout,deadline=candidate_end,
                         cancelled=cancelled,progress=progress,graph=graph,step_deg=step_deg,
-                        prior_layouts=prior_layouts,rejection_proofs=proofs,checkpoint=job)
+                        prior_layouts=prior_layouts,rejection_proofs=proofs,checkpoint=job,work=work)
                     if report.status!="TIME_LIMIT" or job.iterator is None:
                         job.close();active.pop(key,None)
                 if enabled():emit("AUTO_CANDIDATE",layout=layout_data(layout),reused_proof=proof is not None,
