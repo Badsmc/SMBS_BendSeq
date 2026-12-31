@@ -71,6 +71,15 @@ class Generations(TestCase):
         with self.assertRaises(ValueError):
             loads(TEXT.replace("X 15", "X 15\nX 7"), session=s)
 
+    def test_direct_timeline_cannot_bypass_material_binding(self):
+        s = session()
+        old = loads(TEXT)
+        prepare_timeline(s, old)
+        for modified in (replace(old, thickness=None), replace(old, kfactor=None),
+                         replace(old, kfactor=old.kfactor + 2e-8)):
+            with self.assertRaisesRegex(ValueError, "GEOMETRY"):
+                prepare_timeline(s, modified)
+
     def test_original_folding_profile_keeps_assignment(self):
         from test_folding_brake import session as folded, FoldingProfile, candidates, generate, bound
         s, profile = folded(), FoldingProfile()

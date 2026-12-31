@@ -4,7 +4,6 @@ The native envelope supplies CAD fingerprints, UI history and partial selection.
 Collision evidence is historical and never reinstated as a live pass.
 """
 from .interpreter import prepare_timeline
-from .generator import signature
 from .serializer import dumps
 from .parser import loads
 from .runtime import resolve_settings
@@ -20,7 +19,6 @@ def project(payload, session, *, validated_native_geometry=False):
                     validated_native_geometry=validated_native_geometry)
     require("folding_brake" not in program.options, "Folding program belongs to the folding brake command")
     require(bool(program.geometry), "B-Code · GEOMETRY")
-    require(program.geometry == signature(session), "GEOMETRY")
     prepare_timeline(session, program)
     resolve_settings(program)
     # The same model-dependent coordinate constraints as standalone Apply.
