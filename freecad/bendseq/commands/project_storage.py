@@ -114,6 +114,24 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             if self._recovery_ready and enabled and timed:
                 self._recovery_timer.start(seconds * 1000)
 
+        def _autosave_folding(self, document):
+            """Recover staged folding changes independently of CNC edits."""
+            from ..folding_brake import storage
+            obj=self._activated_unfold
+            base=getattr(self,"_folding_recovery_base",None)
+            current=storage.revision(obj)
+            pending=getattr(self,"_folding_recovery",None)
+            key=(base,current,id(pending))
+            if key==getattr(self,"_folding_recovery_key",None):
+                return
+            path=storage.recovery_path(document,obj.Name)
+            if path is None:return
+            record=storage.recovery_snapshot(obj,self.session,base,pending)
+            if record is not None:
+                storage.write_recovery(path,record)
+                _desktop_debug_event("FOLDING_PLAN_AUTOSAVED",document=document.Name,unfold=obj.Name)
+            self._folding_recovery_key=key
+
         def _autosave_plan(self, *, closing_document=None):
             if (not getattr(self, "_recovery_enabled", True)
                     or not getattr(self, "_recovery_ready", False) or self.session is None
@@ -127,12 +145,19 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             from . import plan_recovery as recovery
             try:
                 key = recovery.edit_key(self)
-                if key == self._recovery_key:
-                    self._recovery_error = None
-                    return
                 doc = closing_document if closing_document is not None else self._bound_smbs_document()
                 if self._activated_unfold.Document != doc:
                     raise RuntimeError(tr("wrong_document_for_smbs_data"))
+                folding_error=None
+                # Do not back up a partial order draft or fail the CNC
+                # snapshot merely because the folding recovery failed.
+                if not getattr(self,"_manual_selection_enabled",False):
+                    try:self._autosave_folding(doc)
+                    except (ValueError,RuntimeError,OSError,AttributeError) as exc:folding_error=exc
+                if key == self._recovery_key:
+                    if folding_error is not None:raise folding_error
+                    self._recovery_error = None
+                    return
                 path = recovery.location(doc, self._activated_unfold.Name)
                 if path is None:
                     _desktop_debug_event("PLAN_AUTOSAVE_SKIPPED", reason="NO_FCSTD_PATH")
@@ -146,6 +171,7 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
                 self._recovery_error = None
                 _desktop_debug_event("PLAN_AUTOSAVED", document=doc.Name,
                                      unfold=self._activated_unfold.Name)
+                if folding_error is not None:raise folding_error
             except Exception as exc:
                 if getattr(self, "_recovery_error", None) != str(exc):
                     self._recovery_error = str(exc)

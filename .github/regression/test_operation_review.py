@@ -84,6 +84,33 @@ class Operations(unittest.TestCase):
         with numeric_work(lambda:None) as ordered:
             self.assertEqual(list(ordered(frame)),[[(0.,i) for i in range(20)]]*16)
 
+    def test_cancel_numeric_ranking_abandons_queue_and_joins_worker(self):
+        from freecad.bendseq.commands.transfer_review import numeric_work
+        from threading import Event, current_thread
+        from concurrent.futures import CancelledError
+        from time import sleep
+        started = Event()
+        seen = []
+        class Shape:
+            BoundBox = NS(XMin=0.,YMin=0.,ZMin=0.,XMax=1.,YMax=1.,ZMax=1.)
+        frame = Frame(tuple((i,Shape()) for i in range(20)),
+                      tuple((i,Shape()) for i in range(16)),None)
+        def slow_rank(box, parts, stop):
+            seen.append(current_thread())
+            started.set()
+            while not stop():
+                sleep(.001)
+            raise CancelledError
+        def pulse():
+            self.assertTrue(started.wait(1.))
+            raise InterruptedError
+        with patch("freecad.bendseq.commands.transfer_review._rank",side_effect=slow_rank):
+            with self.assertRaises(InterruptedError):
+                with numeric_work(pulse) as ordered:
+                    list(ordered(frame))
+        self.assertEqual(len(seen),1)
+        self.assertFalse(seen[0].is_alive())
+
     def test_local_assignment_and_prebend_side(self):
         from freecad.bendseq.folding_brake.workspace import FoldingWorkspace
         steps = [NS(operation_id=k,kind="SINGLE") for k in ("a","b","c")]

@@ -720,6 +720,10 @@ def decode_snapshot(raw):
             if not isinstance(payload["bcode"], str):
                 raise ValueError("Embedded B-Code must be UTF-8 text")
             program = loads(payload["bcode"])
+            # A folding snapshot belongs exclusively to the source Unfold's
+            # folding property, not the native press/common-plan attachment.
+            if "folding_brake" in program.options:
+                raise ValueError("Folding program belongs to the folding brake command")
             if (not program.geometry or {op.bend for op in program.operations} != set(canonical)):
                 raise ValueError("Embedded B-Code does not match the stored bend identities")
             resolve_settings(program)

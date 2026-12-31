@@ -906,6 +906,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
     if isinstance(positions_per_page, bool) or not isinstance(positions_per_page, int) or not 1 <= positions_per_page <= 10:
         raise ValueError("positions_per_page must be an integer from 1 to 10")
     session = workspace.session
+    from .operation_checks import unrepresented_zone_warning
+    geometry_warning = unrepresented_zone_warning(session)
     operations = session.controller.operation_steps
     prefix = tuple(workspace._manual_sequence_prefix)
     if prefix and not session.controller.has_stages:
@@ -1091,6 +1093,8 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
             record=PrintOperation(operation,tooling,stop_info,flat,folded_length,reverse,initial_angle,
                                   options=options,axis=state.bends[bid].axis_xyz)
             print_records.append(record)
+            if geometry_warning:
+                add_warnings(record,[(geometry_warning,False)])
             if stop_info.note:
                 add_warnings(record,[(stop_info.note,False)])
             evidence=hits_by_operation.get(operation.operation_id,())
@@ -1406,6 +1410,10 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if modern_overview:
             footer=html_for('<p id="pdf-page-note" class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>',options)
             append_notes(sheets,print_notes,available_width,available_height,document,replace_footer=footer)
+        elif geometry_warning:
+            from .pdf_operator_sheet import append_notes
+            append_notes(sheets,[html_for(_notice(geometry_warning),options)],
+                         available_width,available_height,document)
         from .program_mark import program_id
         from ..bcode.workspace import current
         try:

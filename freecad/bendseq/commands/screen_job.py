@@ -87,7 +87,7 @@ class ScreenJob:
             self.future.cancel()
             self.future = None
         self.numeric_pool.close()
-        self.pool.shutdown(wait=False)
+        self.pool.shutdown(wait=False, cancel_futures=True)
         if not self.steps.gi_running:
             self.steps.close()
         if self.panel._screen_job is self:

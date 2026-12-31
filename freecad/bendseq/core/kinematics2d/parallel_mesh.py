@@ -91,17 +91,38 @@ def _exchange(process, parts, deadline):
     return _read_packet(process.stdout)
 
 
-def _reap(processes):
+def _reap(processes, executor=None):
+    """Wait for dead workers and their pipe readers before closing handles.
+
+    On Windows terminating a process during an IPC exchange can invalidate
+    a buffered pipe while the reader/writer is still using it. Closing it
+    concurrently can raise EINVAL, and must never prevent closing the next
+    pipe or reaping the next process. This cleanup runs off the Qt owner.
+    """
     for process in processes:
         try:
             process.wait(timeout=.5)
         except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-        finally:
-            for stream in (process.stdin, process.stdout):
-                if stream is not None:
+            try:
+                process.kill()
+                process.wait()
+            except OSError:
+                # The child may have exited between the timeout and kill.
+                pass
+        except OSError:
+            pass
+    if executor is not None:
+        # Terminated processes now break both directions of their IPC. Join
+        # active exchange calls before touching the parent-side handles.
+        executor.shutdown(wait=True, cancel_futures=True)
+    for process in processes:
+        for stream in (process.stdin, process.stdout):
+            if stream is not None:
+                try:
                     stream.close()
+                except OSError:
+                    # An invalid/broken pipe is already unusable.
+                    pass
 
 
 class NumericMeshPool:
@@ -149,31 +170,32 @@ class NumericMeshPool:
                     self._executor = executor
                     self.worker_pids.update(p.pid for p in processes)
                     return True
-            executor.shutdown(wait=False, cancel_futures=True)
+            self._retire(processes, executor)
+            return False
         except (OSError, RuntimeError, ValueError):
             self._disabled = True
         self._retire(processes)
         return False
 
     @staticmethod
-    def _retire(processes):
-        if not processes:
+    def _retire(processes, executor=None):
+        if executor is not None:
+            executor.shutdown(wait=False, cancel_futures=True)
+        if not processes and executor is None:
             return
         for process in processes:
             try:
                 process.terminate()
             except OSError:
                 pass
-        Thread(target=_reap, args=(processes,), daemon=True, name="BendSeqNumericReaper").start()
+        Thread(target=_reap, args=(processes, executor), daemon=True, name="BendSeqNumericReaper").start()
 
     def close(self):
         with self._lock:
             self._disabled = True
             processes, self._processes = self._processes, []
             executor, self._executor = self._executor, None
-        if executor is not None:
-            executor.shutdown(wait=False, cancel_futures=True)
-        self._retire(processes)
+        self._retire(processes, executor)
 
     def scan(self, parts, deadline, cancelled):
         """Return complete indexed pairs; None requests the unchanged serial path."""

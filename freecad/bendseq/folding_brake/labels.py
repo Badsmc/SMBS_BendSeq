@@ -8,6 +8,9 @@ def status(report):
 
 
 def finding_text(f):
+    if f.code == "INTERRUPTED_BEND_GEOMETRY":
+        return tr("folding_finding_geometry_unverified") + " · " + tr(
+            "a_hole_intersects_the_bend_zone", bend=f.component)
     label = tr("suggested_segment_layout_visual_only" if f.code == "PREVIEW_LAYOUT" else
                "folding_finding_" + f.code.lower())
     if f.phase:

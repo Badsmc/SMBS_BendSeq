@@ -24,7 +24,7 @@ from .segments import FingerLayout,candidates,validate_layout
 from .tool_library import ToolLibrary
 from .validation import Report,Finding,ScreenCheckpoint,screen,auto_layout
 from .program import generate,bound,pending_tools
-from .storage import read,stage,import_file,export_file
+from .storage import read,stage,import_file,export_file,recovery_program,PROP
 from .labels import status,details
 from .coin_scene import FoldingScene
 from .diagnostics import enabled, emit, pose_data, layout_data, report_data, operation_data
@@ -86,7 +86,18 @@ class FoldingWorkspace:
                 stored=None
                 self.protected_snapshot=True
                 panel.status.setText(tr("folding_preserved"))
-        if stored is not None:self.restore(stored)
+        recovered=None
+        if not self.protected_snapshot:
+            try:recovered=recovery_program(self.obj,self.session,getattr(panel,"_folding_recovery",None))
+            except (ValueError,TypeError,RuntimeError):pass
+        if recovered is not None:stored=recovered
+        if stored is not None:
+            self.restore(stored)
+            # Known legacy geometry/rebased timeline upgrades must be
+            # staged on the next save, not forgotten after reopening.
+            from ..bcode import dumps
+            self.dirty=(recovered is not None or self.migrated_profile
+                        or dumps(stored)!=str(getattr(self.obj,PROP)))
 
     def display_name(self):
         return tr("folding_xws070_reference") if self.name==REFERENCE_NAME else str(self.name)
@@ -147,6 +158,7 @@ class FoldingWorkspace:
         self.select(min(p.session.active_bend_index,len(self.steps)-1),render=False)
         self.show_simulation()
         if self.migrated_profile:p.status.setText(tr("folding_model_changed"))
+        elif self.protected_snapshot:p.status.setText(tr("folding_preserved"))
 
     def _add_side_transparency_control(self):
         p=self.panel
@@ -954,23 +966,41 @@ class FoldingWorkspace:
                 if quiet:return False
                 box=self.qt.QMessageBox
                 if box.question(self.panel,tr("folding_title"),tr("folding_preserved")+"\n"+tr("apply")+"?",box.Yes|box.No,box.No)!=box.Yes:return False
-                self.protected_snapshot=False
+                # Keep protection until a complete verified transaction
+                # succeeds; a failed explicit Save must not unlock autosave.
             self.sync_steps()
             from ..commands.collision_identity import verify_source
             verify_source(self.panel)
             stage(self.obj,self.session,generate(self.session,self.name,self.profile,self.layouts,virtual=self.virtual,pending=self.pending))
             self.dirty=False
+            self.protected_snapshot=False
+            self.panel._folding_recovery=None
             if enabled():self.diagnostic("FCSTD_SAVED",embedded=True,disk_write=False,document=self.panel._smbs_document_name,layouts=list(self.layouts))
             if not quiet:self.panel.status.setText(tr("folding_saved"))
             return True
         except (ValueError,RuntimeError,OSError,AttributeError) as exc:self.fail(exc);return False
 
+    def apply_program(self,program):
+        # Shared import/raw-editor path. A failed stage leaves both the
+        # visible setup and the prior native snapshot intact.
+        if self.protected_snapshot:raise ValueError(tr("folding_preserved"))
+        previous=generate(self.session,self.name,self.profile,self.layouts,
+                          virtual=self.virtual,pending=self.pending)
+        reports,rejected,dirty_state=dict(self.reports),dict(self.rejected),self.dirty
+        try:
+            self.restore(program);self.invalidate();self.select(self.index)
+            if not self.save(quiet=True):raise ValueError(tr("folding_preserved"))
+        except (ValueError,RuntimeError,OSError,TypeError):
+            self.restore(previous)
+            self.reports,self.rejected,self.dirty=reports,rejected,dirty_state
+            self.select(self.index)
+            raise
+
     def load(self):
         path,_=self.qt.QFileDialog.getOpenFileName(self.panel,tr("folding_import_bcode"),"","B-Code (*.bcode *.json)")
         if not path:return
         try:
-            self.restore(import_file(path,self.session))
-            self.invalidate();self.select(self.index);self.save(quiet=True)
+            self.apply_program(import_file(path,self.session))
             if enabled():self.diagnostic("BCODE_IMPORTED",file=path,layouts=list(self.layouts))
         except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
 

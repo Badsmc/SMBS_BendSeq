@@ -202,4 +202,11 @@ This notice is not individual legal advice.
 
 ## Experimental folding brake (development branch)
 
-This branch adds a separate segmented manual folding brake planner using the common bend data, B-Code and machine catalogue. It is a preliminary parametric model, not machine-certified. See [Folding brake guide](docs/FOLDING_BRAKE.md).
+The [experimental folding-brake branch](https://github.com/Badsmc/SMBS_BendSeq/tree/feature/manual-folding-brake) extends the CNC workbench with a segmented manual folding brake. It is not the public 0.3.4 release.
+
+- Activate an Unfold or DXF, then select **CNC press brake** or **Manual folding brake**. Both use the same bend-program window, operation table, simulation controls, machine catalogue interface, PDF workflow and preference pages.
+- Tooling remains machine-specific: CNC punches/dies/clamps and manual folding fingers are stored separately. Manual fingers can be imported from FCStd or generated, with individual segment layouts per operation. Auto Tooling evaluates alternatives; Collision check evaluates the assigned layout only.
+- B-Code and the source FCStd preserve the program and machine-specific setup; existing collision evidence must be revalidated after relevant changes. Display colors, machine-specific simulation speeds and collision settings are configurable.
+- The manual reference machine has an **unmeasured, drawing-based CAD model**. Sampled clearance is not continuous collision clearance; verify the actual hinge, tool dimensions, capacity and handling before machine use. No machine-control commands are generated.
+
+For installation, back up your current add-on, close FreeCAD, and follow the development-preview instructions above using the [experimental branch ZIP](https://github.com/Badsmc/SMBS_BendSeq/archive/refs/heads/feature/manual-folding-brake.zip) instead of develop. See the [Folding brake guide](docs/FOLDING_BRAKE.md) for workflow, limitations and diagnostics.

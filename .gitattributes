@@ -3,5 +3,11 @@
 /.gitattributes export-ignore
 /.gitignore export-ignore
 
+# Development-only validation, tooling and optional demos must stay out of the installation.
+/tests export-ignore
+/scripts export-ignore
+/tools export-ignore
+/demo export-ignore
+
 # Documentation screenshots are hosted in Git, never in the addon archive.
 /docs/media export-ignore

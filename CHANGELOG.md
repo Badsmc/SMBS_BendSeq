@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — experimental manual folding brake
+
+- Add a manual segmented folding brake mode using the same single simulation viewport, bend-program editor, operation table, profile manager and preference layout as CNC.
+- Keep machine-specific tool catalogues, profile storage, collision engines and motion settings separate; share the part geometry, applied bend order and operator workflow.
+- Import or generate manual fingers with independent segment inventories, assign layouts per bend, and inspect explicit collision and automatic-tooling rejection evidence.
+- Store machine snapshots and setups in B-Code and FCStd, including protection against stale collision evidence and legacy-model migration.
+- Recover folding drafts separately from CNC, roll back failed B-Code imports or writes, and validate imported finger mounting on generic as well as native reference machines.
+- Retire numeric workers and queued rankings safely when checks are cancelled; preserve the exact native collision confirmation path.
+- Add configurable display-only part-edge and machine colors, sidewall transparency and native PDF reporting for the folding mode.
+- Include one neutral drawing-based reference machine (unmeasured); independent physical verification remains required. No controller transport or certified clearance is provided.
+
 ## 0.3.4 — 2026-12-21 (development)
 
 - Open Sequence, Stations and offline B-Code from the Bending program toolbar action.

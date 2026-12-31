@@ -2,6 +2,34 @@
 from .localization import component_label, phase_label, tr, tr_message
 
 
+def unrepresented_zone_warning(session):
+    """A complete motion sample is not a verified part if its zone is not represented."""
+    zones = getattr(getattr(session, "panel_build", None), "unrepresented_bend_zones", ())
+    if not zones:
+        return ""
+    return " · ".join((tr("folding_finding_geometry_unverified"),
+                       *(tr("a_hole_intersects_the_bend_zone", bend=bid) for bid in zones)))
+
+
+def annotate_mesh_geometry(report, session):
+    """Record incomplete evidence without changing the sampled CNC results.
+
+    Called after the actual check, before caching/publishing its verdict.
+    Every operation sees the whole workpiece, so the warning is not limited
+    to the operation which bends the interrupted strip. Keep all hits.
+    """
+    warning = unrepresented_zone_warning(session)
+    if warning:
+        zones = getattr(session.panel_build, "unrepresented_bend_zones", ())
+        ops = dict.fromkeys((*report["completed"], *(hit["operation"]
+                             for field in ("findings", "conditional_findings")
+                             for hit in report[field])))
+        report["unresolved"].extend({"operation": op, "tool": "", "component": ", ".join(zones),
+                                     "phase": "", "reason": warning,
+                                     "geometry_warning": True} for op in ops)
+    return report
+
+
 def failure_text(code, length, detail):
     if code == "NO_SUPPORTED_PUNCH_LAYOUT":
         code = detail.get("cause", code)

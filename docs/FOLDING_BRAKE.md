@@ -103,6 +103,14 @@ and rerun checks. No CNC configuration is migrated or changed.
   folding program can retain matching layouts after deliberate sequence
   edits, but all clearance evidence is invalidated and must be rerun.
   Portable B-Code import requires the exact current sequence/geometry.
+  A local atomic recovery record is independent of the CNC plan and bound to
+  the exact previous embedded folding checksum. A native save can commit a
+  verified recovered manual draft even when CNC is selected; damaged,
+  incompatible or changed-base records cannot silently replace a saved plan.
+  The existing timed recovery setting is used; an invalid common CNC plan
+  can prevent the shared recovery timer from running until that plan is
+  restored. Export important work and save FCStd normally.
+
 - Existing PDF page-size, font, colour, monochrome and supported content
   settings are used. F is the common flat-pattern measure; L is the common
   finished dimension where available. Neither is a CNC gauge setting.
@@ -131,6 +139,18 @@ Manual loading, removal, repositioning between operations and continuous
 collision clearance between sampled poses are **not verified**. Do not treat
 a sampled clear result, PDF or B-Code as a machine-ready manufacturing release.
 Obtain accurate sections/hinge coordinates and run supervised checks before use.
+
+**Shared geometry limitation (CNC and folding):** when cut-through slots or
+openings intersect a grouped bend line, the native curved bend-zone solid is
+currently represented by a continuous axial strip. This can add material
+where the flat pattern has a gap and cause spurious collision findings or
+misrepresent the folded opening. The imported flat pattern retains the
+opening. The public Mesh and Auto Tooling reports and PDFs now explicitly
+mark this geometry unverified while retaining sampled hits and assignments.
+Do not rely on clearance or finished geometry for these interrupted bends
+until hole-aware bend-zone reconstruction and preview are validated.
+Ordinary panel holes away from the bend zone are retained.
+
 
 The operating phases and segmented finger selection are consistent with
 typical manufacturer documentation, e.g.

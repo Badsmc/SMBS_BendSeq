@@ -61,6 +61,10 @@ class PanelBuildResult:
     # polyline belonging to ONE real outer wire Edge. Retain short flanges,
     # chamfers and concave notches; never derive sides from panel BBoxes.
     outline_edge_polylines_xy: tuple = ()
+    # Grouped axes remain one operation, but the current 3D bend-zone
+    # extrusion cannot reproduce material interruptions from those slots.
+    # This is evidence metadata, not a change to the material or graphs.
+    unrepresented_bend_zones: tuple = ()
 
 
 def _xy(p):
@@ -341,6 +345,7 @@ def partition_flat_pattern(outline_shape, canonical, lines, bends,
     zones = []
     zone_cutters = []
     zone_faces = []
+    unrepresented_zones = []
     for bend, match in zip(bends, axis_matches):
         a, b = lines[match.sketch_index]
         pa,pb = (probes or {}).get(bend.bend_id,(a,b))
@@ -371,6 +376,13 @@ def partition_flat_pattern(outline_shape, canonical, lines, bends,
         zcutter = _strip(Part, App, a, b, zone.bend_allowance_mm, zone_extension)
         if any(hole.distToShape(zcutter)[0] < 1e-6 for hole in hole_faces):
             raise PanelBuildError(tr("a_hole_intersects_the_bend_zone", bend=bend.bend_id))
+        # A grouped probe is supplied by join_slots only when the gap
+        # between material fragments is proven to lie in an internal
+        # cutout. The native/preview zone still extrudes the full joined
+        # axis. Preserve that known uncertainty without extra CAD calls
+        # or changes to the previously accepted panel graph and grouping.
+        if slots and bend.bend_id in (probes or {}):
+            unrepresented_zones.append(zone.bend_id)
         zface = sheet.common(zcutter)
         if zface.Area <= 1e-5:
             raise PanelBuildError("Empty bend zone face for {}".format(bend.bend_id))
@@ -426,4 +438,5 @@ def partition_flat_pattern(outline_shape, canonical, lines, bends,
         tuple(zone_faces),
         outline_vertices_xy=outline_vertices_xy,
         outline_edge_polylines_xy=tuple(outline_edge_polylines_xy),
+        unrepresented_bend_zones=tuple(unrepresented_zones),
     )

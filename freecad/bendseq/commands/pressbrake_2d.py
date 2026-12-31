@@ -111,9 +111,29 @@ class _SMBSFCStdSaveObserver:
         ):
             return
         panel._pending_embed = None
+        panel._pending_folding_embed = None
         mode=vars(panel).get("_folding_mode")
-        if mode is not None and mode.dirty:
-            mode.save(quiet=True)
+        try:
+            obj=vars(panel).get("_activated_unfold")
+            if obj is not None:
+                from freecad.bendseq.folding_brake import storage
+                if mode is not None and mode.dirty:
+                    if not mode.save(quiet=True):
+                        raise ValueError(tr("folding_preserved"))
+                elif mode is None and getattr(panel,"_folding_recovery",None) is not None:
+                    # Restore a verified local folding draft even if the
+                    # operator reopened in CNC and saves before selecting
+                    # the folding machine. Never overwrite a changed base.
+                    program=storage.recovery_program(obj,panel.session,panel._folding_recovery)
+                    if program is not None:
+                        from freecad.bendseq.commands.collision_identity import verify_source
+                        verify_source(panel)
+                        storage.stage(obj,panel.session,program)
+                panel._pending_folding_embed=(document.Name,str(filename),storage.revision(obj))
+        except (ValueError,RuntimeError,OSError,AttributeError,TypeError) as exc:
+            # Do not abort the CAD save or the independent press snapshot.
+            _warn("Folding plan was not embedded: "+str(exc))
+            panel.status.setText(tr("folding_preserved"))
         if not getattr(panel, "_smbs_allow_auto_embed", False):
             reason = getattr(panel, "_smbs_auto_embed_error", "")
             if reason:
@@ -137,6 +157,12 @@ class _SMBSFCStdSaveObserver:
 
     def slotFinishSaveDocument(self, document, filename):
         panel = self._panel_ref()
+        folding=getattr(panel,"_pending_folding_embed",None)
+        if folding and folding[:2]==(document.Name,str(filename)):
+            panel._pending_folding_embed=None
+            panel._folding_recovery_base=folding[2]
+            panel._folding_recovery=None
+            panel._folding_recovery_key=None
         pending = getattr(panel, "_pending_embed", None)
         if pending and pending[:2] == (document.Name, str(filename)):
             panel._pending_embed = None

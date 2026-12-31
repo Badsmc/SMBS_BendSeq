@@ -13,7 +13,8 @@ from .geometry import Geometry,effective_profile
 from .collision_bounds import bounds,separated,contains,face_tree,proven_separate,oriented,slab_proof
 from .diagnostics import enabled, emit, pose_data, report_data, layout_data, operation_data, trace_validation
 
-_WARNINGS = ("VIRTUAL_TOOLING", "PREBEND_UNVERIFIED", "REFERENCE_GEOMETRY")
+_WARNINGS = ("VIRTUAL_TOOLING", "PREBEND_UNVERIFIED", "REFERENCE_GEOMETRY",
+             "INTERRUPTED_BEND_GEOMETRY")
 
 
 # Explicit failure states: insufficient capacity, unknown capacity,
@@ -125,6 +126,12 @@ def limits(session,steps,index,profile,layout,graph=None,prior_layouts=None):
     results=[]
     if profile.geometry_estimated:
         results.append(Finding("REFERENCE_GEOMETRY"))
+    # A full native extrusion fills the cutout inside an interrupted bend
+    # zone. Keep sampling and retain true collision findings, but an
+    # otherwise successful cycle cannot become SAMPLED_CLEAR. Use a distinct
+    # warning so an actual GEOMETRY_UNVERIFIED kernel failure still blocks Auto.
+    for bid in getattr(getattr(session, "panel_build", None), "unrepresented_bend_zones", ()):
+        results.append(Finding("INTERRUPTED_BEND_GEOMETRY", component=bid))
     # Interleaved pre-bends carry a forming-side dependency. Do not claim
     # clearance when the previous partial forming setup is unknown, or
     # when continuing an already partially formed bend from its other side.
@@ -420,7 +427,12 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
                 finding=cache.pair(a,b,ka,kb,name+" / "+other,pose,frame_contact,hint(name),hint(other))
                 if finding is None:cache.remember(key)
                 return finding
-            if n==0 and profile.visual_model=="native_reference" and layout.tool is not None:
+            # A user-imported or generated tool must fit the actual clamp
+            # beam on EVERY folding machine. For a generic profile the beam
+            # envelope follows the declared tool dimensions, but an imported
+            # solid may have a completely different top mounting surface.
+            # Do not let a detached tool become an eligible Auto candidate.
+            if n==0 and layout.tool is not None:
                 beam=dict(machine)["clamp_beam"]
                 for name,shape in machine:
                     if not name.startswith("finger:"):continue

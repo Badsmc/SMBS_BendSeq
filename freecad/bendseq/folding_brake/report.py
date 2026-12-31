@@ -33,6 +33,8 @@ def dimension(session,steps,index,profile,layout,prior_layouts=None):
 
 def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pending=None,rejected=None):
     from ..ui.bend_instructions_pdf import _flat_pattern_image
+    from ..ui.operation_checks import unrepresented_zone_warning
+    geometry_warning=unrepresented_zone_warning(session)
     path=Path(path)
     name=neutral_reference_name(name,profile)
     machine_id=name
@@ -71,6 +73,11 @@ def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pe
             p.setPen(gui.QPen(gui.QColor("#cfd6dd"),1));p.setBrush(gui.QColor("#ffffff"))
             p.drawRoundedRect(core.QRectF(x,y,width,height),8,8)
         top=round(124*options.text_scale/100)
+        header_warning=tr("folding_warning")
+        if geometry_warning:
+            header_warning+="\n"+geometry_warning
+            yy=round(62*options.text_scale/100)
+            top=max(top,yy+text_height(header_warning,w-8,10,True)+8)
         def header():
             if mark_id:
                 draw(p,core,gui,w-51,0,49,mark_id)
@@ -81,7 +88,7 @@ def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pe
                 name+" · "+tr("thickness_mm")+": "+thickness_text+
                 " · "+tr("pdf_operations")+": "+str(len(steps))+(" · "+mark_id if mark_id else ""),10)
             yy=round(62*options.text_scale/100)
-            txt(4,yy,w-8,top-yy-4,tr("folding_warning"),10,True)
+            txt(4,yy,w-8,top-yy-4,header_warning,10,True)
         def footer():
             txt(4,h-44,w-8,40,tr("folding_transfer_unchecked"),9)
         def newpage():
@@ -90,7 +97,10 @@ def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pe
             return tr("folding_finding_no_fingers" if key in (pending or {}) else "folding_finding_unassigned")
         def evaluation(key):
             report=reports.get(key)
-            if report is not None:return status(report)
+            if report is not None:
+                if geometry_warning and report.status=="SAMPLED_CLEAR":
+                    return tr("folding_status_unverified")
+                return status(report)
             if key in rejected:return tr("rejected")+" · "+status(rejected[key])
             return status(None) if key in layouts else missing(key)
         @lru_cache(maxsize=None)

@@ -389,6 +389,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             job.before_commit()
             if keys != cnc_keys(self, cycle, operations, tools, default_overlap):
                 raise ValueError(tr("part_sequence_or_tooling_has_changed"))
+            from ..ui.operation_checks import annotate_mesh_geometry
+            annotate_mesh_geometry(report, self.session)
             remember_rows(self, keys, report)
             metrics(self, "CNC", started, len(keys), len(reused))
             self._latest_mesh_collision = latest_collision
@@ -437,6 +439,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 (tr("could_not_verify"), report["unresolved"]),
             ):
                 for item in entries:
+                    if item.get("geometry_warning"):
+                        findings.append(item["operation"] + " · " + item["reason"])
+                        continue
                     finding = (
                         f"{tr(label)} — {item['operation']}, {tool_names.get(item['tool'], item['tool'])}, "
                         f"{component_label(item['component'])}, {phase_label(item['phase'])}"

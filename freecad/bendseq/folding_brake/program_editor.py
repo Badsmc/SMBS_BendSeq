@@ -134,15 +134,7 @@ def build(page,mode,C,G,W):
             # source snapshot. Restore only after validated B-Code is bound.
             if mode.protected_snapshot:raise ValueError(tr("folding_preserved"))
             if value!=baseline:
-                reports,rejected,dirty_state=dict(mode.reports),dict(mode.rejected),mode.dirty
-                try:
-                    mode.restore(value);mode.invalidate();mode.select(mode.index)
-                    if not mode.save(quiet=True):raise ValueError(tr("folding_preserved"))
-                except (ValueError,RuntimeError,OSError,TypeError):
-                    mode.restore(baseline)
-                    mode.reports,mode.rejected,mode.dirty=reports,rejected,dirty_state
-                    mode.select(mode.index)
-                    raise
+                mode.apply_program(value)
             elif save_part and not mode.save():return
         elif save_part and not mode.save():return
         refresh()

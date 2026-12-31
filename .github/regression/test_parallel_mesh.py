@@ -98,6 +98,54 @@ class ParallelTests(TestCase):
         for process in processes:
             process.wait(timeout=3.)
 
+    def test_reaper_joins_exchanges_before_closing_and_ignores_invalid_pipes(self):
+        calls = []
+        first, second = Mock(), Mock()
+        executor = Mock()
+        first.wait.side_effect = lambda **kw: calls.append("wait-first")
+        second.wait.side_effect = lambda **kw: calls.append("wait-second")
+        executor.shutdown.side_effect = lambda **kw: calls.append("join")
+        def bad_close():
+            calls.append("first-stdin")
+            raise OSError(22, "Invalid argument")
+        first.stdin.close.side_effect = bad_close
+        first.stdout.close.side_effect = lambda: calls.append("first-stdout")
+        second.stdin.close.side_effect = lambda: calls.append("second-stdin")
+        second.stdout.close.side_effect = lambda: calls.append("second-stdout")
+        parallel._reap((first, second), executor)
+        self.assertEqual(calls, ["wait-first", "wait-second", "join", "first-stdin",
+                                 "first-stdout", "second-stdin", "second-stdout"])
+        executor.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
+
+    def test_repeated_pool_close_releases_all_pipes(self):
+        # Exercise real subprocess handles, including both idle and active
+        # exchanges. No hidden worker should survive reopening a screen.
+        if not parallel._python_executable() or (os.cpu_count() or 1) < 2:
+            self.skipTest("standalone Python workers unavailable")
+        retired = []
+        started = []
+        for _ in range(8):
+            pool = parallel.NumericMeshPool()
+            self.addCleanup(pool.close)
+            self.assertTrue(pool._start())
+            processes = tuple(pool._processes)
+            started.extend(processes)
+            # Even an outstanding IPC future returning its first packet must
+            # be finished before the stream is closed by the reaper.
+            future = pool._executor.submit(parallel._exchange, processes[0], (), perf_counter()+5)
+            retired.append(future)
+            pool.close()
+            pool.close()
+            self.assertFalse(pool._processes)
+        for process in started:
+            process.wait(timeout=5)
+        deadline = perf_counter()+5
+        while perf_counter()<deadline and not all(
+                p.stdin.closed and p.stdout.closed for p in started):
+            sleep(.01)
+        self.assertTrue(all(p.stdin.closed and p.stdout.closed for p in started))
+        self.assertTrue(all(f.done() for f in retired))
+
     def test_private_packet_cannot_load_arbitrary_classes(self):
         import io
         import pickle

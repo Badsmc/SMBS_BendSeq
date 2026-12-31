@@ -27,6 +27,12 @@ Headless tests cover configuration, alpha/visibility, crop, AABB coordinates,
 stale evidence and legacy startup. Real FreeCAD/Qt PDF rendering, transparency
 appearance, and TaskPanel lifecycle still need interactive acceptance.
 
+## Native print validation
+
+Run PDF acceptance tests in a native FreeCAD/Qt application with a usable font database. On Windows, FreeCAD 26.3's Qt6 offscreen platform may expose no system fonts: placeholder glyphs produce invalid text measurements, missing characters and spurious extra pages. Do not treat those PDFs as acceptance results. Use the native "windows" Qt platform with a hidden test application and isolate FreeCAD/Qt user preferences from the installed workbench. On Linux, offscreen is suitable only when system fonts actually resolve.
+
+After constructing QApplication and before rendering, assert that QFontDatabase.families() is nonempty and QFontInfo(QFont("sans-serif")).family() resolves to an actual font. For Russian, also verify representative Cyrillic glyphs are supported. Validate the real PDF page counts, operation ordering, and text, not just its file header. The 2-/4-card presets are maximum counts; long warnings, larger fonts or complex layouts may need more pages.
+
 ## Grouped collision evidence
 
 The Collision check task offers By bend (default) or Exact sample. Each staged operation is

@@ -116,17 +116,25 @@ def _bounds_tuple(shape):
     return (b.XMin,b.YMin,b.ZMin,b.XMax,b.YMax,b.ZMax)
 
 
-def _rank(box,parts):
+def _rank(box,parts,stop=None):
     # Pure numbers only. Visit near panels first to tighten the OCC bound.
-    return sorted((sqrt(sum(max(0.,box[i]-b[i+3],b[i]-box[i+3])**2 for i in range(3))),j)
-                  for j,b in enumerate(parts))
+    from concurrent.futures import CancelledError
+    distances = []
+    for j,b in enumerate(parts):
+        if stop is not None and j % 128 == 0 and stop():
+            raise CancelledError
+        distances.append((sqrt(sum(max(0.,box[i]-b[i+3],b[i]-box[i+3])**2 for i in range(3))),j))
+    return sorted(distances)
 
 
 @contextmanager
 def numeric_work(pulse):
     """Large groups use one worker. Qt, Coin and all shape access stay on the owner."""
     from concurrent.futures import ThreadPoolExecutor, TimeoutError
-    with ThreadPoolExecutor(max_workers=1,thread_name_prefix="BendSeqDistances") as worker:
+    from threading import Event
+    stopped = Event()
+    worker = ThreadPoolExecutor(max_workers=1,thread_name_prefix="BendSeqDistances")
+    try:
         def ordered(frame):
             parts = tuple(_bounds_tuple(shape) for _,shape in frame.sheet)
             boxes = tuple(_bounds_tuple(shape) for _,shape in frame.tools)
@@ -136,19 +144,28 @@ def numeric_work(pulse):
                 return
             # At most eight sorted arrays in flight regardless of tooling size.
             for first in range(0,len(boxes),8):
-                futures = [worker.submit(_rank,box,parts) for box in boxes[first:first+8]]
-                for future in futures:
-                    while True:
-                        pulse()
-                        try:
-                            result = future.result(timeout=.015)
-                            break
-                        except TimeoutError:
-                            if future.done():
-                                result = future.result()
+                futures = [worker.submit(_rank,box,parts,stopped.is_set) for box in boxes[first:first+8]]
+                try:
+                    for future in futures:
+                        while True:
+                            pulse()
+                            try:
+                                result = future.result(timeout=.015)
                                 break
-                    yield result
+                            except TimeoutError:
+                                if future.done():
+                                    result = future.result()
+                                    break
+                        yield result
+                finally:
+                    for future in futures:
+                        future.cancel()
         yield ordered
+    finally:
+        # A cancelled/closed review must not wait for all queued rankings.
+        # The running pure-numeric batch checks the stop flag periodically.
+        stopped.set()
+        worker.shutdown(wait=True,cancel_futures=True)
 
 
 def measure(frame, phase, fraction, best, pulse, ordered):

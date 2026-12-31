@@ -10,11 +10,13 @@ from .serializer import dumps
 
 def migrate(program,session):
     """Upgrade a known, exact legacy geometry binding. Never reinterpret unknown versions."""
-    from .generator import legacy_signature, signature
+    from .generator import legacy_signature, signature, stable_number
     if len(program.geometry)!=64 or program.geometry!=legacy_signature(session):
         return program
     zone = next(iter(session.fold_state.bends.values())).bend_zone
-    if (program.thickness!=zone.thickness_mm or program.kfactor!=zone.k_factor_ansi):
+    if (program.thickness is None or program.kfactor is None
+            or stable_number(program.thickness)!=stable_number(zone.thickness_mm)
+            or stable_number(program.kfactor)!=stable_number(zone.k_factor_ansi)):
         return program
     folding = "folding_brake" in program.options
     return replace(program,geometry=signature(session),operations=tuple(

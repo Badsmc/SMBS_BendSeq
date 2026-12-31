@@ -128,6 +128,19 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                 self._activated_unfold = doc.getObject(unfold)
             self._release_part_results()
             self.session = new_session
+            # Recovery for the two machines is independent, even when both
+            # are embedded in the same FreeCAD document.
+            from ..folding_brake import storage as folding_storage
+            self._folding_recovery_base=folding_storage.revision(self._activated_unfold)
+            self._folding_recovery=None
+            self._folding_recovery_key=None
+            if self._activated_unfold is not None:
+                try:
+                    record=folding_storage.read_recovery(folding_storage.recovery_path(doc,unfold))
+                    if record and record["base"]==self._folding_recovery_base:
+                        self._folding_recovery=record
+                except (ValueError,OSError,RuntimeError,TypeError) as exc:
+                    _desktop_debug_event("FOLDING_RECOVERY_INVALID",error=str(exc))
             # Preserve the existing restoration code, but defer the native
             # machine preview until the operator explicitly chooses a machine.
             self._machine_mode=None

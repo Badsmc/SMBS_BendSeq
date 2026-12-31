@@ -1329,7 +1329,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         {op: setup for op, (setup, _) in previews.items()},
     )
     panel._set_task_result("Mesh", "idle", tr("this_part_has_not_been_checked_yet"))
-    from ..ui.operation_checks import verdict
+    from ..ui.operation_checks import verdict, unrepresented_zone_warning
+    geometry_warning = unrepresented_zone_warning(panel.session)
     lines = []
     checks = {}
     for index, step in enumerate(steps):
@@ -1337,6 +1338,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
         selected = chosen.get(op)
         hits = previews[op][1] if op in previews else ()
         notes = [] if selected else list(reasons.get(op, ()))
+        if geometry_warning:
+            notes.append(geometry_warning)
         if selected and selected.virtual_segments and not all(selected.virtual_segments) and stock_lines:
             missing = [tr(kind) for kind, parts in zip(("punch", "die"), selected.virtual_segments)
                        if not parts]
@@ -1365,7 +1368,8 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
                 notes.append(tr("backgauge") + " · " + tr("stop_unavailable"))
         # Hits belong to the separate rejected-candidate viewer; never
         # attribute them to the operator's previous actual tool.
-        checks[op] = verdict(hits if op not in retained else (), complete=bool(selected), notes=notes)
+        checks[op] = verdict(hits if op not in retained else (),
+                             complete=bool(selected) and not geometry_warning, notes=notes)
         if notes or hits:
             lines.append(op + " · " + checks[op][1].replace("\n", " · "))
     panel._operation_checks = checks
