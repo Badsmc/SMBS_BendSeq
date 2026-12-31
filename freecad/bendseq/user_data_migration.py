@@ -53,7 +53,12 @@ def _verified_copy(source, target, expected):
             raise OSError("Source changed or copy verification failed: " + str(source))
         # Atomic create without replacing a concurrent writer's destination.
         try:
-            os.link(temporary, target)
+            if os.name == "nt":
+                # Same directory, atomically fail if the destination appeared.
+                # Windows also supports rename on volumes without hard links.
+                os.rename(temporary, target)
+            else:
+                os.link(temporary, target)
         except FileExistsError:
             if digest(target) != expected:
                 raise OSError("Destination changed during migration: " + str(target))

@@ -1294,13 +1294,19 @@ def _run_selection(panel, QtCore, QtWidgets, title, steps, job):
     search_cycle = copy(cycle)
     search_cycle.tooling = search_cycle.manual_tooling = search_base
     search_cycle.assisted_retract_preview_bends = set()
+    from .operation_state import locks
+    protected = locks(panel)
+    applied = panel._station_tools() if protected else {}
+    pinned = {s.operation_id: applied.get(s.operation_id, panel.tooling_setup)
+              for s in steps if s.operation_id in protected}
+    locked.update(pinned)
     chosen, blocked, incomplete = yield from _selection_steps(
         panel.session, search_cycle, steps, tools, budget, overlap, progress,
         panel._virtual_clamps(),
         rejected=previews, alternatives=alternatives, reasons=reasons,
         # Independent Auto never mounts a one-clamp proposal. Reject the
         # physically unsupported stock before running hypothetical Mesh.
-        background=True,
+        background=True, pinned=pinned,
         limits=shortfall_limits(), selected_orientations=selected_orientations,
         locked_orientations=locked, gauge=gauge, metrics=metrics, weights=weights,
         search_base=search_base, deadline=deadline)

@@ -159,6 +159,9 @@ def tool_selection_mixin(QtWidgets, _warn):
 
         def open_full_tooling_library(self):
             """Open the single canonical library with segment inventory."""
+            folding = vars(self).get("_folding_mode")
+            if folding is not None:
+                return folding.open_library()
             from freecad.bendseq.core.geometry_backend.io.tooling_library import (
                 ToolingLibrary,
             )

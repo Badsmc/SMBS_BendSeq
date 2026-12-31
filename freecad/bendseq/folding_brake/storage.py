@@ -6,8 +6,7 @@ No portably unsafe pickle, external document mutation, or automatic overwrite.
 """
 from hashlib import sha256
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-import os
+from ..bcode.storage import migrate, write_program
 
 from ..bcode.parser import loads,LIMIT
 from ..bcode.serializer import dumps
@@ -32,7 +31,7 @@ def read(obj,session,*,allow_rebase=False):
     raw=data.encode("utf-8")
     if len(raw)>LIMIT or sha256(raw).hexdigest()!=digest:
         raise ValueError("Embedded folding program checksum mismatch")
-    program=loads(raw)
+    program=migrate(loads(raw),session)
     try:
         bound(session,program)
     except ValueError:
@@ -77,20 +76,11 @@ def stage(obj,session,program):
 
 
 def export_file(path,program):
-    path=Path(path)
-    raw=dumps(program).encode("utf-8")
-    if len(raw)>LIMIT:raise ValueError("Folding B-Code exceeds limit")
-    tmp=None
-    try:
-        with NamedTemporaryFile(dir=path.parent,delete=False) as f:
-            tmp=f.name;f.write(raw);f.flush();os.fsync(f.fileno())
-        os.replace(tmp,path)
-    finally:
-        if tmp and os.path.exists(tmp):os.unlink(tmp)
+    write_program(path,program)
 
 
 def import_file(path,session):
     with open(path,"rb") as f:raw=f.read(LIMIT+1)
-    program=loads(raw)
+    program=migrate(loads(raw),session)
     bound(session,program)
     return program

@@ -683,7 +683,7 @@ def mesh_steps(*args, profile=None, **kwargs):
 
 def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
-                         panel_geometry=None, sheet_samples=None, profile=None, stop_on_collision=False):
+                         panel_geometry=None, sheet_samples=None, profile=None, stop_on_collision=False, reviewed_rows=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     start = perf_counter()
     # Full sequences and collision visualisation always collect every finding.
@@ -747,6 +747,15 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 cycle.tooling = tooling = copy(source)
             cycle._sync_bounds_and_orientation_for_active_bend()
             bend = sequence.fold_state.bends[bend_id]
+            if reviewed_rows and operation_id in reviewed_rows and on_collision is not None:
+                # Replay the final formed state so subsequent operations still
+                # use the same geometry and cycle state as a full run.
+                sequence.fold_state.set_angle(bend_id, cycle.target_angle_deg)
+                cycle.phase = CyclePhase.RETRACT
+                cycle.ram_z_mm = cycle.upper_z_mm
+                motion[operation_id] = reviewed_rows[operation_id]
+                finished.append(operation_id)
+                continue
             points = bend.axis_xyz
             length = sum((a-b)**2 for a,b in zip(*points))**0.5
             length = getattr(tooling, "length_override_mm", None) or length

@@ -36,6 +36,13 @@ def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pe
     path=Path(path)
     name=neutral_reference_name(name,profile)
     if name==REFERENCE_NAME:name=tr("folding_xws070_reference")
+    from ..ui.program_mark import draw,program_id
+    from .program import generate
+    try:
+        mark_id=program_id(generate(session,name,profile,layouts,pending=pending,
+                                   virtual=any(row.virtual for row in layouts.values())))
+    except (ValueError,TypeError,AttributeError):
+        mark_id=None
     render_layouts=layouts
     rejected=rejected or {}
     tmp=None
@@ -64,12 +71,14 @@ def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pe
             p.drawRoundedRect(core.QRectF(x,y,width,height),8,8)
         top=round(124*options.text_scale/100)
         def header():
-            txt(4,0,w-8,round(34*options.text_scale/100),tr("folding_title")+" · "+session.part_label,18,True,accent)
+            if mark_id:
+                draw(p,core,gui,w-51,0,49,mark_id)
+            txt(4,0,w-62,round(34*options.text_scale/100),tr("folding_title")+" · "+session.part_label,18,True,accent)
             thickness=getattr(session.unfold_data,"thickness_mm",None)
             thickness_text=f"{thickness:.2f}" if isinstance(thickness,(float,int)) else "-"
-            txt(4,round(35*options.text_scale/100),w-8,round(26*options.text_scale/100),
+            txt(4,round(35*options.text_scale/100),w-62,round(26*options.text_scale/100),
                 name+" · "+tr("thickness_mm")+": "+thickness_text+
-                " · "+tr("pdf_operations")+": "+str(len(steps)),10)
+                " · "+tr("pdf_operations")+": "+str(len(steps))+(" · "+mark_id if mark_id else ""),10)
             yy=round(62*options.text_scale/100)
             txt(4,yy,w-8,top-yy-4,tr("folding_warning"),10,True)
         def footer():

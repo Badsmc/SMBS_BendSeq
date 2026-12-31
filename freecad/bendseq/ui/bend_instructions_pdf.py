@@ -824,7 +824,7 @@ def _collision_layout(cards, width, height, document):
         start += count
 
 
-def _draw_sheet(painter, document, sheet, part, number, total, width, height, core, gui, options=None):
+def _draw_sheet(painter, document, sheet, part, number, total, width, height, core, gui, options=None, mark_id=None):
     options=options or PdfOptions()
     header,_ = page_bands(options)
     painter.save()
@@ -838,7 +838,7 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
         font.setPixelSize(font_pixels(17,options))
         painter.setFont(font)
         painter.setPen(gui.QColor(ink("#172638",options)))
-        painter.drawText(4, baseline, painter.fontMetrics().elidedText(part, core.Qt.ElideMiddle, max(1,width-brand_width-20)))
+        painter.drawText(4, baseline, painter.fontMetrics().elidedText(part, core.Qt.ElideMiddle, max(1,width-brand_width-68)))
         font.setPixelSize(font_pixels(13,options))
         painter.setFont(font)
         painter.setPen(gui.QColor(ink("#105fb7",options)))
@@ -851,6 +851,11 @@ def _draw_sheet(painter, document, sheet, part, number, total, width, height, co
         painter.drawText(4, bottom, tr("bend_instructions"))
         footer = f"{tr('pdf_page')} {number} / {total}"
         painter.drawText(width-painter.fontMetrics().boundingRect(footer).width()-6, bottom, footer)
+        if mark_id:
+            from .program_mark import draw
+            size = max(29., min(40.,header-2.))
+            draw(painter,core,gui,width-brand_width-size-4,0,size,mark_id)
+            painter.drawText(width//2-65,bottom,mark_id)
         painter.translate(0, header)
         from .pdf_frames import draw_card_frame, draw_framed_document
         for html, (x, y, w, h), text_width in sheet:
@@ -1401,6 +1406,13 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
         if modern_overview:
             footer=html_for('<p id="pdf-page-note" class="muted">'+escape(tr("pdf_print_see_summary"))+'</p>',options)
             append_notes(sheets,print_notes,available_width,available_height,document,replace_footer=footer)
+        from .program_mark import program_id
+        from ..bcode.workspace import current
+        try:
+            mark_id = program_id(current(workspace,verify_proof=True),len(operations))
+        except (ValueError,TypeError,AttributeError,OSError,RuntimeError):
+            # Incomplete legacy reports have no verified program identifier.
+            mark_id = None
         painter = gui.QPainter(writer)
         if not painter.isActive():
             raise OSError(tr("could_not_save_the_pdf"))
@@ -1409,7 +1421,7 @@ def export_bend_instructions_pdf(workspace, path, qt_core, gui, rows, *, positio
                 if number > 1 and not writer.newPage():
                     raise OSError(tr("could_not_save_the_pdf"))
                 _draw_sheet(painter, document, sheet, session.part_label, number, len(sheets),
-                            available_width, available_height, qt_core, gui, options)
+                            available_width, available_height, qt_core, gui, options, mark_id)
         finally:
             painter.end()
         del writer
