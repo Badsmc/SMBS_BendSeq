@@ -10,6 +10,7 @@
 | [Manual folding brake (experimental)](FOLDING_BRAKE.md) | Shared workflow, separate tooling, motion, verification and limitations |
 | [PDF instructions](PDF_TASK_EXPORT.md) | Export settings and illustrations |
 | [Stations, machine profiles and offline B-Code](PROGRAM.md) | Assign stations, portable tools and offline plan data |
+| [B-Code 1.0 specification](bcode/SPECIFICATION.md) · [Русская версия](bcode/SPECIFICATION_RU.md) | Offline interchange, normative records, JSON schema, verified examples, versioning |
 | [Russian overview](../README_RU.md) | Installation and all features in Russian |
 | [Pre-bends and finishing bends](STAGED_PREBEND_SYSTEM.md) | Staged operations |
 | [FCStd sessions](FCSTD_NATIVE_AUTOSAVE.md) | Save and restore project data |

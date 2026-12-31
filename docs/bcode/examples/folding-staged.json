@@ -1,0 +1,170 @@
+{
+  "operations": [
+    {
+      "id": "B01.1",
+      "bend": "B01",
+      "angle": 30.0,
+      "stage": "PREBEND",
+      "rotate": 0,
+      "punch": "",
+      "die": "",
+      "reverse": false,
+      "station": "",
+      "length": null,
+      "die_length": null,
+      "pinned": true,
+      "virtual": false,
+      "segments": {},
+      "axes": {},
+      "gauge_sample": {},
+      "collision": "UNCHECKED",
+      "lock_rotation": false,
+      "rear_frame": false,
+      "setup": {
+        "bend_length_mm": 100.0,
+        "folding_layout": {
+          "lengths_mm": [
+            100.0
+          ],
+          "start_x_mm": -50.0,
+          "part_x_mm": 0.0,
+          "opposite": false
+        }
+      }
+    },
+    {
+      "id": "B02",
+      "bend": "B02",
+      "angle": -45.0,
+      "stage": "SINGLE",
+      "rotate": 0,
+      "punch": "",
+      "die": "",
+      "reverse": false,
+      "station": "",
+      "length": null,
+      "die_length": null,
+      "pinned": true,
+      "virtual": false,
+      "segments": {},
+      "axes": {},
+      "gauge_sample": {},
+      "collision": "UNCHECKED",
+      "lock_rotation": false,
+      "rear_frame": false,
+      "setup": {
+        "bend_length_mm": 100.0,
+        "folding_layout": {
+          "lengths_mm": [
+            100.0
+          ],
+          "start_x_mm": -50.0,
+          "part_x_mm": 0.0,
+          "opposite": true
+        }
+      }
+    },
+    {
+      "id": "B01.2",
+      "bend": "B01",
+      "angle": 90.0,
+      "stage": "FINISH",
+      "rotate": 0,
+      "punch": "",
+      "die": "",
+      "reverse": false,
+      "station": "",
+      "length": null,
+      "die_length": null,
+      "pinned": true,
+      "virtual": false,
+      "segments": {},
+      "axes": {},
+      "gauge_sample": {},
+      "collision": "UNCHECKED",
+      "lock_rotation": false,
+      "rear_frame": false,
+      "setup": {
+        "bend_length_mm": 100.0,
+        "folding_layout": {
+          "lengths_mm": [
+            100.0
+          ],
+          "start_x_mm": -50.0,
+          "part_x_mm": 0.0,
+          "opposite": false
+        }
+      }
+    }
+  ],
+  "stations": [],
+  "material": "",
+  "thickness": 1.5,
+  "kfactor": 0.4,
+  "geometry": "v2:4c9a30286afecad54f1c5889d6db80d239f0b140eb35c5d697a6f4fef448f43c",
+  "gauge": {},
+  "machine": "Generic illustrative folding brake",
+  "version": "1.0",
+  "units": "MM",
+  "clamps": {},
+  "cycle": {},
+  "options": {
+    "folding_brake": {
+      "kind": "FOLDING_BRAKE",
+      "version": 1,
+      "geometry": {
+        "width_mm": 1000.0,
+        "bed_depth_mm": 220.0,
+        "bed_height_mm": 36.0,
+        "finger_depth_mm": 45.0,
+        "finger_height_mm": 65.0,
+        "finger_top_setback_mm": 25.0,
+        "beam_depth_mm": 95.0,
+        "beam_height_mm": 60.0,
+        "clamp_opening_mm": 40.0,
+        "leaf_depth_mm": 125.0,
+        "leaf_height_mm": 28.0,
+        "leaf_gap_mm": 2.0,
+        "pivot_y_mm": 0.0,
+        "pivot_z_mm": 2.5,
+        "frame_width_mm": 35.0,
+        "frame_height_mm": 170.0,
+        "max_angle_deg": 135.0,
+        "nose_radius_mm": 1.0,
+        "min_grip_mm": 10.0,
+        "min_flange_mm": 8.0,
+        "end_overhang_mm": 3.0,
+        "max_thickness_mm": 1.5,
+        "stock": [
+          {
+            "length_mm": 10.0,
+            "count": 4
+          },
+          {
+            "length_mm": 20.0,
+            "count": 4
+          },
+          {
+            "length_mm": 25.0,
+            "count": 4
+          },
+          {
+            "length_mm": 50.0,
+            "count": 4
+          },
+          {
+            "length_mm": 100.0,
+            "count": 4
+          },
+          {
+            "length_mm": 200.0,
+            "count": 1
+          }
+        ],
+        "visual_model": "generic",
+        "geometry_estimated": true
+      }
+    }
+  },
+  "tool_refs": {}
+}

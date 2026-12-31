@@ -21,6 +21,8 @@ On reopen, BendSeq extracts a verified matching archive into a private temporary
 
 ## B-Code and JSON
 
+See the [B-Code 1.0 interchange specification](bcode/SPECIFICATION.md), [Russian edition](bcode/SPECIFICATION_RU.md), [canonical JSON schema](bcode/bcode-1.0.schema.json) and [reference examples](bcode/examples/README.md) for the developer contract, including manual folding-brake mode. This page is the operator workflow guide.
+
 **Refresh** generates the program from the live operation list. Import loads a draft. **Apply** replaces the active plan after validation. Keep the same unfold geometry and install matching verified profiles and stock at the receiving workstation. Imported collision labels and observed gauge positions never grant clearance. Run the checks again. Export writes the editor contents, including edits that have not yet been applied.
 
 A minimal sequence for an unfold with one positive 90° bend named B01 is shown below.

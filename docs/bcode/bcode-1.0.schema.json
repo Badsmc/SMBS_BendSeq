@@ -1,0 +1,1617 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Badsmc/SMBS_BendSeq/blob/feature/manual-folding-brake/docs/bcode/bcode-1.0.schema.json",
+  "title": "BendSeq B-Code 1.0 canonical JSON writer profile",
+  "description": "Offline exchange only. Does not verify cross-record rules, CAD identity, real stock, collision clearance or machine safety. Reference loads() and binding remain mandatory.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "units": {
+      "const": "MM"
+    },
+    "machine": {
+      "type": "string",
+      "maxLength": 512,
+      "default": "OFFLINE"
+    },
+    "material": {
+      "type": "string",
+      "maxLength": 512,
+      "default": ""
+    },
+    "thickness": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0,
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kfactor": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "geometry": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "gauge": {
+      "anyOf": [
+        {
+          "const": {}
+        },
+        {
+          "$ref": "#/$defs/gauge"
+        }
+      ]
+    },
+    "clamps": {
+      "anyOf": [
+        {
+          "const": {}
+        },
+        {
+          "$ref": "#/$defs/clamps"
+        }
+      ]
+    },
+    "cycle": {
+      "anyOf": [
+        {
+          "const": {}
+        },
+        {
+          "$ref": "#/$defs/cycle"
+        }
+      ]
+    },
+    "options": {
+      "$ref": "#/$defs/options"
+    },
+    "tool_refs": {
+      "$ref": "#/$defs/toolRefs"
+    },
+    "stations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/station"
+      },
+      "minItems": 0,
+      "maxItems": 512
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/operation"
+      },
+      "minItems": 1,
+      "maxItems": 4096
+    }
+  },
+  "required": [
+    "version",
+    "units",
+    "operations"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "piece": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "punch",
+            "die"
+          ]
+        },
+        "tool": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1
+        },
+        "x": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "exclusiveMinimum": 0
+        },
+        "reverse": {
+          "type": "boolean",
+          "default": false
+        },
+        "side": {
+          "enum": [
+            "",
+            "left",
+            "right"
+          ],
+          "default": ""
+        },
+        "cut": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0,
+          "default": 0
+        },
+        "low": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0,
+          "default": 0
+        },
+        "high": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0,
+          "default": 0
+        }
+      },
+      "required": [
+        "kind",
+        "tool",
+        "x",
+        "length"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "die"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reverse": {
+                "const": false
+              },
+              "side": {
+                "const": ""
+              },
+              "cut": {
+                "const": 0
+              },
+              "low": {
+                "const": 0
+              },
+              "high": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "station": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1
+        },
+        "origin": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "clamps": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1000000000.0,
+            "maximum": 1000000000.0
+          },
+          "minItems": 1,
+          "maxItems": 512,
+          "uniqueItems": true
+        },
+        "pieces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/piece"
+          },
+          "minItems": 1,
+          "maxItems": 512
+        }
+      },
+      "required": [
+        "name",
+        "origin",
+        "clamps",
+        "pieces"
+      ],
+      "additionalProperties": false
+    },
+    "toolReference": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "const": "BENDSEQ-TOOL-1"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "profile_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "cad_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "stock_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "catalogue_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "const": ""
+            }
+          ]
+        }
+      },
+      "required": [
+        "binding",
+        "id",
+        "name",
+        "profile_sha256",
+        "cad_sha256",
+        "stock_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "toolRefs": {
+      "type": "object",
+      "properties": {
+        "punch": {
+          "type": "object",
+          "maxProperties": 8192,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/toolReference"
+          }
+        },
+        "die": {
+          "type": "object",
+          "maxProperties": 8192,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/toolReference"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "axes": {
+      "type": "object",
+      "properties": {
+        "X": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "R": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "Z1": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "Z2": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "X1": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "X2": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "Y1": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "Y2": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "FORCE": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "SPEED": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "DWELL": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "CROWNING": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "FLIP": {
+          "enum": [
+            0,
+            1
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "gaugeSample": {
+      "type": "object",
+      "properties": {
+        "X": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "R": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "Z1": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "Z2": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "segments": {
+      "type": "object",
+      "properties": {
+        "punch_layout": {
+          "type": "object",
+          "properties": {
+            "station_xm_mm": {
+              "type": "number",
+              "minimum": -1000000000.0,
+              "maximum": 1000000000.0
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000.0,
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "enum": [
+                      "",
+                      "left",
+                      "right"
+                    ]
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000.0
+                  }
+                ],
+                "items": false,
+                "minItems": 3
+              },
+              "minItems": 1,
+              "maxItems": 512
+            }
+          },
+          "required": [
+            "station_xm_mm",
+            "segments"
+          ],
+          "additionalProperties": false
+        },
+        "supported_stock": {
+          "type": "object",
+          "properties": {
+            "station_xm_mm": {
+              "type": "number",
+              "minimum": -1000000000.0,
+              "maximum": 1000000000.0
+            },
+            "punch_spans_xm": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1000000000.0,
+                  "maximum": 1000000000.0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "minItems": 1,
+              "maxItems": 512
+            },
+            "die_spans_xm": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1000000000.0,
+                  "maximum": 1000000000.0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "minItems": 1,
+              "maxItems": 512
+            }
+          },
+          "required": [
+            "station_xm_mm",
+            "punch_spans_xm",
+            "die_spans_xm"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "maxProperties": 1
+    },
+    "operation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1
+        },
+        "bend": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1
+        },
+        "angle": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "not": {
+            "const": 0
+          }
+        },
+        "stage": {
+          "enum": [
+            "SINGLE",
+            "PREBEND",
+            "FINISH"
+          ],
+          "default": "SINGLE"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            180
+          ],
+          "default": 0
+        },
+        "punch": {
+          "type": "string",
+          "maxLength": 512,
+          "default": ""
+        },
+        "die": {
+          "type": "string",
+          "maxLength": 512,
+          "default": ""
+        },
+        "reverse": {
+          "type": "boolean",
+          "default": false
+        },
+        "station": {
+          "type": "string",
+          "maxLength": 512,
+          "default": ""
+        },
+        "length": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000.0,
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "die_length": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000.0,
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pinned": {
+          "type": "boolean",
+          "default": true
+        },
+        "virtual": {
+          "type": "boolean",
+          "default": true
+        },
+        "segments": {
+          "$ref": "#/$defs/segments"
+        },
+        "axes": {
+          "$ref": "#/$defs/axes"
+        },
+        "gauge_sample": {
+          "$ref": "#/$defs/gaugeSample"
+        },
+        "collision": {
+          "type": "string",
+          "maxLength": 512,
+          "default": "UNCHECKED"
+        },
+        "lock_rotation": {
+          "type": "boolean",
+          "default": false
+        },
+        "rear_frame": {
+          "type": "boolean",
+          "default": false
+        },
+        "setup": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "bend",
+        "angle"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "rear_frame": {
+                "const": true
+              }
+            },
+            "required": [
+              "rear_frame"
+            ]
+          },
+          "then": {
+            "required": [
+              "lock_rotation"
+            ],
+            "properties": {
+              "lock_rotation": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "station": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "station"
+            ]
+          },
+          "then": {
+            "properties": {
+              "segments": {
+                "const": {}
+              },
+              "length": {
+                "const": null
+              },
+              "die_length": {
+                "const": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "stock": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "length_mm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          }
+        },
+        "required": [
+          "length_mm",
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 128
+    },
+    "foldingProfile": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "FOLDING_BRAKE"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "geometry": {
+          "type": "object",
+          "properties": {
+            "bed_depth_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "bed_height_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "finger_depth_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "finger_height_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "beam_depth_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "beam_height_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "clamp_opening_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "leaf_depth_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "leaf_height_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "frame_width_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "frame_height_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "min_grip_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "min_flange_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10000
+            },
+            "width_mm": {
+              "type": "number",
+              "minimum": 20,
+              "maximum": 10000
+            },
+            "finger_top_setback_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "leaf_gap_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "pivot_y_mm": {
+              "type": "number",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "pivot_z_mm": {
+              "type": "number",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "max_angle_deg": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 179
+            },
+            "nose_radius_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "end_overhang_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "max_thickness_mm": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 100
+            },
+            "stock": {
+              "$ref": "#/$defs/stock"
+            },
+            "visual_model": {
+              "enum": [
+                "generic",
+                "native_reference"
+              ]
+            },
+            "geometry_estimated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "bed_depth_mm",
+            "bed_height_mm",
+            "finger_depth_mm",
+            "finger_height_mm",
+            "beam_depth_mm",
+            "beam_height_mm",
+            "clamp_opening_mm",
+            "leaf_depth_mm",
+            "leaf_height_mm",
+            "frame_width_mm",
+            "frame_height_mm",
+            "min_grip_mm",
+            "min_flange_mm",
+            "width_mm",
+            "finger_top_setback_mm",
+            "leaf_gap_mm",
+            "pivot_y_mm",
+            "pivot_z_mm",
+            "max_angle_deg",
+            "nose_radius_mm",
+            "end_overhang_mm",
+            "max_thickness_mm",
+            "stock",
+            "visual_model",
+            "geometry_estimated"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "visual_model": {
+                    "const": "native_reference"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "geometry_estimated": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "geometry"
+      ],
+      "additionalProperties": false
+    },
+    "foldingTool": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "folding_finger_tool"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "stock": {
+          "$ref": "#/$defs/stock"
+        },
+        "nose_radius_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "finger_height_mm": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10000
+        },
+        "finger_depth_mm": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10000
+        },
+        "finger_top_setback_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "geometry_estimated": {
+          "const": true
+        },
+        "brep": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 524288,
+              "pattern": "CASCADE Topology"
+            }
+          ]
+        },
+        "section": {
+          "enum": [
+            "legacy",
+            "reference",
+            "reference_rounded"
+          ],
+          "default": "legacy"
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "id",
+        "name",
+        "stock",
+        "nose_radius_mm",
+        "finger_height_mm",
+        "finger_depth_mm",
+        "finger_top_setback_mm",
+        "geometry_estimated",
+        "brep"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "section": {
+                "enum": [
+                  "reference",
+                  "reference_rounded"
+                ]
+              }
+            },
+            "required": [
+              "section"
+            ]
+          },
+          "then": {
+            "properties": {
+              "brep": {
+                "const": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "foldingLayout": {
+      "type": "object",
+      "properties": {
+        "lengths_mm": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000,
+            "exclusiveMinimum": 0
+          },
+          "minItems": 1,
+          "maxItems": 128
+        },
+        "start_x_mm": {
+          "type": "number",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "part_x_mm": {
+          "type": "number",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "opposite": {
+          "type": "boolean"
+        },
+        "tool_ref": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "lengths_mm",
+        "start_x_mm",
+        "part_x_mm",
+        "opposite"
+      ],
+      "additionalProperties": false
+    },
+    "foldingSetup": {
+      "type": "object",
+      "properties": {
+        "bend_length_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0,
+          "exclusiveMinimum": 0
+        },
+        "folding_layout": {
+          "$ref": "#/$defs/foldingLayout"
+        },
+        "folding_missing": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "const": ""
+            }
+          ]
+        }
+      },
+      "required": [
+        "bend_length_mm"
+      ],
+      "additionalProperties": false,
+      "maxProperties": 2
+    },
+    "foldingOperation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/operation"
+        },
+        {
+          "required": [
+            "setup"
+          ],
+          "properties": {
+            "punch": {
+              "const": ""
+            },
+            "die": {
+              "const": ""
+            },
+            "station": {
+              "const": ""
+            },
+            "reverse": {
+              "const": false
+            },
+            "rear_frame": {
+              "const": false
+            },
+            "lock_rotation": {
+              "const": false
+            },
+            "length": {
+              "const": null
+            },
+            "die_length": {
+              "const": null
+            },
+            "segments": {
+              "const": {}
+            },
+            "axes": {
+              "const": {}
+            },
+            "gauge_sample": {
+              "const": {}
+            },
+            "rotate": {
+              "const": 0
+            },
+            "collision": {
+              "const": "UNCHECKED"
+            },
+            "setup": {
+              "$ref": "#/$defs/foldingSetup"
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "setup": {
+                "required": [
+                  "folding_missing"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "pinned"
+            ],
+            "properties": {
+              "pinned": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "options": {
+      "type": "object",
+      "properties": {
+        "operation_weights": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "properties": {
+            "rotation_deadband_deg": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180,
+              "exclusiveMaximum": 180
+            }
+          }
+        },
+        "retract_warning": {
+          "type": "boolean"
+        },
+        "folding_brake": {
+          "$ref": "#/$defs/foldingProfile"
+        },
+        "folding_tools": {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/foldingTool"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "folding_tools": [
+          "folding_brake"
+        ]
+      }
+    },
+    "cycle": {
+      "type": "object",
+      "properties": {
+        "execution_mode": {
+          "enum": [
+            "BEND_ONLY",
+            "FULL_CYCLE"
+          ]
+        },
+        "simulation_mode": {
+          "const": "KINEMATIC_PREVIEW"
+        },
+        "approach_speed_mm_s": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 500
+        },
+        "retract_speed_mm_s": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 500
+        },
+        "bend_rate_deg_s": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 720
+        },
+        "bend_duration_s": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 120
+            }
+          ]
+        },
+        "initial_clearance_mm": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 200
+        },
+        "preview_stroke_mm": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 150
+        },
+        "bottom_dwell_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30
+        }
+      },
+      "required": [
+        "execution_mode",
+        "simulation_mode"
+      ],
+      "additionalProperties": false
+    },
+    "clamps": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "clamps": {
+          "type": "object",
+          "properties": {
+            "width_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000.0,
+              "exclusiveMinimum": 0
+            },
+            "height_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000.0,
+              "exclusiveMinimum": 0
+            },
+            "depth_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000.0,
+              "exclusiveMinimum": 0
+            },
+            "gap_between_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000.0
+            },
+            "positions_mm": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -1000000000.0,
+                "maximum": 1000000000.0
+              },
+              "minItems": 0,
+              "maxItems": 512,
+              "uniqueItems": true
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "min_clamps_under_punch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 512
+            },
+            "repositionable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "width_mm",
+            "gap_between_mm",
+            "positions_mm",
+            "min_clamps_under_punch",
+            "repositionable"
+          ],
+          "additionalProperties": false
+        },
+        "punch_chain": {
+          "type": "object",
+          "properties": {
+            "joints_must_be_on_clamps": {
+              "type": "boolean"
+            },
+            "joint_tolerance_mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000.0
+            },
+            "no_gaps_between_punches": {
+              "type": "boolean"
+            },
+            "end_overhang_ratio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "joints_must_be_on_clamps",
+            "joint_tolerance_mm",
+            "no_gaps_between_punches",
+            "end_overhang_ratio"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "clamps",
+        "punch_chain"
+      ],
+      "additionalProperties": false
+    },
+    "gauge": {
+      "type": "object",
+      "properties": {
+        "width_s_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0,
+          "exclusiveMinimum": 0
+        },
+        "height_z_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0,
+          "exclusiveMinimum": 0
+        },
+        "z_min_mm": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "z_max_mm": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "positions": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "s_mm": {
+                "type": "number",
+                "minimum": -1000000000.0,
+                "maximum": 1000000000.0
+              },
+              "z_mm": {
+                "type": "number",
+                "minimum": -1000000000.0,
+                "maximum": 1000000000.0
+              }
+            },
+            "required": [
+              "s_mm",
+              "z_mm"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "surfaces": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "const": []
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1000000000.0,
+                  "maximum": 1000000000.0
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            ]
+          }
+        },
+        "part_label": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "automatic": {
+          "type": "boolean"
+        },
+        "edge_clearance_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "initial_feed_preview_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "cad_geometry_enabled": {
+          "type": "boolean"
+        },
+        "fixed_spacing_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000.0
+        },
+        "cad_station_xm_mm": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "cad_second_station_xm_mm": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -1000000000.0,
+              "maximum": 1000000000.0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "geometry_evidence": {
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "width_s_mm",
+        "height_z_mm"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "options"
+        ],
+        "properties": {
+          "options": {
+            "required": [
+              "folding_brake"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "geometry",
+          "machine",
+          "thickness",
+          "kfactor"
+        ],
+        "properties": {
+          "geometry": {
+            "type": "string",
+            "pattern": "^(v2:)?[0-9a-f]{64}$"
+          },
+          "machine": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          "thickness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000.0,
+            "exclusiveMinimum": 0
+          },
+          "kfactor": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "gauge": {
+            "const": {}
+          },
+          "clamps": {
+            "const": {}
+          },
+          "cycle": {
+            "const": {}
+          },
+          "stations": {
+            "const": []
+          },
+          "tool_refs": {
+            "const": {}
+          },
+          "options": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "operation_weights"
+                  ]
+                },
+                {
+                  "required": [
+                    "retract_warning"
+                  ]
+                }
+              ]
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/foldingOperation"
+            },
+            "minItems": 1,
+            "maxItems": 4096
+          }
+        }
+      }
+    }
+  ]
+}

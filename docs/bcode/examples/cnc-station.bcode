@@ -1,0 +1,22 @@
+; BendSeq B-Code · OFFLINE
+VERSION 1.0
+UNITS MM
+MACHINE OFFLINE
+THICKNESS 1.5
+KFACTOR 0.4
+LAYOUT {"name":"Illustrative A","origin":0.0,"clamps":[-100.0,100.0],"pieces":[{"kind":"punch","tool":"EXAMPLE_P","x":0.0,"length":200.0,"reverse":false,"side":"","cut":0.0,"low":0.0,"high":0.0},{"kind":"die","tool":"EXAMPLE_D","x":0.0,"length":200.0,"reverse":false,"side":"","cut":0.0,"low":0.0,"high":0.0}]}
+
+BEND B01
+LINE B01
+STAGE SINGLE
+ANGLE 90.0
+ROTATE 0
+REVERSE false
+STATION "Illustrative A"
+PINNED true
+VIRTUAL false
+LOCK_ROTATION false
+REAR_FRAME false
+COLLISION UNCHECKED
+END_BEND
+END_PROGRAM

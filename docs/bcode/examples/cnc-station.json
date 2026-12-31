@@ -1,0 +1,72 @@
+{
+  "operations": [
+    {
+      "id": "B01",
+      "bend": "B01",
+      "angle": 90.0,
+      "stage": "SINGLE",
+      "rotate": 0,
+      "punch": "",
+      "die": "",
+      "reverse": false,
+      "station": "Illustrative A",
+      "length": null,
+      "die_length": null,
+      "pinned": true,
+      "virtual": false,
+      "segments": {},
+      "axes": {},
+      "gauge_sample": {},
+      "collision": "UNCHECKED",
+      "lock_rotation": false,
+      "rear_frame": false,
+      "setup": {}
+    }
+  ],
+  "stations": [
+    {
+      "name": "Illustrative A",
+      "origin": 0.0,
+      "clamps": [
+        -100.0,
+        100.0
+      ],
+      "pieces": [
+        {
+          "kind": "punch",
+          "tool": "EXAMPLE_P",
+          "x": 0.0,
+          "length": 200.0,
+          "reverse": false,
+          "side": "",
+          "cut": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        },
+        {
+          "kind": "die",
+          "tool": "EXAMPLE_D",
+          "x": 0.0,
+          "length": 200.0,
+          "reverse": false,
+          "side": "",
+          "cut": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        }
+      ]
+    }
+  ],
+  "material": "",
+  "thickness": 1.5,
+  "kfactor": 0.4,
+  "geometry": "",
+  "gauge": {},
+  "machine": "OFFLINE",
+  "version": "1.0",
+  "units": "MM",
+  "clamps": {},
+  "cycle": {},
+  "options": {},
+  "tool_refs": {}
+}

@@ -1,0 +1,39 @@
+{
+  "operations": [
+    {
+      "id": "B01",
+      "bend": "B01",
+      "angle": 90.0,
+      "stage": "SINGLE",
+      "rotate": 0,
+      "punch": "",
+      "die": "",
+      "reverse": false,
+      "station": "",
+      "length": null,
+      "die_length": null,
+      "pinned": false,
+      "virtual": false,
+      "segments": {},
+      "axes": {},
+      "gauge_sample": {},
+      "collision": "UNCHECKED",
+      "lock_rotation": false,
+      "rear_frame": false,
+      "setup": {}
+    }
+  ],
+  "stations": [],
+  "material": "DC01",
+  "thickness": 1.5,
+  "kfactor": 0.42,
+  "geometry": "",
+  "gauge": {},
+  "machine": "OFFLINE",
+  "version": "1.0",
+  "units": "MM",
+  "clamps": {},
+  "cycle": {},
+  "options": {},
+  "tool_refs": {}
+}

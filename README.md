@@ -119,7 +119,7 @@ Conservative numeric screening and native OCC overlap confirmation distinguish c
 - Optional **Include tool CAD in FCStd** stores checksummed matching CAD/profile/stock assets (up to 64 MiB) in a per-part snapshot, using a private temporary library on reopen. Local machine/clamp/gauge CAD remains separate.
 - Ctrl+S embeds the applied plan in FCStd. Timed and close/switch autosave create local recovery backups, not a substitute for saving the document. Restored collision observations are historical and unverified until rerun.
 
-[Offline format and stations](docs/PROGRAM.md) · [FCStd save and recovery](docs/FCSTD_NATIVE_AUTOSAVE.md)
+[B-Code 1.0 specification](docs/bcode/SPECIFICATION.md) · [JSON schema](docs/bcode/bcode-1.0.schema.json) · [Offline format and stations](docs/PROGRAM.md) · [FCStd save and recovery](docs/FCSTD_NATIVE_AUTOSAVE.md)
 
 ### 7. Operator PDF and drawings
 

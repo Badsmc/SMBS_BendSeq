@@ -2,6 +2,8 @@
 
 ## Unreleased — experimental manual folding brake
 
+- Document the existing offline B-Code 1.0 interchange contract, CNC/manual extensions, versioning and evidence rules in BS-BCODE-001 (English and Russian). Add a canonical JSON schema and checked examples; no wire format or runtime change.
+
 - Add a manual segmented folding brake mode using the same single simulation viewport, bend-program editor, operation table, profile manager and preference layout as CNC.
 - Keep machine-specific tool catalogues, profile storage, collision engines and motion settings separate; share the part geometry, applied bend order and operator workflow.
 - Import or generate manual fingers with independent segment inventories, assign layouts per bend, and inspect explicit collision and automatic-tooling rejection evidence.

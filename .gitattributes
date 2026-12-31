@@ -11,3 +11,4 @@
 
 # Documentation screenshots are hosted in Git, never in the addon archive.
 /docs/media export-ignore
+/docs/bcode/examples export-ignore

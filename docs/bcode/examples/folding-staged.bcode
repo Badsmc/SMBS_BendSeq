@@ -1,0 +1,51 @@
+; BendSeq B-Code · OFFLINE
+VERSION 1.0
+UNITS MM
+MACHINE "Generic illustrative folding brake"
+THICKNESS 1.5
+KFACTOR 0.4
+GEOMETRY v2:4c9a30286afecad54f1c5889d6db80d239f0b140eb35c5d697a6f4fef448f43c
+OPTIONS {"folding_brake":{"kind":"FOLDING_BRAKE","version":1,"geometry":{"width_mm":1000.0,"bed_depth_mm":220.0,"bed_height_mm":36.0,"finger_depth_mm":45.0,"finger_height_mm":65.0,"finger_top_setback_mm":25.0,"beam_depth_mm":95.0,"beam_height_mm":60.0,"clamp_opening_mm":40.0,"leaf_depth_mm":125.0,"leaf_height_mm":28.0,"leaf_gap_mm":2.0,"pivot_y_mm":0.0,"pivot_z_mm":2.5,"frame_width_mm":35.0,"frame_height_mm":170.0,"max_angle_deg":135.0,"nose_radius_mm":1.0,"min_grip_mm":10.0,"min_flange_mm":8.0,"end_overhang_mm":3.0,"max_thickness_mm":1.5,"stock":[{"length_mm":10.0,"count":4},{"length_mm":20.0,"count":4},{"length_mm":25.0,"count":4},{"length_mm":50.0,"count":4},{"length_mm":100.0,"count":4},{"length_mm":200.0,"count":1}],"visual_model":"generic","geometry_estimated":true}}}
+
+BEND B01.1
+LINE B01
+STAGE PREBEND
+ANGLE 30.0
+ROTATE 0
+REVERSE false
+PINNED true
+VIRTUAL false
+LOCK_ROTATION false
+REAR_FRAME false
+COLLISION UNCHECKED
+SETUP_SAMPLE {"bend_length_mm":100.0,"folding_layout":{"lengths_mm":[100.0],"start_x_mm":-50.0,"part_x_mm":0.0,"opposite":false}}
+END_BEND
+
+BEND B02
+LINE B02
+STAGE SINGLE
+ANGLE -45.0
+ROTATE 0
+REVERSE false
+PINNED true
+VIRTUAL false
+LOCK_ROTATION false
+REAR_FRAME false
+COLLISION UNCHECKED
+SETUP_SAMPLE {"bend_length_mm":100.0,"folding_layout":{"lengths_mm":[100.0],"start_x_mm":-50.0,"part_x_mm":0.0,"opposite":true}}
+END_BEND
+
+BEND B01.2
+LINE B01
+STAGE FINISH
+ANGLE 90.0
+ROTATE 0
+REVERSE false
+PINNED true
+VIRTUAL false
+LOCK_ROTATION false
+REAR_FRAME false
+COLLISION UNCHECKED
+SETUP_SAMPLE {"bend_length_mm":100.0,"folding_layout":{"lengths_mm":[100.0],"start_x_mm":-50.0,"part_x_mm":0.0,"opposite":false}}
+END_BEND
+END_PROGRAM
