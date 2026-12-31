@@ -1,25 +1,11 @@
 """Bounded canonical snapshots for both machine adapters."""
-from dataclasses import replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 import os
 
 from .parser import LIMIT, loads
 from .serializer import dumps
-
-
-def migrate(program,session):
-    """Upgrade a known, exact legacy geometry binding. Never reinterpret unknown versions."""
-    from .generator import legacy_signature, signature
-    if len(program.geometry)!=64 or program.geometry!=legacy_signature(session):
-        return program
-    zone = next(iter(session.fold_state.bends.values())).bend_zone
-    if (program.thickness!=zone.thickness_mm or program.kfactor!=zone.k_factor_ansi):
-        return program
-    folding = "folding_brake" in program.options
-    return replace(program,geometry=signature(session),operations=tuple(
-        replace(op,collision="UNCHECKED",gauge_sample={},setup=op.setup if folding else {})
-        for op in program.operations))
+from .migration import migrate  # public compatibility import
 
 
 def write_program(path, program):

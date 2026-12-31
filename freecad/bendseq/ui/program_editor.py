@@ -117,7 +117,7 @@ def build(page, panel, C, G, W):
     def collect():
         nonlocal program, layouts
         if stack.currentWidget() is raw:
-            value = loads(raw.toPlainText())
+            value = loads(raw.toPlainText(), session=panel.session)
             if value != program:
                 program = invalidate(value)
                 layouts = {s.name:s for s in program.stations}
@@ -181,7 +181,7 @@ def build(page, panel, C, G, W):
                                              "B-Code (*.bcode *.json *.txt)")[0]
         if path and discard():
             with Path(path).open("rb") as stream:
-                display(loads(stream.read(LIMIT+1)),0,True)
+                display(loads(stream.read(LIMIT+1), session=panel.session),0,True)
 
     def verified_live_program():
         from ..bcode.workspace import bindings

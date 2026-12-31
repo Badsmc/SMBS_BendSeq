@@ -6,7 +6,7 @@ No portably unsafe pickle, external document mutation, or automatic overwrite.
 """
 from hashlib import sha256
 from pathlib import Path
-from ..bcode.storage import migrate, write_program
+from ..bcode.storage import write_program
 
 from ..bcode.parser import loads,LIMIT
 from ..bcode.serializer import dumps
@@ -31,7 +31,7 @@ def read(obj,session,*,allow_rebase=False):
     raw=data.encode("utf-8")
     if len(raw)>LIMIT or sha256(raw).hexdigest()!=digest:
         raise ValueError("Embedded folding program checksum mismatch")
-    program=migrate(loads(raw),session)
+    program=loads(raw, session=session)
     try:
         bound(session,program)
     except ValueError:
@@ -81,6 +81,6 @@ def export_file(path,program):
 
 def import_file(path,session):
     with open(path,"rb") as f:raw=f.read(LIMIT+1)
-    program=migrate(loads(raw),session)
+    program=loads(raw, session=session)
     bound(session,program)
     return program

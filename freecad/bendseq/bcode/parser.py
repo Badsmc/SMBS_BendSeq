@@ -73,15 +73,22 @@ def _records(text):
     return result
 
 
-def loads(raw):
+def loads(raw, *, session=None, validated_native_geometry=False):
+    from .migration import migrate, normalize
     try:
         if isinstance(raw, bytes):
             require(len(raw)<=LIMIT, "B-Code > 4 MiB")
             raw = raw.decode("utf-8-sig")
         require(isinstance(raw, str) and len(raw.encode()) <= LIMIT, "B-Code > 4 MiB")
+        raw = raw.removeprefix("\ufeff")
         data = _json(raw) if raw.lstrip().startswith("{") else _records(raw)
+        require(isinstance(data, dict) and isinstance(data.get("operations"), list)
+                and isinstance(data.get("stations", []), list), "Invalid B-Code records")
         layouts = tuple(Station.from_dict(row) for row in data.pop("stations", ()))
         steps = tuple(Operation(**row) for row in data.pop("operations"))
-        return validate(Program(steps, layouts, **data))
+        program = Program(steps, layouts, **data)
+        if session is None:
+            return normalize(validate(program))
+        return migrate(program, session, validated_native_geometry=validated_native_geometry)
     except (RecursionError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         raise ValueError(f"Invalid B-Code · {exc}") from exc

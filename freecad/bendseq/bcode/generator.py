@@ -7,7 +7,7 @@ from .model import Program, Operation
 from .validator import validate, require
 
 
-def legacy_signature(session):
+def legacy_signature(session, *, canonical_rings=True):
     bends = session.fold_state.bends
     contour = {k: [[float(x), float(y)] for x,y in vs] for k,vs in session.panel_vertices_xy.items()}
     lines = {k: (b.axis_xyz, b.bend_zone.inner_radius_mm, session.controller.target_for(k))
@@ -19,7 +19,7 @@ def legacy_signature(session):
         holes = {key:rings[1:] for key,(_,rings) in meshes.items() if len(rings)>1}
         if holes:
             geometry.append(holes)
-    if getattr(getattr(session, "unfold_data", None), "compact", False):
+    if canonical_rings and getattr(getattr(session, "unfold_data", None), "compact", False):
         from ..integration.manual_project import stable_ring
         geometry[0] = {key: stable_ring(ring) for key, ring in contour.items()}
         if len(geometry) > 2:
