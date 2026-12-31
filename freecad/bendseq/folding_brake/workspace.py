@@ -30,23 +30,17 @@ from .coin_scene import FoldingScene
 from .diagnostics import enabled, emit, pose_data, layout_data, report_data, operation_data
 
 
-# View preferences are local to the manual machine and never enter B-Code.
-_SIDE_PREFS="User parameter:BaseApp/Preferences/Mod/BendSeq/FoldingPreview"
-_SIDE_DEFAULT=80
+from .preferences import (simulation_settings, collision_settings, side_transparency,
+                          save_side_transparency)
 
 
-def _side_transparency():
-    import FreeCAD as App
-    value=App.ParamGet(_SIDE_PREFS).GetInt("SideTransparency",_SIDE_DEFAULT)
-    return value if 0<=value<=100 else _SIDE_DEFAULT
-
-
-def timed_cycle(poses,rate):
+def timed_cycle(poses,rate,return_rate=None,clamp_rate=60.):
     """Time the original sampled cycle and interpolate only display poses."""
     stamps=[0.]
     for a,b in zip(poses,poses[1:]):
-        seconds=max(abs(b.leaf_angle_deg-a.leaf_angle_deg)/max(1.,rate),
-                    abs(b.clamp_lift_mm-a.clamp_lift_mm)/60.,.015)
+        angular_rate=return_rate if b.phase=="RETURN" and return_rate is not None else rate
+        seconds=max(abs(b.leaf_angle_deg-a.leaf_angle_deg)/max(1.,angular_rate),
+                    abs(b.clamp_lift_mm-a.clamp_lift_mm)/clamp_rate,.015)
         stamps.append(stamps[-1]+seconds)
     return tuple(stamps)
 
@@ -72,7 +66,11 @@ class FoldingWorkspace:
         self.index=0;self.pose=None;self.geometry=None;self.poses=();self.stamps=()
         self.elapsed=0.;self.last_tick=None;self.state=PlaybackStatus.IDLE
         self.scene=FoldingScene(panel._preview_3d)
-        self.side_transparency=_side_transparency()
+        self.timing=simulation_settings()
+        self.collision_settings=collision_settings()
+        self.side_transparency=side_transparency()
+        self._pending_preview_preferences=None
+        self._pending_collision_preferences=None
         self.face_key=None;self.faces=();self.dirty=False;self.busy=False
         self.hit_index=-1;self.reviewing=False;self.review_bounds=()
         self._debug_frame_key=None;self._debug_frame_time=0.
@@ -195,14 +193,54 @@ class FoldingWorkspace:
 
     def _change_side_transparency(self,value):
         if self.panel._folding_mode is not self:return
-        import FreeCAD as App
+        save_side_transparency(value)
+        self._set_side_transparency(value)
+
+    def _set_side_transparency(self,value):
         self.side_transparency=value
+        old=self.side_transparency_slider.blockSignals(True)
+        try:self.side_transparency_slider.setValue(value)
+        finally:self.side_transparency_slider.blockSignals(old)
         self.side_transparency_value.setText(f"{value}%")
-        App.ParamGet(_SIDE_PREFS).SetInt("SideTransparency",value)
         # A Coin material notification repaints the existing scene. No
         # geometry, playback pose, camera, or collision evidence changes.
         if self.panel._preview_3d._available:
-            self.scene.set_view_options(self.panel.machine_preview_checkbox.isChecked(),value)
+            self.scene.set_view_options(self.panel.machine_preview_checkbox.isChecked(),value,
+                                        self.panel._mesh_tool_transparency if self.reviewing else 0)
+
+    def apply_preview_preferences(self,timing,side):
+        if self.busy or self.panel._task_progress_busy:
+            self._pending_preview_preferences=(timing,side)
+            return
+        self._pending_preview_preferences=None
+        if timing!=self.timing:
+            self.pause(render=False)
+            old=self.stamps
+            self.timing=timing
+            if self.poses and old:
+                i=max(0,min(len(old)-1,bisect_right(old,self.elapsed)-1))
+                f=(self.elapsed-old[i])/(old[i+1]-old[i]) if i+1<len(old) else 0.
+                self.stamps=timed_cycle(self.poses,timing.bend_rate,timing.return_rate,timing.clamp_rate)
+                self.elapsed=self.stamps[i]
+                if i+1<len(old):self.elapsed+=f*(self.stamps[i+1]-self.stamps[i])
+                self.controls()
+        if side!=self.side_transparency:self._set_side_transparency(side)
+
+    def apply_collision_preferences(self,settings):
+        if self.busy or self.panel._task_progress_busy:
+            self._pending_collision_preferences=settings
+            return
+        self._pending_collision_preferences=None
+        step_changed=settings.step_deg!=self.collision_settings.step_deg
+        self.collision_settings=settings
+        if step_changed:
+            # Evidence is tied to the previous sampling schedule. Neither
+            # assignment nor persisted program data is changed.
+            self.reports.clear();self.rejected.clear();self.reviewing=False
+            self.panel._set_task_result("Mesh","idle",tr("not_checked"))
+            self.select(self.index)
+            self.refresh_stations()
+            self.panel.status.setText(tr("not_checked"))
 
     def show_simulation(self):
         from ..commands.workspace_windows import show_workspace_controls
@@ -302,9 +340,10 @@ class FoldingWorkspace:
             # Show unassigned sheet and machine without inventing inventory.
             chosen=FingerLayout((),0.,0.)
         self.geometry=Geometry(self.session,self.steps,self.index,self.profile,chosen,prior_layouts=self.layouts)
-        self.poses=cycle(self.geometry.start,self.geometry.target,self.profile.clamp_opening_mm)
-        rate=float(getattr(self.panel.cycle_config,"bend_rate_deg_s",30.))
-        self.stamps=timed_cycle(self.poses,rate)
+        self.poses=cycle(self.geometry.start,self.geometry.target,self.profile.clamp_opening_mm,
+                         self.collision_settings.step_deg)
+        timing=self.timing
+        self.stamps=timed_cycle(self.poses,timing.bend_rate,timing.return_rate,timing.clamp_rate)
         self.elapsed=0.;self.pose=self.poses[0];self.face_key=None;self.reviewing=False
         if enabled():self.diagnostic("CYCLE_PREPARED",layout=layout_data(chosen),
                                     assigned=self.layouts.get(self.steps[self.index].operation_id)==chosen,
@@ -537,7 +576,8 @@ class FoldingWorkspace:
             viewer.attach_document(p._smbs_document_name)
             self.scene.update(self.profile,self.geometry.layout,self.geometry.thickness,self.pose,
                               frame_visible=p.machine_preview_checkbox.isChecked(),
-                              side_transparency=self.side_transparency)
+                              side_transparency=self.side_transparency,
+                              tool_transparency=p._mesh_tool_transparency if self.reviewing else 0)
             segments=_preview_segments(moving=p.timer.isActive() or viewer.camera_motion_active(),
                                        collision_review=self.reviewing,tooling_proposal=False)
             key=(id(self.geometry),round(self.pose.angle_deg,7),segments)
@@ -753,10 +793,10 @@ class FoldingWorkspace:
             progress=W.QProgressDialog(title,tr("cancel"),0,100,p)
             progress.setWindowModality(self.core.Qt.WindowModal);progress.setMinimumDuration(0)
             progress.setAutoClose(False);progress.setAutoReset(False)
-            from ..ui.mesh_preferences import mesh_defaults
-            seconds,_=mesh_defaults()
+            settings=self.collision_settings
+            seconds=settings.seconds
             end=monotonic()+max(1.,seconds)
-            if enabled():self.diagnostic("CHECK_STARTED",automatic=automatic,budget_s=seconds,
+            if enabled():self.diagnostic("CHECK_STARTED",automatic=automatic,budget_s=seconds,sample_step_deg=settings.step_deg,
                                         operations=[self.steps[i].operation_id for i in indices])
             queue=deque(enumerate(indices))
             # The first pass remains fair, but a manual screen that yields at
@@ -799,7 +839,7 @@ class FoldingWorkspace:
                 if automatic:
                     layout,report=auto_layout(self.session,self.steps,i,self.profile,virtual=self.virtual,
                         seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,
-                        tools=library_tools,weights=weights)
+                        tools=library_tools,weights=weights,step_deg=settings.step_deg)
                     if layout is None:
                         self.reports.pop(key,None);self.rejected[key]=report
                         if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),applied=False)
@@ -837,7 +877,7 @@ class FoldingWorkspace:
                         job=checkpoints[key]=ScreenCheckpoint()
                     report=screen(self.session,self.steps,i,self.profile,layout,
                         deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
-                        prior_layouts=preview,diagnose_geometry=True,checkpoint=job)
+                        prior_layouts=preview,diagnose_geometry=True,checkpoint=job,step_deg=settings.step_deg)
                     if report.status=="TIME_LIMIT" and monotonic()<end and not progress.wasCanceled():
                         if job is not None and job.iterator is not None:
                             queue.append((ordinal,i))
@@ -896,6 +936,10 @@ class FoldingWorkspace:
             if enabled():self.diagnostic("CHECK_FINISHED",elapsed_s=monotonic()-started,automatic=automatic,
                                         complete=complete,error=error,attempted=len(attempted),
                                         results={k:report_data(v) for k,v in reports.items()})
+            if self._pending_preview_preferences is not None:
+                self.apply_preview_preferences(*self._pending_preview_preferences)
+            if self._pending_collision_preferences is not None:
+                self.apply_collision_preferences(self._pending_collision_preferences)
 
     def save(self,quiet=False):
         try:

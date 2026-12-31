@@ -196,6 +196,41 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertTrue(all(call.kwargs["diagnose_geometry"] for call in screen.call_args_list))
                 self.assertEqual(len(mode.reports),2)
                 self.assertIs(panel._task_stack.currentWidget(),panel._page_simulation)
+                from freecad.bendseq.folding_brake.preferences import SimulationSettings,CollisionSettings
+                original_timing,original_collision=mode.timing,mode.collision_settings
+                base_cnc_config=panel.cycle_config
+                old_layouts=dict(mode.layouts)
+                original_side=mode.side_transparency
+                panel.slider.setValue(350)
+                pose=mode.pose
+                scene=mode.scene.key
+                mode.apply_preview_preferences(SimulationSettings(180.,180.,120.),22)
+                self.assertEqual(mode.pose,pose)
+                self.assertEqual(mode.side_transparency_slider.value(),22)
+                self.assertEqual(mode.scene.key,scene)
+                self.assertEqual(panel.cycle_config,base_cnc_config)
+                # Review transparency acts on the existing tool nodes.
+                self.assertTrue(mode.scene.tool_nodes)
+                mode.scene.set_view_options(True,22,65)
+                for _,material in mode.scene.tool_nodes:
+                    self.assertAlmostEqual(material.transparency.getValues()[0],.65,places=5)
+                mode.scene.set_view_options(True,22,0)
+                for _,material in mode.scene.tool_nodes:
+                    self.assertAlmostEqual(material.transparency.getValues()[0],0.,places=5)
+                mode.apply_preview_preferences(original_timing,original_side)
+                mode.apply_collision_preferences(CollisionSettings(70,2.))
+                self.assertEqual(mode.layouts,old_layouts)
+                self.assertFalse(mode.reports)
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"),\
+                     patch("freecad.bendseq.folding_brake.workspace.screen",return_value=Report("SAMPLED_CLEAR",(),45)) as screen:
+                    panel._run_mesh_sequence_check()
+                self.assertEqual(screen.call_count,2)
+                self.assertTrue(all(call.kwargs["step_deg"]==2. for call in screen.call_args_list))
+                mode.apply_collision_preferences(original_collision)
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"),\
+                     patch("freecad.bendseq.folding_brake.workspace.screen",return_value=Report("SAMPLED_CLEAR",(),45)):
+                    panel._run_mesh_sequence_check()
+                self.assertEqual(mode.layouts,old_layouts)
                 # The previous layout is restored, with evidence in its existing tooltip.
                 from freecad.bendseq.folding_brake.validation import Finding,TrialSummary
                 self.assertIsNone(panel._page_simulation.findChild(W.QLabel,"SMBS_FoldingSelectedResult"))

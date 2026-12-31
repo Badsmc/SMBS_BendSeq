@@ -276,3 +276,18 @@ tooling and does not prove a collision of the committed setup. A check that
 failed before geometry sampling is not a geometric collision. The original
 tooling editor, operation tables and simulation controls are unchanged.
 Neither CNC validation nor the manual physical limits have been relaxed.
+
+## Workbench preferences
+
+Both machine types use the same native FreeCAD **BendSeq** preference pages.
+General recovery/disclaimer options, appearance colors, PDF formatting and
+collision-view opacity are shared. The Simulation page has separate CNC
+cycle controls and manual folding/return/clamping speeds; sidewall opacity
+is linked to the existing manual preview slider. The Collision page provides
+a separate folding time budget (for both assigned-tool checks and Auto
+Tooling) and angular sampling step. Denser sampling costs more time and is
+still not a continuous clearance guarantee. Changing the step invalidates
+previous folding collision results but preserves the program and assigned
+tooling. CNC cycle and collision defaults are unaffected. The manual machine
+uses a fixed overlap tolerance of 0.0001 mm³. Machine profiles and tooling
+libraries remain separate, and local preferences are not exported into B-Code.

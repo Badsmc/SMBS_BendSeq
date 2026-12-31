@@ -107,7 +107,7 @@ class CollisionPreferences:
 
         self._core, _, qt = _qt()
         self.form, layout = scroll_page(qt, tr("collision_check"))
-        _, form = group(qt, layout, tr("collision_defaults"))
+        _, form = group(qt, layout, tr("cnc_brake") + " · " + tr("collision_defaults"))
         shared = qt.QLabel(tr("collision_check") + " · " + tr("auto_tooling"))
         shared.setWordWrap(True)
         form.addRow(shared)
@@ -122,7 +122,19 @@ class CollisionPreferences:
         self.form.overlap.setSingleStep(0.0001)
         row(qt, form, "minimum_penetration_volume_mm", self.form.overlap)
 
-        tooling_group, form = group(qt, layout, tr("auto_tooling"))
+        _, form = group(qt, layout, tr("folding_title") + " · " + tr("collision_defaults"))
+        form.addRow(note(qt, "folding_collision_settings_hint"))
+        self.folding_budget = qt.QSpinBox()
+        self.folding_budget.setObjectName("FoldingBudgetSeconds")
+        self.folding_budget.setRange(1, 3600)
+        row(qt, form, "time_limit_s", self.folding_budget)
+        self.folding_step = qt.QDoubleSpinBox()
+        self.folding_step.setObjectName("FoldingCollisionStepDeg")
+        self.folding_step.setDecimals(1)
+        self.folding_step.setSingleStep(.5)
+        self.folding_step.setRange(1., 5.)
+        row(qt, form, "folding_sample_step_deg", self.folding_step)
+        tooling_group, form = group(qt, layout, tr("cnc_brake") + " · " + tr("auto_tooling"))
         caption = note(qt, "shortfall_per_side")
         caption.setToolTip(tr("sets_the_virtual_punch_and_die_length_to_the"))
         form.addRow(caption)
@@ -146,6 +158,9 @@ class CollisionPreferences:
         self.display_mode.addItem(tr("mesh_grouped_mode"), True)
         self.display_mode.addItem(tr("mesh_exact_mode"), False)
         row(qt, form, "mode", self.display_mode)
+        mode_label = form.labelForField(self.display_mode)
+        mode_label.setText(tr("cnc_brake") + " · " + tr("mode"))
+        self.display_mode.setAccessibleName(mode_label.text())
         self.transparency = []
         for key, _, caption in _VIEW_TRANSPARENCY:
             spin = qt.QSpinBox(transparent_group)
@@ -163,6 +178,10 @@ class CollisionPreferences:
         self.shortfall_notice.setVisible(any(spin.value() > 0 for spin in self.shortfalls))
 
     def loadSettings(self):
+        from ..folding_brake.preferences import collision_settings
+        self.folding_original = collision_settings()
+        self.folding_budget.setValue(self.folding_original.seconds)
+        self.folding_step.setValue(self.folding_original.step_deg)
         budget, overlap = mesh_defaults()
         self.form.budget.setValue(budget)
         self.form.overlap.setValue(overlap)
@@ -181,6 +200,15 @@ class CollisionPreferences:
         grouped = bool(self.display_mode.currentData())
         save_mesh_grouped_view(grouped, self._core)
         save_shortfall_limits(*(control.value() for control in self.shortfalls))
+        folding = None
+        if hasattr(self, "folding_budget"):  # old compatibility callers
+            from ..folding_brake.preferences import CollisionSettings, save_collision
+            folding = CollisionSettings(self.folding_budget.value(), self.folding_step.value())
+            if folding != self.folding_original:
+                save_collision(folding)
+                self.folding_original = folding
+                import FreeCAD
+                FreeCAD.saveParameter()
         workspace = get_workspace_widget()
         if workspace is None:
             return
@@ -192,5 +220,11 @@ class CollisionPreferences:
         if mode_changed and workspace._mesh_collision_index is not None:
             # Grouped and exact displays index different lists of findings.
             workspace._mesh_collision_index = 0 if workspace._collision_display_active else None
-        if (mode_changed or values != previous) and workspace._collision_display_active:
+        folding_mode = vars(workspace).get("_folding_mode")
+        if folding_mode is not None:
+            if folding is not None:
+                folding_mode.apply_collision_preferences(folding)
+            if values != previous and folding_mode.reviewing and not folding_mode.busy:
+                folding_mode.render(force=True)
+        elif (mode_changed or values != previous) and workspace._collision_display_active:
             workspace._update_3d_preview(force=True)

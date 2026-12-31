@@ -1,4 +1,8 @@
 {
+  "folding_return_rate_s": "Return rate (°/s):",
+  "folding_clamp_rate_mm_s": "Clamp speed (mm/s):",
+  "folding_sample_step_deg": "Collision sampling step (°):",
+  "folding_collision_settings_hint": "Used by collision checks and auto tooling. Smaller steps sample more poses and take longer. The exact overlap tolerance remains 0.0001 mm³.",
   "palette_appearance": "Visualization colors",
   "palette_flat": "Flat pattern (2D)",
   "palette_flat_canvas": "Canvas",

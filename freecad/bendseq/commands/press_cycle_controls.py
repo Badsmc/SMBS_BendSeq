@@ -69,7 +69,9 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                 self._pending_simulation_preferences = (mode, config)
                 return
             self._pending_simulation_preferences = None
-            if self.session is None:
+            if self.session is None or vars(self).get("_folding_mode") is not None:
+                # The manual preview has its own persistent cycle settings.
+                # Store CNC defaults without altering the active manual cycle.
                 self.execution_mode, self.cycle_config = mode, config
                 return
             if self.timer.isActive() or self.playing:

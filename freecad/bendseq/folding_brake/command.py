@@ -69,6 +69,7 @@ class CNCBrakeCommand:
         panel._task_page_titles[panel._page_simulation]=tr("simulation")+" · "+tr("cnc_brake")
         panel._coin_fold_mesh_key=None
         panel._populate_operations()
+        panel.session.controller.speed_deg_per_sec=float(panel.cycle_config.bend_rate_deg_s)
         panel._ensure_press_cycle_controller()
         panel._configure_for_active_bend()
         panel._update_tooling_status_label()

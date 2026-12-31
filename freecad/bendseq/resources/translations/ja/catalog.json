@@ -1,4 +1,8 @@
 {
+  "folding_return_rate_s": "戻り速度 (°/秒):",
+  "folding_clamp_rate_mm_s": "クランプ速度 (mm/秒):",
+  "folding_sample_step_deg": "干渉チェックのサンプリング間隔 (°):",
+  "folding_collision_settings_hint": "干渉チェックと工具の自動選択に適用されます。間隔が小さいほど多くの位置を確認し、時間がかかります。重なり体積の許容値は 0.0001 mm³ のままです。",
   "palette_appearance": "表示色",
   "palette_flat": "展開図（2D）",
   "palette_flat_canvas": "背景",

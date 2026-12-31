@@ -1,4 +1,8 @@
 {
+  "folding_return_rate_s": "Vitesse de retour (°/s) :",
+  "folding_clamp_rate_mm_s": "Vitesse de serrage (mm/s) :",
+  "folding_sample_step_deg": "Pas de contrôle des collisions (°) :",
+  "folding_collision_settings_hint": "Utilisé pour le contrôle des collisions et le choix automatique des outils. Un pas plus petit vérifie plus de positions et prend plus de temps. La tolérance de recouvrement reste de 0,0001 mm³.",
   "palette_appearance": "Couleurs de visualisation",
   "palette_flat": "Développé (2D)",
   "palette_flat_canvas": "Fond",

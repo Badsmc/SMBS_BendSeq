@@ -1,4 +1,8 @@
 {
+  "folding_return_rate_s": "Velocidade de retorno (°/s):",
+  "folding_clamp_rate_mm_s": "Velocidade de aperto (mm/s):",
+  "folding_sample_step_deg": "Passo de verificação de colisões (°):",
+  "folding_collision_settings_hint": "Usado na verificação de colisões e seleção automática de ferramentas. Um passo menor verifica mais posições e demora mais. A tolerância de interseção permanece em 0,0001 mm³.",
   "palette_appearance": "Cores de visualização",
   "palette_flat": "Planificação (2D)",
   "palette_flat_canvas": "Fundo",

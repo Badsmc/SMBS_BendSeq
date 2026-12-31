@@ -35,6 +35,7 @@ class FoldingScene:
         self.last_transforms={}
         self.view_options=None
         self.side_nodes=[]
+        self.tool_nodes=[]
 
     def clear(self):
         self.viewer._tool_root.removeAllChildren()
@@ -45,8 +46,9 @@ class FoldingScene:
         self.last_transforms.clear()
         self.view_options=None
         self.side_nodes.clear()
+        self.tool_nodes.clear()
 
-    def update(self,profile,layout,thickness,pose,*,frame_visible=True,side_transparency=0):
+    def update(self,profile,layout,thickness,pose,*,frame_visible=True,side_transparency=0,tool_transparency=0):
         viewer=self.viewer
         coin=viewer._coin
         profile=effective_profile(profile,layout)
@@ -83,6 +85,7 @@ class FoldingScene:
             motions={}
             switches={}
             side_nodes=[]
+            tool_nodes=[]
             materials=[]
             for (group,role,shade,layer),solids in grouped.items():
                 if group not in motions:
@@ -99,16 +102,17 @@ class FoldingScene:
                                deflection=.5 if (profile.visual_model!="native_reference" or
                                                  (getattr(layout,"tool",None) is not None
                                                   and group=="clamping" and layer=="punch")) else 2.0)
-                # Only lateral parts need a transparent pass. Retain the
+                # Lateral parts and the review tooling need transparent passes. Retain the
                 # material and switch so changing the control never retessellates.
                 mesh_node=_mesh_node(coin,mesh,rgb(viewer._palette[role]))
                 material=mesh_node.getChild(0)
                 materials.append((material,role,shade))
-                if layer=="side":
+                if layer=="side" or role in ("FoldingPunchColor","FoldingBedColor","FoldingLeafColor"):
                     transparency=coin.SoTransparencyType()
                     transparency.value=coin.SoTransparencyType.SORTED_OBJECT_BLEND
                     mesh_node.insertChild(transparency,0)
-                    side_nodes.append((switch,material))
+                    if layer=="side":side_nodes.append((switch,material))
+                    else:tool_nodes.append((switch,material))
                 switch.addChild(mesh_node)
                 node.addChild(switch)
                 switches.setdefault(layer,[]).append(switch)
@@ -118,6 +122,7 @@ class FoldingScene:
             viewer._tool_root.addChild(root)
             self.motions=motions;self.switches=switches;self.key=key
             self.side_nodes=side_nodes
+            self.tool_nodes=tool_nodes
         transforms={
             "clamping":RigidTransform(translation=(0.,0.,pose.clamp_lift_mm)),
             "folding":hinge_transform((0.,profile.pivot_y_mm,profile.pivot_z_mm),
@@ -129,18 +134,22 @@ class FoldingScene:
                 self.motions[group][1].matrix.setValue(_sheet_matrix(
                     coin,PlacementTransform3D(tf.rotation,tf.translation)))
                 self.last_transforms[group]=tf
-        self.set_view_options(frame_visible,side_transparency)
+        self.set_view_options(frame_visible,side_transparency,tool_transparency)
 
-    def set_view_options(self,frame_visible,side_transparency):
+    def set_view_options(self,frame_visible,side_transparency,tool_transparency=0):
         """Apply display-only changes directly to existing Coin nodes."""
-        options=(bool(frame_visible),max(0,min(100,int(side_transparency))))
+        options=(bool(frame_visible),max(0,min(100,int(side_transparency))),
+                 max(0,min(100,int(tool_transparency))))
         if options==self.view_options:return
         coin=self.viewer._coin
-        visible,percent=options
+        visible,percent,tool_percent=options
         if self.view_options is None or self.view_options[0]!=visible:
             for switch in self.switches.get("frame",()):
                 switch.whichChild=coin.SO_SWITCH_ALL if visible else coin.SO_SWITCH_NONE
         for switch,material in self.side_nodes:
             material.transparency.setValue(percent/100.)
             switch.whichChild=coin.SO_SWITCH_ALL if visible and percent<100 else coin.SO_SWITCH_NONE
+        for switch,material in self.tool_nodes:
+            material.transparency.setValue(tool_percent/100.)
+            switch.whichChild=coin.SO_SWITCH_ALL if tool_percent<100 else coin.SO_SWITCH_NONE
         self.view_options=options

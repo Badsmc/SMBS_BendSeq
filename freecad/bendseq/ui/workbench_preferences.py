@@ -148,7 +148,7 @@ class SimulationPreferences:
         self.mode.addItem(tr("full_cycle"), CycleExecutionMode.FULL_CYCLE.value)
         self.inputs = {}
         for title, fields in (("simulation_mode", _FIELDS[:1]), ("cycle_settings", _FIELDS[1:])):
-            box, form = group(qt, layout, tr(title))
+            box, form = group(qt, layout, tr("cnc_brake") + " · " + tr(title))
             if title == "simulation_mode":
                 row(qt, form, "mode", self.mode)
             else:
@@ -161,8 +161,28 @@ class SimulationPreferences:
                 spin.setObjectName(key)
                 row(qt, form, label, spin)
                 self.inputs[key] = spin
+        # Machine-specific cycle controls use the same native forms. The
+        # manual machine has no hydraulic travel/stroke settings.
+        _, folding = group(qt, layout, tr("folding_title") + " · " + tr("cycle_settings"))
+        self.folding_inputs = {}
+        for key, label, low, high, step in (
+                ("bend_rate", "bend_rate_s", 1., 720., 15.),
+                ("return_rate", "folding_return_rate_s", 1., 720., 15.),
+                ("clamp_rate", "folding_clamp_rate_mm_s", .5, 500., 1.)):
+            spin = qt.QDoubleSpinBox()
+            spin.setRange(low, high)
+            spin.setSingleStep(step)
+            spin.setObjectName("Folding_" + key)
+            row(qt, folding, label, spin)
+            self.folding_inputs[key] = spin
         _, appearance = group(qt, layout, tr("palette_appearance"))
         from .preference_layout import note
+        self.folding_side = qt.QSpinBox()
+        self.folding_side.setRange(0, 100)
+        self.folding_side.setSuffix(" %")
+        self.folding_side.setObjectName("FoldingSideTransparencyPreference")
+        self.folding_side.setToolTip(tr("folding_side_transparency_hint"))
+        row(qt, appearance, "folding_side_transparency", self.folding_side)
         from .pressbrake_theme import style_form, layout_spacing, SECTION_PADDING
         appearance.addRow(note(qt, "palette_hint"))
         reset = qt.QPushButton(tr("reset"))
@@ -250,7 +270,13 @@ class SimulationPreferences:
         self.cycle_group.setEnabled(self.mode.currentData() == "FULL_CYCLE")
 
     def loadSettings(self):
+        from ..folding_brake.preferences import simulation_settings, side_transparency
         self.original = simulation_defaults()
+        self.folding_original = simulation_settings()
+        self.side_original = side_transparency()
+        for key, spin in self.folding_inputs.items():
+            spin.setValue(getattr(self.folding_original, key))
+        self.folding_side.setValue(self.side_original)
         group = _group()
         self._colors_original = read_palette(group)
         flat = read_flat_palette(group)
@@ -268,12 +294,17 @@ class SimulationPreferences:
         from ..commands.workspace_windows import get_workspace_widget
         mode = CycleExecutionMode(self.mode.currentData())
         config = CycleConfig(**{k: spin.value() for k, spin in self.inputs.items()})
+        from ..folding_brake.preferences import SimulationSettings, save_simulation, save_side_transparency, side_transparency
+        folding = SimulationSettings(**{k: spin.value() for k, spin in self.folding_inputs.items()})
+        side = self.folding_side.value()
+        folding_changed = folding != self.folding_original
+        side_changed = side != self.side_original
         cycle_changed = (mode, config) != self.original
         colors_changed = any(self._colors[key] != self._colors_original[key]
                              for key in VISUAL_DEFAULTS)
         flat_changed = any(self._colors[key] != self._colors_original[key]
                            for key in self._flat_roles)
-        if not (cycle_changed or colors_changed or flat_changed):
+        if not (cycle_changed or folding_changed or side_changed or colors_changed or flat_changed):
             return
         group = _group()
         if cycle_changed:
@@ -281,15 +312,27 @@ class SimulationPreferences:
             for key in self.inputs:
                 group.SetFloat(key, getattr(config, key))
             self.original = mode, config
+        if folding_changed:
+            save_simulation(folding)
+            self.folding_original = folding
+        if side_changed:
+            save_side_transparency(side)
+            self.side_original = side
         if colors_changed or flat_changed:
             for key, value in self._colors.items():
                 if value != self._colors_original[key]:
                     group.SetString(key, value)
             self._colors_original = dict(self._colors)
+        if folding_changed or side_changed:
+            import FreeCAD
+            FreeCAD.saveParameter()
         workspace = get_workspace_widget()
         if workspace is not None and not workspace._closing:
             if cycle_changed:
                 workspace.apply_simulation_preferences(mode, config)
+            folding_mode = vars(workspace).get("_folding_mode")
+            if folding_mode is not None and (folding_changed or side_changed):
+                folding_mode.apply_preview_preferences(folding, side if side_changed else side_transparency())
             if colors_changed:
                 setter = getattr(getattr(workspace, "_preview_3d", None), "set_visual_palette", None)
                 if setter is not None:

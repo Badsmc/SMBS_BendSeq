@@ -1,4 +1,8 @@
 {
+  "folding_return_rate_s": "回程速度 (°/秒)：",
+  "folding_clamp_rate_mm_s": "夹紧速度 (mm/秒)：",
+  "folding_sample_step_deg": "碰撞检测采样步长 (°)：",
+  "folding_collision_settings_hint": "适用于碰撞检测和自动选模。步长越小，检测的位置越多，耗时越长。相交体积容差仍为 0.0001 mm³。",
   "palette_appearance": "可视化颜色",
   "palette_flat": "展开图（2D）",
   "palette_flat_canvas": "背景",

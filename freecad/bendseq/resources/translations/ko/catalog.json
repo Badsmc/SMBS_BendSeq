@@ -1,4 +1,8 @@
 {
+  "folding_return_rate_s": "복귀 속도 (°/초):",
+  "folding_clamp_rate_mm_s": "클램프 속도 (mm/초):",
+  "folding_sample_step_deg": "충돌 검사 샘플링 간격 (°):",
+  "folding_collision_settings_hint": "충돌 검사 및 자동 공구 선택에 적용됩니다. 간격이 작을수록 더 많은 위치를 검사하며 시간이 오래 걸립니다. 교차 체적 허용값은 0.0001 mm³로 유지됩니다.",
   "palette_appearance": "시각화 색상",
   "palette_flat": "전개도(2D)",
   "palette_flat_canvas": "배경",
