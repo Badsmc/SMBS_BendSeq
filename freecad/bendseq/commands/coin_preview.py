@@ -314,7 +314,8 @@ def coin_preview_mixin(_warn):
                 viewer.update_tools(
                     tooling, ram_z, active_bend_length_mm=tool_length,
                     section_preview=section_preview, virtual_spans=virtual_spans, marks=marks,
-                    transparency=self._mesh_tool_transparency/100 if mesh_hit else 0.0,
+                    transparency=(self._mesh_tool_transparency/100 if mesh_hit else
+                                  getattr(self,"_preview_tool_alpha",0)/100),
                 )
                 viewer.set_collision_boxes(bounds)
                 if reduced_detail:

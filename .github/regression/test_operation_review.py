@@ -25,8 +25,64 @@ class Operations(unittest.TestCase):
         locks(p).add("B12")
         p._folding_mode = NS()
         self.assertFalse(locks(p))
+        p._folding_mode = None
+        self.assertEqual(locks(p),{"B12"})
         p.session = NS(controller=NS(operation_steps=old))
         self.assertEqual(previous_rows(p,{"B11":1}),{})
+
+    def test_cnc_input_keys(self):
+        from freecad.bendseq.commands.operation_state import cnc_keys
+        from test_folding_brake import session
+        s = session()
+        steps = tuple(NS(operation_id=f"B{i}",bend_id="B01",kind="SINGLE",target_angle_deg=90)
+                      for i in range(1,21))
+        tool = NS(length_override_mm=100.)
+        p = NS(session=s,execution_mode="FULL",tool_library=None,tooling_setup=tool,
+               _virtual_clamps=lambda:None,backgauge_model=None,
+               _effective_operation_orientation_map=dict,_fast_advisory_orientation_keys=set())
+        c = NS(config={},assisted_retract_preview_bends=set())
+        with patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(0.,0.)):
+            rows = {op.operation_id:tool for op in steps}
+            get = lambda:cnc_keys(p,c,steps,rows,1e-4)
+            before = get()
+            rows["B12"] = NS(length_override_mm=90.)
+            self.assertEqual([k for k,v in get().items() if before[k]!=v],["B12"])
+            rows["B12"] = tool
+            steps[11].target_angle_deg = 60.
+            self.assertEqual(sum(before[k]!=v for k,v in get().items()),9)
+            steps[11].target_angle_deg = 90.
+            steps = steps[:14]+steps[15:]+steps[14:15]
+            self.assertEqual(sum(before[k]!=v for k,v in get().items()),6)
+            c.config["ram"] = 20.
+            self.assertEqual(sum(before[k]!=v for k,v in get().items()),20)
+
+    def test_legacy_migration(self):
+        from test_folding_brake import session
+        from freecad.bendseq.bcode.storage import migrate
+        from freecad.bendseq.bcode.generator import signature,legacy_signature
+        from dataclasses import replace
+        s = session()
+        z = s.fold_state.bends["B01"].bend_zone
+        old = Program((Operation("B01","B01",90,collision="clear"),),geometry=legacy_signature(s),
+                      thickness=z.thickness_mm,kfactor=z.k_factor_ansi)
+        new = migrate(old,s)
+        self.assertEqual(new.geometry,signature(s))
+        self.assertEqual(new.operations[0].collision,"UNCHECKED")
+        self.assertEqual(migrate(replace(old,thickness=3.),s).geometry,old.geometry)
+
+    def test_large_broadphase(self):
+        from freecad.bendseq.commands.transfer_review import numeric_work
+        from threading import get_ident
+        owner = get_ident()
+        class Shape:
+            @property
+            def BoundBox(self):
+                assert get_ident()==owner
+                return NS(XMin=0.,YMin=0.,ZMin=0.,XMax=1.,YMax=1.,ZMax=1.)
+        frame = Frame(tuple((i,Shape()) for i in range(20)),
+                      tuple((i,Shape()) for i in range(16)),None)
+        with numeric_work(lambda:None) as ordered:
+            self.assertEqual(list(ordered(frame)),[[(0.,i) for i in range(20)]]*16)
 
     def test_local_assignment_and_prebend_side(self):
         from freecad.bendseq.folding_brake.workspace import FoldingWorkspace

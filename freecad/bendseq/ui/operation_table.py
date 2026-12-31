@@ -162,6 +162,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 if not (self._manual_selection_enabled or getattr(self, "_fast_apply_skip_table_gauge", False)):
                     resolved = getattr(self, "_station_tools", self._operation_tools)()
                     dimensions = planned_dimensions(self, orientations, resolved)
+                from ..commands.operation_state import locks
+                protected = locks(self)
                 for idx, bend in enumerate(self.session.ordered_bends[:count], 1):
                     item = self.operations.topLevelItem(idx - 1)
                     bend_id = bend.bend_id
@@ -187,12 +189,11 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         item.setText(col, label)
                     length = dimension.outside_mm if dimension is not None else None
                     value = "—" if length is None else f"{length:.2f}"
-                    from ..commands.operation_state import locks
                     item.setText(11, value)
                     setup = operation_tools.get(op.operation_id, self.tooling_setup)
                     item.setText(12, getattr(setup.punch, "name", "") or "—")
                     item.setText(13, getattr(setup.die, "name", "") or "—")
-                    if op.operation_id in locks(self):
+                    if op.operation_id in protected:
                         item.setText(1,"🔒 " + cols[1])
                     item.setToolTip(5, f"F · {tr('flat_flange_mm')}  {cols[5]}\n"
                                        f"L · {tr('pdf_outside')}  {value} {tr('unit_mm')}")

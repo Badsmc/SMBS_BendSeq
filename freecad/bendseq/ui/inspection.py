@@ -110,7 +110,7 @@ def inspect(p, index, C, W, transfer=True):
         if monotonic()-last>.04:
             W.QApplication.processEvents()
             last = monotonic()
-        if progress.wasCanceled() or p._closing:
+        if p._closing or progress.wasCanceled():
             raise InterruptedError(tr("cancel"))
     p._set_task_busy(True)
     try:
@@ -142,6 +142,9 @@ def inspect(p, index, C, W, transfer=True):
     for i in range(5):
         tree.resizeColumnToContents(i)
     dlg.resize(560,370)
+    if view._native and not view._native_view:
+        dlg.deleteLater()
+        raise ValueError(tr("coin3d_unavailable_check_pivy_coin_in_freecad_python"))
     saved = bookmark(view)
     clipped = view._section.on.getValue()
     view._section.on.setValue(False)
@@ -185,6 +188,17 @@ def add_actions(p, entry, C, W, key):
         frame = endpoint(p,index-1,True)
         for _,shape in frame.sheet:
             solid(view,view._ghost,shape,(.28,.6,.92),.78)
+    def opacity():
+        alpha,ok = W.QInputDialog.getInt(p,tr("tooling"),label("Tool transparency, %"),
+                                       getattr(p,"_preview_tool_alpha",0),0,95,5)
+        if ok:
+            p._preview_tool_alpha = alpha
+            mode = getattr(p,"_folding_mode",None)
+            if mode:
+                mode.render(force=True)
+            else:
+                p._update_3d_preview(force=True)
+    entry(label("Tool transparency, %"),opacity)
     entry(label("Cycle clearances"),lambda:inspect(p,index,C,W,False))
     entry(label("Sampled transfer"),lambda:inspect(p,index,C,W))
     entry(label("Section")+" · Xₘ",clip)

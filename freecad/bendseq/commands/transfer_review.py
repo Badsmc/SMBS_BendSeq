@@ -1,5 +1,6 @@
 """On-demand sampled part transfer. Never supplies a machine clearance verdict."""
 from dataclasses import dataclass
+from contextlib import contextmanager
 from math import ceil, degrees, dist, isfinite, sqrt
 from ..core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
 
@@ -102,30 +103,66 @@ def cycle_gaps(panel,index,pulse):
     """Minimum observed per obstacle and phase, including expected forming contacts."""
     results = {}
     count = 0
-    for phase,fraction,frame in frames(panel,index):
-        pulse()
-        measure(frame,phase,fraction,results.setdefault(phase,{}),pulse)
-        count += 1
+    with numeric_work(pulse) as ordered:
+        for phase,fraction,frame in frames(panel,index):
+            pulse()
+            measure(frame,phase,fraction,results.setdefault(phase,{}),pulse,ordered)
+            count += 1
     return count,[row for group in results.values() for row in group.values()]
 
 
-def box_gap(a,b):
-    return sqrt(sum(max(0.,getattr(a,c+"Min")-getattr(b,c+"Max"),
-                           getattr(b,c+"Min")-getattr(a,c+"Max"))**2 for c in "XYZ"))
+def _bounds_tuple(shape):
+    b = shape.BoundBox
+    return (b.XMin,b.YMin,b.ZMin,b.XMax,b.YMax,b.ZMax)
 
 
-def measure(frame, phase, fraction, best, pulse):
+def _rank(box,parts):
+    # Pure numbers only. Visit near panels first to tighten the OCC bound.
+    return sorted((sqrt(sum(max(0.,box[i]-b[i+3],b[i]-box[i+3])**2 for i in range(3))),j)
+                  for j,b in enumerate(parts))
+
+
+@contextmanager
+def numeric_work(pulse):
+    """Large groups use one worker. Qt, Coin and all shape access stay on the owner."""
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    with ThreadPoolExecutor(max_workers=1,thread_name_prefix="BendSeqDistances") as worker:
+        def ordered(frame):
+            parts = tuple(_bounds_tuple(shape) for _,shape in frame.sheet)
+            boxes = tuple(_bounds_tuple(shape) for _,shape in frame.tools)
+            if len(parts)*len(boxes)<256:
+                for box in boxes:
+                    yield _rank(box,parts)
+                return
+            # At most eight sorted arrays in flight regardless of tooling size.
+            for first in range(0,len(boxes),8):
+                futures = [worker.submit(_rank,box,parts) for box in boxes[first:first+8]]
+                for future in futures:
+                    while True:
+                        pulse()
+                        try:
+                            result = future.result(timeout=.015)
+                            break
+                        except TimeoutError:
+                            if future.done():
+                                result = future.result()
+                                break
+                    yield result
+        yield ordered
+
+
+def measure(frame, phase, fraction, best, pulse, ordered):
     closest = float("inf")
     if not frame.sheet or not frame.tools:
         raise ValueError("Missing sheet or obstacle geometry")
-    for tool_id,tool in frame.tools:
+    for (tool_id,tool),ranked in zip(frame.tools,ordered(frame)):
         limit = best[tool_id].gap if tool_id in best else float("inf")
-        for panel_id,part in frame.sheet:
+        for bound,idx in ranked:
+            panel_id,part = frame.sheet[idx]
             pulse()
-            bound = box_gap(part.BoundBox,tool.BoundBox)
             if bound > max(limit,2.):
                 closest = min(closest,bound)
-                continue
+                break
             gap, pairs, _ = part.distToShape(tool)
             if not pairs or not isfinite(gap) or gap<0:
                 raise ValueError("Invalid OCC distance")
@@ -208,6 +245,11 @@ def legs(start, end, lift):
 
 def review(start, end=None, lift=1., pulse=lambda:None):
     """Adaptive samples, including both endpoints. Never interpolate a bent sheet."""
+    with numeric_work(pulse) as ordered:
+        return _review(start,end,lift,pulse,ordered)
+
+
+def _review(start,end,lift,pulse,ordered):
     import FreeCAD as A
     if not isfinite(lift) or lift<0:
         raise ValueError("Invalid lift")
@@ -225,7 +267,7 @@ def review(start, end=None, lift=1., pulse=lambda:None):
             pos = a+(b-a)*t
             rot = r0.slerp(r1,t) if angle>1e-8 else r0
             moved = _moved(start,A.Placement(pos-rot.multVec(center),rot),obstacles)
-            gap = measure(moved,phase,t,best,pulse)
+            gap = measure(moved,phase,t,best,pulse,ordered)
             count += 1
             if t>=1:
                 break

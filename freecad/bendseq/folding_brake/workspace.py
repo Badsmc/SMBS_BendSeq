@@ -207,7 +207,7 @@ class FoldingWorkspace:
         # geometry, playback pose, camera, or collision evidence changes.
         if self.panel._preview_3d._available:
             self.scene.set_view_options(self.panel.machine_preview_checkbox.isChecked(),value,
-                                        self.panel._mesh_tool_transparency if self.reviewing else 0)
+                                        self.panel._mesh_tool_transparency if self.reviewing else getattr(self.panel,'_preview_tool_alpha',0))
 
     def apply_preview_preferences(self,timing,side):
         if self.busy or self.panel._task_progress_busy:
@@ -467,6 +467,9 @@ class FoldingWorkspace:
             if tree.topLevelItemCount()!=len(steps):
                 tree.clear()
                 for _ in steps:tree.addTopLevelItem(self.qt.QTreeWidgetItem())
+            from ..commands.operation_state import locks
+            protected=locks(p)
+            tree.setDragEnabled(not (editing or p.playing or self.busy))
             for i,op in enumerate(steps):
                 item=tree.topLevelItem(i)
                 flags=item.flags() & ~C.Qt.ItemIsDropEnabled
@@ -491,10 +494,8 @@ class FoldingWorkspace:
                 vals=(str(i+1),op.operation_id,"",f"{op.target_angle_deg:+.1f}°",f"{cur:+.1f}°",
                       f"{flat:.2f}" if flat is not None else "—","",evaluation,"",""," + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "—")
                 for col,val in enumerate(vals):item.setText(col,val)
-                from ..commands.operation_state import locks
-                if op.operation_id in locks(p):item.setText(1,"🔒 "+op.operation_id)
+                if op.operation_id in protected:item.setText(1,"🔒 "+op.operation_id)
                 item.setText(12,layout.tool.name if layout and layout.tool else vals[10])
-                tree.setDragEnabled(editable)
                 # Reuse the same row actions and sequence editor. Only the
                 # machine-specific orientation and tooling columns differ.
                 action=p._bind_prebend_actions(item,op)
@@ -597,7 +598,7 @@ class FoldingWorkspace:
             self.scene.update(self.profile,self.geometry.layout,self.geometry.thickness,self.pose,
                               frame_visible=p.machine_preview_checkbox.isChecked(),
                               side_transparency=self.side_transparency,
-                              tool_transparency=p._mesh_tool_transparency if self.reviewing else 0)
+                              tool_transparency=p._mesh_tool_transparency if self.reviewing else getattr(p,'_preview_tool_alpha',0))
             segments=_preview_segments(moving=p.timer.isActive() or viewer.camera_motion_active(),
                                        collision_review=self.reviewing,tooling_proposal=False)
             key=(id(self.geometry),round(self.pose.angle_deg,7),segments)

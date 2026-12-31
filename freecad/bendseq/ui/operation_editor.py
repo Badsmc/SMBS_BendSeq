@@ -65,7 +65,9 @@ class History:
         for name, value in fields.items():
             setattr(p, name, dict(value))
         p._fast_advisory_orientation_keys = set(advisory)
-        p._operation_locks = m or p.session, tuple(self.controller.operation_steps), set(protected)
+        current = locks(p)
+        current.clear()
+        current.update(protected)
         if m:
             m.steps = tuple(self.controller.operation_steps)
             m.layouts, m.pending = dict(folding[1]), dict(folding[2])
@@ -128,6 +130,14 @@ def remember(panel):
 def install(p, C, W):
     tree = p.operations
     tree.setSelectionMode(W.QAbstractItemView.ExtendedSelection)
+    try:
+        import FreeCAD as App
+        preferences = App.ParamGet("User parameter:BaseApp/Preferences/Mod/BendSeq/OperationTable")
+        tree.expanded_fields = preferences.GetBool("Expanded",False)
+        tree.hidden_fields = {i for i in range(tree.columnCount()) if i!=1 and
+                              preferences.GetBool("Hidden"+str(i),False)}
+    except (ImportError,AttributeError,RuntimeError):
+        preferences = None
     p._operation_editor_enabled = True
     role = int(C.Qt.UserRole)+1
 
@@ -195,6 +205,8 @@ def install(p, C, W):
         popup = W.QMenu(tree)
         def toggle(col):
             tree.hidden_fields.symmetric_difference_update({col})
+            if preferences is not None:
+                preferences.SetBool('Hidden'+str(col),col in tree.hidden_fields)
             tree._fit_columns()
         tree.hidden_fields = getattr(tree,"hidden_fields",set())
         compact = popup.addAction(label("Compact"))
@@ -202,6 +214,8 @@ def install(p, C, W):
         compact.setChecked(not getattr(tree,"expanded_fields",False))
         def switch(on):
             tree.expanded_fields = not on
+            if preferences is not None:
+                preferences.SetBool('Expanded',not on)
             tree._fit_columns()
         compact.triggered.connect(switch)
         for col in range(tree.columnCount()):

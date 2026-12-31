@@ -5,14 +5,17 @@ from .collision_identity import _frozen, source_stamp, tooling_revision
 
 def locks(panel):
     """Explicit, session-only Auto locks, separate from ordinary overrides."""
-    owner = getattr(panel, "_folding_mode", None) or panel.session
-    identity = tuple(getattr(getattr(panel.session, "controller", None), "operation_steps", ()))
-    previous, steps, values = vars(panel).get("_operation_locks", (None, (), set()))
-    if previous is not owner:
-        values = set()
-    elif steps != identity:
-        values.intersection_update(s.operation_id for s in identity if s in steps)
-    panel._operation_locks = owner, identity, values
+    mode = "folding" if vars(panel).get("_folding_mode") is not None else "cnc"
+    owner, rows = vars(panel).get("_operation_locks", (None, {}))
+    if owner is not panel.session:
+        rows = {}
+    identity = tuple(getattr(getattr(panel.session,"controller",None),"operation_steps",()))
+    prior, values = rows.get(mode, ((),set()))
+    if prior != identity:
+        old = {s.operation_id:s for s in prior}
+        values.intersection_update(s.operation_id for s in identity if old.get(s.operation_id)==s)
+    rows[mode] = identity, values
+    panel._operation_locks = panel.session, rows
     return values
 
 
@@ -59,7 +62,7 @@ def cnc_keys(panel, cycle, operations, tools, overlap):
     result = {}
     for step in operations:
         op = step.operation_id
-        timeline.update(repr((op,step.bend_id,step.kind,step.target_angle_deg)).encode())
+        timeline.update(repr((op,step.bend_id,step.kind,float(step.target_angle_deg))).encode())
         result[op] = (base,timeline.digest(),by_op.get(op,fallback),op in tools,
                       orientations.get(op),orientations.get(step.bend_id),
                       _frozen(getattr(cycle,"loading_orientation_by_bend",{}).get(op)))

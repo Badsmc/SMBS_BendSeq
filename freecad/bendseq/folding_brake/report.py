@@ -35,11 +35,12 @@ def export(path,session,steps,profile,name,layouts,reports,options,core,gui,*,pe
     from ..ui.bend_instructions_pdf import _flat_pattern_image
     path=Path(path)
     name=neutral_reference_name(name,profile)
+    machine_id=name
     if name==REFERENCE_NAME:name=tr("folding_xws070_reference")
     from ..ui.program_mark import draw,program_id
     from .program import generate
     try:
-        mark_id=program_id(generate(session,name,profile,layouts,pending=pending,
+        mark_id=program_id(generate(session,machine_id,profile,layouts,pending=pending,
                                    virtual=any(row.virtual for row in layouts.values())))
     except (ValueError,TypeError,AttributeError):
         mark_id=None
