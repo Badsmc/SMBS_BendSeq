@@ -42,6 +42,8 @@ def report_data(report):
                      volume_mm3=f.volume_mm3, pose=pose_data(f.pose),available_mm=f.available_mm,
                      required_mm=f.required_mm,overlap_bbox_mm=f.overlap_bbox_mm) for f in rows]
     result=dict(status=report.status, samples=report.samples, findings=findings(report.findings))
+    if getattr(report,"trajectory",None):
+        result["trajectory"]=report.trajectory.numeric()
     if report.trials:
         result["trials"]=[dict(tool_name=t.tool_name, opposite=t.opposite, lengths_mm=t.lengths_mm,
                                status=t.status, samples=t.samples, finished=t.finished,

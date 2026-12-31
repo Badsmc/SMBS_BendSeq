@@ -157,3 +157,15 @@ def cycle(start,target,opening,step_deg=5.):
     poses.extend(Pose("RETURN",target,a,0.) for a in ramp(abs(target),0.,step_deg)[1:])
     poses.extend(Pose("RELEASE",target,0.,h) for h in ramp(0.,opening,max(2.,opening/4))[1:])
     return tuple(poses)
+
+
+def refined_cycle(poses, sampling):
+    """Interpolate the controller axes, never the formed panel geometry."""
+    yield poses[0]
+    for a,b in zip(poses,poses[1:]):
+        angle = b.angle_deg-a.angle_deg
+        leaf = b.leaf_angle_deg-a.leaf_angle_deg
+        lift = b.clamp_lift_mm-a.clamp_lift_mm
+        for t in sampling.interval(max(abs(angle),abs(leaf)),lift):
+            yield b if t == 1. else Pose(b.phase,a.angle_deg+t*angle,
+                                        a.leaf_angle_deg+t*leaf,a.clamp_lift_mm+t*lift)

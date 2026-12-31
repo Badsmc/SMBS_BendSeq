@@ -2,7 +2,7 @@
 from .machine_backend import backend
 from dataclasses import dataclass
 from contextlib import contextmanager
-from math import ceil, degrees, dist, isfinite, sqrt
+from math import dist, isfinite, sqrt, sin, pi
 from ..core.kinematics2d.workpiece_placement_3d import PlacementTransform3D
 
 
@@ -11,6 +11,7 @@ class Frame:
     sheet: tuple
     tools: tuple
     anchor: object
+    angle: float = None
 
 
 @dataclass
@@ -24,6 +25,7 @@ class Witness:
     common: object
     sheet: object
     tool: object
+    angle: float = None
 
 
 def _frame(sheet, machine, state, transform, fixed):
@@ -84,7 +86,9 @@ def _press_frames(panel, index, outgoing):
             last = (sample["angle_deg"],tf)
         machine = tuple((k,(tool if k=="die" else set_punch_ram_z(tool,sample["ram_z_mm"])).machine_shape)
                         for k,tool in tools.items())
-        yield sample["phase"],sample["fraction"],_frame(sheet,machine,state,tf,session.fixed_panel)
+        frame = _frame(sheet,machine,state,tf,session.fixed_panel)
+        frame.angle = sample["angle_deg"]
+        yield sample["phase"],sample["fraction"],frame
 
 
 def cycle_gaps(panel,index,pulse):
@@ -94,14 +98,17 @@ def cycle_gaps(panel,index,pulse):
     with numeric_work(pulse) as ordered:
         for phase,fraction,frame in frames(panel,index):
             pulse()
-            measure(frame,phase,fraction,results.setdefault(phase,{}),pulse,ordered)
+            measure(frame,phase,fraction,results.setdefault(phase,{}),pulse,ordered,frame.angle)
             count += 1
     return count,[row for group in results.values() for row in group.values()]
 
 
 def _bounds_tuple(shape):
     b = shape.BoundBox
-    return (b.XMin,b.YMin,b.ZMin,b.XMax,b.YMax,b.ZMax)
+    box = (b.XMin,b.YMin,b.ZMin,b.XMax,b.YMax,b.ZMax)
+    if not all(map(isfinite,box)) or any(box[i]>box[i+3] for i in range(3)):
+        raise ValueError("Invalid CAD bounds")
+    return box
 
 
 def _rank(box,parts,stop=None):
@@ -156,7 +163,38 @@ def numeric_work(pulse):
         worker.shutdown(wait=True,cancel_futures=True)
 
 
-def measure(frame, phase, fraction, best, pulse, ordered):
+def probe(part,tool,phase,t,name,kind,threshold=1e-7,angle=None):
+    """Boundary distance alone is insufficient when one solid encloses another."""
+    from ..core.kinematics2d.trajectory_sampling import separation
+    common = None
+    volume = 0.
+    if separation(_bounds_tuple(part),_bounds_tuple(tool)) <= 1e-7:
+        from ..core.kinematics2d.native_collision_3d import _evaluate_common_volume
+        volume,_,result = _evaluate_common_volume(part,tool,include_bbox=True,include_shape=True)
+        if volume > threshold:
+            common = result
+    if common is not None:
+        gap,points = 0.,()
+    else:
+        gap,pairs,_ = part.distToShape(tool)
+        if not pairs or not isfinite(gap) or gap < 0:
+            raise ValueError("Invalid OCC distance")
+        gap = 0. if volume > 0 else gap
+        points = tuple(tuple(p) for p in pairs[0])
+    return Witness(phase,t,name,kind,gap,points,common,part,tool,angle)
+
+
+def severity(row):
+    return (row.common is not None, row.common.Volume if row.common is not None else -row.gap)
+
+
+def record(best,row):
+    old = best.get(row.obstacle)
+    if old is None or severity(row)>severity(old):
+        best[row.obstacle]=row
+
+
+def measure(frame, phase, fraction, best, pulse, ordered, angle=None):
     closest = float("inf")
     if not frame.sheet or not frame.tools:
         raise ValueError("Missing sheet or obstacle geometry")
@@ -168,23 +206,10 @@ def measure(frame, phase, fraction, best, pulse, ordered):
             if bound > max(limit,2.):
                 closest = min(closest,bound)
                 break
-            gap, pairs, _ = part.distToShape(tool)
-            if not pairs or not isfinite(gap) or gap<0:
-                raise ValueError("Invalid OCC distance")
-            closest = min(closest,gap)
-            if gap>limit:
-                continue
-            common = None
-            if gap<=1e-7:
-                result = part.common(tool)
-                if not result.isNull() and result.Volume>1e-7:
-                    common = result
-            old = best.get(tool_id)
-            if old and (old.common is not None or (common is None and old.gap<=gap)):
-                continue
-            best[tool_id] = Witness(phase,fraction,panel_id,tool_id,gap,
-                                    tuple(tuple(p) for p in pairs[0]),common,part,tool)
-            limit = gap
+            row = probe(part,tool,phase,fraction,panel_id,tool_id,angle=angle)
+            closest = min(closest,row.gap)
+            record(best,row)
+            limit = best[tool_id].gap
     return closest
 
 
@@ -230,6 +255,9 @@ def legs(start, end, lift):
         for key,shape in end.sheet:
             if key not in landed or (landed[key].CenterOfMass-shape.CenterOfMass).Length>0.02:
                 raise ValueError("Inconsistent transition geometry · "+key)
+            if (abs(shape.Volume-landed[key].Volume)>max(1e-5,1e-7*shape.Volume) or
+                    any(abs(a-b)>.02 for a,b in zip(_bounds_tuple(shape),_bounds_tuple(landed[key])))):
+                raise ValueError("Inconsistent transition solid · "+key)
         if len(landed)!=len(end.sheet):
             raise ValueError("Inconsistent transition topology")
         front = max(front,_bounds(end.tools).YMax)
@@ -250,37 +278,107 @@ def legs(start, end, lift):
 
 def review(start, end=None, lift=1., pulse=lambda:None):
     """Adaptive samples, including both endpoints. Never interpolate a bent sheet."""
-    with numeric_work(pulse) as ordered:
-        return _review(start,end,lift,pulse,ordered)
+    result = Passage()
+    for _ in traverse(start,end,lift,result):
+        pulse()
+    return result.count,result.rows
 
 
-def _review(start,end,lift,pulse,ordered):
+@dataclass
+class Passage:
+    count: int = 0
+    unresolved: int = 0
+    rows: tuple = ()
+
+
+def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7,nearest=False):
+    """Bound each remaining rigid pair over an interval from its midpoint.
+
+    At fixed orientation an axis sweep also rejects supports moving apart.
+    A resolution or depth limit without a proof leaves an open interval.
+    """
     import FreeCAD as A
-    if not isfinite(lift) or lift<0:
-        raise ValueError("Invalid lift")
-    center = _bounds(start.sheet).Center
-    rows = []
-    count = 0
-    for phase,a,b,r0,r1,obstacles in legs(start,end,lift):
+    from ..core.kinematics2d.trajectory_sampling import separation
+    if not isfinite(lift) or lift<0 or not isfinite(resolution) or resolution<=0:
+        raise ValueError("Invalid transfer")
+    if not start.sheet or not start.tools or (end and (not end.sheet or not end.tools)):
+        raise ValueError("Missing sheet or obstacle geometry")
+    box = _bounds(start.sheet)
+    center = box.Center
+    initial_bounds = tuple(_bounds_tuple(s) for _,s in start.sheet)
+    path = list(legs(start,end,lift))
+    if initial:
+        path = [(phase,b,a,r1,r0,tools) for phase,(_,a,b,r0,r1,tools)
+                in zip(("IN","SET"),reversed(path[:2]))]
+    for phase,a,b,r0,r1,obstacles in path:
+        finished = result.rows
         best = {}
-        angle = degrees((r1*r0.inverted()).Angle)
-        travel = (b-a).Length + _bounds(start.sheet).DiagonalLength*.5*angle*3.141592653589793/180.
-        n = max(1,ceil((b-a).Length/12),ceil(angle/5))
-        t = 0.
-        while True:
-            pulse()
-            pos = a+(b-a)*t
-            rot = r0.slerp(r1,t) if angle>1e-8 else r0
+        # A scalar lower bound can certify the whole interval. Do not
+        # pay for a CAD distance for every remote component at each pose.
+        def promising(i,j):
+            return separation(initial_bounds[i],boxes[j])
+        angle = (r1*r0.inverted()).Angle
+        angle = min(angle,2*pi-angle)
+        delta = b-a
+        if not isfinite(angle+delta.Length):
+            raise ValueError("Invalid transfer motion")
+        boxes = tuple(_bounds_tuple(s) for _,s in obstacles)
+        candidates = tuple(sorted(((i,j) for i in range(len(start.sheet)) for j in range(len(boxes))),
+                                  key=lambda ij:promising(*ij)))
+        stack = [(0.,1.,candidates,0)]
+        # Both endpoints matter even if a midpoint can bound the motion.
+        for endpoint_t in (0.,1.):
+            stack.append((endpoint_t,endpoint_t,candidates,0))
+        blocked = set()
+        while stack:
+            yield None
+            left,right,pairs,depth = stack.pop()
+            t = (left+right)*.5
+            half = (right-left)*.5
+            pos = a+delta*t
+            rot = r0.slerp(r1,t) if angle>0 else r0
             moved = _moved(start,A.Placement(pos-rot.multVec(center),rot),obstacles)
-            gap = measure(moved,phase,t,best,pulse,ordered)
-            count += 1
-            if t>=1:
-                break
-            # A coarse interval may span a thin obstacle even when its
-            # endpoints are clear. Limit the step by measured separation.
-            stride = min(1./n, max(.5, gap*.8)/max(travel,.5))
-            t = min(1.,t+stride)
-            if t>1.-1e-10:
-                t=1.
-        rows.extend(best.values())
-    return count, rows
+            result.count += 1
+            bounds = tuple(_bounds_tuple(s) for _,s in moved.sheet)
+            radius = delta.Length*half + box.DiagonalLength*sin(angle*half*.5)
+            pending = []
+            for i,j in pairs:
+                if (i,j) in blocked:
+                    continue
+                panel,part = moved.sheet[i]
+                kind,tool = obstacles[j]
+                lower = separation(bounds[i],boxes[j])
+                old = best.get("" if nearest else kind)
+                # Refine measured minima only at poses actually visited.
+                if lower > 1e-7 and old and lower>=old.gap:
+                    if lower>radius+1e-7 or (not angle and any(
+                            bounds[i][k+3]+abs(delta[k])*half < boxes[j][k]-1e-7
+                            or bounds[i][k]-abs(delta[k])*half > boxes[j][k+3]+1e-7 for k in range(3))):
+                        continue
+                    if radius>resolution and depth<24:
+                        pending.append((i,j))
+                        continue
+                yield None
+                row = probe(part,tool,phase,t,panel,kind,threshold)
+                if not nearest:
+                    record(best,row)
+                elif old is None or severity(row)>severity(old):
+                    best[""] = row
+                if row.common is not None:
+                    blocked.add((i,j))
+                    result.rows = finished+tuple(best.values())
+                    continue
+                if not half or row.gap>radius+1e-7 or radius==0:
+                    continue
+                if not angle and any(
+                        bounds[i][k+3]+abs(delta[k])*half <= boxes[j][k]
+                        or bounds[i][k]-abs(delta[k])*half >= boxes[j][k+3] for k in range(3)):
+                    continue
+                if radius<=resolution or depth>=24:
+                    result.unresolved += 1
+                else:
+                    pending.append((i,j))
+            if pending:
+                stack.append((t,right,pending,depth+1))
+                stack.append((left,t,pending,depth+1))
+        result.rows = finished+tuple(best.values())

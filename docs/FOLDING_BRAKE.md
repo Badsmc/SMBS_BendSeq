@@ -135,8 +135,10 @@ The profile's maximum thickness is checked for every operation. This check
 does not calculate forming force or structural capacity. Nose radius and forming geometry are preliminary; springback,
 overbend calibration, material strength, clamping force, handle/counterweight
 travel and true machine stiffness require real measurements and validation.
-Manual loading, removal, repositioning between operations and continuous
-collision clearance between sampled poses are **not verified**. Do not treat
+Extended and Diagnostic reviews test a proposed loading, withdrawal and
+repositioning path using the configured lift. Open rigid-motion intervals
+remain unverified. The actual operator path and continuous clearance during
+forming between samples are **not verified**. Do not treat
 a sampled clear result, PDF or B-Code as a machine-ready manufacturing release.
 Obtain accurate sections/hinge coordinates and run supervised checks before use.
 

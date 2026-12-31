@@ -68,12 +68,15 @@ class Folding:
             raise ValueError(key + " · unassigned")
         g = Geometry(session, steps, index, mode.profile, layout, prior_layouts=mode.layouts)
         step = getattr(getattr(mode,"collision_settings",None),"step_deg",5.)
-        poses = cycle(g.start,g.target,mode.profile.clamp_opening_mm,step)
+        report = getattr(mode,"reports",{}).get(key)
+        poses = getattr(report,"poses",()) or cycle(g.start,g.target,mode.profile.clamp_opening_mm,step)
         for i,pose in enumerate(poses):
             if outgoing is not None and i!=(len(poses)-1 if outgoing else 0):
                 continue
             sheet,machine = g.collision_at(pose)
-            yield pose.phase,i/(len(poses)-1),_frame(sheet,machine,g.state,g.pose_transform,session.fixed_panel)
+            frame = _frame(sheet,machine,g.state,g.pose_transform,session.fixed_panel)
+            frame.angle = pose.angle_deg
+            yield pose.phase,i/(len(poses)-1),frame
 
     def tooling(self, key):
         return self.mode.layouts.get(key)

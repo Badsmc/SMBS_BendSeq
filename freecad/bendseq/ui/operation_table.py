@@ -224,6 +224,9 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         orientation_column, tooltip,
                     )
                     state, note = checks.get(op.operation_id, ("idle", tr("not_checked")))
+                    path = getattr(self,"_path_results",{}).get(op.operation_id)
+                    if path and path.worst and op.operation_id in checks:
+                        item.setText(7,cols[7]+" · "+path.summary())
                     if state == "clear" and warning:
                         state, note = "warning", note + "\n" + warning
                     if gui is not None:

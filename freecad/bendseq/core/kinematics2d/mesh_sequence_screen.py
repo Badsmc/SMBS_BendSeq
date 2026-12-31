@@ -734,8 +734,11 @@ def mesh_steps(*args, profile=None, **kwargs):
 
 def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
-                         panel_geometry=None, sheet_samples=None, profile=None, stop_on_collision=False, reviewed_rows=None):
+                         panel_geometry=None, sheet_samples=None, profile=None, stop_on_collision=False, reviewed_rows=None,
+                         mode="quick", observer=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
+    if mode in ("extended","diagnostic") and observer is None:
+        raise ValueError("Extended CNC review requires a machine observer")
     start = perf_counter()
     # Full sequences and collision visualisation always collect every finding.
     stop_on_collision = stop_on_collision and len(order) == 1 and on_collision is None
@@ -845,7 +848,8 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
             stack_hit = False
             start_angle = cycle.current_angle_deg
             target = cycle.target_angle_deg
-            fractions = (0., .25, .5, .75, 1.)
+            from .trajectory_sampling import Sampling
+            sampling = Sampling(mode)
             reported = set()
             conditional_reported = set()
             confirmed = {}
@@ -864,7 +868,11 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                                              getattr(tool, "ram_z_mm", 0.0))
             all_trees = tuple((kind, tree) for kind, (_, tree) in tools.items())
             for phase in (CyclePhase.APPROACH, CyclePhase.BENDING, CyclePhase.RETRACT):
-                for fraction in fractions:
+                angular = target-start_angle if phase is CyclePhase.BENDING else 0.
+                linear = (0. if phase is CyclePhase.BENDING else cycle.upper_z_mm -
+                          (getattr(cycle,"approach_contact_z_mm",cycle.contact_z_mm)
+                           if phase is CyclePhase.APPROACH else cycle.bottom_z_mm))
+                for fraction in sampling.press(angular,linear):
                     check_budget()
                     if profile:
                         profile.switch("sheet")
@@ -926,6 +934,19 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                             if sheet_samples is not None:
                                 sheet_samples.remember(pose, sample)
                         last_pose, last_triangles = pose, sample
+                    if mode != "quick" and hasattr(last_triangles,"component_bounds"):
+                        def box(b, z=0.):
+                            return (b[0][0],b[1][0],b[2][0]+z,b[0][1],b[1][1],b[2][1]+z)
+                        sampling.observe({k:box(b) for k,b in last_triangles.component_bounds},
+                                         {k:box(tree.bounds,0. if k=="die" else cycle.ram_z_mm)
+                                          for k,tree in all_trees},
+                                         (bend_id,bend.fixed_panel,bend.moving_panel))
+                    if observer is not None:
+                        for _ in observer(start_index+index,operation_id,cycle,placement,tooling,tools,
+                                          fraction,check_budget,panel_prisms):
+                            check_budget()
+                            yield None
+                        pose_shapes = observer.shapes
                     if sheet_samples is not None and operation_id not in loading_reach:
                         # Approach in machine coordinates. Positive Y faces the operator.
                         front = max((p[1] for _, tri in last_triangles for p in tri), default=0.)
@@ -934,9 +955,14 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                     # Never pass live OCC shapes, Qt callbacks or the session to a worker.
                     keys = {kind: (generation, pose, cycle.ram_z_mm if kind in ("punch", "clamps") else 0.)
                             for kind, generation in generations.items()}
-                    pairs = yield from _sample_pairs(
-                        sheet_samples, keys, last_triangles, all_trees, reported, cycle.ram_z_mm,
-                        start + budget_seconds)
+                    if observer is None:
+                        pairs = yield from _sample_pairs(
+                            sheet_samples, keys, last_triangles, all_trees, reported, cycle.ram_z_mm,
+                            start + budget_seconds)
+                    else:
+                        # Native boxes cover the full solids including containment.
+                        # A second triangle pass cannot add any physical pairs.
+                        pairs = [p for p in observer.candidates if p not in reported]
                     check_budget()
                     if not pairs:
                         samples += 1

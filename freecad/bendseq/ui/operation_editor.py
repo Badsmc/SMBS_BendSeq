@@ -127,6 +127,9 @@ def install(p, C, W):
         if col in (3, 9):
             op = p.session.controller.operation_at(tree.indexOfTopLevelItem(item))
             p._edit_prebend_dialog(op.bend_id, op.operation_id if op.kind=="PREBEND" else None)
+        elif col==7:
+            from .inspection import inspect_saved
+            inspect_saved(p,item.data(0,role),W)
         elif col in (1, 10, 12, 13):
             p._edit_operation_tooling(item.data(0, role))
 

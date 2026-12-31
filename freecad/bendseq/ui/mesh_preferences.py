@@ -24,6 +24,17 @@ def _valid_overlap(value):
     return math.isfinite(value) and 0.000001 <= value <= 1000.0
 
 
+def trajectory_settings():
+    from ..core.kinematics2d.trajectory_sampling import MODES
+    try:
+        g = _group()
+        mode = g.GetString("TrajectoryMode","adaptive")
+        lift = g.GetFloat("TransferLiftMM",1.)
+        return (mode if mode in MODES else "adaptive", lift if 0<=lift<=500 else 1.)
+    except (ImportError,AttributeError,TypeError):
+        return "adaptive",1.
+
+
 def mesh_defaults():
     group = _group()
     budget = group.GetInt("BudgetSeconds", DEFAULT_BUDGET)
@@ -108,6 +119,21 @@ class CollisionPreferences:
 
         self._core, _, qt = _qt()
         self.form, layout = scroll_page(qt, tr("collision_check"))
+        from ..core.kinematics2d.trajectory_sampling import MODES
+        from .operation_editor import label
+        _, form = group(qt, layout, label("Trajectory"))
+        self.trajectory = qt.QComboBox()
+        self.trajectory.setObjectName("TrajectoryMode")
+        for mode in MODES:
+            self.trajectory.addItem(label(mode.title()),mode)
+        row(qt,form,"mode",self.trajectory)
+        self.lift = qt.QDoubleSpinBox()
+        self.lift.setRange(0.,500.)
+        self.lift.setObjectName("TransferLiftMM")
+        form.addRow(label("Vertical lift before withdrawal, mm"),self.lift)
+        hint = qt.QLabel(label("Extended and Diagnostic include modelled transfers. All forming checks are sampled. Auto uses the quick screen."))
+        hint.setWordWrap(True)
+        form.addRow(hint)
         _, form = group(qt, layout, tr("cnc_brake") + " · " + tr("collision_defaults"))
         shared = qt.QLabel(tr("collision_check") + " · " + tr("auto_tooling"))
         shared.setWordWrap(True)
@@ -180,6 +206,9 @@ class CollisionPreferences:
 
     def loadSettings(self):
         from ..folding_brake.preferences import collision_settings
+        mode,lift = trajectory_settings()
+        self.trajectory.setCurrentIndex(self.trajectory.findData(mode))
+        self.lift.setValue(lift)
         self.folding_original = collision_settings()
         self.folding_budget.setValue(self.folding_original.seconds)
         self.folding_step.setValue(self.folding_original.step_deg)
@@ -194,7 +223,14 @@ class CollisionPreferences:
         self._sync_shortfall_warning()
 
     def saveSettings(self):
+        from .localization import tr
         from ..commands.workspace_windows import get_workspace_widget
+        changed = False
+        if hasattr(self,"trajectory"):
+            settings = self.trajectory.currentData(),self.lift.value()
+            changed = settings != trajectory_settings()
+            _group().SetString("TrajectoryMode",settings[0])
+            _group().SetFloat("TransferLiftMM",settings[1])
         save_mesh_defaults(self.form.budget.value(), self.form.overlap.value())
         values = tuple(control.value() for control in self.transparency)
         save_mesh_transparency(*values)
@@ -222,6 +258,17 @@ class CollisionPreferences:
             # Grouped and exact displays index different lists of findings.
             workspace._mesh_collision_index = 0 if workspace._collision_display_active else None
         folding_mode = backend(workspace).mode
+        if changed and not getattr(workspace,"_task_progress_busy",False):
+            if folding_mode is None:
+                workspace._invalidate_mesh_evidence()
+                workspace._update_operations_visual_state()
+            elif not folding_mode.busy:
+                folding_mode.reports.clear()
+                folding_mode.rejected.clear()
+                folding_mode.reviewing = False
+                workspace._set_task_result("Mesh","idle",tr("not_checked"))
+                folding_mode.select(folding_mode.index)
+                folding_mode.refresh_stations()
         if folding_mode is not None:
             if folding is not None:
                 folding_mode.apply_collision_preferences(folding)

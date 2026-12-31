@@ -306,7 +306,10 @@ class FoldingWorkspace:
                       if prior.get(op.operation_id)==op and op.operation_id in self.layouts}
         self.pending={op.operation_id:self.pending[op.operation_id] for op in now
                       if prior.get(op.operation_id)==op and op.operation_id in self.pending}
-        discard_after((self.reports,self.rejected),now,common_prefix(self.steps,now))
+        changed = common_prefix(self.steps,now)
+        if changed and getattr(self.reports.get(now[changed-1].operation_id),"trajectory",None):
+            self.reports.pop(now[changed-1].operation_id,None)
+        discard_after((self.reports,self.rejected),now,changed)
         self.steps=now;self.index=min(self.index,max(0,len(now)-1))
         if enabled():self.diagnostic("SEQUENCE_CHANGED",operations=[operation_data(now,i) for i in range(len(now))])
         self.geometry=None;self.dirty=True;self.reviewing=False
@@ -377,6 +380,10 @@ class FoldingWorkspace:
         else:
             step=self.steps[index]
             key=step.operation_id
+            if index:
+                previous = self.steps[index-1].operation_id
+                if getattr(self.reports.get(previous),"trajectory",None):
+                    self.reports.pop(previous,None)
             # Only unfinished arcs retain the clamping side in timeline_state.
             if step.kind=="PREBEND" and (prior is None or prior.opposite!=self.layouts[key].opposite):
                 discard_after((self.reports,self.rejected),self.steps,index)
@@ -462,6 +469,8 @@ class FoldingWorkspace:
                 note=tr("folding_finding_virtual_tooling") if layout and layout.virtual else ""
                 if missing:note="⚠ "+tr("folding_finding_no_fingers")
                 evaluation=status(report)
+                if report and report.trajectory:
+                    evaluation+=" · "+report.trajectory.summary()
                 if op.operation_id in self.rejected:evaluation=tr("rejected")+" · "+evaluation
                 if note:evaluation=note+" · "+evaluation
                 vals=(str(i+1),op.operation_id,"",f"{op.target_angle_deg:+.1f}°",f"{cur:+.1f}°",
@@ -735,6 +744,10 @@ class FoldingWorkspace:
         except (ValueError,OSError) as exc:self.invalidate();self.fail(exc);return
         hits=[(i,hit) for i in range(len(self.steps)) if (hit:=self._collision_pose(i))]
         next_hit=self.hit_index+1 if self.reviewing else 0
+        if next_hit==len(hits):
+            from ..ui.inspection import show_path_hits
+            show_path_hits(self.panel,self.qt,{key:r.trajectory for key,r in self.reports.items()
+                                               if r.trajectory and r.trajectory.hit})
         if next_hit>=len(hits):
             self.hit_index=-1;self.select(self.index);return
         i,(report,finding)=hits[next_hit]
@@ -769,14 +782,17 @@ class FoldingWorkspace:
         from ..commands.operation_state import locks
         protected=locks(p)
         total=len(indices)
-        generation=(source_key(p),self.profile,self.collision_settings.step_deg)
+        from ..ui.mesh_preferences import trajectory_settings
+        mode,lift=trajectory_settings()
+        generation=(source_key(p),self.profile,self.collision_settings.step_deg,mode,lift,automatic)
+        traces={}
         if generation!=getattr(self,"_review_generation",None):
             self.reports.clear();self.rejected.clear()
             self._review_generation=generation
         if not automatic and all_steps:
             indices=tuple(i for i in indices if self.reports.get(
                 self.steps[i].operation_id,Report("")).status!="SAMPLED_CLEAR")
-            if not indices:indices=tuple(range(len(self.steps)))  # explicit full recheck
+            if not indices or mode in ("extended","diagnostic"):indices=tuple(range(len(self.steps)))
         library_tools=()
         if automatic:
             try:library_tools=tuple(self.tool_library.read().values())
@@ -796,6 +812,9 @@ class FoldingWorkspace:
         progress=None;error=None;attempted=set();checkpoints={};numeric=None
         try:
             title=tr("auto_tooling" if automatic else "folding_check")
+            if not automatic:
+                from ..ui.operation_editor import label
+                title+=" · "+label(mode.title())
             progress=W.QProgressDialog(title,tr("cancel"),0,100,p)
             progress.setWindowModality(self.core.Qt.WindowModal);progress.setMinimumDuration(0)
             progress.setAutoClose(False);progress.setAutoReset(False)
@@ -810,7 +829,7 @@ class FoldingWorkspace:
             def unchanged():
                 if (p.session is not session or p._folding_mode is not self or p._closing
                         or tuple(session.controller.operation_steps) != steps
-                        or self.layouts != expected or generation != (source_key(p), self.profile, self.collision_settings.step_deg)):
+                        or self.layouts != expected or generation != (source_key(p), self.profile, self.collision_settings.step_deg,*trajectory_settings(),automatic)):
                     raise ValueError(tr("part_sequence_or_tooling_has_changed"))
 
             def pulse():
@@ -921,7 +940,8 @@ class FoldingWorkspace:
                         job=checkpoints[key]=ScreenCheckpoint()
                     report=screen(self.session,self.steps,i,self.profile,layout,
                         deadline=operation_end,cancelled=cancelled,progress=update,work=work,
-                        prior_layouts=preview,diagnose_geometry=True,checkpoint=job,step_deg=settings.step_deg)
+                        prior_layouts=preview,diagnose_geometry=True,checkpoint=job,step_deg=settings.step_deg,
+                        mode=mode,trace=traces.setdefault(key,[]) if job is not None else [])
                     if report.status=="TIME_LIMIT" and monotonic()<end and not progress.wasCanceled():
                         if job is not None and job.iterator is not None:
                             queue.append((ordinal,i))
@@ -938,6 +958,11 @@ class FoldingWorkspace:
                 if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),
                                             layout=layout_data(layout),applied=layout is not None and self.layouts.get(key)==layout)
             unchanged()
+            if not automatic and mode in ("extended","diagnostic"):
+                from ..commands.path_review import fold_review
+                progress.setLabelText(title+" · "+label("Transfer"))
+                fold_review(p,indices,self.reports,lift,cancelled,end)
+                unchanged()
         except Exception as exc:
             self.reports.clear();self.rejected.clear()
             error=str(exc);self.fail(exc)
@@ -968,6 +993,8 @@ class FoldingWorkspace:
                 if report and report.findings:
                     finding=next((f for f in report.findings if f.code in ("COLLISION","FRAME_CONTACT","GEOMETRY_UNVERIFIED","NO_FINGERS","LAYOUT_INVALID","GRIP_LIMIT","FLANGE_LIMIT","ANGLE_LIMIT","RADIUS_LIMIT","THICKNESS_LIMIT","PREBEND_SIDE","PREVIEW_LAYOUT")),report.findings[0])
                     if finding.code!="VIRTUAL_TOOLING":row+=" · "+details(Report(report.status,(finding,),report.samples))
+                if report and report.trajectory:
+                    row+=" · "+report.trajectory.summary()
                 rows.append(row)
             summary="\n".join(rows)
             if error:summary="⚠ "+error+"\n"+summary

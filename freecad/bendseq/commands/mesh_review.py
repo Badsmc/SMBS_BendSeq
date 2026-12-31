@@ -199,7 +199,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             simulation = (stack is not None
                           and stack.currentWidget() is getattr(self, "_page_simulation", None))
             available = bool(getattr(self, "session", None) is not None
-                             and getattr(self, "_mesh_collision_hits", ())
+                             and (getattr(self, "_mesh_collision_hits", ()) or
+                                  any(r.hit for r in getattr(self,"_path_results",{}).values()))
                              and getattr(self, "_mesh_collision_identity", None) is not None)
             navigating = (available and getattr(self, "_collision_display_active", False)
                           and getattr(self, "_mesh_collision_index", None) is not None)
@@ -223,6 +224,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
         def _invalidate_mesh_evidence(self):
             self._operation_checks = {}
             self._bcode_motion = {}
+            self._path_results = {}
             self._mesh_collision_identity = None
             self._mesh_collision_content_identity = None
             self._mesh_collision_hits = ()
@@ -240,6 +242,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             self._mesh_collision_index = None
             self._operation_checks = {}
             self._bcode_motion = {}
+            self._path_results = {}
             self._check_order = tuple(self.session.bend_order)
             self._check_gauge = getattr(self, "backgauge_model", None)
             self._mesh_collision_hits = tuple(hits)
@@ -266,14 +269,22 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 self._invalidate_mesh_evidence()
                 self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
                 return
-            if not self._mesh_collision_hits:
+            paths = {k:r for k,r in getattr(self,"_path_results",{}).items() if r.hit}
+            if not paths and not self._mesh_collision_hits:
                 return
             if self.session.playback_status == PlaybackStatus.PLAYING:
                 self.pause()
             self._stop_timer()
+            if not self._mesh_collision_hits:
+                from ..ui.inspection import show_path_hits
+                show_path_hits(self,QtWidgets,paths)
+                return
             index = self._mesh_collision_index if self._collision_display_active else None
             index = 0 if index is None else index + 1
             self._collision_display_active = index < len(self._mesh_view_groups())
+            if paths and not self._collision_display_active:
+                from ..ui.inspection import show_path_hits
+                show_path_hits(self,QtWidgets,paths)
             self._mesh_collision_index = index if self._collision_display_active else None
             self._sync_collision_view_button()
             self._open_coin_preview()
@@ -320,7 +331,9 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             if self._native_task_panel is None:
                 show_workspace_controls(self, tab=1)
             notice = draft_notice(self)
-            title = tr("collision_check")
+            from ..ui.mesh_preferences import trajectory_settings
+            from ..ui.operation_editor import label
+            title = tr("collision_check")+" · "+label(trajectory_settings()[0].title())
             if notice:
                 title += " · " + tr("applied_layout") + " · " + notice
             start_screen_job(self, QtCore, QtWidgets, title, len(operations),
@@ -369,6 +382,14 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             reused = previous_rows(self, keys)
             if len(reused) == len(keys):
                 reused = {}  # An explicit repeat with no edits requests a fresh review.
+            from ..ui.mesh_preferences import trajectory_settings
+            from .path_review import PressReview
+            mode,lift = trajectory_settings()
+            observer = None
+            if mode in ("extended","diagnostic"):
+                # Both neighbours and their CAD endpoints are required.
+                reused = {}
+                observer = PressReview(self,mode,lift,default_overlap)
             report = yield from mesh_steps(
                 self.session, cycle,
                 tuple(step.operation_id for step in operations),
@@ -376,6 +397,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 min_overlap_mm3=default_overlap,
                 progress=progress, on_collision=capture_collision,
                 operation_tools=tools, virtual_clamps=self._virtual_clamps(), reviewed_rows=reused,
+                mode=mode, observer=observer,
             )
             yield None  # Deliver any cancellation queued during the last CAD call.
             # Geometry or stock may be edited externally while a job runs.
@@ -386,9 +408,15 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 raise ValueError(tr("part_sequence_or_tooling_has_changed"))
             from ..ui.operation_checks import annotate_mesh_geometry
             annotate_mesh_geometry(report, self.session)
-            remember_rows(self, keys, report)
+            paths = observer.results if observer else {}
+            for key,path in paths.items():
+                if path.open_intervals or path.warnings or (path.hit and key not in report["completed"]):
+                    report["unresolved"].append(dict(operation=key,geometry_warning=True,reason=path.summary()))
+            remember_rows(self, keys if not observer else {}, report)
             metrics(self, "CNC", started, len(keys), len(reused))
             self._latest_mesh_collision = latest_collision
+            if paths and is_debug_log_enabled():
+                _desktop_debug_event("TRAJECTORY_RESULT",operations={k:v.numeric() for k,v in paths.items()})
             _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
             self._set_collision_views(
                 tuple(report["findings"])
@@ -396,6 +424,15 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             )
             from ..ui.operation_checks import mesh_verdicts
             self._operation_checks = mesh_verdicts(report, tools)
+            self._path_results = paths
+            for key,path in paths.items():
+                state,note = self._operation_checks.get(key,("warning",""))
+                if path.hit:
+                    note = tr("collision_951bdd0b") if state=="clear" else tr("collision_951bdd0b")+" · "+note
+                    state = "collision"
+                if path.summary() not in note:
+                    note += "\n"+path.summary()
+                self._operation_checks[key] = state,note
             self._bcode_motion = report.get("motion_samples",{})
             for op in report.get("unassigned", ()):
                 if op in previous and previous[op][0] != "clear":
@@ -409,7 +446,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 self._show_next_mesh_collision()
             else:
                 self._update_3d_preview(force=True)
-            hits = len(report["findings"])
+            hits = len(report["findings"]) + sum(path.hit for path in paths.values())
             conditional = len(report["conditional_findings"])
             unresolved = len(report["unresolved"])
             proposals = [op for op in report["completed"] if getattr(tools.get(op), "preview_clamp_minimum", 0)]
@@ -427,7 +464,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             else:
                 state, summary = "done", tr("no_collisions_found_at_the_checked_positions")
             tool_names = {"punch": tr("punch_44f13e39"), "die": tr("die_f5194d67"), "clamps": tr("clamps")}
-            findings = []
+            findings = [key+" · "+path.summary() for key,path in paths.items()]
             for label, entries in (
                 (tr("collision_951bdd0b"), report["findings"]),
                 (tr("end_zone_overlap"), report["conditional_findings"]),

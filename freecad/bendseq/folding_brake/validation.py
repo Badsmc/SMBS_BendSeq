@@ -42,6 +42,9 @@ class Report:
     # They are not evidence of collision for the committed layout.
     trials: tuple = field(default=(), compare=False)
 
+    poses: tuple = field(default=(),compare=False,repr=False)
+    trajectory: object = field(default=None,compare=False,repr=False)
+
     @property
     def candidate(self):
         return self.status in ("SAMPLED_CLEAR","UNVERIFIED")
@@ -328,7 +331,7 @@ class ScreenCheckpoint:
 @trace_validation("SCREEN")
 def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
            cancelled=lambda:False,progress=lambda n,total:None,graph=None,step_deg=5.,prior_layouts=None,
-           rejection_proofs=None,reuse_static=True,diagnose_geometry=False,checkpoint=None,work=None):
+           rejection_proofs=None,reuse_static=True,diagnose_geometry=False,checkpoint=None,work=None,mode="quick",trace=None):
     if not isfinite(step_deg) or not 1<=step_deg<=10:
         raise ValueError("Invalid folding sample step")
     if deadline is None:deadline=monotonic()+max(.01,seconds)
@@ -336,7 +339,7 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
     job=ScreenCheckpoint() if owned else checkpoint
     # Resuming is legal only for the identical source, program and layout.
     identity=(id(session),tuple(steps),index,profile,layout,graph,step_deg,
-              dict(prior_layouts or {}),id(rejection_proofs),reuse_static,diagnose_geometry)
+              dict(prior_layouts or {}),id(rejection_proofs),reuse_static,diagnose_geometry,mode,id(trace))
     if job.identity is not None and job.identity!=identity:
         raise ValueError("Cannot resume a different folding check")
     if job.iterator is None:
@@ -344,7 +347,7 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
         job.identity=identity
         job.iterator=_screen_steps(session,steps,index,profile,layout,graph=graph,
                   step_deg=step_deg,prior_layouts=prior_layouts,rejection_proofs=rejection_proofs,
-                  reuse_static=reuse_static,diagnose_geometry=diagnose_geometry,work=work)
+                  reuse_static=reuse_static,diagnose_geometry=diagnose_geometry,work=work,mode=mode,trace=trace)
     try:
         while True:
             if cancelled():
@@ -374,7 +377,7 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
 
 
 def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
-                  prior_layouts=None,rejection_proofs=None,reuse_static=True,diagnose_geometry=False,work=None):
+                  prior_layouts=None,rejection_proofs=None,reuse_static=True,diagnose_geometry=False,work=None,mode="quick",trace=None):
     graph=graph or folding_graph(session.graph)
     try:
         validate_layout(profile,layout,bend_length(session,steps[index].bend_id))
@@ -394,9 +397,25 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
         g=Geometry(session,steps,index,profile,layout,graph,prior_layouts)
         poses=cycle(g.start,g.target,profile.clamp_opening_mm,step_deg)
         groups=_rigid_groups(g) if cache is not None else {}
-        for pose in poses:
+        from ..core.kinematics2d.trajectory_sampling import Sampling
+        from .kinematics import refined_cycle
+        sampling=Sampling(mode)
+        if mode in ("extended","diagnostic"):
+            from ..commands.path_review import Result, closest
+            trajectory=Result(mode)
+        else:
+            trajectory=None
+        for pose in refined_cycle(poses,sampling):
             yield None
             sheet,machine=g.collision_at(pose) if cache is not None else g.at(pose)
+            if trace is not None:
+                trace.append(pose)
+            if mode!="quick":
+                active=g.state.bends[g.bid]
+                sampling.observe({k:bounds(v.BoundBox) for k,v in sheet},
+                                 {k:bounds(v.BoundBox) for k,v in machine},
+                                 (active.fixed_panel,active.moving_panel,"bend_zone:"+g.bid),
+                                 (active.fixed_panel,"bend_zone:"+g.bid))
             if enabled():emit("SCREEN_SAMPLE",sample=n+1,total=len(poses),pose=pose_data(pose),**operation_data(steps,index))
             # Within a single job/profile/layout the exact component CAD is
             # determined by these full (not rounded) kinematic inputs.
@@ -479,8 +498,25 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
                 if f:
                     status="COLLISION" if f.code=="COLLISION" else "BLOCKED" if blockers else "UNVERIFIED"
                     return Report(status,constraints+(f,),n+1)
+            if trajectory is not None:
+                trajectory.samples+=1
+                # Check clearances to the surrounding machine. Normal
+                # sheet supports are covered by the folding oracle above.
+                extra=tuple((name,shape) for name,shape in machine if name.startswith("frame") or name=="clamp_beam")
+                if extra:
+                    if pose.phase in ("CLAMP","RELEASE"):
+                        ratio=pose.clamp_lift_mm/max(profile.clamp_opening_mm,1e-12)
+                        fraction=1.-ratio if pose.phase=="CLAMP" else ratio
+                    elif pose.phase=="PICKUP":
+                        fraction=pose.leaf_angle_deg/max(abs(g.start),1e-12)
+                    elif pose.phase=="RETURN":
+                        fraction=1.-pose.leaf_angle_deg/max(abs(g.target),1e-12)
+                    else:
+                        fraction=(pose.angle_deg-g.start)/(g.target-g.start) if g.target!=g.start else 1.
+                    yield from closest(trajectory,pose.phase,fraction,pose.angle_deg,
+                                       sheet,extra,1e-4)
             n+=1
-            yield n,len(poses),constraints
+            yield n,max(n+int(pose!=poses[-1]),len(poses)),constraints
     except (RuntimeError,ValueError,TypeError,AttributeError,ImportError) as exc:
         if enabled():
             from traceback import format_exc
@@ -489,7 +525,8 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
     finally:
         if cache is not None and enabled():
             emit("SCREEN_PERFORMANCE",**cache.counts,samples=n,**operation_data(steps,index))
-    return Report("BLOCKED" if blockers else "UNVERIFIED" if constraints else "SAMPLED_CLEAR",constraints,n)
+    return Report("BLOCKED" if blockers else "UNVERIFIED" if constraints else "SAMPLED_CLEAR",constraints,n,
+                  poses=tuple(trace or ()),trajectory=trajectory)
 
 
 _FAMILY_LIMITS=("GRIP_LIMIT","FLANGE_LIMIT","ANGLE_LIMIT","RADIUS_LIMIT",

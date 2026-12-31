@@ -24,6 +24,11 @@ def _machine_document(path):
     doc = next((document for document in opened.values()
                 if document.FileName and Path(document.FileName).resolve() == path), None)
     if doc is None:
+        # Standalone FreeCAD Python does not auto-register Assembly objects.
+        try:
+            import AssemblyApp
+        except ImportError:
+            pass
         doc = App.openDocument(str(path), True)
     try:
         yield doc

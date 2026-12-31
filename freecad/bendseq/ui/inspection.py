@@ -3,7 +3,7 @@ from ..commands.machine_backend import backend
 from time import monotonic
 from .operation_editor import label
 from .localization import tr
-from ..commands.transfer_review import endpoint, review, cycle_gaps
+from ..commands.transfer_review import endpoint, cycle_gaps
 
 
 def _xyz(point):
@@ -55,14 +55,14 @@ def focus(view, row):
     root.removeAllChildren()
     solid(view,root,row.sheet,(.15,.62,.86),.52)
     solid(view,root,row.tool,(.68,.7,.74),.65)
-    a,b = map(_xyz,row.points)
-    center = tuple((u+v)*.5 for u,v in zip(a,b))
     radius = max(15.,row.gap*2.)
     if row.common is not None:
         solid(view,root,row.common,(1.,.04,.02),0.)
         center = _xyz(row.common.BoundBox.Center)
         radius = max(radius,row.common.BoundBox.DiagonalLength)
     else:
+        a,b = map(_xyz,row.points)
+        center = tuple((u+v)*.5 for u,v in zip(a,b))
         pen = coin.SoBaseColor()
         pen.rgb.setValue(1.,.22,.04)
         root.addChild(pen)
@@ -97,8 +97,9 @@ def inspect(p, index, C, W, transfer=True):
         raise ValueError(tr("run_mesh_again_for_the_current_part_and_tooling"))
     title = label("Sampled transfer" if transfer else "Cycle clearances")
     if transfer:
+        from .mesh_preferences import trajectory_settings
         lift,ok = W.QInputDialog.getDouble(p,title,
-            label("Vertical lift before withdrawal, mm"),1.,0.,500.,2)
+            label("Vertical lift before withdrawal, mm"),trajectory_settings()[1],0.,500.,2)
         if not ok:
             return
     view = p._preview_3d
@@ -118,7 +119,13 @@ def inspect(p, index, C, W, transfer=True):
         if transfer:
             start = endpoint(p,index,True)
             end = endpoint(p,index+1,False) if index+1<len(steps) else None
-            count,rows = review(start,end,lift,pulse)
+            from ..commands.transfer_review import Passage, traverse
+            passage = Passage()
+            for _ in traverse(start,end,lift,passage):
+                pulse()
+            count,rows = passage.count,passage.rows
+            if passage.unresolved:
+                title += " · "+label("Open intervals")+" · "+str(passage.unresolved)
         else:
             count,rows = cycle_gaps(p,index,pulse)
         from ..commands.collision_identity import verify_source
@@ -127,22 +134,28 @@ def inspect(p, index, C, W, transfer=True):
         progress.close()
         progress.deleteLater()
         p._set_task_busy(False)
+    show_results(p,steps[index].operation_id,view,W,title,count,rows)
+
+
+def show_results(p,key,view,W,title,count,rows):
     dlg = W.QDialog(p)
-    dlg.setWindowTitle(steps[index].operation_id+" · "+title)
+    dlg.setWindowTitle(key+" · "+title)
     layout = W.QVBoxLayout(dlg)
     info = W.QLabel(str(count)+" · "+label("Samples only. Contact includes support. Unmodelled obstacles excluded."))
     info.setWordWrap(True)
     layout.addWidget(info)
     tree = W.QTreeWidget()
-    tree.setHeaderLabels([label("Phase"),"%",label("Sheet"),label("Obstacle"),"mm"])
+    tree.setHeaderLabels([label("Phase"),"%","°",label("Sheet"),label("Obstacle"),"mm","mm³"])
     layout.addWidget(tree)
     for row in rows:
         result = label("Intersection") if row.common is not None else f"{row.gap:.3f}"
         tree.addTopLevelItem(W.QTreeWidgetItem([label(row.phase),str(round(row.fraction*100)),
-                                               row.panel,row.obstacle,result]))
-    for i in range(5):
+                                               "" if row.angle is None else f"{row.angle:+.3f}",
+                                               row.panel,label(row.obstacle),result,
+                                               f"{row.common.Volume:.5g}" if row.common is not None else ""]))
+    for i in range(7):
         tree.resizeColumnToContents(i)
-    dlg.resize(560,370)
+    dlg.resize(720,370)
     if view._native and not view._native_view:
         dlg.deleteLater()
         raise ValueError(tr("coin3d_unavailable_check_pivy_coin_in_freecad_python"))
@@ -155,6 +168,10 @@ def inspect(p, index, C, W, transfer=True):
         except (RuntimeError,ValueError,TypeError,AttributeError) as exc:
             info.setText(str(exc))
     tree.itemClicked.connect(show)
+    first = next((i for i,row in enumerate(rows) if row.common is not None),None)
+    if first is not None:
+        tree.setCurrentItem(tree.topLevelItem(first))
+        show(tree.currentItem(),0)
     try:
         (getattr(dlg,"exec",None) or dlg.exec_)()
     finally:
@@ -196,6 +213,9 @@ def add_actions(p, entry, C, W, key):
             p._preview_tool_alpha = alpha
             p._update_3d_preview(force=True)
     entry(label("Tool transparency, %"),opacity)
+    result = saved_path(p,key)
+    if result and result.witnesses:
+        entry(label("Path results"),lambda:inspect_saved(p,key,W))
     entry(label("Cycle clearances"),lambda:inspect(p,index,C,W,False))
     entry(label("Sampled transfer"),lambda:inspect(p,index,C,W))
     entry(label("Section")+" · Xₘ",clip)
@@ -207,3 +227,32 @@ def add_actions(p, entry, C, W, key):
         p._flat_render_cache = None
         p._draw_flat_pattern(reset_camera=False)
     entry(label("Flat bend spacing"),dimensions)
+
+
+def saved_path(p,key):
+    mode = backend(p).mode
+    if mode:
+        return getattr(mode.reports.get(key),"trajectory",None)
+    return getattr(p,"_path_results",{}).get(key)
+
+
+def inspect_saved(p,key,W):
+    from ..commands.collision_identity import verify_source
+    result = saved_path(p,key)
+    if not result or not result.witnesses:
+        return
+    verify_source(p)
+    if not backend(p).mode and not p._current_mesh_evidence(content=True):
+        raise ValueError(tr("run_mesh_again_for_the_current_part_and_tooling"))
+    show_results(p,key,p._preview_3d,W,result.summary(),result.samples,list(result.witnesses.values()))
+
+
+def show_path_hits(p,W,paths):
+    if not paths:
+        return
+    from dataclasses import replace
+    rows = [replace(row,phase=op+" · "+label(row.phase)) for op,path in paths.items()
+            for row in path.witnesses.values() if row.common is not None]
+    if rows:
+        show_results(p,label("Path results"),p._preview_3d,W,tr("collision_check"),
+                     sum(path.samples for path in paths.values()),rows)

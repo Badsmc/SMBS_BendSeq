@@ -152,4 +152,20 @@ def evidence_identity(panel, base_identity, *, content=False):
             _frozen(panel._virtual_clamps()), _frozen(gauge), _frozen(getattr(panel, "cycle_config", None)),
             getattr(panel, "execution_mode", None), frozenset(getattr(cycle, "assisted_retract_preview_bends", ())),
             _frozen(getattr(panel, "_program_meta", {})),
-            mesh_defaults(), shortfall_limits())
+            mesh_defaults(), shortfall_limits(), trajectory_identity(panel,content),
+            bool(getattr(cycle,"animate_workpiece_transfer",False)))
+
+
+def trajectory_identity(panel, content):
+    from ..ui.mesh_preferences import trajectory_settings
+    from ..resources.tooling_paths import resolve_machine_frame_fcstd, resolve_backgauge_fcstd
+    mode,lift = trajectory_settings()
+    root = getattr(getattr(panel,"tool_library",None),"library_root",None)
+    files = {}
+    if mode in ("extended","diagnostic") and root:
+        for resolve in (resolve_machine_frame_fcstd,resolve_backgauge_fcstd):
+            path = resolve(Path(root))
+            if path:
+                for file in (path,path.with_suffix(".tooling.json")):
+                    _file_revision(file,files,content=content)
+    return mode,lift,tuple(files.values())

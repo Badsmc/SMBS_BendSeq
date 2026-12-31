@@ -51,11 +51,11 @@ def cnc_keys(panel, cycle, operations, tools, overlap):
     # Headless or incomplete adapters may run checks, but cannot reuse proof.
     if not hasattr(cycle, "config") or not hasattr(panel, "execution_mode"):
         return {}
-    from ..ui.mesh_preferences import shortfall_limits
+    from ..ui.mesh_preferences import shortfall_limits, trajectory_settings
     from ..bcode.generator import signature
     fallback, revisions = tooling_revision(panel.tool_library, panel.tooling_setup, tools, content=True)
     by_op = dict(revisions)
-    base = (source_key(panel), signature(panel.session), overlap, shortfall_limits(), _frozen(panel._virtual_clamps()),
+    base = (source_key(panel), signature(panel.session), overlap, trajectory_settings(), shortfall_limits(), _frozen(panel._virtual_clamps()),
             _frozen(panel.backgauge_model), _frozen(cycle.config), panel.execution_mode,
             _frozen(cycle.assisted_retract_preview_bends), _frozen(panel._program_meta)
             if hasattr(panel, "_program_meta") else (), _frozen(panel._fast_advisory_orientation_keys))
