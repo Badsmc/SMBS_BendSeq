@@ -1,4 +1,5 @@
 """On-demand sampled part transfer. Never supplies a machine clearance verdict."""
+from .machine_backend import backend
 from dataclasses import dataclass
 from contextlib import contextmanager
 from math import ceil, degrees, dist, isfinite, sqrt
@@ -39,26 +40,13 @@ def frames(panel, index, outgoing=None):
     """Use the exact end of release or the incoming start of approach."""
     from .collision_identity import verify_source
     verify_source(panel)
+    yield from backend(panel).frames(index, outgoing)
+
+
+def _press_frames(panel, index, outgoing):
     session = panel.session
     steps = session.controller.operation_steps
     key = steps[index].operation_id
-    mode = getattr(panel, "_folding_mode", None)
-    if mode is not None:
-        from ..folding_brake.geometry import Geometry
-        from ..folding_brake.kinematics import cycle
-        layout = mode.layouts.get(key)
-        if layout is None:
-            raise ValueError(key + " · unassigned")
-        g = Geometry(session, steps, index, mode.profile, layout, prior_layouts=mode.layouts)
-        step = getattr(getattr(mode,"collision_settings",None),"step_deg",5.)
-        poses = cycle(g.start,g.target,mode.profile.clamp_opening_mm,step)
-        for i,pose in enumerate(poses):
-            if outgoing is not None and i!=(len(poses)-1 if outgoing else 0):
-                continue
-            sheet,machine = g.collision_at(pose)
-            yield pose.phase,i/(len(poses)-1),_frame(sheet,machine,g.state,g.pose_transform,session.fixed_panel)
-        return
-
     import FreeCAD as App
     from ..core.kinematics2d.mesh_sequence_screen import _native_tools
     from ..core.kinematics2d.panel_kinematics import FoldState

@@ -1,6 +1,7 @@
 """Per-operation tooling, Mesh checks and collision navigation."""
 from __future__ import annotations
 
+from .machine_backend import machine_action
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..icon_theme import set_action_icon
 from ..core.kinematics2d.fold_sequence import PlaybackStatus
@@ -20,9 +21,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             embed_task_dialog(self, dialog, tr("tooling_priorities"), "tooling_priorities",
                               add_close_button=False)
 
+        @machine_action
         def _run_auto_tooling(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:return mode.check(True)
             from ..ui.program_window import review_draft
             if review_draft(self):
                 return
@@ -79,10 +79,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 self._station_key = key
             return {**self._station_defaults, **assigned}
 
+        @machine_action
         def _edit_operation_tooling(self, op):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.edit_layout(op)
             if self.session is None or self.timer.isActive() or self._task_progress_busy:
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
                 return
@@ -187,14 +185,13 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 self._invalidate_mesh_evidence()
                 self._update_operations_visual_state()
 
+        @machine_action
         def _sync_collision_view_button(self):
             """Keep the navigator discoverable in Simulation, even without hits.
 
             Only published evidence can be viewed; the click handler additionally
             verifies live geometry and stock before showing a sampled pose.
             """
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:return mode.collision_button()
             button = getattr(self, "mesh_show_collision_btn", None)
             if button is None:
                 return
@@ -263,9 +260,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             order = tuple(op.operation_id for op in self.session.controller.operation_steps) if self.session else ()
             return collision_groups(self._mesh_collision_hits,grouped=self._mesh_grouped,operation_order=order)
 
+        @machine_action
         def _show_next_mesh_collision(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:return mode.show_collision()
             if not self._current_mesh_evidence(content=True):
                 self._invalidate_mesh_evidence()
                 self.status.setText(tr("run_mesh_again_for_the_current_part_and_tooling"))
@@ -300,9 +296,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             run.clicked.connect(self._run_mesh_sequence_check)
             embed_task_dialog(self, dialog, tr("collision_check"), "mesh")
 
+        @machine_action
         def _run_mesh_sequence_check(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:return mode.check(False)
             from ..ui.program_window import draft_notice
             if self.session is None or self.timer.isActive():
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))

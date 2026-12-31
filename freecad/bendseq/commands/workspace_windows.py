@@ -1,6 +1,7 @@
 """MDI workspace lookup, native Tasks ownership and dialog lifecycle."""
 from __future__ import annotations
 
+from .machine_backend import backend
 from freecad.bendseq.ui.localization import (
     tr,
 )
@@ -242,7 +243,7 @@ def show_workspace_controls(workspace, tab=None):
     # Explicit Manual orientation must update the same live viewer pose.
     # Never borrow an unverified 2D heuristic for native 3D validation.
     cycle = getattr(workspace, "press_cycle", None)
-    if (vars(workspace).get("_folding_mode") is None and cycle is not None
+    if (backend(workspace).mode is None and cycle is not None
             and getattr(workspace, "session", None) is not None
             and hasattr(workspace, "_effective_loading_orientation_map")):
         cycle.loading_orientation_by_bend = (

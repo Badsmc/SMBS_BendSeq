@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 
+from .machine_backend import machine_action
 from ..core.kinematics2d.tooling_25d import (
     ToolKind,
     ToolProfile,
@@ -66,9 +67,10 @@ def tool_selection_mixin(QtWidgets, _warn):
                     self.select_die_combo.setCurrentIndex(idx)
             self.select_die_combo.blockSignals(False)
 
+        @machine_action
         def _sync_tooling_to_active_bend(self):
             """Re-align static tooling to the active bend line if already aligned."""
-            if self.session is None or vars(self).get("_folding_mode") is not None:
+            if self.session is None:
                 return
             bend_len = self._active_bend_length_mm()
             if hasattr(self.tooling_setup, "set_match_active_bend_length"):
@@ -157,11 +159,9 @@ def tool_selection_mixin(QtWidgets, _warn):
             except ToolingError as exc:
                 self.status.setText(tr_message(exc))
 
+        @machine_action
         def open_full_tooling_library(self):
             """Open the single canonical library with segment inventory."""
-            folding = vars(self).get("_folding_mode")
-            if folding is not None:
-                return folding.open_library()
             from freecad.bendseq.core.geometry_backend.io.tooling_library import (
                 ToolingLibrary,
             )

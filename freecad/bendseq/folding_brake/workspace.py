@@ -24,7 +24,8 @@ from .geometry import Geometry
 from .segments import FingerLayout,candidates,validate_layout
 from .tool_library import ToolLibrary
 from .validation import Report,Finding,ScreenCheckpoint,screen,auto_layout
-from .program import generate,bound,pending_tools
+from .program import bound,pending_tools
+from ..commands.machine_backend import Folding
 from .storage import read,stage,import_file,export_file
 from .labels import status,details
 from .coin_scene import FoldingScene
@@ -998,7 +999,7 @@ class FoldingWorkspace:
             self.sync_steps()
             from ..commands.collision_identity import verify_source
             verify_source(self.panel)
-            stage(self.obj,self.session,generate(self.session,self.name,self.profile,self.layouts,virtual=self.virtual,pending=self.pending))
+            stage(self.obj,self.session,Folding(self).program())
             self.dirty=False
             if enabled():self.diagnostic("FCSTD_SAVED",embedded=True,disk_write=False,document=self.panel._smbs_document_name,layouts=list(self.layouts))
             if not quiet:self.panel.status.setText(tr("folding_saved"))
@@ -1022,7 +1023,7 @@ class FoldingWorkspace:
             try:
                 from ..commands.collision_identity import verify_source
                 verify_source(self.panel)
-                export_file(path,generate(self.session,self.name,self.profile,self.layouts,virtual=self.virtual,pending=self.pending))
+                export_file(path,Folding(self).program())
                 if enabled():self.diagnostic("BCODE_EXPORTED",file=path,layouts=list(self.layouts))
             except (RuntimeError,ValueError,OSError) as exc:self.fail(exc)
 

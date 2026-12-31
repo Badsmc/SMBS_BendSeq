@@ -1,4 +1,5 @@
 """Named offline simulation machines; local catalogue, project-owned snapshots."""
+from .machine_backend import backend
 from dataclasses import replace
 import json
 import os
@@ -302,7 +303,7 @@ class MachineProfilesCommand:
         from .workspace_runtime import _qt
         panel = _loaded_workspace()
         if panel is not None:
-            mode=vars(panel).get("_folding_mode")
+            mode=backend(panel).mode
             if mode is not None:
                 from ..folding_brake.profile_editor import show_profiles
                 return show_profiles(mode)

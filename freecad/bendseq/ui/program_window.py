@@ -1,4 +1,5 @@
 """A modeless top-level window borrowing the live views and sequence controls."""
+from ..commands.machine_backend import backend
 from .localization import tr
 from ..icon_theme import action_icon, set_action_icon
 
@@ -88,7 +89,7 @@ def _make_window(panel, C, W):
             self.setWindowTitle(tr("bend_program")+" · "+panel.session.part_label)
             self.body.addWidget(strip)
             self.body.addWidget(tabs,1)
-            mode = vars(panel).get("_folding_mode")
+            mode = backend(panel).mode
             self.station = None
             self.preview_index = -1
             if mode is not None:

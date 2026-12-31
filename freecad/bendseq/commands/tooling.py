@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 
+from .machine_backend import backend
 from freecad.bendseq.ui.localization import tr
 
 from freecad.bendseq.icon_theme import icon_path
@@ -34,7 +35,7 @@ class ToolingCommand:
             workspace = get_workspace_widget()
         if workspace is None:
             raise RuntimeError("PressBrakeSim workspace did not open")
-        mode=vars(workspace).get("_folding_mode")
+        mode=backend(workspace).mode
         if mode is not None:
             if mode.steps:
                 mode.edit_layout(mode.steps[mode.index].operation_id, browse=True)
@@ -77,7 +78,7 @@ class ToolingSettingsCommand:
             workspace = get_workspace_widget()
         if workspace is None:
             return
-        mode=vars(workspace).get("_folding_mode")
+        mode=backend(workspace).mode
         if mode is not None:
             if self.action=="stock" and mode.steps:
                 mode.edit_layout(mode.steps[mode.index].operation_id, browse=True)

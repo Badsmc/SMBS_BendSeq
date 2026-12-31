@@ -1,6 +1,7 @@
 """Press cycle configuration, timer and playback controls."""
 from __future__ import annotations
 
+from .machine_backend import backend, machine_action
 from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.icon_theme import set_action_icon
 from freecad.bendseq.core.kinematics2d.fold_sequence import PlaybackStatus
@@ -11,8 +12,8 @@ from freecad.bendseq.core.kinematics2d.press_cycle import (
 
 def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialog):
     class PressCycleControls:
+        @machine_action
         def _ensure_press_cycle_controller(self) -> PressCycleController | None:
-            if vars(self).get("_folding_mode") is not None:return None
             if self.session is None:
                 self.press_cycle = None
                 return None
@@ -69,7 +70,7 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
                 self._pending_simulation_preferences = (mode, config)
                 return
             self._pending_simulation_preferences = None
-            if self.session is None or vars(self).get("_folding_mode") is not None:
+            if self.session is None or backend(self).mode is not None:
                 # The manual preview has its own persistent cycle settings.
                 # Store CNC defaults without altering the active manual cycle.
                 self.execution_mode, self.cycle_config = mode, config
@@ -83,9 +84,8 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
             return (not self._closing and self._qt_is_valid(self)
                     and self._qt_is_valid(self.timer))
 
+        @machine_action
         def _stop_timer(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:return mode.pause(render=False)
             if not self._playback_alive():
                 return
             self.timer.stop()
@@ -93,9 +93,8 @@ def press_cycle_controls_mixin(QtWidgets, activate_task_dialog, embed_task_dialo
             self._last_tick_monotonic = None
             self._sync_playback_buttons()
 
+        @machine_action
         def _sync_playback_buttons(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:return mode.controls()
             if self.session is None:
                 self._update_task_progress()
                 self.play_btn.setText(tr("play"))

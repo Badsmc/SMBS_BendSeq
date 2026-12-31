@@ -1,6 +1,7 @@
 """Workspace layout, settings and icons."""
 from __future__ import annotations
 
+from .machine_backend import machine_action
 from freecad.bendseq.feature_flags import is_fast_search_enabled
 from freecad.bendseq.ui.native_preferences import load_operation_weights
 from freecad.bendseq.ui.localization import tr
@@ -716,11 +717,9 @@ def workspace_layout_mixin(Canvas, QtCore, QtGui, show_workspace_controls):
             )
             controls.currentChanged.connect(lambda *_: self._sync_collision_view_button())
 
+        @machine_action
         def open_tooling_settings_dialog(self):
             """Show the single tooling page, without nested tabs."""
-            mode = vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.show_tooling()
             if self._machine_mode == "cnc":
                 show_workspace_controls(self, tab=0)
 

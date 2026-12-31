@@ -1,6 +1,7 @@
 """FreeCAD command entry points and simulation window activation."""
 from __future__ import annotations
 
+from .machine_backend import backend
 from freecad.bendseq.feature_flags import (
     is_fast_search_enabled,
 )
@@ -334,11 +335,11 @@ class BackgaugeCommand:
         }
 
     def IsActive(self):
-        return _has_loaded_part() and not vars(_loaded_workspace()).get("_folding_mode")
+        return _has_loaded_part() and backend(_loaded_workspace()).supports_backgauge
 
     def Activated(self):
         workspace = _loaded_workspace()
-        if workspace is not None and not vars(workspace).get("_folding_mode"):
+        if workspace is not None and backend(workspace).supports_backgauge:
             workspace.open_backgauge_dialog()
 
 
@@ -390,7 +391,7 @@ class FastSearchCommand(_WorkspaceActionCommand):
     icon = "btn_fast.svg"
 
     def IsActive(self):
-        return is_fast_search_enabled() and super().IsActive() and not vars(_loaded_workspace()).get("_folding_mode")
+        return is_fast_search_enabled() and super().IsActive() and backend(_loaded_workspace()).supports_search
 
     def Activated(self):
         if self.IsActive():
@@ -404,7 +405,7 @@ class BendInformationCommand(_WorkspaceActionCommand):
 
 
     def IsActive(self):
-        return super().IsActive() and not vars(_loaded_workspace()).get("_folding_mode")
+        return super().IsActive() and backend(_loaded_workspace()).supports_press_info
 
     def Activated(self):
         if self.IsActive():return super().Activated()
