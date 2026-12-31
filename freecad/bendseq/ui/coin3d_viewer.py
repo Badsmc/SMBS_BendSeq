@@ -211,14 +211,24 @@ def create_coin_viewer(parent=None):
             from freecad.bendseq.ui.coin3d_machine import CoinMachineScene
             self._machine = CoinMachineScene(coin)
             self._collision_count = 0
-            self._root.addChild(self._machine.root)
+            self._section = coin.SoClipPlane()
+            self._section.on.setValue(False)
+            self._root.addChild(self._section)
+            self._normal = coin.SoSwitch()
+            self._normal.whichChild.setValue(coin.SO_SWITCH_ALL)
+            self._root.addChild(self._normal)
+            self._review = coin.SoSeparator()
+            self._root.addChild(self._review)
+            self._ghost = coin.SoSeparator()
+            self._normal.addChild(self._ghost)
+            self._normal.addChild(self._machine.root)
             sheet = coin.SoSeparator()
             self._sheet_motion = coin.SoMatrixTransform()
             sheet.addChild(self._sheet_motion)
             sheet.addChild(self._sheet_root)
-            self._root.addChild(sheet)
-            self._root.addChild(self._tool_root)
-            self._root.addChild(self._collision_root)
+            self._normal.addChild(sheet)
+            self._normal.addChild(self._tool_root)
+            self._normal.addChild(self._collision_root)
             if not self._native:
                 self.setSceneGraph(self._root)
             self._sheet_batches = {}
@@ -431,6 +441,10 @@ def create_coin_viewer(parent=None):
 
         def clear_preview(self):
             self._stop_camera_motion()
+            self._ghost.removeAllChildren()
+            self._review.removeAllChildren()
+            self._section.on.setValue(False)
+            self._normal.whichChild.setValue(self._coin.SO_SWITCH_ALL)
             self._sheet_root.removeAllChildren()
             self._tool_root.removeAllChildren()
             self._collision_root.removeAllChildren()

@@ -22,6 +22,8 @@ def _plan_draft(controller):
 
 def _commit_draft(panel, draft, bend_id=None, removed=None):
     controller = panel.session.controller
+    from ..ui.operation_editor import remember
+    remember(panel)
     before = controller.operation_steps
     # Retain previously assigned tools as unverified, editable setups. Do
     # not promote rejected playback examples to real assignments.
@@ -383,7 +385,7 @@ def staged_operations_mixin(QtCore, QtWidgets, activate_task_dialog, embed_task_
             self._staged_dnd_pending = False
             if self._closing or not self._qt_is_valid(self.operations):
                 return
-            if self.session is None or not self.session.controller.has_stages:
+            if self.session is None or self._manual_selection_enabled:
                 self._populate_operations()
                 return
             if self.timer.isActive() or self.playing or self._task_progress_busy:

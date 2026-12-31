@@ -195,6 +195,46 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertEqual(screen.call_count,2)
                 self.assertTrue(all(call.kwargs["diagnose_geometry"] for call in screen.call_args_list))
                 self.assertEqual(len(mode.reports),2)
+                from freecad.bendseq.ui.operation_editor import editor
+                from freecad.bendseq.commands.operation_state import locks
+                from freecad.bendseq.commands.transfer_review import endpoint,legs
+                first,second=[op.operation_id for op in mode.steps]
+                self.assertTrue(tree.dragEnabled())
+                self.assertEqual(tree.selectionMode(),W.QAbstractItemView.ExtendedSelection)
+                self.assertEqual(tree.columnCount(),14)
+                tree.expanded_fields=True
+                tree._fit_columns()
+                self.assertFalse(tree.isColumnHidden(12))
+                tree.expanded_fields=False
+                tree._fit_columns()
+                history=editor(panel)
+                saved=dict(mode.layouts)
+                with patch("freecad.bendseq.commands.collision_identity.verify_source"):
+                    start,end=endpoint(panel,0,True),endpoint(panel,1,False)
+                    self.assertEqual(len(list(legs(start,end,1.))),5)
+                    mode.assign(0,replace(saved[first],part_x_mm=5.,start_x_mm=-45.))
+                    self.assertEqual(set(mode.reports),{second})
+                    with patch("freecad.bendseq.folding_brake.workspace.screen",return_value=Report("SAMPLED_CLEAR",(),45)) as fresh:
+                        panel._run_mesh_sequence_check()
+                        self.assertEqual(fresh.call_count,1)
+                        self.assertEqual(fresh.call_args.args[2],0)
+                    history.move(False)
+                    self.assertEqual(mode.layouts,saved)
+                    history.move(True)
+                    self.assertEqual(mode.layouts[first].part_x_mm,5.)
+                    history.move(False)
+                    history.copy_from(first)
+                    history.paste({second})
+                    self.assertEqual(mode.layouts[second],saved[first])
+                    history.move(False)
+                    self.assertEqual(mode.layouts,saved)
+                    locks(panel).update((first,second))
+                    with patch("freecad.bendseq.folding_brake.workspace.auto_layout") as select, \
+                         patch("freecad.bendseq.folding_brake.workspace.screen",return_value=Report("SAMPLED_CLEAR",(),45)) as check:
+                        mode.check(True)
+                        select.assert_not_called()
+                        self.assertEqual(check.call_count,2)
+                    locks(panel).clear()
                 self.assertIs(panel._task_stack.currentWidget(),panel._page_simulation)
                 from freecad.bendseq.folding_brake.preferences import SimulationSettings,CollisionSettings
                 original_timing,original_collision=mode.timing,mode.collision_settings

@@ -99,6 +99,8 @@ def loading_orientation_mixin(QtCore, QtWidgets, _LOADING_ORIENTATION_COLUMN, _w
                     tr("stop_the_simulation_or_wait_for_the_check_to")
                 )
                 return
+            from ..ui.operation_editor import remember
+            remember(self)
             order = tuple(self.session.bend_order)
             if reverse_axis is not None:
                 _pin_current_pair(self, operation_id, bend_id)

@@ -94,6 +94,8 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             open_station(self.operations.window(), self, step, setup, QtCore, QtGui, QtWidgets)
 
         def _set_operation_setups(self, updates):
+            from ..ui.operation_editor import remember
+            remember(self)
             for op, setup in updates.items():
                 if setup is None:
                     self._operation_overrides.pop(op, None)
@@ -365,19 +367,30 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             previous = getattr(self, "_operation_checks", {})
             if not self._current_mesh_evidence():
                 previous = {}
+            from .operation_state import cnc_keys, previous_rows, remember_rows, metrics
+            from time import perf_counter
+            started = perf_counter()
+            keys = cnc_keys(self, cycle, operations, tools, default_overlap)
+            reused = previous_rows(self, keys)
+            if len(reused) == len(keys):
+                reused = {}  # An explicit repeat with no edits requests a fresh review.
             report = yield from mesh_steps(
                 self.session, cycle,
                 tuple(step.operation_id for step in operations),
                 budget_seconds=default_budget,
                 min_overlap_mm3=default_overlap,
                 progress=progress, on_collision=capture_collision,
-                operation_tools=tools, virtual_clamps=self._virtual_clamps(),
+                operation_tools=tools, virtual_clamps=self._virtual_clamps(), reviewed_rows=reused,
             )
             yield None  # Deliver any cancellation queued during the last CAD call.
             # Geometry or stock may be edited externally while a job runs.
             verify_source(self)
             assignments(self, verify=True)
             job.before_commit()
+            if keys != cnc_keys(self, cycle, operations, tools, default_overlap):
+                raise ValueError(tr("part_sequence_or_tooling_has_changed"))
+            remember_rows(self, keys, report)
+            metrics(self, "CNC", started, len(keys), len(reused))
             self._latest_mesh_collision = latest_collision
             _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
             self._set_collision_views(

@@ -296,6 +296,7 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     self.operations.setHeaderLabels([
         tr("step_ee899dd5"), tr("bend"), "180°", tr("target"), tr("current_angle"), tr("before_bend_mm"),
         tr("gauge_s_mm"), tr("status"), tr("retract"), tr("prebend"), tr("punch") + " / " + tr("die"),
+        "L", tr("punch"), tr("die"),
     ])
     self.operations.setDragDropMode(QtWidgets.QAbstractItemView.InternalMove)
     self.operations.setDefaultDropAction(QtCore.Qt.MoveAction)
@@ -319,9 +320,8 @@ def build_controls(self, QtCore, QtWidgets, widget_types, slider_scale, orientat
     self.operations.itemClicked.connect(self._on_operation_selected)
     self.operations.itemChanged.connect(self._on_operation_orientation_changed)
     self.operations.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
-    self.operations.customContextMenuRequested.connect(
-        self._show_operation_orientation_menu
-    )
+    from ..ui.operation_editor import install
+    install(self, QtCore, QtWidgets)
     root.addWidget(self.operations)
 
     self.check_result = QtWidgets.QLabel(self)

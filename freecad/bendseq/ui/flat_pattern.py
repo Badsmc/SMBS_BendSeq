@@ -20,6 +20,37 @@ def flat_colors(overrides=None):
     return dict(base, **overrides) if overrides else base
 
 
+def line_spacings(connections):
+    """Nearest parallel line on each side, restricted to the common length."""
+    from math import hypot
+    seen = set()
+    for i,first in enumerate(connections):
+        (x,y),(xx,yy) = first.axis_xy
+        length = hypot(xx-x,yy-y)
+        if length<1.e-7:
+            continue
+        u,v = (xx-x)/length,(yy-y)/length
+        nearest = {}
+        for j,second in enumerate(connections):
+            if i==j:
+                continue
+            projections = [((a-x)*u+(b-y)*v,(b-y)*u-(a-x)*v) for a,b in second.axis_xy]
+            (s,h),(t,k) = sorted(projections)
+            lo,hi = max(0.,s),min(length,t)
+            if hi-lo<1.e-6 or abs(h-k)>1.e-5 or abs(h)<1.e-6:
+                continue
+            at = lo+(hi-lo)*.31
+            side = h>0
+            if side not in nearest or abs(h)<nearest[side][0]:
+                a,b = x+at*u,y+at*v
+                nearest[side] = abs(h),j,(a,b),(a-v*h,b+u*h)
+        for mm,j,a,b in nearest.values():
+            pair = tuple(sorted((i,j)))
+            if pair not in seen:
+                seen.add(pair)
+                yield a,b,mm
+
+
 def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
     class BendBadge(QtWidgets.QGraphicsItem):
         """One constant-screen-size item; no independent child labels or timers."""
@@ -140,6 +171,17 @@ def flat_pattern_mixin(QtCore, QtGui, QtWidgets):
                         item.setData(0, conn.bend_id)
                         item.setZValue(z)
                     items.append((line, hit, label))
+                if getattr(self,"_line_dimensions",False):
+                    for a,b,mm in line_spacings(connections):
+                        pen = QtGui.QPen(QtGui.QColor(colors["active"]))
+                        pen.setCosmetic(True)
+                        marker = scene.addLine(a[0],-a[1],b[0],-b[1],pen)
+                        marker.setZValue(7)
+                        size = scene.addSimpleText(f"{mm:.2f} mm")
+                        size.setFlag(QtWidgets.QGraphicsItem.ItemIgnoresTransformations,True)
+                        size.setBrush(QtGui.QBrush(QtGui.QColor(colors["active"])))
+                        size.setPos((a[0]+b[0])/2,-(a[1]+b[1])/2)
+                        size.setZValue(8)
                 bounds = QtCore.QRectF()
                 for item in (*contours, *(entry[0] for entry in items)):
                     bounds = bounds.united(item.sceneBoundingRect())

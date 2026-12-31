@@ -114,7 +114,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     self._update_operations_visual_state()
                     if self._playback_alive() and self._qt_is_valid(self.operations):
                         self.operations.setDragEnabled(
-                            self.session.controller.has_stages
+                            not self._manual_selection_enabled
                         )
             finally:
                 if self._qt_is_valid(self.operations):
@@ -187,6 +187,13 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                         item.setText(col, label)
                     length = dimension.outside_mm if dimension is not None else None
                     value = "—" if length is None else f"{length:.2f}"
+                    from ..commands.operation_state import locks
+                    item.setText(11, value)
+                    setup = operation_tools.get(op.operation_id, self.tooling_setup)
+                    item.setText(12, getattr(setup.punch, "name", "") or "—")
+                    item.setText(13, getattr(setup.die, "name", "") or "—")
+                    if op.operation_id in locks(self):
+                        item.setText(1,"🔒 " + cols[1])
                     item.setToolTip(5, f"F · {tr('flat_flange_mm')}  {cols[5]}\n"
                                        f"L · {tr('pdf_outside')}  {value} {tr('unit_mm')}")
                     item.setCheckState(
@@ -277,7 +284,7 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                     self._bind_prebend_actions(item, op)
                 if 0 <= self.session.active_bend_index < count:
                     active = self.operations.topLevelItem(self.session.active_bend_index)
-                    if self.operations.currentItem() is not active:
+                    if self.operations.currentItem() is not active and len(self.operations.selectedItems())<2:
                         self.operations.setCurrentItem(active)
             finally:
                 if self._qt_is_valid(self.operations):

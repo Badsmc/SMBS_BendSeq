@@ -299,6 +299,8 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
 
         @QtCore.Slot(int, int)
         def _keep_horizontal_fixed(self, minimum=0, maximum=0):
+            if getattr(self,"expanded_fields",False):
+                return
             if minimum != 0 or maximum != 0:
                 self.horizontalScrollBar().setRange(0, 0)
             if self.header().offset():
@@ -308,7 +310,7 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
             super().resizeEvent(event)
             # The viewport shrinks when the vertical scrollbar appears, even
             # when FreeCAD hasn't resized the surrounding Tasks dock.
-            if self.columnCount() == 11:
+            if self.columnCount() >= 11:
                 self._fit_columns()
 
         def _fit_columns(self):
@@ -354,6 +356,15 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                     reduction = min(1 - remaining, sizes[col] - 1)
                     sizes[col] -= reduction
                     remaining += reduction
+            expanded = getattr(self,"expanded_fields",False)
+            self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded if expanded else QtCore.Qt.ScrollBarAlwaysOff)
+            if expanded:
+                sizes = {0:step,1:code+64,2:turn,3:number,4:number,5:number,
+                         7:180,9:actions,10:tooling,12:140}
+                if not folding:
+                    sizes.update({6:number,8:100,11:number,13:140})
+            for col in getattr(self,"hidden_fields",()):
+                sizes.pop(col,None)
             for col in range(self.columnCount()):
                 self.setColumnHidden(col, col not in sizes)
                 if col in sizes and self.columnWidth(col) != sizes[col]:
@@ -370,7 +381,7 @@ def workspace_widgets(QtCore, QtGui, QtWidgets):
                     or owner.timer.isActive()
                     or owner.playing
                     or owner._task_progress_busy
-                    or not owner.session.controller.has_stages):
+                    or owner._manual_selection_enabled):
                 event.ignore()
                 return
             # Ignore selection/redraw events while Qt owns the

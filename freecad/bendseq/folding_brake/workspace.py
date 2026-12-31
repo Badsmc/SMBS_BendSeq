@@ -7,7 +7,8 @@ finger setup are machine-specific; no modal simulation or second timer.
 from dataclasses import replace
 from bisect import bisect_right
 from collections import deque
-from time import monotonic
+from time import monotonic, perf_counter
+from ..commands.operation_state import common_prefix, discard_after, metrics, source_key
 
 from ..ui.localization import tr
 from ..icon_theme import set_action_icon
@@ -139,7 +140,7 @@ class FoldingWorkspace:
         self.library_button=style_action(self.qt.QPushButton(tr("tooling_library"),p._page_tooling))
         self.library_button.setObjectName("SMBS_FoldingToolLibraryButton")
         set_action_icon(self.library_button,"btn_tooling_library.svg")
-        self.library_button.clicked.connect(self.open_library)
+        self.library_button.clicked.connect(p.open_full_tooling_library)
         p._page_tooling.layout().addWidget(self.library_button)
         p._folding_mode=self
         p._machine_mode="folding"
@@ -308,9 +309,10 @@ class FoldingWorkspace:
                       if prior.get(op.operation_id)==op and op.operation_id in self.layouts}
         self.pending={op.operation_id:self.pending[op.operation_id] for op in now
                       if prior.get(op.operation_id)==op and op.operation_id in self.pending}
+        discard_after((self.reports,self.rejected),now,common_prefix(self.steps,now))
         self.steps=now;self.index=min(self.index,max(0,len(now)-1))
         if enabled():self.diagnostic("SEQUENCE_CHANGED",operations=[operation_data(now,i) for i in range(len(now))])
-        self.reports.clear();self.rejected.clear();self.geometry=None;self.dirty=True;self.reviewing=False
+        self.geometry=None;self.dirty=True;self.reviewing=False
         self.panel._set_task_result("Mesh","idle",tr("not_checked"))
 
     def shortage(self,key):
@@ -372,8 +374,18 @@ class FoldingWorkspace:
         else:
             self.refresh_table();self.controls()
 
-    def invalidate(self):
-        self.reports.clear();self.rejected.clear();self.reviewing=False
+    def invalidate(self,index=None,prior=None):
+        if index is None:
+            self.reports.clear();self.rejected.clear()
+        else:
+            step=self.steps[index]
+            key=step.operation_id
+            # Only unfinished arcs retain the clamping side in timeline_state.
+            if step.kind=="PREBEND" and (prior is None or prior.opposite!=self.layouts[key].opposite):
+                discard_after((self.reports,self.rejected),self.steps,index)
+            else:
+                self.reports.pop(key,None);self.rejected.pop(key,None)
+        self.reviewing=False
         self.dirty=True;self.geometry=None
         self.panel._set_task_result("Mesh","idle",tr("not_checked"))
         self.refresh_table()
@@ -428,10 +440,13 @@ class FoldingWorkspace:
         self.invalidate();self.select(self.index);self.save(quiet=True)
 
     def assign(self,index,layout):
+        from ..ui.operation_editor import remember
+        remember(self.panel)
         self.pending.pop(self.steps[index].operation_id,None)
+        prior=self.layouts.get(self.steps[index].operation_id)
         self.layouts[self.steps[index].operation_id]=layout
         if enabled():self.diagnostic("LAYOUT_APPLIED",layout=layout_data(layout))
-        self.invalidate()
+        self.invalidate(index,prior)
         self.select(index)
         self.save(quiet=True)
 
@@ -476,6 +491,10 @@ class FoldingWorkspace:
                 vals=(str(i+1),op.operation_id,"",f"{op.target_angle_deg:+.1f}°",f"{cur:+.1f}°",
                       f"{flat:.2f}" if flat is not None else "—","",evaluation,"",""," + ".join(f"{n:g}" for n in layout.lengths_mm) if layout else "—")
                 for col,val in enumerate(vals):item.setText(col,val)
+                from ..commands.operation_state import locks
+                if op.operation_id in locks(p):item.setText(1,"🔒 "+op.operation_id)
+                item.setText(12,layout.tool.name if layout and layout.tool else vals[10])
+                tree.setDragEnabled(editable)
                 # Reuse the same row actions and sequence editor. Only the
                 # machine-specific orientation and tooling columns differ.
                 action=p._bind_prebend_actions(item,op)
@@ -504,7 +523,8 @@ class FoldingWorkspace:
                 item.setToolTip(1,op.operation_id+" · "+vals[3]+" · "+vals[10]+"\n"+evaluation+"\n"+details(report,diagnostic=True))
                 item.setToolTip(7,evaluation+"\n"+details(report,diagnostic=True))
                 item.setToolTip(10,tool.toolTip() if layout or missing else tr("suggested_segment_layout_visual_only")+" · "+tr("apply")+" / "+tr("folding_auto"))
-            if not editing and steps:tree.setCurrentItem(tree.topLevelItem(self.index))
+            if not editing and steps and len(tree.selectedItems())<2 and tree.currentItem() is not tree.topLevelItem(self.index):
+                tree.setCurrentItem(tree.topLevelItem(self.index))
         finally:tree.blockSignals(old)
         self.collision_button()
 
@@ -771,6 +791,18 @@ class FoldingWorkspace:
             if enabled():self.diagnostic("CHECK_BLOCKED",reason="SOURCE",error=str(exc))
             return
         indices=tuple(range(len(self.steps))) if all_steps else (self.index,)
+        started_at=perf_counter()
+        from ..commands.operation_state import locks
+        protected=locks(p)
+        total=len(indices)
+        generation=(source_key(p),self.profile,self.collision_settings.step_deg)
+        if generation!=getattr(self,"_review_generation",None):
+            self.reports.clear();self.rejected.clear()
+            self._review_generation=generation
+        if not automatic and all_steps:
+            indices=tuple(i for i in indices if self.reports.get(
+                self.steps[i].operation_id,Report("")).status!="SAMPLED_CLEAR")
+            if not indices:indices=tuple(range(len(self.steps)))  # explicit full recheck
         library_tools=()
         if automatic:
             try:library_tools=tuple(self.tool_library.read().values())
@@ -836,6 +868,15 @@ class FoldingWorkspace:
                 attempted.add(key)
                 if finishing and enabled():
                     self.diagnostic("CHECK_RESUMED",operation_id=key,samples=self.reports.get(key,Report("")).samples)
+                if automatic and key in protected:
+                    # Never substitute a different punch or forming side.
+                    layout=self.layouts.get(key)
+                    self.reports[key]=(screen(self.session,self.steps,i,self.profile,layout,
+                        deadline=operation_end,cancelled=progress.wasCanceled,progress=update,
+                        prior_layouts=self.layouts,diagnose_geometry=True,step_deg=settings.step_deg)
+                        if layout else Report("BLOCKED",(Finding("UNASSIGNED"),)))
+                    fractions[key]=1.
+                    continue
                 if automatic:
                     layout,report=auto_layout(self.session,self.steps,i,self.profile,virtual=self.virtual,
                         seconds=max(.01,operation_end-monotonic()),cancelled=progress.wasCanceled,progress=update,prior_layouts=self.layouts,
@@ -907,6 +948,10 @@ class FoldingWorkspace:
             try:self.select(self.index,render=False)
             except Exception as exc:
                 error=error or str(exc);self.fail(exc)
+            metrics(p,"Folding",started_at,total,total-len(indices))
+            try:verify_source(p)
+            except ValueError as exc:
+                self.reports.clear();self.rejected.clear();error=str(exc)
             reports={**self.reports,**self.rejected}
             complete=not error and len(self.reports)==len(self.steps) and all(r.status=="SAMPLED_CLEAR" for r in self.reports.values())
             rows=[]
