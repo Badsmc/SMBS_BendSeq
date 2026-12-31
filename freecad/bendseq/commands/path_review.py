@@ -12,6 +12,10 @@ class Result:
     open_intervals: int = 0
     warnings: list = field(default_factory=list)
     witnesses: dict = field(default_factory=dict)
+    # Extended mode needs one exact blocking witness per pair/phase, not
+    # another expensive BRep common at every position after confirmation.
+    # Diagnostic mode retains its higher-density observations.
+    blocked_pairs: set = field(default_factory=set,repr=False)
 
     def add(self,row):
         # One worst observation per phase and obstacle in diagnostics,
@@ -124,7 +128,8 @@ def gauges(panel,index,setup):
                  for i,x in enumerate(stations))
 
 
-def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,overlap_only=False):
+def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,overlap_only=False,
+            relative_groups=None,invariant_clear=None):
     """Check all overlapping boxes, plus candidates for sampled distance."""
     if not sheet or not obstacles:
         raise ValueError("Missing CAD")
@@ -139,6 +144,15 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
         candidates = panels[:j] if self_check else panels
         for gap,i in sorted((separation(b,box),i) for i,(_,_,b) in enumerate(candidates)):
             name,part,_ = candidates[i]
+            pair = (name,kind)
+            hit_key = (phase,name,kind)
+            if result.mode!="diagnostic" and hit_key in result.blocked_pairs:
+                continue
+            invariant = (self_check and relative_groups is not None
+                         and invariant_clear is not None and name in relative_groups
+                         and kind in relative_groups and relative_groups[name]==relative_groups[kind])
+            if invariant and pair in invariant_clear:
+                continue
             if gap>1e-7:
                 if self_check or overlap_only:
                     break
@@ -152,8 +166,15 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
                 volume,_,common = _evaluate_common_volume(part,tool,include_bbox=True,include_shape=True)
                 if volume>threshold:
                     result.add(Witness(phase,t,name,kind,0.,(),common,part,tool,angle))
+                    if result.mode!="diagnostic":
+                        result.blocked_pairs.add(hit_key)
+                elif invariant:
+                    invariant_clear.add(pair)
             else:
-                result.add(probe(part,tool,phase,t,name,kind,threshold,angle))
+                row = probe(part,tool,phase,t,name,kind,threshold,angle)
+                result.add(row)
+                if row.common is not None and result.mode!="diagnostic":
+                    result.blocked_pairs.add(hit_key)
 
 
 class PressReview:
@@ -169,6 +190,8 @@ class PressReview:
         from ..ui.operation_editor import label
         result = self.results[key] = Result(self.mode)
         self.last = self.last_sheet = None
+        self.self_clear = set()
+        self.self_groups = None
         self.fixed = ()
         self.ram = None
         if "clamps" not in tools:
@@ -246,17 +269,33 @@ class PressReview:
                 yield from closest(result,phase,fraction,angle,sheet,active,self.threshold)
         fingers = tuple(r for r in extra if r[0].startswith("gauge:"))
         if fingers:
-            yield from closest(result,phase,fraction,angle,fingers,machine,self.threshold,overlap_only=True)
+            # Finger/die relative geometry never changes inside this operation.
+            # Evaluate it once per phase, not at every intermediate ram height.
+            finger_tools = machine if not fraction else tuple(r for r in machine if r[0]!="die")
+            if finger_tools:
+                yield from closest(result,phase,fraction,angle,fingers,finger_tools,self.threshold,overlap_only=True)
         if changed:
-            yield from closest(result,phase,fraction,angle,sheet,sheet,self.threshold,self_check=True)
+            if self.self_groups is None:
+                active = state.bends[cycle.active_bend_id]
+                moving = set(active.moving_subtree)
+                self.self_groups = {name:int(name in moving) for name in state.transforms}
+                self.self_groups.update(("bend_zone:"+b.bend_id,self.self_groups[b.fixed_panel])
+                                        for b in state.ordered_bends if b.bend_id!=active.bend_id)
+            # All non-active zones and panels in one rooted subtree remain
+            # rigidly attached. A clear exact volume test in that subtree
+            # therefore remains valid until the operation changes.
+            yield from closest(result,phase,fraction,angle,sheet,sheet,self.threshold,self_check=True,
+                               relative_groups=self.self_groups,invariant_clear=self.self_clear)
         # Mesh crossings alone miss containment. Feed *all* native box
         # overlaps to the normal CNC evaluator with its end-zone rules.
         self.candidates = []
         self.shapes = {k.split(":",1)[-1]:s for k,s in sheet}
-        for kind,tool in machine:
-            box = _bounds_tuple(tool)
-            for name,shape in self.shapes.items():
-                if separation(box,_bounds_tuple(shape))<=1e-7:
+        self.sheet_bounds = {name:_bounds_tuple(shape) for name,shape in self.shapes.items()}
+        self.obstacle_bounds = {name:_bounds_tuple(shape) for name,shape in machine+extra}
+        for kind,_ in machine:
+            box = self.obstacle_bounds[kind]
+            for name,bounds in self.sheet_bounds.items():
+                if separation(box,bounds)<=1e-7:
                     self.candidates.append((kind,name))
 
 

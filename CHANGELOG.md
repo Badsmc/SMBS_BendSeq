@@ -10,6 +10,7 @@
 - Store machine snapshots and setups in B-Code and FCStd, including protection against stale collision evidence and legacy-model migration.
 - Recover folding drafts separately from CNC, roll back failed B-Code imports or writes, and validate imported finger mounting on generic as well as native reference machines.
 - Retire numeric workers and queued rankings safely when checks are cancelled; preserve the exact native collision confirmation path.
+- Add Quick, Adaptive, Extended and Diagnostic trajectory review for CNC and folding. Extended review includes available machine obstacles, self-interference, rigid withdrawal and reinsertion, and sampled gauge/animated transfers. Use exact native solid bounds without duplicate mesh generation; reuse negative rigid-subtree checks and keep only current-pose confirmation solids. Invalidate results after machine CAD or motion input changes. Forming remains sampled; unresolved intervals are not certified clear.
 - Add configurable display-only part-edge and machine colors, sidewall transparency and native PDF reporting for the folding mode.
 - Include one neutral drawing-based reference machine (unmeasured); independent physical verification remains required. No controller transport or certified clearance is provided.
 

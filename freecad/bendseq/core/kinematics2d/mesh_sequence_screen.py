@@ -203,16 +203,20 @@ def native_tool_meshes(tooling, virtual_length, check_budget=lambda: None):
         yield kind, tool, triangles
 
 
-def _native_tool_trees(tooling, virtual_length, check_budget, deadline, virtual_clamps=None):
+def _native_tool_trees(tooling, virtual_length, check_budget, deadline, virtual_clamps=None, *, native_only=False):
     tools = {}
     for kind, tool in _native_tools(tooling, virtual_length, check_budget):
         yield None
-        _, tree = yield from _mesh_preparation(kind, tool, check_budget, True, deadline)
+        tree = None
+        if not native_only:
+            _, tree = yield from _mesh_preparation(kind, tool, check_budget, True, deadline)
         tools[kind] = (tool, tree)
     if getattr(tooling, "station_layout", None) or getattr(virtual_clamps, "centres_mm", ()):
         from .station_cad import clamp_obstacle
         clamps = clamp_obstacle(tooling, tools["punch"][0], virtual_clamps)
-        _, tree = yield from _mesh_preparation("clamps", clamps, check_budget, True, deadline)
+        tree = None
+        if not native_only:
+            _, tree = yield from _mesh_preparation("clamps", clamps, check_budget, True, deadline)
         tools["clamps"] = (clamps, tree)
     return tools
 
@@ -780,7 +784,17 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
         cycle.loading_orientation_by_bend = getattr(preview_cycle, "loading_orientation_by_bend", {})
         cycle.loading_rear_frame_for_step = getattr(preview_cycle, "loading_rear_frame_for_step", None)
         cycle.assisted_retract_preview_bends = set(preview_cycle.assisted_retract_preview_bends)
-        panel_meshes, panel_prisms = yield from panel_geometry.prepare_steps(session, sequence.fold_state, check_budget)
+        # Extended reviews use exact solid bounds and OCC confirmation, not
+        # triangle crossings. Do not construct both representations. The
+        # candidate-search cache still requires its original numeric meshes.
+        native_only = observer is not None and sheet_samples is None
+        if native_only:
+            from .source_geometry import source_geometry
+            thickness = sequence.fold_state.ordered_bends[0].bend_zone.thickness_mm
+            panel_meshes = {}
+            panel_prisms = dict(source_geometry(session, thickness).prisms)
+        else:
+            panel_meshes, panel_prisms = yield from panel_geometry.prepare_steps(session, sequence.fold_state, check_budget)
         for index, operation_id in enumerate(order):
             check_budget()
             sequence.select_operation(start_index + index)
@@ -822,6 +836,8 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 if len(tool_cache) >= 12:
                     tool_cache.pop(next(iter(tool_cache)))
                 options = {} if virtual_clamps is None else {"virtual_clamps": virtual_clamps}
+                if native_only:
+                    options["native_only"] = True
                 tool_cache[cache_key] = yield from _native_tool_trees(
                     tooling, virtual_length, check_budget, start + budget_seconds, **options)
             tools = tool_cache[cache_key]
@@ -853,6 +869,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
             reported = set()
             conditional_reported = set()
             confirmed = {}
+            last_confirmation_pose = None
             # Only the owner thread uses OCC solids. Callbacks can retain or
             # modify their inputs, so never share their shapes across tools.
             pose_shapes = {} if sheet_samples is not None and on_collision is None else None
@@ -920,7 +937,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                     pose = (cycle.current_angle_deg, placement)
                     if sheet_samples is not None:
                         pose = (operation_id, bend_id, tuple(sequence.fold_state.angles.items()), pose)
-                    if pose != last_pose:
+                    if not native_only and pose != last_pose:
                         if pose_shapes is not None:
                             pose_shapes.clear()
                         sample = None
@@ -934,7 +951,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                             if sheet_samples is not None:
                                 sheet_samples.remember(pose, sample)
                         last_pose, last_triangles = pose, sample
-                    if mode != "quick" and hasattr(last_triangles,"component_bounds"):
+                    if observer is None and mode != "quick" and hasattr(last_triangles,"component_bounds"):
                         def box(b, z=0.):
                             return (b[0][0],b[1][0],b[2][0]+z,b[0][1],b[1][1],b[2][1]+z)
                         sampling.observe({k:box(b) for k,b in last_triangles.component_bounds},
@@ -947,6 +964,14 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                             check_budget()
                             yield None
                         pose_shapes = observer.shapes
+                        # Use exact bounds for the same forming-tool feedback.
+                        # Frame/gauge envelopes can cover the entire sheet even
+                        # when their real geometry is distant. They are checked
+                        # independently at every visited pose; do not let their
+                        # coarse boxes force subdivision of the whole cycle.
+                        sampling.observe(observer.sheet_bounds,
+                                         {k:observer.obstacle_bounds[k] for k in tools},
+                                         (bend_id,bend.fixed_panel,bend.moving_panel))
                     if sheet_samples is not None and operation_id not in loading_reach:
                         # Approach in machine coordinates. Positive Y faces the operator.
                         front = max((p[1] for _, tri in last_triangles for p in tri), default=0.)
@@ -969,6 +994,17 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         continue
                     if profile:
                         profile.switch("confirmation")
+                    # Retain proofs for the current sheet pose only. The die
+                    # is stationary; preserve its proof as the ram moves.
+                    # Discard earlier moving-tool CAD instead of retaining a
+                    # BRep history across all adaptive samples.
+                    confirmation_pose = (pose, cycle.ram_z_mm)
+                    if confirmation_pose != last_confirmation_pose:
+                        if last_confirmation_pose is None or pose != last_confirmation_pose[0]:
+                            confirmed.clear()
+                        else:
+                            confirmed = {k:v for k,v in confirmed.items() if k[0][0]=="die"}
+                        last_confirmation_pose = confirmation_pose
                     tool_shapes = {}
                     for kind, component in pairs:
                         yield None

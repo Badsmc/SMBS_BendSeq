@@ -1,7 +1,7 @@
 """Session-local operation dependencies. No shapes or documents in the cache."""
 from .machine_backend import backend
 from time import perf_counter
-from .collision_identity import _frozen, source_stamp, tooling_revision
+from .collision_identity import _frozen, source_stamp, tooling_revision, trajectory_identity
 
 
 def locks(panel):
@@ -51,12 +51,12 @@ def cnc_keys(panel, cycle, operations, tools, overlap):
     # Headless or incomplete adapters may run checks, but cannot reuse proof.
     if not hasattr(cycle, "config") or not hasattr(panel, "execution_mode"):
         return {}
-    from ..ui.mesh_preferences import shortfall_limits, trajectory_settings
+    from ..ui.mesh_preferences import shortfall_limits
     from ..bcode.generator import signature
     fallback, revisions = tooling_revision(panel.tool_library, panel.tooling_setup, tools, content=True)
     by_op = dict(revisions)
-    base = (source_key(panel), signature(panel.session), overlap, trajectory_settings(), shortfall_limits(), _frozen(panel._virtual_clamps()),
-            _frozen(panel.backgauge_model), _frozen(cycle.config), panel.execution_mode,
+    base = (source_key(panel), signature(panel.session), overlap, trajectory_identity(panel, content=True), shortfall_limits(), _frozen(panel._virtual_clamps()),
+            _frozen(panel.backgauge_model), _frozen(cycle.config), panel.execution_mode, bool(getattr(cycle,"animate_workpiece_transfer",False)),
             _frozen(cycle.assisted_retract_preview_bends), _frozen(panel._program_meta)
             if hasattr(panel, "_program_meta") else (), _frozen(panel._fast_advisory_orientation_keys))
     orientations = panel._effective_operation_orientation_map()

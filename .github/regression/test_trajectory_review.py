@@ -163,3 +163,130 @@ class NativePath(TestCase):
             self.assertAlmostEqual(box.XMin,min(v[1] for v in mesh[0]),delta=.1)
             self.assertAlmostEqual(box.YMin,min(-v[0] for v in mesh[0]),delta=.1)
             self.assertAlmostEqual(box.ZMin,min(v[2] for v in mesh[0]),delta=.1)
+
+    def test_native_press_extended_entry_does_not_build_duplicate_mesh(self):
+        from pathlib import Path
+        from shutil import copytree
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+        from freecad.bendseq.core.kinematics2d.parametric_tool import starter_recipes
+        from freecad.bendseq.integration.parametric_tool_native import create_tool, ToolLibrary25D
+        from freecad.bendseq.core.kinematics2d.tooling_25d import ToolingSetup2D, ToolKind
+        from freecad.bendseq.core.kinematics2d.press_cycle import PressCycleController
+        from freecad.bendseq.core.kinematics2d import mesh_sequence_screen as mesh
+        from freecad.bendseq.commands.path_review import PressReview
+        from freecad.bendseq.core.geometry_backend.io.clamp_validator import ClampConfig
+        from freecad.bendseq.integration.dxf_manual import build_session
+
+        root=next(p for p in Path(__file__).resolve().parents if (p/"package.xml").is_file())
+        with TemporaryDirectory() as folder:
+            library=Path(folder)/"library"
+            copytree(root/"freecad/bendseq/resources/default_toollibrary",library)
+            for recipe in starter_recipes():
+                if recipe.tool_id in {"SMBS_DEMO_P30","SMBS_DEMO_V12"}:
+                    create_tool(recipe,library)
+            lib=ToolLibrary25D(library)
+            punch,=lib.list_tools(ToolKind.PUNCH)
+            die,=lib.list_tools(ToolKind.DIE)
+            lines=[((0,0),(240,0)),((240,0),(240,100)),((240,100),(0,100)),
+                   ((0,100),(0,0)),((60,0),(60,100))]
+            session=build_session("Trajectory check",lines,{4:30.},1.5,2.,.4)
+            cfg=ClampConfig.from_defaults(tuple(range(-900,901,200)))
+            setup=ToolingSetup2D(punch=punch,die=die)
+            cycle=PressCycleController(session.controller,setup)
+            panel=NS(session=session,tool_library=lib,_virtual_clamps=lambda:cfg,
+                     # Deliberately drive a finger inside the sheet boundary.
+                     _coin_backgauge_positions=lambda *a,**kw:((-35,35),(60.,0.),""))
+            observer=PressReview(panel,"extended",1.,1e-4)
+            before=dict(session.fold_state.angles)
+            with patch.object(mesh,"_sheet_sample",side_effect=AssertionError("duplicate sheet mesh")), \
+                 patch.object(mesh,"_mesh_preparation",side_effect=AssertionError("duplicate tool mesh")):
+                report=mesh.screen_mesh_sequence(session,cycle,("B01",),budget_seconds=45.,
+                         operation_tools={"B01":setup},virtual_clamps=cfg,
+                         mode="extended",observer=observer)
+            self.assertEqual(report["completed"],["B01"],report)
+            self.assertFalse(report["pending"])
+            self.assertEqual(session.fold_state.angles,before)
+            result=observer.results["B01"]
+            self.assertTrue(result.hit,result.numeric())
+            self.assertTrue(any(r.obstacle.startswith("gauge:") and r.common is not None
+                                for r in result.witnesses.values()),result.numeric())
+            self.assertIn("die",observer.obstacle_bounds)
+            self.assertIn("ram",observer.obstacle_bounds)
+
+
+class ReviewIdentity(TestCase):
+    def test_inflight_frame_edit_and_motion_change_invalidate_inputs(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+        from freecad.bendseq.commands.operation_state import cnc_keys
+        from test_folding_brake import session
+        s=session()
+        steps=s.controller.operation_steps
+        cfg=NS(config={},assisted_retract_preview_bends=set(),animate_workpiece_transfer=False)
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            frame=root/"machine_frame.FCStd"
+            frame.write_bytes(b"geometry revision 1")
+            p=NS(session=s,execution_mode="FULL",tool_library=NS(library_root=root),
+                 tooling_setup=NS(),_virtual_clamps=lambda:None,backgauge_model=None,
+                 _effective_operation_orientation_map=dict,_fast_advisory_orientation_keys=set())
+            with patch("freecad.bendseq.ui.mesh_preferences.shortfall_limits",return_value=(0.,0.)), \
+                 patch("freecad.bendseq.ui.mesh_preferences.trajectory_settings",return_value=("extended",1.)):
+                before=cnc_keys(p,cfg,steps,{},1e-4)
+                frame.write_bytes(b"geometry revision 2")
+                changed=cnc_keys(p,cfg,steps,{},1e-4)
+                self.assertNotEqual(before,changed)
+                cfg.animate_workpiece_transfer=True
+                self.assertNotEqual(changed,cnc_keys(p,cfg,steps,{},1e-4))
+
+
+class InvariantPairs(TestCase):
+    def test_only_same_rigid_group_reuses_confirmed_negative(self):
+        try:
+            import FreeCAD as A, Part as P
+        except ImportError:
+            self.skipTest("Native OCC required")
+        from unittest.mock import patch
+        from freecad.bendseq.commands.path_review import closest
+        from freecad.bendseq.core.kinematics2d import native_collision_3d as native
+        first=P.makeBox(1,1,1)
+        second=P.makeBox(1,1,1,A.Vector(1,0,0))
+        crossing=P.makeBox(1,1,1,A.Vector(.5,0,0))
+        values=(("first",first),("second",second),("other",crossing))
+        groups={"first":0,"second":0,"other":1}
+        clear=set()
+        result=Result("diagnostic")
+        with patch.object(native,"_evaluate_common_volume",wraps=native._evaluate_common_volume) as check:
+            list(closest(result,"BENDING",.1,10.,values,values,1e-4,self_check=True,
+                         relative_groups=groups,invariant_clear=clear))
+            self.assertEqual(check.call_count,3)
+            self.assertEqual(clear,{("first","second")})
+            list(closest(result,"BENDING",.2,20.,values,values,1e-4,self_check=True,
+                         relative_groups=groups,invariant_clear=clear))
+            self.assertEqual(check.call_count,5)
+        self.assertTrue(result.hit)
+
+    def test_confirmed_pair_pruning_is_phase_local_and_diagnostic_opt_out(self):
+        try:
+            import FreeCAD as A, Part as P
+        except ImportError:
+            self.skipTest("Native OCC required")
+        from unittest.mock import patch
+        from freecad.bendseq.commands import path_review as path
+        part=P.makeBox(1,1,1)
+        tool=P.makeBox(1,1,1,A.Vector(.5,0,0))
+        values=(("first",part),)
+        obstacle=(("tool",tool),)
+        for mode,expected in (("extended",1),("diagnostic",2)):
+            result=Result(mode)
+            with patch.object(path,"probe",wraps=path.probe) as check:
+                for t in (.1,.2):
+                    list(path.closest(result,"BENDING",t,90*t,values,obstacle,1e-4))
+                self.assertEqual(check.call_count,expected)
+                self.assertTrue(result.hit)
+                list(path.closest(result,"RETRACT",0.,90.,values,obstacle,1e-4))
+                self.assertEqual(check.call_count,expected+1)
