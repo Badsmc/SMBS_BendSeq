@@ -1,4 +1,5 @@
 """Visual diagnostics on the existing Coin scene. No CAD document objects."""
+from ..commands.machine_backend import backend
 from time import monotonic
 from .operation_editor import label
 from .localization import tr
@@ -92,7 +93,7 @@ def focus(view, row):
 
 def inspect(p, index, C, W, transfer=True):
     steps = p.session.controller.operation_steps
-    if not getattr(p,"_folding_mode",None) and not p._current_mesh_evidence(content=True):
+    if not backend(p).mode and not p._current_mesh_evidence(content=True):
         raise ValueError(tr("run_mesh_again_for_the_current_part_and_tooling"))
     title = label("Sampled transfer" if transfer else "Cycle clearances")
     if transfer:
@@ -193,11 +194,7 @@ def add_actions(p, entry, C, W, key):
                                        getattr(p,"_preview_tool_alpha",0),0,95,5)
         if ok:
             p._preview_tool_alpha = alpha
-            mode = getattr(p,"_folding_mode",None)
-            if mode:
-                mode.render(force=True)
-            else:
-                p._update_3d_preview(force=True)
+            p._update_3d_preview(force=True)
     entry(label("Tool transparency, %"),opacity)
     entry(label("Cycle clearances"),lambda:inspect(p,index,C,W,False))
     entry(label("Sampled transfer"),lambda:inspect(p,index,C,W))

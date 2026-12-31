@@ -8,6 +8,7 @@ Uses the existing SheetMetal extraction and FoldState geometry:
 """
 from __future__ import annotations
 
+from .machine_backend import backend, machine_action
 from freecad.bendseq.feature_flags import is_fast_search_enabled, is_debug_enabled
 
 import sys
@@ -111,8 +112,9 @@ class _SMBSFCStdSaveObserver:
         ):
             return
         panel._pending_embed = None
+        from freecad.bendseq.commands.machine_backend import backend
         panel._pending_folding_embed = None
-        mode=vars(panel).get("_folding_mode")
+        mode=backend(panel).mode
         try:
             obj=vars(panel).get("_activated_unfold")
             if obj is not None:
@@ -362,9 +364,8 @@ class _PreviewPanel:
 
                 show_bend_information(self, embed_task_dialog)
 
+            @machine_action
             def _save_bend_instructions_pdf(self):
-                mode=vars(self).get("_folding_mode")
-                if mode is not None:return mode.export_pdf()
                 if self.session is None or self._task_progress_busy:
                     return
                 if activate_task_dialog(self, "pdf_export"):
@@ -390,9 +391,8 @@ class _PreviewPanel:
                 return apply_candidate(self, selected, controller, operations, pinned,
                                        index, visible_number, _error=_error)
 
+            @machine_action
             def _update_tooling_status_label(self):
-                mode=vars(self).get("_folding_mode")
-                if mode is not None:return
                 if not self._playback_alive() or not self._qt_is_valid(self.tooling_status):
                     _desktop_debug_event(
                         "TOOLING_STATUS_UPDATE_SKIPPED", reason="host_destroyed",
@@ -445,7 +445,7 @@ class _PreviewPanel:
                 # A failed recovery must leave the panel, timers and draft
                 # alive, as switching parts already does. Disabled recovery
                 # returns None and does not prevent normal close.
-                mode=vars(self).get("_folding_mode")
+                mode=backend(self).mode
                 if not prepare_workspace_close(self):
                     event.ignore()
                     return
@@ -533,7 +533,7 @@ class _PreviewPanel:
                 if not self._playback_alive():
                     return False
                 if self.session is not None and getattr(self,"_machine_mode","cnc") is None:return True
-                mode=vars(self).get("_folding_mode")
+                mode=backend(self).mode
                 if mode is not None:return mode.render()
                 self._refresh_flange_warning()
                 self._update_task_progress()

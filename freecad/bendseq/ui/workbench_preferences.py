@@ -106,6 +106,7 @@ def _group():
     return FreeCAD.ParamGet(ROOT + "/Simulation")
 
 
+from ..commands.machine_backend import backend
 from .visual_palette import (
     DEFAULTS as VISUAL_DEFAULTS, GROUPS as VISUAL_GROUPS,
     valid_color as valid_sheet_edge_color, rgb as sheet_edge_rgb, read_palette,
@@ -330,7 +331,7 @@ class SimulationPreferences:
         if workspace is not None and not workspace._closing:
             if cycle_changed:
                 workspace.apply_simulation_preferences(mode, config)
-            folding_mode = vars(workspace).get("_folding_mode")
+            folding_mode = backend(workspace).mode
             if folding_mode is not None and (folding_changed or side_changed):
                 folding_mode.apply_preview_preferences(folding, side if side_changed else side_transparency())
             if colors_changed:

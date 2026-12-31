@@ -1,11 +1,12 @@
 """Session-local operation dependencies. No shapes or documents in the cache."""
+from .machine_backend import backend
 from time import perf_counter
 from .collision_identity import _frozen, source_stamp, tooling_revision
 
 
 def locks(panel):
     """Explicit, session-only Auto locks, separate from ordinary overrides."""
-    mode = "folding" if vars(panel).get("_folding_mode") is not None else "cnc"
+    mode = backend(panel).key
     owner, rows = vars(panel).get("_operation_locks", (None, {}))
     if owner is not panel.session:
         rows = {}

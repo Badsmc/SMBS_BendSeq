@@ -1,4 +1,5 @@
 """Operation table presentation and row actions."""
+from ..commands.machine_backend import machine_action
 from ..core.kinematics2d.developer_debug_log import debug_event as _desktop_debug_event
 from ..core.kinematics2d.staged_orientation import reverse_axis_for_operation
 from .localization import evidence_label, tr
@@ -120,9 +121,8 @@ def operation_table_mixin(QtCore, QtWidgets, set_action_icon, orientation_column
                 if self._qt_is_valid(self.operations):
                     self.operations.blockSignals(signals_were_blocked)
 
+        @machine_action
         def _update_operations_visual_state(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:return mode.refresh_table()
             if (self.session is None or self._closing
                     or self._staged_dnd_in_progress):
                 return

@@ -1,4 +1,5 @@
 """Named offline simulation machines; local catalogue, project-owned snapshots."""
+from .machine_backend import backend
 from dataclasses import replace
 import json
 import os
@@ -302,7 +303,7 @@ class MachineProfilesCommand:
         from .workspace_runtime import _qt
         panel = _loaded_workspace()
         if panel is not None:
-            mode=vars(panel).get("_folding_mode")
+            mode=backend(panel).mode
             if mode is None:
                 show(panel,_qt()[2])
             else:
@@ -459,7 +460,7 @@ def profile_dialog(panel, W, catalogue=None, *, folding_mode=None):
                 from ..ui.program_window import draft_notice
                 from ..folding_brake.profile import FoldingProfile
                 from ..folding_brake.models.reference import neutral_reference_name
-                if (vars(panel).get("_folding_mode") is not folding_mode or folding_mode.busy
+                if (backend(panel).mode is not folding_mode or folding_mode.busy
                         or panel._task_progress_busy or panel._manual_selection_enabled
                         or draft_notice(panel)):
                     raise ValueError(tr("finish_edit"))

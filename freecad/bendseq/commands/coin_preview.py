@@ -1,6 +1,7 @@
 """Coin3D preview updates and machine-space placement."""
 from __future__ import annotations
 
+from .machine_backend import backend
 import math
 import time
 import traceback
@@ -54,7 +55,7 @@ def coin_preview_mixin(_warn):
                 return False
             if self.session is not None and getattr(self,"_machine_mode","cnc") is None:
                 return False
-            mode=vars(self).get("_folding_mode")
+            mode=backend(self).mode
             if mode is not None:return mode.render(force=force)
             viewer = self._preview_3d
             if self.session is None:

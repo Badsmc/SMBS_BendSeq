@@ -1,9 +1,10 @@
 """Validate on a separate controller before replacing the active plan."""
 from types import SimpleNamespace
 
-from .generator import signature, legacy_signature
+from .generator import signature
+from .migration import matches_legacy, migrate
 from .machine_profiles import program_machine
-from .validator import validate, require
+from .validator import require
 
 
 def _assignments(panel, session, program, clamps=None):
@@ -74,7 +75,7 @@ def prepare_timeline(session, program):
     from ..core.kinematics2d.panel_kinematics import FoldState
     from ..core.kinematics2d.staged_bends import StagedBendSequenceController
     require(not program.geometry or program.geometry == signature(session)
-            or (not program.geometry.startswith("v2:") and program.geometry == legacy_signature(session)),
+            or matches_legacy(session, program.geometry),
             "GEOMETRY")
     zone = next(iter(session.fold_state.bends.values())).bend_zone
     for name,value,actual in (("THICKNESS",program.thickness,zone.thickness_mm),
@@ -90,9 +91,9 @@ def prepare_timeline(session, program):
 
 def apply(panel, program):
     from ..ui.localization import tr
-    validate(program)
     require("folding_brake" not in program.options, "Use the folding brake command for this program")
     session = panel.session
+    program = migrate(program, session)
     require(not panel._task_progress_busy and not panel.playing and not panel._manual_selection_enabled,
             "B-Code · busy")
     state, controller = prepare_timeline(session, program)

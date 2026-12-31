@@ -3,12 +3,8 @@
 The native envelope supplies CAD fingerprints, UI history and partial selection.
 Collision evidence is historical and never reinstated as a live pass.
 """
-from dataclasses import replace
-from math import dist
-import re
-
 from .interpreter import prepare_timeline
-from .generator import signature, legacy_signature, stable_number
+from .generator import signature
 from .serializer import dumps
 from .parser import loads
 from .runtime import resolve_settings
@@ -17,48 +13,14 @@ from .tool_references import subset
 from .machine_profiles import program_machine
 
 
-def _migrate_legacy_geometry(program, session, validated_native_geometry):
-    """Legacy raw floating-point hash may drift after native CAD reopen.
-
-    The full rounded native manifest must already have matched. If only
-    the source BRep differed, the user must have explicitly approved that
-    recovery. Standalone programs and mismatched mesh holes are not inferred.
-    """
-    live = signature(session)
-    if program.geometry in (live, legacy_signature(session)):
-        return program
-    require(validated_native_geometry and re.fullmatch(r"[0-9a-f]{64}", program.geometry),
-            "GEOMETRY")
-    meshes = getattr(getattr(session, "unfold_data", None), "panel_meshes", {})
-    require(not any(len(rings) > 1 for _, rings in meshes.values()), "GEOMETRY")
-    require(program.thickness is not None and program.kfactor is not None, "GEOMETRY")
-    for op in program.operations:
-        bend = session.fold_state.bends.get(op.bend)
-        require(bend is not None, "GEOMETRY")
-        zone = bend.bend_zone
-        sample = op.setup
-        try:
-            axis = tuple(tuple(map(stable_number, p)) for p in sample["axis_mm"])
-            actual = tuple(tuple(map(stable_number, p)) for p in bend.axis_xyz)
-            require(axis == actual and all(stable_number(sample[key]) == stable_number(value)
-                    for key, value in (("length_mm", dist(*bend.axis_xyz)),
-                                       ("radius_mm", zone.inner_radius_mm),
-                                       ("kfactor", zone.k_factor_ansi),
-                                       ("allowance_mm", zone.bend_allowance_mm))), "GEOMETRY")
-        except (KeyError, TypeError, OverflowError) as exc:
-            raise ValueError("GEOMETRY") from exc
-    return replace(program, geometry=live, operations=tuple(
-        replace(op, collision="UNCHECKED", gauge_sample={}, setup={}) for op in program.operations))
-
-
 def project(payload, session, *, validated_native_geometry=False):
     if "bcode" not in payload:
         return payload
-    from .storage import migrate
-    program = migrate(loads(payload["bcode"]),session)
+    program = loads(payload["bcode"], session=session,
+                    validated_native_geometry=validated_native_geometry)
     require("folding_brake" not in program.options, "Folding program belongs to the folding brake command")
     require(bool(program.geometry), "B-Code · GEOMETRY")
-    program = _migrate_legacy_geometry(program, session, validated_native_geometry)
+    require(program.geometry == signature(session), "GEOMETRY")
     prepare_timeline(session, program)
     resolve_settings(program)
     # The same model-dependent coordinate constraints as standalone Apply.

@@ -1,4 +1,5 @@
 """Lazy pages share a single live session with the detached program window."""
+from ..commands.machine_backend import backend
 from .localization import bcode_error_text, tr
 from ..icon_theme import action_icon, set_action_icon
 from .pressbrake_theme import style_action, layout_spacing, style_surface
@@ -44,7 +45,7 @@ def install_pages(panel, tabs, C, G, W):
         def guard(self, task):
             try:
                 if (panel.session is None or self.session is not panel.session
-                        or self.machine is not vars(panel).get("_folding_mode")):
+                        or self.machine is not backend(panel).mode):
                     raise ValueError(tr("load_a_sheetmetal_unfold_first"))
                 if panel._task_progress_busy or panel.playing or panel._manual_selection_enabled:
                     raise ValueError(tr("finish_edit"))
@@ -56,7 +57,7 @@ def install_pages(panel, tabs, C, G, W):
         def enter(self,*_):
             if tabs.currentWidget() is not self:
                 return
-            machine=vars(panel).get("_folding_mode")
+            machine=backend(panel).mode
             if self.session is not panel.session or self.machine is not machine:
                 self.reset_session()
                 self.session = panel.session

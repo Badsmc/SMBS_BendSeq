@@ -1,4 +1,5 @@
 """Five-position controls for the active plan's shared operation costs."""
+from ..commands.machine_backend import backend
 from ..core.kinematics2d.operation_cost import OperationWeights
 from .localization import tr, tr_message
 from .native_preferences import save_operation_weights
@@ -51,7 +52,7 @@ def adjusted(original, levels, *, reset=False):
 
 def priorities_dialog(panel, core, qt):
     session = panel.session
-    folding = vars(panel).get("_folding_mode")
+    folding = backend(panel).mode
     if folding is not None:
         from ..folding_brake.priorities import FIELDS, load_weights, save_weights
         original = load_weights()
@@ -130,7 +131,7 @@ def priorities_dialog(panel, core, qt):
             if slider.isEnabled():slider.setValue(3)
 
     def apply():
-        if panel.session is not session or vars(panel).get("_folding_mode") is not folding:
+        if panel.session is not session or backend(panel).mode is not folding:
             dialog.reject()
             return
         if panel._task_progress_busy:

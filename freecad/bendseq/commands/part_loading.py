@@ -1,6 +1,7 @@
 """Load a prepared session or selected part."""
 from __future__ import annotations
 
+from .machine_backend import backend
 from freecad.bendseq.ui.localization import tr
 from freecad.bendseq.core.kinematics2d.developer_debug_log import (
     debug_event as _desktop_debug_event, is_debug_log_enabled,
@@ -94,7 +95,7 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
                     return
                 self._recovery_timer.stop()
                 self._recovery_ready = False
-            mode=vars(self).get("_folding_mode")
+            mode=backend(self).mode
             if mode is not None and not mode.exit(redraw=False):return
             retire_part_tasks(self)
             self._set_task_result("FAST", "idle", tr("search_has_not_run_for_this_part"))

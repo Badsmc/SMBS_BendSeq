@@ -1,6 +1,7 @@
 """FreeCAD-owned collision check and 3D preview preferences."""
 from __future__ import annotations
 
+from ..commands.machine_backend import backend
 import math
 
 from .native_preferences import NativePreferences
@@ -220,7 +221,7 @@ class CollisionPreferences:
         if mode_changed and workspace._mesh_collision_index is not None:
             # Grouped and exact displays index different lists of findings.
             workspace._mesh_collision_index = 0 if workspace._collision_display_active else None
-        folding_mode = vars(workspace).get("_folding_mode")
+        folding_mode = backend(workspace).mode
         if folding_mode is not None:
             if folding is not None:
                 folding_mode.apply_collision_preferences(folding)

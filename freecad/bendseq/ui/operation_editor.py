@@ -1,6 +1,6 @@
 """One operations tree for both machines. Draft validation stays in the controller."""
+from ..commands.machine_backend import backend
 from copy import copy
-from math import dist
 from .localization import interface_language, tr
 from ..commands.operation_state import locks
 
@@ -17,7 +17,7 @@ def available(p):
 
 
 def editor(p):
-    mode = getattr(p, "_folding_mode", None)
+    mode = backend(p).mode
     if p.session is None:
         return None
     current = getattr(p, "_operation_editor", None)
@@ -29,6 +29,7 @@ def editor(p):
 class History:
     def __init__(self, p, mode):
         self.p, self.mode, self.controller = p, mode, p.session.controller
+        self.adapter = backend(p)
         self.back, self.forward, self.clip = [], [], None
 
     def snapshot(self):
@@ -80,46 +81,19 @@ class History:
             p._autosave_plan()
 
     def copy_from(self, key):
-        p, m = self.p, self.mode
-        value = m.layouts.get(key) if m else p._station_tools().get(key, p.tooling_setup)
-        if value is None or (not m and (not value.punch or not value.die)):
+        value = self.adapter.tooling(key)
+        if value is None:
             raise ValueError(tr("select_a_punch_and_die_first"))
         self.clip = copy(value)
 
     def paste(self, keys):
-        p, m = self.p, self.mode
         if self.clip is None:
             return
         # Validate all destinations before changing any of them.
-        updates = {}
-        for step in self.controller.operation_steps:
-            if step.operation_id not in keys:
-                continue
-            if m:
-                from ..folding_brake.segments import validate_layout
-                from ..folding_brake.kinematics import bend_length
-                row = validate_layout(m.profile, self.clip, bend_length(p.session, step.bend_id))
-            else:
-                from .operation_tooling import operation_setup
-                length = dist(*p.session.fold_state.bends[step.bend_id].axis_xyz)
-                row = operation_setup(p.tooling_setup, self.clip.punch, self.clip.die,
-                                      length, clamps=p._virtual_clamps())
-            updates[step.operation_id] = row
-        if not updates:
-            return
-        if m:
-            self.remember()
-            for i, step in enumerate(m.steps):
-                key = step.operation_id
-                if key in updates:
-                    prior = m.layouts.get(key)
-                    m.layouts[key] = updates[key]
-                    m.pending.pop(key, None)
-                    m.invalidate(i, prior)
-            m.select(m.index)
-            m.save(quiet=True)
-        else:
-            p._set_operation_setups(updates)
+        updates = {step.operation_id: self.adapter.validate_copy(step, self.clip)
+                   for step in self.controller.operation_steps if step.operation_id in keys}
+        if updates:
+            self.adapter.apply_copies(updates, self)
 
 
 def remember(panel):

@@ -5,11 +5,11 @@ valid folding snapshot bound to that exact geometry and committed sequence.
 """
 from ..bcode import dumps, loads, to_json
 from ..bcode.parser import LIMIT
-from ..bcode.storage import migrate
+from ..commands.machine_backend import Folding
 from ..ui.localization import tr, stage_label
 from ..ui.program_tabs import button
 from ..ui.pressbrake_theme import style_action
-from .program import generate, bound
+from .program import bound
 from .storage import import_file
 
 
@@ -41,7 +41,7 @@ def build(page,mode,C,G,W):
 
     def live():
         mode.sync_steps()
-        return generate(mode.session,mode.name,mode.profile,mode.layouts,virtual=mode.virtual,pending=mode.pending)
+        return Folding(mode).program()
 
     def state_text():
         page.status.setText(tr("draft_program" if page.dirty else "offline_program"))
@@ -87,7 +87,7 @@ def build(page,mode,C,G,W):
         edit.setEnabled(False);state_text()
 
     def collect():
-        value=migrate(loads(raw.toPlainText()),mode.session)
+        value=loads(raw.toPlainText(), session=mode.session)
         bound(mode.session,value)
         return value
 

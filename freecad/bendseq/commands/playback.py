@@ -1,6 +1,7 @@
 """Simulation stepping, preview limits and playback."""
 from __future__ import annotations
 
+from .machine_backend import backend, machine_action
 import time
 import traceback
 from freecad.bendseq.ui.localization import evidence_label, phase_label, tr, tr_message
@@ -16,11 +17,9 @@ from freecad.bendseq.core.kinematics2d.press_cycle import (
 
 def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
     class Playback:
+        @machine_action
         def simulate_manual_order_unverified(self, *, autoplay=True, show_controls=True):
             """Prepare playback of the manual selection with live OCC evidence if available."""
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.play() if autoplay else mode.select(0)
             if self.session is None:
                 self.status.setText(tr("load_the_part_s_flat_pattern_first"))
                 return
@@ -138,10 +137,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     physical_status="UNVERIFIED",
                 )
 
+        @machine_action
         def _configure_for_active_bend(self, *, angle_only=False):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.sync_from_session()
             if self.session is None:
                 return
             target_mag = abs(self.session.target_angle_deg)
@@ -174,7 +171,7 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                     or self._staged_dnd_in_progress):
                 return
             idx = self.operations.indexOfTopLevelItem(current)
-            mode=vars(self).get("_folding_mode")
+            mode=backend(self).mode
             if mode is not None:
                 if idx>=0 and idx!=mode.index and not self._manual_selection_enabled:
                     mode.select(idx)
@@ -198,10 +195,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             self.draw()
             # Camera stays fixed; use the explicit Fit control to reframe.
 
+        @machine_action
         def _on_slider_changed(self, slider_val: int):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.seek(slider_val)
             if self.session is None:
                 return
             target = self.session.target_angle_deg
@@ -218,11 +213,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 signed_angle = target
             self.set_angle(signed_angle)
 
+        @machine_action
         def set_angle(self, signed_angle_deg: float):
             """Set the active bend to a signed angle manually (stops auto-playback if active)."""
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.set_angle(signed_angle_deg)
             if self.session is None:
                 return
             self._machine_pose_fault = None
@@ -253,10 +246,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             self._update_tooling_status_label()
             self.draw()
 
+        @machine_action
         def reset(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.select(0)
             self._machine_pose_fault = None
             # Reset is preparation for a new playback, not an explicit
             # request to stop recording. Keep the JSONL stream open so
@@ -274,11 +265,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 self._update_tooling_status_label()
                 self.draw()
 
+        @machine_action
         def play_all(self):
             """Start or restart full bend-sequence playback across all bends."""
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.play()
             if self.session is None:
                 return
             if self._limited_preview_complete():
@@ -345,10 +334,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                                        reason=self._machine_pose_fault or tr("check_the_sequence_state")))
             _log("Play All started at bend {}".format(self.session.active_bend_id))
 
+        @machine_action
         def pause(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.pause()
             if self.session is None:
                 return
             self._trace_event("USER_PAUSE")
@@ -362,10 +349,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             self.draw()
             _log("Playback paused at {:+.1f} deg".format(self.angle))
 
+        @machine_action
         def resume(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.play()
             if self.session is None:
                 return
             if self._machine_pose_fault and (
@@ -413,11 +398,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             if self._open_coin_preview():
                 _log("Playback resumed at bend {}".format(self.session.active_bend_id))
 
+        @machine_action
         def _toggle_play_pause(self):
             """Single task-panel control for start, pause and resume."""
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.toggle()
             if self.session is None:
                 return
             st = self.session.playback_status
@@ -428,10 +411,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             else:
                 self.play_all()
 
+        @machine_action
         def next_step(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.select(mode.index+1)
             if self.session is None:
                 return
             if self._limited_preview_complete():
@@ -466,10 +447,8 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
             self.draw()
             # Camera stays fixed; use the explicit Fit control to reframe.
 
+        @machine_action
         def previous_step(self):
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.select(mode.index-1)
             if self.session is None:
                 return
             self._stop_timer()
@@ -506,11 +485,9 @@ def playback_mixin(_SLIDER_SCALE, _error, _log, _warn, show_workspace_controls):
                 .format(self._partial_preview_limit, len(self.session.bend_order))
             )
 
+        @machine_action
         def advance(self):
             """One Qt tick drives exactly one sequencer/cycle advance."""
-            mode=vars(self).get("_folding_mode")
-            if mode is not None:
-                return mode.advance()
             if not self._playback_alive():
                 return
             if self.session is None:

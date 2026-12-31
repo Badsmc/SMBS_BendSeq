@@ -10,7 +10,7 @@ import json
 import os
 from tempfile import NamedTemporaryFile
 from pathlib import Path
-from ..bcode.storage import migrate, write_program
+from ..bcode.storage import write_program
 
 from ..bcode.parser import loads,LIMIT
 from ..bcode.serializer import dumps
@@ -50,7 +50,7 @@ def read(obj,session,*,allow_rebase=False):
         raise ValueError("Embedded folding program checksum mismatch")
     if not digest:
         return None
-    program=migrate(loads(str(getattr(obj,PROP))),session)
+    program=loads(str(getattr(obj,PROP)), session=session)
     try:
         bound(session,program)
     except ValueError:
@@ -69,7 +69,7 @@ def recovery_program(obj,session,record):
     # attachment must not be overwritten as a side effect of recovery.
     if record["base"]:
         read(obj,session,allow_rebase=True)
-    program=migrate(loads(record["bcode"]),session)
+    program=loads(record["bcode"], session=session)
     try:
         bound(session,program)
     except ValueError:
@@ -199,6 +199,6 @@ def export_file(path,program):
 
 def import_file(path,session):
     with open(path,"rb") as f:raw=f.read(LIMIT+1)
-    program=migrate(loads(raw),session)
+    program=loads(raw, session=session)
     bound(session,program)
     return program
