@@ -1106,7 +1106,12 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
         reason = "TIME_BUDGET"
     except Exception as exc:
         reason = f"{type(exc).__name__}: {exc}"
+    trajectory = {}
+    if observer is not None:
+        from .trajectory_sampling import collect_paths
+        trajectory = collect_paths(observer.results,finished,findings,unresolved)
     return {
+        "trajectory": trajectory,
         "motion_samples": motion,
         "model_span_mm": model_spans,
         "transfer_rotations": transfer_rotations,

@@ -72,3 +72,22 @@ class Sampling:
         for i in range(4):
             for t in self.interval(angular/4, linear/4):
                 yield (i+t)/4
+
+
+def collect_paths(paths,completed,findings,unresolved):
+    """Expose the same outcome to scripts, debug logging and the operation tree.
+
+    Separate native witnesses never enter the serializable report. The normal
+    CNC pose renderer handles only machine poses that it can reconstruct.
+    """
+    data = {}
+    for key,path in paths.items():
+        row = data[key] = path.numeric()
+        for hit in row["contacts"]:
+            findings.append(dict(operation=key,trajectory=True,component=hit["panel"],
+                                 phase=hit["phase"],tool=hit["obstacle"],angle_deg=hit["angle_deg"],
+                                 fraction=hit["fraction"],occ_overlap_volume_mm3=hit["overlap_mm3"]))
+        if row["open_intervals"] or row["warnings"] or key not in completed:
+            unresolved.append(dict(operation=key,geometry_warning=True,trajectory=True,
+                                   reason=path.summary()))
+    return data

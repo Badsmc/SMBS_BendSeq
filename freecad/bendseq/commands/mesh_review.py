@@ -409,27 +409,19 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             from ..ui.operation_checks import annotate_mesh_geometry
             annotate_mesh_geometry(report, self.session)
             paths = observer.results if observer else {}
-            for key,path in paths.items():
-                if path.open_intervals or path.warnings or (path.hit and key not in report["completed"]):
-                    report["unresolved"].append(dict(operation=key,geometry_warning=True,reason=path.summary()))
             remember_rows(self, keys if not observer else {}, report)
             metrics(self, "CNC", started, len(keys), len(reused))
             self._latest_mesh_collision = latest_collision
-            if paths and is_debug_log_enabled():
-                _desktop_debug_event("TRAJECTORY_RESULT",operations={k:v.numeric() for k,v in paths.items()})
             _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
             self._set_collision_views(
-                tuple(report["findings"])
+                tuple(hit for hit in report["findings"] if not hit.get("trajectory"))
                 + tuple({**hit, "conditional": True} for hit in report["conditional_findings"])
             )
-            from ..ui.operation_checks import mesh_verdicts
+            from ..ui.operation_checks import mesh_verdicts, trajectory_contact_text
             self._operation_checks = mesh_verdicts(report, tools)
             self._path_results = paths
             for key,path in paths.items():
                 state,note = self._operation_checks.get(key,("warning",""))
-                if path.hit:
-                    note = tr("collision_951bdd0b") if state=="clear" else tr("collision_951bdd0b")+" · "+note
-                    state = "collision"
                 if path.summary() not in note:
                     note += "\n"+path.summary()
                 self._operation_checks[key] = state,note
@@ -446,7 +438,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 self._show_next_mesh_collision()
             else:
                 self._update_3d_preview(force=True)
-            hits = len(report["findings"]) + sum(path.hit for path in paths.values())
+            hits = len(report["findings"])
             conditional = len(report["conditional_findings"])
             unresolved = len(report["unresolved"])
             proposals = [op for op in report["completed"] if getattr(tools.get(op), "preview_clamp_minimum", 0)]
@@ -471,6 +463,10 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 (tr("could_not_verify"), report["unresolved"]),
             ):
                 for item in entries:
+                    if item.get("trajectory"):
+                        if not item.get("geometry_warning"):
+                            findings.append(item["operation"]+" · "+trajectory_contact_text(item))
+                        continue
                     if item.get("geometry_warning"):
                         findings.append(item["operation"] + " · " + item["reason"])
                         continue

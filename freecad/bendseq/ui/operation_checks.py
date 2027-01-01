@@ -54,6 +54,17 @@ def failure_text(code, length, detail):
     return ""
 
 
+def trajectory_contact_text(hit):
+    """Use identical phase, position and volume in the table and review."""
+    from .operation_editor import label
+    angle = hit.get("angle_deg")
+    position = f"{100*hit['fraction']:.2f} %"
+    if angle is not None:
+        position += f" · {angle:+.3f}°"
+    return " · ".join((label(hit["phase"]),position,hit["component"],label(hit["tool"]),
+                       f"{hit['occ_overlap_volume_mm3']:.4g} mm³"))
+
+
 def verdict(hits=(), *, complete=False, notes=()):
     hard = [h for h in hits if not h.get("conditional")]
     state = "collision" if hard else "conditional" if hits else "warning" if notes else "clear" if complete else "idle"
@@ -61,6 +72,9 @@ def verdict(hits=(), *, complete=False, notes=()):
     for hit in hits:
         kind = hit.get("tool")
         label = tr("conditional" if hit.get("conditional") else "collision_951bdd0b")
+        if hit.get("trajectory"):
+            lines.append(label+" · "+trajectory_contact_text(hit))
+            continue
         tool = tr(kind) if kind in ("punch", "die", "clamps") else kind
         if hit.get("formed_bend_depth_mm") is not None:
             tool += f" · {hit['formed_bend_angle_deg']:+g}° · ΔZ = {hit['formed_bend_depth_mm']:.4f} mm"

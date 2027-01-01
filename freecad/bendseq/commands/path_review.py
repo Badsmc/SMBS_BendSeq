@@ -17,7 +17,21 @@ class Result:
     # Diagnostic mode retains its higher-density observations.
     blocked_pairs: set = field(default_factory=set,repr=False)
 
+    # Keep one numeric result per colliding pair independently of the
+    # limited number of full BRep witnesses retained for the viewer.
+    contacts: dict = field(default_factory=dict,repr=False)
+
+    def record_contact(self,row,phase=None):
+        phase = phase or row.phase
+        key = phase,row.panel,row.obstacle
+        volume = row.common.Volume
+        if key not in self.contacts or volume>self.contacts[key]["overlap_mm3"]:
+            self.contacts[key] = dict(phase=phase,fraction=row.fraction,angle_deg=row.angle,
+                                      panel=row.panel,obstacle=row.obstacle,overlap_mm3=volume)
+
     def add(self,row):
+        if row.common is not None:
+            self.record_contact(row)
         # One worst observation per phase and obstacle in diagnostics,
         # otherwise one per phase. Never keep a history of all CAD poses.
         key = (row.phase,row.obstacle if self.mode=="diagnostic" else "")
@@ -36,7 +50,7 @@ class Result:
     def numeric(self):
         """Diagnostics contain values only. Native shapes stay in the viewer."""
         return dict(mode=self.mode,samples=self.samples,open_intervals=self.open_intervals,
-                    warnings=list(self.warnings),observations=[
+                    warnings=list(self.warnings),contacts=list(self.contacts.values()),observations=[
                         dict(phase=r.phase,fraction=r.fraction,angle_deg=r.angle,panel=r.panel,
                              obstacle=r.obstacle,gap_mm=r.gap,
                              overlap_mm3=r.common.Volume if r.common is not None else None)
@@ -58,8 +72,11 @@ class Result:
 
 def transfer(result,start,end,lift,threshold,initial=False):
     passage = Passage()
+    def overlap(row):
+        result.record_contact(row,"Initial loading / "+row.phase if initial else row.phase)
     try:
-        for tick in traverse(start,end,lift,passage,initial=initial,threshold=threshold,nearest=result.mode!="diagnostic",
+        for tick in traverse(start,end,lift,passage,initial=initial,threshold=threshold,
+                             nearest=result.mode!="diagnostic",on_overlap=overlap,
                              resolution=.005 if result.mode=="diagnostic" else .02):
             yield tick
     finally:

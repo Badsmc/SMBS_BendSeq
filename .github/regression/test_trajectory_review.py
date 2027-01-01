@@ -26,6 +26,25 @@ class Schedule(TestCase):
             self.assertEqual((poses[0],poses[-1]),(base[0],base[-1]))
             self.assertTrue(all(-90<=p.angle_deg<=-35 for p in poses))
 
+    def test_serialized_path_hits_and_open_intervals_reach_verdict(self):
+        import json
+        from types import SimpleNamespace as NS
+        from freecad.bendseq.commands.transfer_review import Witness
+        from freecad.bendseq.core.kinematics2d.trajectory_sampling import collect_paths
+        from freecad.bendseq.ui.operation_checks import mesh_verdicts
+        hit = Result("extended")
+        hit.add(Witness("OUT",.5,"A","punch",0.,(),NS(Volume=1.5),object(),object()))
+        hit.add(Witness("OUT",.6,"A","clamps",0.,(),NS(Volume=.4),object(),object()))
+        hit.add(Witness("OUT",.7,"A","clamps",0.,(),NS(Volume=.1),object(),object()))
+        self.assertEqual(len(hit.witnesses),1)
+        paths = {"B01":hit,"B02":Result("extended",open_intervals=2),"B03":Result("extended")}
+        report = dict(completed=list(paths),pending=[],findings=[],unresolved=[],conditional_findings=[])
+        report["trajectory"] = collect_paths(paths,report["completed"],report["findings"],report["unresolved"])
+        checks = mesh_verdicts(json.loads(json.dumps(report)),{})
+        self.assertEqual([checks[k][0] for k in paths],["collision","warning","clear"])
+        self.assertEqual([(h["tool"],h["occ_overlap_volume_mm3"]) for h in report["findings"]],
+                         [("punch",1.5),("clamps",.4)])
+
     def test_distance_feedback_and_bad_input(self):
         far = stride("adaptive",22.5,0,300,1000.)
         near = stride("adaptive",22.5,0,300,.01)
@@ -210,6 +229,11 @@ class NativePath(TestCase):
             self.assertEqual(session.fold_state.angles,before)
             result=observer.results["B01"]
             self.assertTrue(result.hit,result.numeric())
+            self.assertEqual(report["trajectory"]["B01"],result.numeric())
+            self.assertTrue(any(f.get("trajectory") and f["tool"].startswith("gauge:")
+                                for f in report["findings"]))
+            from freecad.bendseq.ui.operation_checks import mesh_verdicts
+            self.assertEqual(mesh_verdicts(report,{"B01":setup})["B01"][0],"collision")
             self.assertTrue(any(r.obstacle.startswith("gauge:") and r.common is not None
                                 for r in result.witnesses.values()),result.numeric())
             self.assertIn("die",observer.obstacle_bounds)

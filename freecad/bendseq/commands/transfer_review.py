@@ -291,7 +291,7 @@ class Passage:
     rows: tuple = ()
 
 
-def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7,nearest=False):
+def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7,nearest=False,on_overlap=None):
     """Bound each remaining rigid pair over an interval from its midpoint.
 
     At fixed orientation an axis sweep also rejects supports moving apart.
@@ -365,6 +365,8 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
                 elif old is None or severity(row)>severity(old):
                     best[""] = row
                 if row.common is not None:
+                    if on_overlap is not None:
+                        on_overlap(row)
                     blocked.add((i,j))
                     result.rows = finished+tuple(best.values())
                     continue
