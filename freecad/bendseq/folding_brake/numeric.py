@@ -38,7 +38,9 @@ class FoldingWork:
         batch = max(1, 32768 // len(parts))
         for first in range(0, len(sheet), batch):
             stop = min(first+batch, len(sheet))
-            rows = self.job.run(_possible_pairs, boxes, first, stop)
+            rows = self.job.box_pairs(boxes, first, stop)
+            if rows is None:
+                rows = self.job.run(_possible_pairs, boxes, first, stop)
             for i, indices in enumerate(rows, first):
                 for j in indices:
                     yield (*parts[i], *parts[j])

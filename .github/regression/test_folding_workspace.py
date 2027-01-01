@@ -374,7 +374,11 @@ class FoldingWorkspaceTests(TestCase):
                 self.assertTrue(panel._activated_unfold.BendSeqFoldingBCode)
                 with patch("freecad.bendseq.commands.collision_identity.verify_source"),\
                      patch("freecad.bendseq.folding_brake.workspace.screen",side_effect=RuntimeError("test solver failure")):
+                    # A normal repeat must reuse the two unchanged rows.
                     panel._run_mesh_sequence_check()
+                    self.assertNotIn("test solver failure",panel.status.text())
+                    # The control entry must reach the solver even when warm.
+                    panel._run_mesh_sequence_check(reference=True)
                 self.assertIn("test solver failure",panel.status.text())
                 self.assertFalse(mode.busy)
                 self.assertFalse(panel._task_progress_busy)

@@ -500,6 +500,11 @@ def project_storage_mixin(_SMBSFCStdSaveObserver):
             self.physical_check_result.setText(
                 tr("smbs_history_restored_from_fcstd_run_the_checks_again")
             )
+            self._review_history = {}
+            if "bcode" in payload and "review_history" in payload["bcode"]:
+                from ..bcode.parser import loads
+                from ..bcode.review_history import read as read_history
+                self._review_history = read_history(loads(payload["bcode"]))
             historic_manual = payload["diagnostics"].get("manual")
             if isinstance(historic_manual, dict):
                 historic_3d = historic_manual.get("manual_3d_validation")

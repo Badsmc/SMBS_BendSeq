@@ -52,8 +52,10 @@ class Folding:
     def program(self):
         from ..folding_brake.program import generate
         m = self.mode
-        return generate(m.session, m.name, m.profile, m.layouts, virtual=m.virtual,
-                        pending=m.pending)
+        from ..bcode.review_history import folding_archive
+        program = generate(m.session, m.name, m.profile, m.layouts, virtual=m.virtual,
+                           pending=m.pending)
+        return folding_archive(program,m)
 
     def frames(self, index, outgoing):
         from ..folding_brake.geometry import Geometry
@@ -148,8 +150,8 @@ class Folding:
     def _run_auto_tooling(self):
         return self.mode.check(True)
 
-    def _run_mesh_sequence_check(self):
-        return self.mode.check(False)
+    def _run_mesh_sequence_check(self, *, reference=False):
+        return self.mode.check(False,reference=True) if reference else self.mode.check(False)
 
     def _edit_operation_tooling(self, op):
         return self.mode.edit_layout(op)

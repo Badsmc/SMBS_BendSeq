@@ -415,7 +415,7 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
         sampling=Sampling(mode)
         if mode in ("extended","diagnostic"):
             from ..commands.path_review import Result, closest
-            trajectory=Result(mode)
+            trajectory=Result(mode,reference=not reuse_static)
         else:
             trajectory=None
         for position,pose in refined_positions(poses,sampling):

@@ -308,7 +308,7 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             embed_task_dialog(self, dialog, tr("collision_check"), "mesh")
 
         @machine_action
-        def _run_mesh_sequence_check(self):
+        def _run_mesh_sequence_check(self, *, reference=False):
             from ..ui.program_window import draft_notice
             if self.session is None or self.timer.isActive():
                 self.status.setText(tr("mesh_load_a_part_and_stop_the_simulation"))
@@ -336,13 +336,19 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             title = tr("collision_check")+" · "+label(trajectory_settings()[0].title())
             if notice:
                 title += " · " + tr("applied_layout") + " · " + notice
-            start_screen_job(self, QtCore, QtWidgets, title, len(operations),
-                             self._mesh_check_steps)
+            factory = self._mesh_check_steps
+            if reference:
+                from functools import partial
+                title += " · "+label("Recheck without cache")
+                factory = partial(factory,reference=True)
+            start_screen_job(self, QtCore, QtWidgets, title, len(operations),factory)
 
-        def _mesh_check_steps(self, job):
+        def _mesh_check_steps(self, job, *, reference=False):
             from ..core.kinematics2d.mesh_sequence_screen import mesh_steps
             from ..bcode.workspace import assignments
             from .collision_identity import verify_source
+            if reference:
+                self._press_reviews = self._checked_rows = (None,{})
             verify_source(self)
             tools = assignments(self, verify=True)
             cycle = self._ensure_press_cycle_controller()
@@ -379,17 +385,16 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             from time import perf_counter
             started = perf_counter()
             keys = cnc_keys(self, cycle, operations, tools, default_overlap)
-            reused = previous_rows(self, keys)
-            if len(reused) == len(keys):
-                reused = {}  # An explicit repeat with no edits requests a fresh review.
+            reused = {} if reference else previous_rows(self, keys)
             from ..ui.mesh_preferences import trajectory_settings
             from .path_review import PressReview
             mode,lift = trajectory_settings()
             observer = None
             if mode in ("extended","diagnostic"):
-                # Both neighbours and their CAD endpoints are required.
+                from .review_cache import matching
                 reused = {}
-                observer = PressReview(self,mode,lift,default_overlap)
+                replay = {} if reference else matching(self,keys,lift)
+                observer = PressReview(self,mode,lift,default_overlap,reuse=replay,reference=reference)
             report = yield from mesh_steps(
                 self.session, cycle,
                 tuple(step.operation_id for step in operations),
@@ -404,13 +409,21 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
             verify_source(self)
             assignments(self, verify=True)
             job.before_commit()
-            if keys != cnc_keys(self, cycle, operations, tools, default_overlap):
+            if (mode,lift)!=trajectory_settings() or keys != cnc_keys(self, cycle, operations, tools, default_overlap):
                 raise ValueError(tr("part_sequence_or_tooling_has_changed"))
             from ..ui.operation_checks import annotate_mesh_geometry
             annotate_mesh_geometry(report, self.session)
             paths = observer.results if observer else {}
-            remember_rows(self, keys if not observer else {}, report)
-            metrics(self, "CNC", started, len(keys), len(reused))
+            if observer:
+                from .review_cache import remember
+                remember(self,keys,observer,report)
+            else:
+                remember_rows(self,keys,report)
+            stats = [getattr(row,"projection_stats",(0,0,0)) for k,row in paths.items()
+                     if k not in observer.reuse or not observer.reuse[k][1]]
+            metrics(self,"CNC",started,len(operations),len(observer.reuse) if observer else len(reused),
+                    reference=reference,links=sum(int(v[1]) for v in observer.reuse.values()) if observer else 0,
+                    projections=sum(r[0] for r in stats),separated=sum(r[1] for r in stats))
             self._latest_mesh_collision = latest_collision
             _desktop_debug_event("MESH_SEQUENCE_RESULT", **report)
             self._set_collision_views(

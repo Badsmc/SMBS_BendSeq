@@ -299,6 +299,8 @@ class FoldingWorkspace:
 
     def restore(self,program):
         self.profile,self.layouts=bound(self.session,program)
+        from ..bcode.review_history import read as read_history
+        self._review_history=read_history(program)
         self.name=neutral_reference_name(program.machine,self.profile)
         self.pending=pending_tools(program)
         self.migrated_profile=False
@@ -772,7 +774,7 @@ class FoldingWorkspace:
         i,(report,finding)=hits[next_hit]
         self.hit_index=next_hit;self._inspect_hit(i,report,finding)
 
-    def check(self,automatic,all_steps=True):
+    def check(self,automatic,all_steps=True,*,reference=False):
         p=self.panel;W=self.qt
         started=monotonic()
         if enabled():self.diagnostic("CHECK_REQUESTED",automatic=automatic,all_steps=all_steps)
@@ -807,10 +809,12 @@ class FoldingWorkspace:
         if generation!=getattr(self,"_review_generation",None):
             self.reports.clear();self.rejected.clear()
             self._review_generation=generation
-        if not automatic and all_steps:
-            indices=tuple(i for i in indices if self.reports.get(
-                self.steps[i].operation_id,Report("")).status!="SAMPLED_CLEAR")
-            if not indices or mode in ("extended","diagnostic"):indices=tuple(range(len(self.steps)))
+        review=None
+        if not automatic:
+            from ..commands.review_cache import FoldReview
+            review=FoldReview(self,indices,generation[:4],lift,reference=reference)
+            review.start()
+            indices=tuple(review.recheck)
         library_tools=()
         if automatic:
             try:library_tools=tuple(self.tool_library.read().values())
@@ -833,6 +837,7 @@ class FoldingWorkspace:
             if not automatic:
                 from ..ui.operation_editor import label
                 title+=" · "+label(mode.title())
+                if reference:title+=" · "+label("Recheck without cache")
             progress=W.QProgressDialog(title,tr("cancel"),0,100,p)
             progress.setWindowModality(self.core.Qt.WindowModal);progress.setMinimumDuration(0)
             progress.setAutoClose(False);progress.setAutoReset(False)
@@ -959,7 +964,7 @@ class FoldingWorkspace:
                     report=screen(self.session,self.steps,i,self.profile,layout,
                         deadline=operation_end,cancelled=cancelled,progress=update,work=work,
                         prior_layouts=preview,diagnose_geometry=True,checkpoint=job,step_deg=settings.step_deg,
-                        mode=mode)
+                        mode=mode,reuse_static=not reference)
                     if report.status=="TIME_LIMIT" and monotonic()<end and not progress.wasCanceled():
                         if job is not None and job.iterator is not None:
                             queue.append((ordinal,i))
@@ -976,11 +981,12 @@ class FoldingWorkspace:
                 if enabled():self.diagnostic("CHECK_OPERATION_RESULT",operation_id=key,report=report_data(report),
                                             layout=layout_data(layout),applied=layout is not None and self.layouts.get(key)==layout)
             unchanged()
-            if not automatic and mode in ("extended","diagnostic"):
+            if review:review.capture()
+            if review and review.passages and mode in ("extended","diagnostic"):
                 from ..commands.path_review import fold_review
                 progress.setRange(0,0)
                 progress.setLabelText(title+" · "+label("Transfer"))
-                fold_review(p,indices,self.reports,lift,cancelled,end)
+                fold_review(p,review.passages,self.reports,lift,cancelled,end)
                 unchanged()
         except Exception as exc:
             self.reports.clear();self.rejected.clear()
@@ -998,10 +1004,15 @@ class FoldingWorkspace:
             try:self.select(self.index,render=False)
             except Exception as exc:
                 error=error or str(exc);self.fail(exc)
-            metrics(p,"Folding",started_at,total,total-len(indices))
+            metrics(p,"Folding",started_at,total,total-len(indices),reference=reference,
+                    links=len(review.final) if review and mode in ("extended","diagnostic") else 0)
             try:verify_source(p)
             except ValueError as exc:
                 self.reports.clear();self.rejected.clear();error=str(exc)
+            if error:
+                self._fold_reviews={}
+            elif review:
+                review.commit()
             reports={**self.reports,**self.rejected}
             complete=not error and len(self.reports)==len(self.steps) and all(r.status=="SAMPLED_CLEAR" for r in self.reports.values())
             rows=[]
@@ -1022,6 +1033,9 @@ class FoldingWorkspace:
                                "\n".join(details(r) for r in reports.values()),
                                "\n\n".join(k+" · "+details(r,diagnostic=True)
                                                for k,r in reports.items() if r is not None))
+            if review and not error and mode in ("extended","diagnostic") and any(
+                    r.trajectory or r.status=="COLLISION" for r in self.reports.values()):
+                self.dirty=True
             if self.dirty:
                 if not self.save(quiet=True) and self.dirty:summary+="\n"+tr("folding_preserved")
             # Leave an existing Tasks page alone. If it was closed, present

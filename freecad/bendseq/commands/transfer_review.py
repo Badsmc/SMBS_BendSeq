@@ -290,7 +290,7 @@ class Passage:
     rows: tuple = ()
 
 
-def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7,nearest=False,on_overlap=None):
+def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7,nearest=False,on_overlap=None,reference=False):
     """Bound each remaining rigid pair over an interval from its midpoint.
 
     At fixed orientation an axis sweep also rejects supports moving apart.
@@ -305,6 +305,9 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
     box = _bounds(start.sheet)
     center = box.Center
     initial_bounds = tuple(_bounds_tuple(s) for _,s in start.sheet)
+    from ..core.kinematics2d.rigid_clearance import RigidPairs
+    proofs = None if reference else RigidPairs()
+    distances = {}
     path = list(legs(start,end,lift))
     if initial:
         path = [(phase,b,a,r1,r0,tools) for phase,(_,a,b,r0,r1,tools)
@@ -338,6 +341,9 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
             rot = r0.slerp(r1,t) if angle>0 else r0
             pose = A.Placement(pos-rot.multVec(center),rot)
             result.count += 1
+            matrix = pose.toMatrix()
+            orientation = tuple(tuple(getattr(matrix,f"A{i}{j}") for j in (1,2,3)) for i in (1,2,3))
+            relative = PlacementTransform3D(orientation,tuple(pose.Base))
             # A refined interval often has only one pair left. Do not copy
             # every unrelated folded zone into each child interval.
             moved = {}
@@ -366,9 +372,25 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
                 yield None
                 # Interiors still need a distance to bound relative travel.
                 only_overlap = radius==0 and old is not None and old.gap==0
-                row = probe(part,tool,phase,t,panel,kind,threshold,overlap_only=only_overlap)
-                if row is None:
-                    continue
+                # Adjacent legs share endpoints. Only an exact relative pose
+                # of the same two immutable source objects may share a gap.
+                key = (i,id(tool),relative)
+                if not reference and key in distances:
+                    gap,points = distances[key]
+                    row = Witness(phase,t,panel,kind,gap,points,None,part,tool)
+                else:
+                    # Do not replace the adaptive schedule with SAT. Skip
+                    # only when the exact probe would definitely terminate
+                    # this interval AND could not improve a displayed gap.
+                    if (proofs and old and lower<=1e-7 and
+                            proofs.excludes(source,tool,relative,max(old.gap,radius+1e-7))):
+                        continue
+                    row = probe(part,tool,phase,t,panel,kind,threshold,
+                                overlap_only=not reference and only_overlap)
+                    if row is None:
+                        continue
+                    if not reference and not half and row.common is None and len(distances)<512:
+                        distances[key] = row.gap,row.points
                 if not nearest:
                     record(best,row)
                 elif old is None or severity(row)>severity(old):

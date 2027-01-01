@@ -55,7 +55,9 @@ def cnc_keys(panel, cycle, operations, tools, overlap):
     from ..bcode.generator import signature
     fallback, revisions = tooling_revision(panel.tool_library, panel.tooling_setup, tools, content=True)
     by_op = dict(revisions)
-    base = (source_key(panel), signature(panel.session), overlap, trajectory_identity(panel, content=True), shortfall_limits(), _frozen(panel._virtual_clamps()),
+    mode,_,assets = trajectory_identity(panel, content=True)
+    # Lift is part of the link key, not of a forming cycle.
+    base = (source_key(panel), signature(panel.session), overlap, (mode,assets), shortfall_limits(), _frozen(panel._virtual_clamps()),
             _frozen(panel.backgauge_model), _frozen(cycle.config), panel.execution_mode, bool(getattr(cycle,"animate_workpiece_transfer",False)),
             _frozen(cycle.assisted_retract_preview_bends), _frozen(panel._program_meta)
             if hasattr(panel, "_program_meta") else (), _frozen(panel._fast_advisory_orientation_keys))
@@ -63,10 +65,17 @@ def cnc_keys(panel, cycle, operations, tools, overlap):
     from hashlib import sha256
     timeline = sha256()
     result = {}
-    for step in operations:
+    gauge = getattr(panel,"_coin_backgauge_positions",None)
+    for index,step in enumerate(operations):
         op = step.operation_id
+        stations = None
+        if mode in ("extended","diagnostic") and callable(gauge):
+            try:
+                stations = _frozen(gauge(index,at_collision=True,tooling=tools.get(op,panel.tooling_setup)))
+            except (ValueError,TypeError,RuntimeError,AttributeError,IndexError,KeyError,OSError):
+                return {}  # Review live CAD without using previous evidence.
         timeline.update(repr((op,step.bend_id,step.kind,float(step.target_angle_deg))).encode())
-        result[op] = (base,timeline.digest(),by_op.get(op,fallback),op in tools,
+        result[op] = (base,timeline.digest(),by_op.get(op,fallback),op in tools,stations,
                       orientations.get(op),orientations.get(step.bend_id),
                       _frozen(getattr(cycle,"loading_orientation_by_bend",{}).get(op)))
     return result
@@ -88,13 +97,13 @@ def remember_rows(panel, keys, report):
     panel._checked_rows = panel.session, rows
 
 
-def metrics(panel, machine, started, count, reused):
+def metrics(panel, machine, started, count, reused, **extra):
     from ..core.kinematics2d.developer_debug_log import is_debug_log_enabled
     if not is_debug_log_enabled():
         return
     from collections import deque
     data = dict(machine=machine, elapsed_ms=round((perf_counter()-started)*1000, 1),
-                total=count, reused=reused, scheduled=count-reused)
+                total=count, reused=reused, scheduled=count-reused,**extra)
     panel.__dict__.setdefault("_check_timings", deque(maxlen=32)).append(data)
     from ..core.kinematics2d.developer_debug_log import debug_event
     debug_event("OPERATION_TIMINGS", **data)

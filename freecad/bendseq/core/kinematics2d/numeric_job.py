@@ -13,6 +13,7 @@ class NumericJob:
         self.pulse = pulse
         self.cancelled = cancelled
         self.stopped = Event()
+        self._geometry = None
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="BendSeqNumeric")
 
     def __enter__(self):
@@ -24,7 +25,17 @@ class NumericJob:
     def close(self):
         # Outstanding tasks own only detached inputs and cannot publish results.
         self.stopped.set()
+        if self._geometry is not None:
+            self._geometry.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
+
+    def box_pairs(self,boxes,first,stop):
+        from .parallel_mesh import NumericMeshPool, _MIN_WORK
+        if (stop-first)*(len(boxes)-first)<_MIN_WORK:
+            return None
+        if self._geometry is None:
+            self._geometry = NumericMeshPool()
+        return self.run(self._geometry.box_pairs,boxes,first,stop,self.stopped.is_set)
 
     def check(self):
         if get_ident() != self.owner:

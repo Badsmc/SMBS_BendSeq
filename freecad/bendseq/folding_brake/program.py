@@ -62,7 +62,9 @@ def validate_extension(program):
                          op.gauge_sample,op.rear_frame,op.rotate,op.lock_rotation)) and
                 op.length is None and op.die_length is None and op.collision=="UNCHECKED",
                 op.id+" · folding B-Code cannot contain press tooling or evidence")
-        require(set(op.setup) <= {"bend_length_mm","folding_layout","folding_missing"} and len(op.setup)<=2 and
+        settings = set(op.setup)-{"review_history"}
+        require(settings <= {"bend_length_mm","folding_layout","folding_missing"} and
+                len(settings)<=2 and
                 number(op.setup.get("bend_length_mm")) and op.setup["bend_length_mm"]>0,
                 op.id+" · folding bend length")
         if "folding_layout" in op.setup:

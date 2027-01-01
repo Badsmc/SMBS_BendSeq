@@ -153,6 +153,10 @@ def generate(panel, *, resolved=None, proof=None):
                             options=options, tool_refs=refs, cycle=cycle, clamps=clamps.to_dict() if clamps else {},
                             geometry=signature(session), machine=extra.get("machine","OFFLINE"),
                             gauge=panel.backgauge_model.to_dict() if panel.backgauge_model else {}))
+    if proof and checked and getattr(panel,"_path_results",None):
+        from .review_history import attach,archive
+        program = attach(program,{key:archive(path,hits=len(contacts.get(key,())))
+                                  for key,path in panel._path_results.items() if key in checked})
     for profile, ref in ref_memo.values():
         # Mounting copies inherit this private token; fresh library loads do not.
         try:

@@ -10,6 +10,7 @@ class Result:
     mode: str
     samples: int = 0
     open_intervals: int = 0
+    reference: bool = field(default=False,kw_only=True)
     warnings: list = field(default_factory=list)
     witnesses: dict = field(default_factory=dict)
     # Extended mode needs one exact blocking witness per pair/phase, not
@@ -76,7 +77,7 @@ def transfer(result,start,end,lift,threshold,initial=False):
         result.record_contact(row,"Initial loading / "+row.phase if initial else row.phase)
     try:
         for tick in traverse(start,end,lift,passage,initial=initial,threshold=threshold,
-                             nearest=result.mode!="diagnostic",on_overlap=overlap,
+                             nearest=result.mode!="diagnostic",on_overlap=overlap,reference=result.reference,
                              resolution=.005 if result.mode=="diagnostic" else .02):
             yield tick
     finally:
@@ -146,7 +147,7 @@ def gauges(panel,index,setup):
 
 
 def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,overlap_only=False,
-            relative_groups=None,invariant_clear=None):
+            relative_groups=None,invariant_clear=None,allowed=None):
     """Check all overlapping boxes, plus candidates for sampled distance."""
     if not sheet or not obstacles:
         raise ValueError("Missing CAD")
@@ -161,6 +162,8 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
         candidates = panels[:j] if self_check else panels
         for gap,i in sorted((separation(b,box),i) for i,(_,_,b) in enumerate(candidates)):
             name,part,_ = candidates[i]
+            if allowed is not None and (name,j) not in allowed:
+                continue
             pair = (name,kind)
             hit_key = (phase,name,kind)
             if result.mode!="diagnostic" and hit_key in result.blocked_pairs:
@@ -168,7 +171,7 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
             invariant = (self_check and relative_groups is not None
                          and invariant_clear is not None and name in relative_groups
                          and kind in relative_groups and relative_groups[name]==relative_groups[kind])
-            if invariant and pair in invariant_clear:
+            if not result.reference and invariant and pair in invariant_clear:
                 continue
             old = result.witnesses.get((phase,kind if result.mode=="diagnostic" else ""))
             if gap>1e-7:
@@ -191,7 +194,7 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
                 # A zero minimum cannot improve. Keep the full volume test
                 # for penetration or enclosure, including diagnostic repeats.
                 row = probe(part,tool,phase,t,name,kind,threshold,angle,
-                            overlap_only=old is not None and old.gap==0)
+                            overlap_only=not result.reference and old is not None and old.gap==0)
                 if row is None:
                     continue
                 result.add(row)
@@ -201,16 +204,20 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
 
 class PressReview:
     """Observe the cloned cycle before each mesh query, never seek the GUI."""
-    def __init__(self,panel,mode,lift,threshold):
+    def __init__(self,panel,mode,lift,threshold,*,reuse=None,reference=False):
         self.panel,self.mode,self.lift,self.threshold = panel,mode,lift,threshold
         self.results = {}
+        self.reference = reference
+        self.reuse = {} if reference else (reuse or {})
+        self.negatives = {}
+        self.finished_routes = set()
         self.frame = None
         self.last = self.previous = self.last_sheet = None
         self.zones = {}
 
     def begin(self,index,key,setup,tools):
         from ..ui.operation_editor import label
-        result = self.results[key] = Result(self.mode)
+        result = self.results[key] = Result(self.mode,reference=self.reference)
         self.last = self.last_sheet = None
         self.self_clear = set()
         self.self_groups = None
@@ -233,7 +240,36 @@ class PressReview:
         except Exception as exc:
             result.warnings.append(label("Backgauge")+" · "+str(exc))
 
-    def __call__(self,index,key,cycle,placement,setup,tools,fraction,check,prisms):
+    def restore(self,index,key,cycle,setup,tools,check,prisms):
+        """Rebuild live endpoints only for links whose inputs have changed."""
+        from .review_cache import replay_cycle
+        from ..core.kinematics2d.press_cycle import CyclePhase
+        saved,route_valid = self.reuse[key]
+        if not route_valid or self.previous or (index and index-1 not in self.finished_routes):
+            cycle.phase = CyclePhase.APPROACH
+            cycle.ram_z_mm = cycle.upper_z_mm
+            yield from self(index,key,cycle,cycle.current_workpiece_placement_3d(),setup,
+                            tools,0.,check,prisms,endpoint_only=True)
+        cycle.sequence.fold_state.set_angle(cycle.active_bend_id,cycle.target_angle_deg)
+        cycle.phase = CyclePhase.RETRACT
+        cycle.ram_z_mm = cycle.bottom_z_mm+(cycle.upper_z_mm-cycle.bottom_z_mm)
+        if route_valid:
+            # Preserve a missing neighbour / missing CAD warning detected now.
+            current = self.results.get(key)
+            if current and current.warnings:
+                from dataclasses import replace
+                self.results[key] = replace(saved.path,warnings=list(current.warnings))
+            else:
+                self.results[key] = saved.path
+            self.finished_routes.add(index)
+            self.previous = None
+        else:
+            replay_cycle(self.results[key],saved)
+            yield from self(index,key,cycle,cycle.current_workpiece_placement_3d(),setup,
+                            tools,1.,check,prisms,endpoint_only=True)
+        self.negatives[key] = saved.negatives
+
+    def __call__(self,index,key,cycle,placement,setup,tools,fraction,check,prisms,*,endpoint_only=False):
         import FreeCAD as A
         from ..core.kinematics2d.native_bend_solid_3d import build_multi_bend_sheet_components,_apply_rigid_transform
         from ..core.kinematics2d.native_tool_loader import set_punch_ram_z
@@ -258,7 +294,8 @@ class PressReview:
         extra = self.fixed
         if self.ram is not None:
             extra += (("ram",shifted(self.ram,0,0,self.top+z)),)
-        result.samples += 1
+        if not endpoint_only:
+            result.samples += 1
         if (phase=="APPROACH" and fraction==0.) or (phase=="RETRACT" and fraction==1.):
             frame = _frame(sheet,machine+extra,state,placement,self.panel.session.fixed_panel)
             if phase=="APPROACH":
@@ -270,7 +307,7 @@ class PressReview:
                         yield from transfer(prev,prior,frame,self.lift,self.threshold)
                         yield from gauge_path(self.panel,index-1,previous_setup,setup,prior,frame,prev,self.threshold)
                         prev.warnings.remove(label("Transfer path incomplete"))
-                    else:
+                    elif index-1 not in self.finished_routes:
                         result.warnings.append(label("Transfer path incomplete"))
                 except (ValueError,RuntimeError,TypeError,AttributeError,KeyError,IndexError,OSError) as exc:
                     result.warnings.append(label("Transfer path incomplete")+" · "+str(exc))
@@ -283,6 +320,8 @@ class PressReview:
                     # Remain incomplete on cancellation or a missing next setup.
                     result.warnings.append(label("Transfer path incomplete"))
         check()
+        if endpoint_only:
+            return
         if extra:
             # Stationary obstacles have the same relative transform until
             # the sheet moves. Start a fresh minimum at each phase boundary.
@@ -384,6 +423,8 @@ def gauge_path(panel,index,setup,following,prior,current,result,threshold):
     from ..core.kinematics2d.backgauge_2d import BackgaugePosition2D
     from ..ui.operation_editor import label
     import FreeCAD as A
+    from ..core.kinematics2d.rigid_clearance import RigidPairs
+    proofs = RigidPairs() if not getattr(result,"reference",False) else None
     motion = None
     if getattr(getattr(panel,"press_cycle",None),"animate_workpiece_transfer",False):
         motion = build_transfer_3d(prior.anchor,current.anchor,max_linear_mm_s=1.,max_angular_deg_s=1.)
@@ -442,14 +483,33 @@ def gauge_path(panel,index,setup,following,prior,current,result,threshold):
                 yield from closest(result,"Backgauge",t,None,moved,moved,threshold,self_check=True)
             if motion:
                 tf = inverse.then(motion.pose_at(t*motion.duration_s))
-                boxes = fixed+tuple((kind,_bounds_tuple(shape)) for kind,shape in moved)
-                if not boxes:
+                candidates = tuple(zip(fixed,tools))+tuple(
+                    ((kind,_bounds_tuple(shape)),finger) for (kind,shape),finger in zip(moved,fingers))
+                if not candidates:
                     raise ValueError("Missing obstacle CAD")
+                # Translate into the original finger frame. Keep the actual
+                # moving CAD for all exact probes and viewer witnesses.
+                allowed = set()
                 sheet = []
+                from dataclasses import replace
+                relative = [tf]*len(tools)+[replace(tf,translation=tuple(
+                    u-v for u,v in zip(tf.translation,delta))) for delta in xyz]
                 for name,shape,source in sources:
                     box = transformed_bounds(source,tf)
-                    if any((result.mode=="diagnostic" or ("TRANSFER",name,kind) not in result.blocked_pairs)
-                           and separation(box,other)<=1e-7 for kind,other in boxes):
+                    possible = False
+                    for j,((kind,other),(_,tool)) in enumerate(candidates):
+                        if result.mode!="diagnostic" and ("TRANSFER",name,kind) in result.blocked_pairs:
+                            continue
+                        if separation(box,other)>1e-7:
+                            continue
+                        if proofs and proofs.excludes(shape,tool,relative[j]):
+                            continue
+                        allowed.add((name,j))
+                        possible = True
+                    if possible:
                         sheet.append((name,_apply_rigid_transform(shape,tf,A)))
                 if sheet:
-                    yield from closest(result,"TRANSFER",t,None,sheet,tools+moved,threshold,overlap_only=True)
+                    yield from closest(result,"TRANSFER",t,None,sheet,tools+moved,threshold,
+                                       overlap_only=True,allowed=allowed)
+    if proofs:
+        result.projection_stats = (proofs.tested,proofs.skipped,proofs.hits)

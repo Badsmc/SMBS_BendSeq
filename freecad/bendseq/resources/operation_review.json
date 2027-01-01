@@ -1,5 +1,6 @@
 {
   "ru": {
+    "Recheck without cache": "Контрольная проверка без кеша",
     "Copy tooling": "Копировать оснастку",
     "Apply tooling to selection": "Назначить оснастку выделенным",
     "Unlock tooling": "Разрешить автоподбор",
@@ -61,6 +62,11 @@
     "folding_leaf": "Гибочная балка",
     "clamp_beam": "Прижимная балка",
     "frame_left": "Левая стойка",
-    "frame_right": "Правая стойка"
+    "frame_right": "Правая стойка",
+    "Historical result. Run a new check.": "Архивный результат. Запустите проверку заново.",
+    "Samples": "Проверено положений",
+    "Saved review history": "Сохранённая проверка в B-Code",
+    "Sampled gap": "Зазор в проверенных положениях",
+    "Warnings": "Предупреждения"
   }
 }

@@ -244,6 +244,28 @@ class NumericMeshPool:
             loads[lane] += weights[component]
         if min(loads) < total / 5:
             return None  # Severely imbalanced work will not benefit.
+        return self._dispatch(batches,deadline,check)
+
+    def box_pairs(self,boxes,first,stop,cancelled):
+        """Two detached half-batches. Return None on any incomplete scan."""
+        from .mesh_sequence_screen import MeshBudgetExpired
+        if self._disabled or stop-first<2 or (stop-first)*(len(boxes)-first)<_MIN_WORK:
+            return None
+        def check():
+            if cancelled():
+                raise MeshBudgetExpired
+        mid = (first+stop)//2
+        batches = [("boxes",boxes,a,b) for a,b in ((first,mid),(mid,stop))]
+        try:
+            rows = self._dispatch(batches,perf_counter()+10.,check)
+        except MeshBudgetExpired:
+            return None
+        if rows is None or sorted(i for i,_ in rows)!=list(range(first,stop)):
+            return None
+        return tuple(row for _,row in sorted(rows))
+
+    def _dispatch(self,batches,deadline,check):
+        from .mesh_sequence_screen import MeshBudgetExpired
         if not self._start():
             self.serial_fallbacks += 1
             return None
@@ -299,7 +321,12 @@ def _worker_main():
             _write_packet(out, ("version", None))
             continue
         try:
-            result = _scan_parts(parts, set(), perf_counter()+budget, lambda: False)
+            if isinstance(parts,tuple) and parts and parts[0]=="boxes":
+                from freecad.bendseq.folding_brake.numeric import _possible_pairs
+                _,boxes,first,stop = parts
+                result = tuple(enumerate(_possible_pairs(boxes,first,stop),first))
+            else:
+                result = _scan_parts(parts, set(), perf_counter()+budget, lambda: False)
         except MeshBudgetExpired:
             status, result = "budget", None
         except Exception:

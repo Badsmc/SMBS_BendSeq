@@ -168,9 +168,25 @@ def install(p, C, W):
         popup.addSeparator()
         entry(label("Undo")+"  Ctrl+Z",lambda:state.move(False),state.back)
         entry(label("Redo")+"  Ctrl+Y",lambda:state.move(True),state.forward)
+        history = getattr(state.mode or p,"_review_history",{}).get(key)
+        if history:
+            def saved():
+                gap = history["gap"]
+                text = [label("Historical result. Run a new check."),label(history["mode"].title()),
+                        label("Samples")+" · "+str(history["samples"]),
+                        label("Intersection")+" · "+str(history["hits"]),
+                        label("Open intervals")+" · "+str(history["open"]),
+                        label("Warnings")+" · "+str(history["warnings"])]
+                if gap is not None:
+                    text.append(label("Sampled gap")+f" · {gap:.4g} mm")
+                W.QMessageBox.information(tree,"BendSeq","\n".join(text))
+            entry(label("Saved review history"),saved)
+        entry(label("Recheck without cache"),lambda:p._run_mesh_sequence_check(reference=True))
         if getattr(p, "_check_timings", None):
             entry("Debug · ms",lambda:W.QMessageBox.information(tree,"BendSeq",
-                  "\n".join(f"{r['machine']}  {r['elapsed_ms']} ms   ↻ {r['reused']}/{r['total']}"
+                  "\n".join(f"{r['machine']}  {r['elapsed_ms']} ms   ↻ {r['reused']}/{r['total']}   "+
+                             (label("Recheck without cache") if r.get("reference") else
+                              f"{label('Transfer')} ↻ {r.get('links',0)}   SAT {r.get('separated',0)}/{r.get('projections',0)}")
                             for r in p._check_timings)))
         from .inspection import add_actions
         add_actions(p, entry, C, W, key)

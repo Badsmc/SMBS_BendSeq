@@ -114,6 +114,9 @@ def validate(program):
                 and isinstance(op.axes,dict), "SEGMENTS")
         require(len(op.segments)<=1 and all(isinstance(s,dict) for s in op.segments.values()), "SEGMENTS")
         require(isinstance(op.setup,dict), "SETUP_SAMPLE")
+        if "review_history" in op.setup:
+            from .review_history import valid
+            require(valid(op.setup["review_history"]), op.id+" · review_history")
         require(isinstance(op.gauge_sample, dict) and
                 all(k in ("X","R","Z1","Z2") and number(v) for k,v in op.gauge_sample.items()), "GAUGE_SAMPLE")
         for key,v in op.axes.items():

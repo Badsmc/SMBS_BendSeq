@@ -22,6 +22,9 @@ def part_loading_mixin(_warn, execute_load_part, resolve_selected_unfold, retire
             self._compiled_bcode = self._bcode_seen = self._timeline_digest = None
             self._bcode_profile_bindings = (None, {}, None)
             self._sequence_backup = None
+            self._press_reviews = self._checked_rows = (None,{})
+            self._path_results = {}
+            self._review_history = {}
             self._operation_checks = {}
             self._check_gauge = None
             self._flat_render_cache = None

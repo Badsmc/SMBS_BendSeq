@@ -815,7 +815,7 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 cycle.tooling = tooling = copy(source)
             cycle._sync_bounds_and_orientation_for_active_bend()
             bend = sequence.fold_state.bends[bend_id]
-            if reviewed_rows and operation_id in reviewed_rows and on_collision is not None:
+            if observer is None and reviewed_rows and operation_id in reviewed_rows and on_collision is not None:
                 # Replay the final formed state so subsequent operations still
                 # use the same geometry and cycle state as a full run.
                 sequence.fold_state.set_angle(bend_id, cycle.target_angle_deg)
@@ -841,6 +841,22 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 tool_cache[cache_key] = yield from _native_tool_trees(
                     tooling, virtual_length, check_budget, start + budget_seconds, **options)
             tools = tool_cache[cache_key]
+            reuse = getattr(observer,"reuse",{}).get(operation_id) if native_only else None
+            if reuse:
+                from copy import deepcopy
+                saved,_ = reuse
+                yield from observer.restore(start_index+index,operation_id,cycle,tooling,tools,
+                                            check_budget,panel_prisms)
+                check_budget()
+                motion[operation_id] = list(deepcopy(saved.motion))
+                findings.extend(deepcopy(saved.findings))
+                conditional_findings.extend(deepcopy(saved.conditional))
+                forming_contact_slivers.extend(deepcopy(saved.slivers))
+                samples += len(saved.motion)
+                unconfirmed_crossings += saved.negatives
+                finished.append(operation_id)
+                continue
+            before_negatives = unconfirmed_crossings
             if profile:
                 for kind, (tool, _) in tools.items():
                     box = getattr(tool.machine_shape, "BoundBox", None)
@@ -1097,6 +1113,8 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                         else:
                             unconfirmed_crossings += 1
                     samples += 1
+            if hasattr(observer,"negatives"):
+                observer.negatives[operation_id] = unconfirmed_crossings-before_negatives
             finished.append(operation_id)
     except _CandidateRejected:
         # Count the sampled pose, but never mark a partial cycle completed.
