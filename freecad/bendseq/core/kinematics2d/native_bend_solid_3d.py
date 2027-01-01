@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from math import isfinite, hypot
 from typing import Any
 
-from .panel_kinematics import FoldState
+from .panel_kinematics import FoldState, RigidTransform
 from .native_geometry_build_metrics import (
     measure_native_geometry_region,
     record_native_geometry_cache_event,
@@ -285,6 +285,26 @@ def _cached_zone_solid(
     return built
 
 
+def _zone_in_frame(state, bend, transform, segments, cache=None):
+    """Build from the same authoritative section in a private parent frame."""
+    from copy import copy
+    local = copy(state)
+    local.transforms = dict(state.transforms)
+    local.transforms[bend.fixed_panel] = transform
+    return _cached_zone_solid(local, bend, segments=segments, zone_shape_cache=cache)
+
+
+def _passive_zone(state, bend, segments, cache, App, placement=None):
+    """A completed arc moves rigidly with its parent during one operation."""
+    zone = _zone_in_frame(state, bend, RigidTransform(), segments, cache)
+    tf = state.transforms[bend.fixed_panel]
+    if placement is not None:
+        tf = tf.then(RigidTransform(placement.rotation, placement.translation))
+    if tf == RigidTransform():
+        return zone
+    return replace(zone, shape=_apply_rigid_transform(zone.shape, tf, App))
+
+
 def _validated_joined_sheet_volume(joined) -> float:
     """Validate exact native OCC sheet topology once and retain its volume.
 
@@ -324,7 +344,7 @@ class NativeSheetComponents:
 
 def build_multi_bend_sheet_components(state: FoldState, panel_build, *,
                                       segments=64, panel_prism_cache=None,
-                                      zone_shape_cache=None) -> NativeSheetComponents:
+                                      zone_shape_cache=None, active_bend_id=None) -> NativeSheetComponents:
     """Build the SAME native panel/zone solids used by full-sheet multiFuse.
 
     No 3D collision or full-sheet integrity certificate follows from this
@@ -376,10 +396,16 @@ def build_multi_bend_sheet_components(state: FoldState, panel_build, *,
         zone_volumes = 0.0
         for bend in state.ordered_bends:
             with measure_native_geometry_region("bend_zone_build"):
-                zone_res = _cached_zone_solid(
-                    state, bend, segments=segments,
-                    zone_shape_cache=zone_shape_cache,
-                )
+                if active_bend_id is None or zone_shape_cache is None:
+                    zone_res = _cached_zone_solid(
+                        state, bend, segments=segments, zone_shape_cache=zone_shape_cache,
+                    )
+                elif bend.bend_id == active_bend_id:
+                    # The review retains the latest pose. Intermediate angles
+                    # are single-use and would evict the passive arc cache.
+                    zone_res = build_bend_zone_solid(state, bend.bend_id, segments=segments)
+                else:
+                    zone_res = _passive_zone(state, bend, segments, zone_shape_cache, App)
             zone_ids.append('bend_zone:' + str(bend.bend_id))
             zone_solids.append(zone_res.shape)
             zone_volumes += zone_res.volume_mm3

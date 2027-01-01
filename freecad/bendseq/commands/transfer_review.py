@@ -163,7 +163,7 @@ def numeric_work(pulse):
         worker.shutdown(wait=True,cancel_futures=True)
 
 
-def probe(part,tool,phase,t,name,kind,threshold=1e-7,angle=None):
+def probe(part,tool,phase,t,name,kind,threshold=1e-7,angle=None,*,overlap_only=False):
     """Boundary distance alone is insufficient when one solid encloses another."""
     from ..core.kinematics2d.trajectory_sampling import separation
     common = None
@@ -175,6 +175,8 @@ def probe(part,tool,phase,t,name,kind,threshold=1e-7,angle=None):
             common = result
     if common is not None:
         gap,points = 0.,()
+    elif overlap_only:
+        return None
     else:
         gap,pairs,_ = part.distToShape(tool)
         if not pairs or not isfinite(gap) or gap < 0:
@@ -213,13 +215,10 @@ def measure(frame, phase, fraction, best, pulse, ordered, angle=None):
     return closest
 
 
-def _moved(frame, pose, obstacles):
-    rows = []
-    for key, shape in frame.sheet:
-        placed = shape.copy()
-        placed.Placement = pose.multiply(shape.Placement)
-        rows.append((key,placed))
-    return Frame(tuple(rows),obstacles,frame.anchor)
+def _placed(shape, pose):
+    placed = shape.copy()
+    placed.Placement = pose.multiply(shape.Placement)
+    return placed
 
 
 def _placement(tf):
@@ -251,7 +250,7 @@ def legs(start, end, lift):
         delta = _placement(start.anchor.inverse().then(end.anchor))
         # A discontinuous hand-off (e.g. incompatible partial forming side)
         # cannot be represented as a rigid transfer.
-        landed = dict(_moved(start,delta,end.tools).sheet)
+        landed = {key:_placed(shape,delta) for key,shape in start.sheet}
         for key,shape in end.sheet:
             if key not in landed or (landed[key].CenterOfMass-shape.CenterOfMass).Length>0.02:
                 raise ValueError("Inconsistent transition geometry · "+key)
@@ -337,29 +336,39 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
             half = (right-left)*.5
             pos = a+delta*t
             rot = r0.slerp(r1,t) if angle>0 else r0
-            moved = _moved(start,A.Placement(pos-rot.multVec(center),rot),obstacles)
+            pose = A.Placement(pos-rot.multVec(center),rot)
             result.count += 1
-            bounds = tuple(_bounds_tuple(s) for _,s in moved.sheet)
+            # A refined interval often has only one pair left. Do not copy
+            # every unrelated folded zone into each child interval.
+            moved = {}
             radius = delta.Length*half + box.DiagonalLength*sin(angle*half*.5)
             pending = []
             for i,j in pairs:
                 if (i,j) in blocked:
                     continue
-                panel,part = moved.sheet[i]
+                panel,source = start.sheet[i]
+                if i not in moved:
+                    part = _placed(source,pose)
+                    moved[i] = part,_bounds_tuple(part)
+                part,bbox = moved[i]
                 kind,tool = obstacles[j]
-                lower = separation(bounds[i],boxes[j])
+                lower = separation(bbox,boxes[j])
                 old = best.get("" if nearest else kind)
                 # Refine measured minima only at poses actually visited.
                 if lower > 1e-7 and old and lower>=old.gap:
                     if lower>radius+1e-7 or (not angle and any(
-                            bounds[i][k+3]+abs(delta[k])*half < boxes[j][k]-1e-7
-                            or bounds[i][k]-abs(delta[k])*half > boxes[j][k+3]+1e-7 for k in range(3))):
+                            bbox[k+3]+abs(delta[k])*half < boxes[j][k]-1e-7
+                            or bbox[k]-abs(delta[k])*half > boxes[j][k+3]+1e-7 for k in range(3))):
                         continue
                     if radius>resolution and depth<24:
                         pending.append((i,j))
                         continue
                 yield None
-                row = probe(part,tool,phase,t,panel,kind,threshold)
+                # Interiors still need a distance to bound relative travel.
+                only_overlap = radius==0 and old is not None and old.gap==0
+                row = probe(part,tool,phase,t,panel,kind,threshold,overlap_only=only_overlap)
+                if row is None:
+                    continue
                 if not nearest:
                     record(best,row)
                 elif old is None or severity(row)>severity(old):
@@ -373,8 +382,8 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
                 if not half or row.gap>radius+1e-7 or radius==0:
                     continue
                 if not angle and any(
-                        bounds[i][k+3]+abs(delta[k])*half <= boxes[j][k]
-                        or bounds[i][k]-abs(delta[k])*half >= boxes[j][k+3] for k in range(3)):
+                        bbox[k+3]+abs(delta[k])*half <= boxes[j][k]
+                        or bbox[k]-abs(delta[k])*half >= boxes[j][k+3] for k in range(3)):
                     continue
                 if radius<=resolution or depth>=24:
                     result.unresolved += 1

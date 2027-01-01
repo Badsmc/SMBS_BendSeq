@@ -223,6 +223,7 @@ class _PairCache:
     The LRU bounds/tree cache and clear-pair cache are explicitly bounded.
     """
     def __init__(self):
+        self.validated_zone=None
         self.items=OrderedDict()
         self.cleared=OrderedDict()
         self.counts=dict(aabb=0,slab=0,bvh=0,reused=0,exact=0,frame=0)
@@ -249,7 +250,11 @@ class _PairCache:
             self.counts["aabb"]+=1
             return None
         for row,shape in ((ra,a),(rb,b)):
-            if row[3] is None:row[3]=check_solid_validity(shape)
+            if row[3] is None:
+                # The builder validated this exact object in machine space.
+                # A copy, new angle or imported tool needs its own check.
+                row[3]=((True,"valid") if shape is not None and shape is self.validated_zone
+                        else check_solid_validity(shape))
             if not row[3][0]:
                 return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,name,pose=pose)
         if slab_proof(ra[4],rb[4],frame_contact=frame_contact):
@@ -322,6 +327,7 @@ class ScreenCheckpoint:
         self.identity=None
         self.report=Report("TIME_LIMIT")
         self.total=0
+        self.trace=None
 
     def close(self):
         if self.iterator is not None:self.iterator.close()
@@ -345,16 +351,23 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
     if job.iterator is None:
         if job.identity is not None:raise ValueError("Folding check has closed")
         job.identity=identity
+        job.trace=trace if trace is not None or mode=="quick" else []
         job.iterator=_screen_steps(session,steps,index,profile,layout,graph=graph,
                   step_deg=step_deg,prior_layouts=prior_layouts,rejection_proofs=rejection_proofs,
-                  reuse_static=reuse_static,diagnose_geometry=diagnose_geometry,work=work,mode=mode,trace=trace)
+                  reuse_static=reuse_static,diagnose_geometry=diagnose_geometry,work=work,mode=mode,trace=job.trace)
+    def snapshot(report):
+        # A suspended check can be inside an OCC pair. Only expose the
+        # prefix accounted for by the report, including a confirmed hit.
+        if job.trace and not report.poses and report.samples:
+            return replace(report,poses=tuple(job.trace[:report.samples]))
+        return report
     try:
         while True:
             if cancelled():
                 job.close()
-                return Report("CANCELLED",job.report.findings,job.report.samples)
+                return snapshot(replace(job.report,status="CANCELLED"))
             if monotonic()>=deadline:
-                return job.report
+                return snapshot(job.report)
             try:
                 sample=next(job.iterator)
             except StopIteration as finished:
@@ -363,7 +376,7 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
                 # An exact collision is evidence even if one native call
                 # overran its soft time slice; never turn a late clear into
                 # a claimed completed check beyond the global deadline.
-                return result
+                return snapshot(result)
             if sample is not None:
                 n,total,constraints=sample
                 job.report=Report("TIME_LIMIT",constraints,n)
@@ -371,7 +384,7 @@ def screen(session,steps,index,profile,layout,*,seconds=20.,deadline=None,
                 if n:progress(n,total)
     except JobCancelled:
         job.close()
-        return Report("CANCELLED", job.report.findings, job.report.samples)
+        return snapshot(replace(job.report,status="CANCELLED"))
     finally:
         if owned:job.close()
 
@@ -398,14 +411,14 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
         poses=cycle(g.start,g.target,profile.clamp_opening_mm,step_deg)
         groups=_rigid_groups(g) if cache is not None else {}
         from ..core.kinematics2d.trajectory_sampling import Sampling
-        from .kinematics import refined_cycle
+        from .kinematics import refined_positions
         sampling=Sampling(mode)
         if mode in ("extended","diagnostic"):
             from ..commands.path_review import Result, closest
             trajectory=Result(mode)
         else:
             trajectory=None
-        for pose in refined_cycle(poses,sampling):
+        for position,pose in refined_positions(poses,sampling):
             yield None
             sheet,machine=g.collision_at(pose) if cache is not None else g.at(pose)
             if trace is not None:
@@ -416,7 +429,10 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
                                  {k:bounds(v.BoundBox) for k,v in machine},
                                  (active.fixed_panel,active.moving_panel,"bend_zone:"+g.bid),
                                  (active.fixed_panel,"bend_zone:"+g.bid))
-            if enabled():emit("SCREEN_SAMPLE",sample=n+1,total=len(poses),pose=pose_data(pose),**operation_data(steps,index))
+            # Keep the actual count for reports and checkpoint resumption.
+            # Estimate the total from path progress, not the coarse pose count.
+            total=(n+1)*len(poses)/position
+            if enabled():emit("SCREEN_SAMPLE",sample=n+1,total=round(total),pose=pose_data(pose),**operation_data(steps,index))
             # Within a single job/profile/layout the exact component CAD is
             # determined by these full (not rounded) kinematic inputs.
             # Static pairs can preserve an already checked clear verdict; all
@@ -431,6 +447,8 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
             for name,shape in machine:
                 signature[id(shape)]=("machine",name,pose.leaf_angle_deg if name=="folding_leaf" else
                                  pose.clamp_lift_mm if name.startswith("finger:") or name=="clamp_beam" else 0.)
+            if cache is not None:
+                cache.validated_zone=getattr(g,"validated_zone",None)
             validity={}
             hints={}
             def hint(name):
@@ -504,19 +522,12 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
                 # sheet supports are covered by the folding oracle above.
                 extra=tuple((name,shape) for name,shape in machine if name.startswith("frame") or name=="clamp_beam")
                 if extra:
-                    if pose.phase in ("CLAMP","RELEASE"):
-                        ratio=pose.clamp_lift_mm/max(profile.clamp_opening_mm,1e-12)
-                        fraction=1.-ratio if pose.phase=="CLAMP" else ratio
-                    elif pose.phase=="PICKUP":
-                        fraction=pose.leaf_angle_deg/max(abs(g.start),1e-12)
-                    elif pose.phase=="RETURN":
-                        fraction=1.-pose.leaf_angle_deg/max(abs(g.target),1e-12)
-                    else:
-                        fraction=(pose.angle_deg-g.start)/(g.target-g.start) if g.target!=g.start else 1.
+                    from .kinematics import phase_fraction
+                    fraction=phase_fraction(pose,g.start,g.target,profile.clamp_opening_mm)
                     yield from closest(trajectory,pose.phase,fraction,pose.angle_deg,
                                        sheet,extra,1e-4)
             n+=1
-            yield n,max(n+int(pose!=poses[-1]),len(poses)),constraints
+            yield n,total,constraints
     except (RuntimeError,ValueError,TypeError,AttributeError,ImportError) as exc:
         if enabled():
             from traceback import format_exc

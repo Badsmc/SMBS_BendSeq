@@ -1,7 +1,7 @@
 """Owner-thread trajectory checks. Keep bounded witnesses outside B-Code."""
 from dataclasses import dataclass,field
 from pathlib import Path
-from ..core.kinematics2d.trajectory_sampling import separation
+from ..core.kinematics2d.trajectory_sampling import separation, transformed_bounds
 from .transfer_review import (_bounds_tuple, _frame, Passage, probe, severity, traverse)
 
 
@@ -170,10 +170,10 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
                          and kind in relative_groups and relative_groups[name]==relative_groups[kind])
             if invariant and pair in invariant_clear:
                 continue
+            old = result.witnesses.get((phase,kind if result.mode=="diagnostic" else ""))
             if gap>1e-7:
                 if self_check or overlap_only:
                     break
-                old = result.witnesses.get((phase,kind if result.mode=="diagnostic" else ""))
                 if old and gap>=old.gap:
                     break
             yield None
@@ -188,7 +188,12 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
                 elif invariant:
                     invariant_clear.add(pair)
             else:
-                row = probe(part,tool,phase,t,name,kind,threshold,angle)
+                # A zero minimum cannot improve. Keep the full volume test
+                # for penetration or enclosure, including diagnostic repeats.
+                row = probe(part,tool,phase,t,name,kind,threshold,angle,
+                            overlap_only=old is not None and old.gap==0)
+                if row is None:
+                    continue
                 result.add(row)
                 if row.common is not None and result.mode!="diagnostic":
                     result.blocked_pairs.add(hit_key)
@@ -244,7 +249,7 @@ class PressReview:
         changed = stamp!=self.last
         if changed:
             parts = build_multi_bend_sheet_components(state,self.panel.session.panel_build,
-                        panel_prism_cache=prisms,zone_shape_cache=self.zones)
+                        panel_prism_cache=prisms,zone_shape_cache=self.zones,active_bend_id=cycle.active_bend_id)
             self.last_sheet = tuple((k,_apply_rigid_transform(s,placement,A)) for k,s in parts.named_shapes())
             self.last = stamp
         sheet = self.last_sheet
@@ -411,6 +416,12 @@ def gauge_path(panel,index,setup,following,prior,current,result,threshold):
             return ()
     if not motion and not fingers:
         return
+    if motion:
+        if not prior.sheet:
+            raise ValueError("Missing sheet CAD")
+        inverse = prior.anchor.inverse()
+        sources = tuple((name,shape,_bounds_tuple(shape)) for name,shape in prior.sheet)
+        fixed = tuple((kind,_bounds_tuple(shape)) for kind,shape in tools)
     scale = .5 if result.mode=="diagnostic" else 1.
     for left,right in ((0.,.2),(.2,.8),(.8,1.)):
         length = max((dist(u,v) for u,v in zip(at(left),at(right))),default=0.)
@@ -430,6 +441,15 @@ def gauge_path(panel,index,setup,following,prior,current,result,threshold):
                 yield from closest(result,"Backgauge",t,None,moved,tools,threshold,overlap_only=True)
                 yield from closest(result,"Backgauge",t,None,moved,moved,threshold,self_check=True)
             if motion:
-                tf = prior.anchor.inverse().then(motion.pose_at(t*motion.duration_s))
-                sheet = tuple((name,_apply_rigid_transform(shape,tf,A)) for name,shape in prior.sheet)
-                yield from closest(result,"TRANSFER",t,None,sheet,tools+moved,threshold,overlap_only=True)
+                tf = inverse.then(motion.pose_at(t*motion.duration_s))
+                boxes = fixed+tuple((kind,_bounds_tuple(shape)) for kind,shape in moved)
+                if not boxes:
+                    raise ValueError("Missing obstacle CAD")
+                sheet = []
+                for name,shape,source in sources:
+                    box = transformed_bounds(source,tf)
+                    if any((result.mode=="diagnostic" or ("TRANSFER",name,kind) not in result.blocked_pairs)
+                           and separation(box,other)<=1e-7 for kind,other in boxes):
+                        sheet.append((name,_apply_rigid_transform(shape,tf,A)))
+                if sheet:
+                    yield from closest(result,"TRANSFER",t,None,sheet,tools+moved,threshold,overlap_only=True)

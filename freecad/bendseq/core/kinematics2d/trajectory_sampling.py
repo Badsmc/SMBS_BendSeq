@@ -11,6 +11,30 @@ def separation(a, b):
     return sqrt(sum(max(0., a[i]-b[i+3], b[i]-a[i+3])**2 for i in range(3)))
 
 
+def transformed_bounds(box, transform):
+    """Enclose all eight transformed corners, including rotations past 90°."""
+    if not all(map(isfinite,box)) or any(box[i]>box[i+3] for i in range(3)):
+        raise ValueError("Invalid source bounds")
+    low,high = [],[]
+    for i in range(3):
+        offset = transform.translation[i]
+        a = b = offset
+        scale = abs(offset)
+        for j in range(3):
+            factor = transform.rotation[i][j]
+            x,y = factor*box[j],factor*box[j+3]
+            a += min(x,y)
+            b += max(x,y)
+            scale += max(abs(x),abs(y))
+        # Account for cancellation in large, off-origin models.
+        margin = 1e-6+1e-12*scale
+        low.append(a-margin)
+        high.append(b+margin)
+    if not all(map(isfinite,low+high)):
+        raise ValueError("Invalid transformed bounds")
+    return tuple(low+high)
+
+
 def reach(boxes):
     return max((hypot(max(abs(b[1]), abs(b[4])), max(abs(b[2]), abs(b[5])))
                 for b in boxes), default=0.)

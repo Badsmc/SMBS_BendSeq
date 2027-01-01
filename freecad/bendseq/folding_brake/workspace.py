@@ -49,10 +49,30 @@ def timed_cycle(poses,rate,return_rate=None,clamp_rate=60.):
 def interpolated_pose(poses,stamps,t):
     index=max(0,min(len(poses)-1,bisect_right(stamps,t)-1))
     a=poses[index]
-    if index==len(poses)-1:return a
+    if index==len(poses)-1 or t==stamps[index]:return a
     b=poses[index+1];f=(t-stamps[index])/(stamps[index+1]-stamps[index])
     return Pose(b.phase,*(getattr(a,k)+(getattr(b,k)-getattr(a,k))*f
                            for k in ("angle_deg","leaf_angle_deg","clamp_lift_mm")))
+
+
+def pose_time(poses,stamps,target):
+    """Locate a refined sample on the original playback clock."""
+    for i,b in enumerate(poses):
+        if b==target:
+            return stamps[i]
+        if not i or b.phase!=target.phase:
+            continue
+        a=poses[i-1]
+        axes=("angle_deg","leaf_angle_deg","clamp_lift_mm")
+        delta=[getattr(b,k)-getattr(a,k) for k in axes]
+        k=max(range(len(axes)),key=lambda j:abs(delta[j]))
+        if not delta[k]:
+            continue
+        f=(getattr(target,axes[k])-getattr(a,axes[k]))/delta[k]
+        if 0<=f<=1 and all(abs(getattr(a,key)+f*v-getattr(target,key))<1e-8
+                           for key,v in zip(axes,delta)):
+            return stamps[i-1]+f*(stamps[i]-stamps[i-1])
+    return None
 
 
 class FoldingWorkspace:
@@ -658,8 +678,7 @@ class FoldingWorkspace:
         angle=(1 if target>=0 else -1)*max(abs(start),min(abs(target),abs(angle)))
         # Preview the actual working phase, not press ram motion.
         self.pose=Pose("FOLD",angle,abs(angle),0.)
-        self.elapsed=next((t for t,q in zip(self.stamps,self.poses)
-                           if q.phase=="FOLD" and abs(q.angle_deg)>=abs(angle)),0.)
+        self.elapsed=pose_time(self.poses,self.stamps,self.pose) or 0.
         self.controls();self.render(force=True)
 
     def advance(self):
@@ -669,7 +688,7 @@ class FoldingWorkspace:
         hit=self._collision_pose(self.index)
         if hit is not None:
             report,finding=hit
-            stop_at=next((t for t,q in zip(self.stamps,self.poses) if q==finding.pose),None)
+            stop_at=pose_time(self.poses,self.stamps,finding.pose)
             if stop_at is not None and self.elapsed>=stop_at:
                 try:
                     from ..commands.collision_identity import verify_source
@@ -707,7 +726,7 @@ class FoldingWorkspace:
     def _inspect_hit(self,index,report,finding,*,navigate=True):
         self.select(index,render=False)
         self.pose=finding.pose;self.reviewing=True
-        self.elapsed=next((t for t,q in zip(self.stamps,self.poses) if q==self.pose),0.)
+        self.elapsed=pose_time(self.poses,self.stamps,self.pose) or 0.
         self.review_bounds=()
         try:
             # Positive collision evidence already contains the exact Common
@@ -785,7 +804,6 @@ class FoldingWorkspace:
         from ..ui.mesh_preferences import trajectory_settings
         mode,lift=trajectory_settings()
         generation=(source_key(p),self.profile,self.collision_settings.step_deg,mode,lift,automatic)
-        traces={}
         if generation!=getattr(self,"_review_generation",None):
             self.reports.clear();self.rejected.clear()
             self._review_generation=generation
@@ -882,7 +900,7 @@ class FoldingWorkspace:
                 progress.setLabelText(title+" · "+key)
                 def update(n,total):
                     fractions[key]=max(fractions.get(key,0.),n/max(1,total))
-                    progress.setValue(round(100*sum(fractions.values())/len(indices)))
+                    progress.setValue(min(99,round(100*sum(fractions.values())/len(indices))))
                     W.QApplication.processEvents()
                 attempted.add(key)
                 if finishing and enabled():
@@ -941,7 +959,7 @@ class FoldingWorkspace:
                     report=screen(self.session,self.steps,i,self.profile,layout,
                         deadline=operation_end,cancelled=cancelled,progress=update,work=work,
                         prior_layouts=preview,diagnose_geometry=True,checkpoint=job,step_deg=settings.step_deg,
-                        mode=mode,trace=traces.setdefault(key,[]) if job is not None else [])
+                        mode=mode)
                     if report.status=="TIME_LIMIT" and monotonic()<end and not progress.wasCanceled():
                         if job is not None and job.iterator is not None:
                             queue.append((ordinal,i))
@@ -960,6 +978,7 @@ class FoldingWorkspace:
             unchanged()
             if not automatic and mode in ("extended","diagnostic"):
                 from ..commands.path_review import fold_review
+                progress.setRange(0,0)
                 progress.setLabelText(title+" · "+label("Transfer"))
                 fold_review(p,indices,self.reports,lift,cancelled,end)
                 unchanged()

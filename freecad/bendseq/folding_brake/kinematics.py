@@ -159,13 +159,32 @@ def cycle(start,target,opening,step_deg=5.):
     return tuple(poses)
 
 
-def refined_cycle(poses, sampling):
-    """Interpolate the controller axes, never the formed panel geometry."""
-    yield poses[0]
-    for a,b in zip(poses,poses[1:]):
+def phase_fraction(pose,start,target,opening):
+    """Report a position on its machine axis even for a truncated trace."""
+    if pose.phase in ("CLAMP","RELEASE"):
+        ratio=pose.clamp_lift_mm/max(opening,1e-12)
+        return 1.-ratio if pose.phase=="CLAMP" else ratio
+    if pose.phase=="PICKUP":
+        return pose.leaf_angle_deg/max(abs(start),1e-12)
+    if pose.phase=="RETURN":
+        return 1.-pose.leaf_angle_deg/max(abs(target),1e-12)
+    return (pose.angle_deg-start)/(target-start) if target!=start else 1.
+
+
+def refined_positions(poses, sampling):
+    """Report progress along the base cycle even as new samples are added."""
+    yield 1.,poses[0]
+    for i,(a,b) in enumerate(zip(poses,poses[1:]),1):
         angle = b.angle_deg-a.angle_deg
         leaf = b.leaf_angle_deg-a.leaf_angle_deg
         lift = b.clamp_lift_mm-a.clamp_lift_mm
         for t in sampling.interval(max(abs(angle),abs(leaf)),lift):
-            yield b if t == 1. else Pose(b.phase,a.angle_deg+t*angle,
-                                        a.leaf_angle_deg+t*leaf,a.clamp_lift_mm+t*lift)
+            pose = b if t == 1. else Pose(b.phase,a.angle_deg+t*angle,
+                                          a.leaf_angle_deg+t*leaf,a.clamp_lift_mm+t*lift)
+            yield i+t,pose
+
+
+def refined_cycle(poses, sampling):
+    """Interpolate the controller axes, never the formed panel geometry."""
+    for _,pose in refined_positions(poses,sampling):
+        yield pose

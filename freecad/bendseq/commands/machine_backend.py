@@ -57,7 +57,7 @@ class Folding:
 
     def frames(self, index, outgoing):
         from ..folding_brake.geometry import Geometry
-        from ..folding_brake.kinematics import cycle
+        from ..folding_brake.kinematics import cycle, phase_fraction
         from .transfer_review import _frame
         mode = self.mode
         session = self.panel.session
@@ -69,14 +69,18 @@ class Folding:
         g = Geometry(session, steps, index, mode.profile, layout, prior_layouts=mode.layouts)
         step = getattr(getattr(mode,"collision_settings",None),"step_deg",5.)
         report = getattr(mode,"reports",{}).get(key)
-        poses = getattr(report,"poses",()) or cycle(g.start,g.target,mode.profile.clamp_opening_mm,step)
+        # A hit or timeout may leave only a prefix. It is valid for replay,
+        # never as a replacement for the release or loading endpoint.
+        poses = getattr(report,"poses",()) if outgoing is None else ()
+        if not poses:
+            poses = cycle(g.start,g.target,mode.profile.clamp_opening_mm,step)
         for i,pose in enumerate(poses):
             if outgoing is not None and i!=(len(poses)-1 if outgoing else 0):
                 continue
             sheet,machine = g.collision_at(pose)
             frame = _frame(sheet,machine,g.state,g.pose_transform,session.fixed_panel)
             frame.angle = pose.angle_deg
-            yield pose.phase,i/(len(poses)-1),frame
+            yield pose.phase,phase_fraction(pose,g.start,g.target,mode.profile.clamp_opening_mm),frame
 
     def tooling(self, key):
         return self.mode.layouts.get(key)

@@ -3,7 +3,7 @@ Machine geometry is parametric and approximate until measured by the user.
 No document creation, external downloads or changes to the press-brake scene.
 """
 from ..core.kinematics2d.native_bend_solid_3d import (
-    build_multi_bend_sheet_components, _apply_rigid_transform, _cached_zone_solid, zone_outline,
+    build_multi_bend_sheet_components, _apply_rigid_transform, _passive_zone, _zone_in_frame, zone_outline,
 )
 from ..core.kinematics2d.panel_kinematics import hinge_transform, RigidTransform
 
@@ -103,6 +103,7 @@ class Geometry:
         # interactive viewer or retained across different operations/tools.
         self._collision_sheet=None
         self._collision_parts={}
+        self.validated_zone=None
         self._collision_machine={}
         self._neutral_bounds={}
 
@@ -175,20 +176,14 @@ class Geometry:
             if previous is not None and previous[0]==stamp:shape=previous[1]
             elif initial:shape=built[name]
             elif bend.bend_id!=self.bid:
-                # A passive zone has a constant section for this entire
-                # operation. Cache its validated local BRep, then move it
-                # rigidly with its parent instead of extruding at each pose.
-                from copy import copy
-                local=copy(self.state)
-                local.transforms=dict(self.state.transforms)
-                local.transforms[bend.fixed_panel]=RigidTransform()
-                zone=_cached_zone_solid(local,bend,segments=32,zone_shape_cache=self.zone_cache)
+                shape=_passive_zone(self.state,bend,32,self.zone_cache,App,self.pose_transform).shape
+            else:
+                # Build directly in machine coordinates. The native builder
+                # checks this exact solid for validity, closure and volume.
                 place=RigidTransform(self.pose_transform.rotation,self.pose_transform.translation)
                 tf=self.state.transforms[bend.fixed_panel].then(place)
-                shape=_apply_rigid_transform(zone.shape,tf,App)
-            else:
-                zone=_cached_zone_solid(self.state,bend,segments=32,zone_shape_cache=self.zone_cache)
-                shape=_apply_rigid_transform(zone.shape,self.pose_transform,App)
+                shape=_zone_in_frame(self.state,bend,tf,32).shape
+                self.validated_zone=shape
             current[name]=(stamp,shape)
         self._collision_parts=current
         return tuple((name,shape) for name,(_,shape) in current.items())
