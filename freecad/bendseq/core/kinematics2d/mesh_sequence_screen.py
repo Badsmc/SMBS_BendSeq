@@ -197,6 +197,17 @@ def _native_tools(tooling, virtual_length, check_budget=lambda: None):
         yield kind, tool
 
 
+def native_cutouts(tooling, length, virtual_length, virtual_clamps):
+    """Same inherited end-zone rules for detached and owner-thread reviews."""
+    if virtual_length is not None:
+        from .virtual_segments import cutouts as selected_cutouts, layout
+        saved = getattr(tooling, "virtual_segments", ())
+        parts = saved[0] if saved else layout(getattr(tooling, "punch", None), length, punch=True, clamps=virtual_clamps)
+        return selected_cutouts(parts)
+    from .segment_assembly_planner import punch_cutouts
+    return punch_cutouts(tooling)
+
+
 def native_tool_meshes(tooling, virtual_length, check_budget=lambda: None):
     for kind, tool in _native_tools(tooling, virtual_length, check_budget):
         triangles, _ = _prepared_mesh(kind, tool, check_budget, False)
@@ -736,10 +747,18 @@ def mesh_steps(*args, profile=None, **kwargs):
     return steps if profile is None else profile.drive(steps)
 
 
+def _observer_projection_allowed(observer,native_only,on_collision,callback_readonly):
+    """Unknown collision callbacks may mutate CAD, even after they return."""
+    allowed = native_only and (on_collision is None or callback_readonly is True)
+    if not allowed and getattr(type(observer),"disable_forming_projection",None) is not None:
+        observer.disable_forming_projection()
+    return allowed
+
+
 def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overlap_mm3=1e-4,
                          progress=None, on_collision=None, operation_tools=None, start_index=0, virtual_clamps=None,
                          panel_geometry=None, sheet_samples=None, profile=None, stop_on_collision=False, reviewed_rows=None,
-                         mode="quick", observer=None):
+                         mode="quick", observer=None,observer_callback_readonly=False, detached_tools=None):
     """Check sampled surfaces in the current operation order using CAD tool meshes."""
     if mode in ("extended","diagnostic") and observer is None:
         raise ValueError("Extended CNC review requires a machine observer")
@@ -762,7 +781,6 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
             for previous in sequence.operation_steps[:start_index]:
                 sequence.fold_state.set_angle(previous.bend_id, previous.target_angle_deg)
             sequence.select_operation(start_index)
-    from .segment_assembly_planner import punch_cutouts
     operation_tools = operation_tools or {}
     fallback = getattr(preview_cycle, "manual_tooling", preview_cycle.tooling)
     tooling = copy(operation_tools.get(order[0], fallback) if order else fallback)
@@ -788,11 +806,12 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
         # triangle crossings. Do not construct both representations. The
         # candidate-search cache still requires its original numeric meshes.
         native_only = observer is not None and sheet_samples is None
+        projection_allowed = _observer_projection_allowed(observer,native_only,on_collision,
+                                                          observer_callback_readonly)
         if native_only:
-            from .source_geometry import source_geometry
-            thickness = sequence.fold_state.ordered_bends[0].bend_zone.thickness_mm
             panel_meshes = {}
-            panel_prisms = dict(source_geometry(session, thickness).prisms)
+            # Fully reused cycles never need detached native sheet geometry.
+            panel_prisms = None
         else:
             panel_meshes, panel_prisms = yield from panel_geometry.prepare_steps(session, sequence.fold_state, check_budget)
         for index, operation_id in enumerate(order):
@@ -824,24 +843,39 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                 motion[operation_id] = reviewed_rows[operation_id]
                 finished.append(operation_id)
                 continue
-            points = bend.axis_xyz
-            length = sum((a-b)**2 for a,b in zip(*points))**0.5
-            length = getattr(tooling, "length_override_mm", None) or length
-            virtual_length = length if tooling.match_active_bend_length else None
-            stack = getattr(source, "station_layout", None)
-            cache_key = (stack if stack else id(source), virtual_length)
-            if profile:
-                profile.switch("tools")
-            if cache_key not in tool_cache:
-                if len(tool_cache) >= 12:
-                    tool_cache.pop(next(iter(tool_cache)))
-                options = {} if virtual_clamps is None else {"virtual_clamps": virtual_clamps}
-                if native_only:
-                    options["native_only"] = True
-                tool_cache[cache_key] = yield from _native_tool_trees(
-                    tooling, virtual_length, check_budget, start + budget_seconds, **options)
-            tools = tool_cache[cache_key]
             reuse = getattr(observer,"reuse",{}).get(operation_id) if native_only else None
+            geometry_free = (reuse and observer_callback_readonly and profile is None
+                             and callable(getattr(observer,"restores_without_geometry",None))
+                             and observer.restores_without_geometry(start_index+index,operation_id))
+            if geometry_free:
+                tools = None
+            else:
+                if native_only and panel_prisms is None:
+                    from .source_geometry import source_geometry
+                    thickness = sequence.fold_state.ordered_bends[0].bend_zone.thickness_mm
+                    panel_prisms = dict(source_geometry(session, thickness).prisms)
+                points = bend.axis_xyz
+                length = sum((a-b)**2 for a,b in zip(*points))**0.5
+                length = getattr(tooling, "length_override_mm", None) or length
+                virtual_length = length if tooling.match_active_bend_length else None
+                stack = getattr(source, "station_layout", None)
+                cache_key = (stack if stack else id(source), virtual_length)
+                if profile:
+                    profile.switch("tools")
+                if detached_tools is not None:
+                    if not native_only:
+                        raise ValueError("Detached tool input is native-only")
+                    tools = detached_tools[operation_id][0]
+                elif cache_key not in tool_cache:
+                    if len(tool_cache) >= 12:
+                        tool_cache.pop(next(iter(tool_cache)))
+                    options = {} if virtual_clamps is None else {"virtual_clamps": virtual_clamps}
+                    if native_only:
+                        options["native_only"] = True
+                    tool_cache[cache_key] = yield from _native_tool_trees(
+                        tooling, virtual_length, check_budget, start + budget_seconds, **options)
+                if detached_tools is None:
+                    tools = tool_cache[cache_key]
             if reuse:
                 from copy import deepcopy
                 saved,_ = reuse
@@ -862,13 +896,8 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                     box = getattr(tool.machine_shape, "BoundBox", None)
                     if box is not None:
                         model_spans[kind] = float(box.XLength)
-            if virtual_length is not None:
-                from .virtual_segments import cutouts as selected_cutouts, layout
-                saved = getattr(tooling, "virtual_segments", ())
-                parts = saved[0] if saved else layout(getattr(tooling, "punch", None), length, punch=True, clamps=virtual_clamps)
-                cutouts = selected_cutouts(parts)
-            else:
-                cutouts = punch_cutouts(tooling)
+            cutouts = (detached_tools[operation_id][1] if detached_tools is not None else
+                       native_cutouts(tooling,length,virtual_length,virtual_clamps))
             if cutouts:
                 # Any metal still intersecting after a measured cut is a hit.
                 measured = {window[0] for window in getattr(tools["punch"][0], "relief_windows", ())}
@@ -1044,6 +1073,16 @@ def _mesh_steps(session, preview_cycle, order, *, budget_seconds=60.0, min_overl
                                 confirmed[key] = (volume, dict(bounds) if bounds is not None else None,
                                                   conditional, None, None, None)
                                 sheet_samples.occ_hits[kind] += 1
+                            if (key not in confirmed and projection_allowed and
+                                    isfinite(min_overlap_mm3) and min_overlap_mm3>=0. and
+                                    getattr(type(observer),"proves_forming_separation",None) is not None and
+                                    observer.proves_forming_separation(operation_id,sequence.fold_state,
+                                        placement,component,panel_prisms,kind,tool,ram_z)):
+                                # A strict separation proof excludes common volume.
+                                # Still record the original negative candidate,
+                                # maintain all sample/phase counters and never
+                                # replace an exact collision or distance witness.
+                                confirmed[key] = (0.,None,False,None,None,None)
                             if key not in confirmed:
                                 if kind not in tool_shapes:
                                     from .native_tool_loader import set_punch_ram_z

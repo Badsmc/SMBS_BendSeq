@@ -138,6 +138,7 @@ def verify_source(panel):
 def evidence_identity(panel, base_identity, *, content=False):
     """Freeze every physical proof input (excluding derived animation pose)."""
     from ..ui.mesh_preferences import mesh_defaults, shortfall_limits
+    from ..core.kinematics2d.native_bend_solid_3d import NATIVE_BEND_ZONE_MODEL
     assignments = dict(panel._station_tools())
     # Rejected trial geometry is used only to visualise the recorded hit, but
     # its files must also stay unchanged for that view to be valid.
@@ -153,7 +154,7 @@ def evidence_identity(panel, base_identity, *, content=False):
             getattr(panel, "execution_mode", None), frozenset(getattr(cycle, "assisted_retract_preview_bends", ())),
             _frozen(getattr(panel, "_program_meta", {})),
             mesh_defaults(), shortfall_limits(), trajectory_identity(panel,content),
-            bool(getattr(cycle,"animate_workpiece_transfer",False)))
+            bool(getattr(cycle,"animate_workpiece_transfer",False)), NATIVE_BEND_ZONE_MODEL)
 
 
 def trajectory_identity(panel, content):

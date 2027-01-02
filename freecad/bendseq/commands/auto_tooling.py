@@ -9,7 +9,7 @@ from ..core.kinematics2d.punch_orientation import oriented_punch, punch_angle, p
 from ..core.kinematics2d.flange_die_check import assess_flanges
 from ..core.kinematics2d.mesh_sequence_screen import PanelGeometry, ScreenProfile, SheetSamples, screen_mesh_sequence, mesh_steps, run_inline
 from ..core.kinematics2d.tooling_25d import ToolKind, ValidationStatus, ToolingSetup2D
-from ..core.kinematics2d.verified_tool_spans import verified_fixed_tool_spans
+from ..core.kinematics2d.verified_tool_spans import VerifiedSpanCache, verified_fixed_tool_spans
 from ..core.kinematics2d.developer_debug_log import debug_event, is_debug_log_enabled
 from ..ui.localization import tr, tr_message
 from .tooling_rank import Trial, best_path, mounting_rank
@@ -117,7 +117,8 @@ def _neighbour_layouts(setup, neighbours, clamps, narrow):
                 yield trial
 
 
-def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, planner=None, die_parts=None):
+def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, planner=None, die_parts=None,
+                    span_cache=None):
     same = all(getattr(base, kind) == tool for kind, tool in
                (("punch", punch), ("die", die)))
     setup = replace(base, punch=punch, die=die, active_bend_length_mm=length)
@@ -164,7 +165,7 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
                         failure.update(reason=plan["status"], stock=stock)
                     return None
                 setup.set_tool_assembly(ToolAssembly.from_plan(plan))
-        spans = verified_fixed_tool_spans(setup)
+        spans = verified_fixed_tool_spans(setup, cache=span_cache)
         if not setup.tool_assembly and getattr(clamps, "centres_mm", ()):
             from ..core.kinematics2d.virtual_segments import fixed_station
             lo, hi = spans.punch_span_xm
@@ -175,7 +176,7 @@ def candidate_setup(base, punch, die, length, clamps=None, *, failure=None, plan
                 return None
             if shifted is not setup:
                 setup = shifted
-                spans = verified_fixed_tool_spans(setup)
+                spans = verified_fixed_tool_spans(setup, cache=span_cache)
         actual = getattr(spans, "punch_sections_xm", ()) or (spans.punch_span_xm,)
         if not _mountable(actual, clamps):
             if failure is not None:
@@ -294,7 +295,7 @@ def _supported_stock_setups(base, punch, die, length, clamps, layout_cache):
         yield setup
 
 
-def _native_stock_coverage(setup, length, limits=(0., 0.)):
+def _native_stock_coverage(setup, length, limits=(0., 0.), *, span_cache=None):
     """Actual CAD working coverage; station allowance is per end, not total.
 
     Explicit stations were already validated against stock and clamps by the
@@ -303,7 +304,7 @@ def _native_stock_coverage(setup, length, limits=(0., 0.)):
     full coverage. The complete native geometry is always collision screened.
     """
     from ..core.kinematics2d.tooling_assembly import end_shortfalls_mm
-    native = verified_fixed_tool_spans(setup)
+    native = verified_fixed_tool_spans(setup, cache=span_cache)
     station = getattr(setup, "station_layout", None)
     if station is not None:
         if abs(station.layout.origin-setup.station_xm_mm) > 1e-6:
@@ -321,11 +322,11 @@ def _native_stock_coverage(setup, length, limits=(0., 0.)):
             "covered": all(max(ends) <= limit + 1e-6 for ends,limit in zip(missing, allowed))}
 
 
-def _stock_covers_bend(setup, length, limits=(0., 0.)):
+def _stock_covers_bend(setup, length, limits=(0., 0.), *, span_cache=None):
     if getattr(setup, "station_layout", None) is not None:
-        return _native_stock_coverage(setup, length, limits)["covered"]
+        return _native_stock_coverage(setup, length, limits, span_cache=span_cache)["covered"]
     # Preserve the strict legacy fixed-stock check and restoration contract.
-    native = verified_fixed_tool_spans(setup)
+    native = verified_fixed_tool_spans(setup, cache=span_cache)
     x = setup.station_xm_mm
     return all(lo <= x-length/2+1e-6 and hi >= x+length/2-1e-6
                for lo,hi in (native.punch_span_xm,native.die_span_xm))
@@ -540,6 +541,7 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
         planner = selection_planner(clamps)
     preferred = base
     layout_cache = {}
+    span_cache = VerifiedSpanCache()
     if is_debug_log_enabled():
         debug_event("AUTO_TOOLING_LIBRARY", punches=[p.tool_id for p in punches],
                     dies=[d.tool_id for d in dies])
@@ -810,7 +812,8 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                     setup_start = perf_counter()
                     try:
                         setup = prepared or candidate_setup(base, source, die, length, clamps,
-                                                         failure=failure, planner=planner, die_parts=lower_by_id.get(die.tool_id))
+                                                         failure=failure, planner=planner, die_parts=lower_by_id.get(die.tool_id),
+                                                         span_cache=span_cache)
                     finally:
                         setup_seconds = perf_counter() - setup_start
                     if setup is not None and source is not punch:
@@ -886,10 +889,10 @@ def _selection_steps(session, cycle, steps, tools, budget, overlap, progress, cl
                         cached = coverage_cache.get(key)
                         if cached is None or cached[0] is not setup:
                             if getattr(setup, "station_layout", None) is not None:
-                                detail = _native_stock_coverage(setup, length, limits)
+                                detail = _native_stock_coverage(setup, length, limits, span_cache=span_cache)
                                 covered = detail["covered"]
                             else:
-                                covered, detail = _stock_covers_bend(setup, length), length
+                                covered, detail = _stock_covers_bend(setup, length, span_cache=span_cache), length
                             coverage_cache[key] = (setup, covered, detail)
                             if len(coverage_cache) > 32:
                                 coverage_cache.popitem(last=False)

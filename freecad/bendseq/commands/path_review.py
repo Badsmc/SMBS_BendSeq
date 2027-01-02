@@ -147,7 +147,7 @@ def gauges(panel,index,setup):
 
 
 def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,overlap_only=False,
-            relative_groups=None,invariant_clear=None,allowed=None):
+            relative_groups=None,invariant_clear=None,allowed=None,panel_separation=None,anchors=None,pose_for=None):
     """Check all overlapping boxes, plus candidates for sampled distance."""
     if not sheet or not obstacles:
         raise ValueError("Missing CAD")
@@ -181,6 +181,11 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
                     break
             yield None
             if self_check or overlap_only:
+                if (self_check and not result.reference and panel_separation is not None
+                        and panel_separation(name,kind)):
+                    if invariant:
+                        invariant_clear.add(pair)
+                    continue
                 from ..core.kinematics2d.native_collision_3d import _evaluate_common_volume
                 from .transfer_review import Witness
                 volume,_,common = _evaluate_common_volume(part,tool,include_bbox=True,include_shape=True)
@@ -191,12 +196,18 @@ def closest(result,phase,t,angle,sheet,obstacles,threshold,*,self_check=False,ov
                 elif invariant:
                     invariant_clear.add(pair)
             else:
+                anchor_key=(phase,name,kind)
+                anchor_pose=pose_for(name,kind) if anchors is not None and pose_for is not None else None
+                if anchors is not None and old is not None and anchors.excludes(anchor_key,anchor_pose,old.gap):
+                    continue
                 # A zero minimum cannot improve. Keep the full volume test
                 # for penetration or enclosure, including diagnostic repeats.
                 row = probe(part,tool,phase,t,name,kind,threshold,angle,
                             overlap_only=not result.reference and old is not None and old.gap==0)
                 if row is None:
                     continue
+                if anchors is not None:
+                    anchors.remember(anchor_key,anchor_pose,row)
                 result.add(row)
                 if row.common is not None and result.mode!="diagnostic":
                     result.blocked_pairs.add(hit_key)
@@ -214,6 +225,21 @@ class PressReview:
         self.frame = None
         self.last = self.previous = self.last_sheet = None
         self.zones = {}
+        self.forming_proof_stats = {}
+        self.self_proof_stats = {}
+        self.forming_proofs = None
+        self.distance_anchors = None
+        self.forming_projection_enabled = not reference
+
+    def disable_forming_projection(self):
+        # An unknown callback can retain or mutate a positioned CAD solid.
+        # Never infer separation from its original immutable source in that run.
+        self.forming_projection_enabled = False
+        self.forming_proofs = None
+        self.distance_anchors = None
+
+    def static_gauges(self,index,setup):
+        return gauges(self.panel,index,setup)
 
     def begin(self,index,key,setup,tools):
         from ..ui.operation_editor import label
@@ -221,6 +247,10 @@ class PressReview:
         self.last = self.last_sheet = None
         self.self_clear = set()
         self.self_groups = None
+        from ..core.kinematics2d.rigid_clearance import FormingPanelProofs
+        self.forming_proofs = FormingPanelProofs() if self.forming_projection_enabled else None
+        from ..core.kinematics2d.native_distance_anchor import DistanceAnchors
+        self.distance_anchors = DistanceAnchors() if self.forming_projection_enabled and self.mode=="extended" else None
         self.fixed = ()
         self.ram = None
         if "clamps" not in tools:
@@ -236,16 +266,39 @@ class PressReview:
         except Exception as exc:
             result.warnings.append(label("Frame")+" · "+str(exc))
         try:
-            self.fixed += gauges(self.panel,index,setup)
+            self.fixed += self.static_gauges(index,setup)
         except Exception as exc:
             result.warnings.append(label("Backgauge")+" · "+str(exc))
+
+    def proves_forming_separation(self,key,state,placement,component,prisms,kind,tool,ram_z):
+        """Detached numerical proof; never skip the sample or its evidence.
+
+        Only this observer builds the corresponding transformed source prisms.
+        Preserve the exact confirmation path in reference mode.
+        """
+        if self.forming_proofs is None or component not in self.shapes:
+            return False
+        excluded = self.forming_proofs.excludes(state,placement,component,prisms,kind,tool,ram_z)
+        pairs = self.forming_proofs.pairs
+        self.forming_proof_stats[key] = pairs.tested,pairs.skipped,pairs.hits
+        return excluded
+
+    def restores_without_geometry(self,index,key):
+        """An exact cycle and both route dependencies need no endpoint CAD.
+
+        The preceding route may still be awaiting this operation's approach.
+        In that case even a valid outgoing route needs its native endpoint.
+        """
+        saved = self.reuse.get(key)
+        return bool(saved and saved[1] and self.previous is None
+                    and (not index or index-1 in self.finished_routes))
 
     def restore(self,index,key,cycle,setup,tools,check,prisms):
         """Rebuild live endpoints only for links whose inputs have changed."""
         from .review_cache import replay_cycle
         from ..core.kinematics2d.press_cycle import CyclePhase
         saved,route_valid = self.reuse[key]
-        if not route_valid or self.previous or (index and index-1 not in self.finished_routes):
+        if not self.restores_without_geometry(index,key):
             cycle.phase = CyclePhase.APPROACH
             cycle.ram_z_mm = cycle.upper_z_mm
             yield from self(index,key,cycle,cycle.current_workpiece_placement_3d(),setup,
@@ -327,7 +380,12 @@ class PressReview:
             # the sheet moves. Start a fresh minimum at each phase boundary.
             active = extra if changed or not fraction else tuple(r for r in extra if r[0]=="ram")
             if active:
-                yield from closest(result,phase,fraction,angle,sheet,active,self.threshold)
+                fixed=dict(self.fixed)
+                def pose_for(name,kind):
+                    return self.distance_anchors.pose(state,placement,name,kind,prisms,self.zones,
+                         cycle.active_bend_id,fixed,self.ram,self.top+z if self.ram is not None else 0.)
+                yield from closest(result,phase,fraction,angle,sheet,active,self.threshold,
+                                   anchors=self.distance_anchors,pose_for=pose_for)
         fingers = tuple(r for r in extra if r[0].startswith("gauge:"))
         if fingers:
             # Finger/die relative geometry never changes inside this operation.
@@ -345,8 +403,14 @@ class PressReview:
             # All non-active zones and panels in one rooted subtree remain
             # rigidly attached. A clear exact volume test in that subtree
             # therefore remains valid until the operation changes.
+            def separates(left,right):
+                excluded = self.forming_proofs.excludes_self(state,placement,left,right,prisms)
+                pairs = self.forming_proofs.self_pairs
+                self.self_proof_stats[key] = pairs.tested,pairs.skipped,pairs.hits
+                return excluded
             yield from closest(result,phase,fraction,angle,sheet,sheet,self.threshold,self_check=True,
-                               relative_groups=self.self_groups,invariant_clear=self.self_clear)
+                               relative_groups=self.self_groups,invariant_clear=self.self_clear,
+                               panel_separation=separates if self.forming_proofs is not None else None)
         # Mesh crossings alone miss containment. Feed *all* native box
         # overlaps to the normal CNC evaluator with its end-zone rules.
         self.candidates = []

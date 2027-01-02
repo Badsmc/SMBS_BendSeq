@@ -163,7 +163,80 @@ def numeric_work(pulse):
         worker.shutdown(wait=True,cancel_futures=True)
 
 
-def probe(part,tool,phase,t,name,kind,threshold=1e-7,angle=None,*,overlap_only=False):
+# Private adaptive decision: never a measured clearance or viewer witness.
+_REFINE_NO_WITNESS = object()
+
+
+class TranslationUpperBounds:
+    """Reuse exact CAD witness points to upper-bound a later relative distance.
+
+    A pair of points on the same immutable two solids remains a valid distance
+    upper bound under pure translation. This can only prove that an interval
+    must still be refined/open (never that it is clear). Keep a conservative
+    native/numerical margin and require the retained minimum to be zero.
+    """
+    def __init__(self):
+        self.pairs = {}
+        self.valid = {}
+        self.hits = 0
+
+    def _margin(self,source,tool):
+        key=id(source),id(tool)
+        if key in self.valid:return self.valid[key][2]
+        margin=None
+        try:
+            if all(shape.ShapeType=="Solid" and shape.isClosed() and shape.isValid()
+                   for shape in (source,tool)):
+                tolerances=[float(s.getTolerance(1)) for s in (source,tool)]
+                if all(isfinite(t) and 0<=t<=1. for t in tolerances):
+                    margin=sum(max(1e-4,4*t) for t in tolerances)
+        except (ValueError,TypeError,AttributeError,RuntimeError,OverflowError):pass
+        if len(self.valid)<128:self.valid[key]=source,tool,margin
+        return margin
+
+    def remember(self,source,tool,relative,points):
+        if not points or len(points)!=2 or self._margin(source,tool) is None:return
+        a,b=points
+        if not all(isfinite(x) and abs(x)<=1e7 for x in (*a,*b,*relative.translation)):return
+        key=id(source),id(tool)
+        if key not in self.pairs and len(self.pairs)>=128:return
+        rows=self.pairs.setdefault(key,[])
+        entry=(relative.rotation,relative.translation,tuple(a),tuple(b))
+        if not rows or rows[-1]!=entry:
+            rows.append(entry)
+            if len(rows)>128:rows.pop(0)
+
+    def forces_refinement(self,source,tool,relative,radius):
+        margin=self._margin(source,tool)
+        if margin is None or not isfinite(radius) or radius<=margin:return False
+        projected=[]
+        for rotation,old,a,b in reversed(self.pairs.get((id(source),id(tool)),())):
+            if rotation!=relative.rotation:continue
+            move=tuple(x-y for x,y in zip(relative.translation,old))
+            point=tuple(x+d for x,d in zip(a,move))
+            guard=margin+1e-11*max(1.,*(abs(v) for v in (*point,*b,*relative.translation)))
+            if dist(point,b)+guard<radius:
+                self.hits+=1
+                return True
+            if len(projected)<2 and all(point!=v[0] for v in projected):
+                projected.append((point,guard))
+        # A vertex on the moving solid is itself a witness candidate.
+        # Native point-to-tool distance avoids expensive curved-solid
+        # extrema. It may only force refinement, never certify clearance.
+        if projected:
+            try:
+                import FreeCAD as A
+                import Part
+                for point,guard in projected:
+                    gap,pairs,_=Part.Vertex(A.Vector(*point)).distToShape(tool)
+                    if pairs and isfinite(gap) and gap>=0 and gap+guard<radius:
+                        self.hits+=1
+                        return True
+            except (ValueError,TypeError,AttributeError,RuntimeError,OverflowError):pass
+        return False
+
+
+def probe(part,tool,phase,t,name,kind,threshold=1e-7,angle=None,*,overlap_only=False,distance_index=None,known_minimum=False,source_shape=None,decision_refine=False):
     """Boundary distance alone is insufficient when one solid encloses another."""
     from ..core.kinematics2d.trajectory_sampling import separation
     common = None
@@ -177,8 +250,20 @@ def probe(part,tool,phase,t,name,kind,threshold=1e-7,angle=None,*,overlap_only=F
         gap,points = 0.,()
     elif overlap_only:
         return None
+    elif decision_refine and known_minimum and volume==0.:
+        # The full native overlap test above was retained. A previously
+        # measured physical pair proves the distance cannot exceed the
+        # interval radius, and a zero retained witness cannot improve.
+        return _REFINE_NO_WITNESS
+    elif volume > 0 and known_minimum:
+        # The existing exact-volume rule forces this subthreshold penetration
+        # to gap zero. An already-retained zero/penetrating witness cannot be
+        # improved, so do not compute and discard another nearest point.
+        gap,points = 0.,()
     else:
-        gap,pairs,_ = part.distToShape(tool)
+        gap,pairs,_ = (distance_index.distance(part,tool,source=source_shape,
+                                 known_disjoint=known_minimum and volume==0 and source_shape is not None) if distance_index is not None
+                       else part.distToShape(tool))
         if not pairs or not isfinite(gap) or gap < 0:
             raise ValueError("Invalid OCC distance")
         gap = 0. if volume > 0 else gap
@@ -308,6 +393,9 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
     from ..core.kinematics2d.rigid_clearance import RigidPairs
     proofs = None if reference else RigidPairs()
     distances = {}
+    from ..core.kinematics2d.native_distance_index import NativeDistanceIndex
+    distance_index = NativeDistanceIndex() if not reference else None
+    upper_bounds = TranslationUpperBounds() if not reference and nearest else None
     path = list(legs(start,end,lift))
     if initial:
         path = [(phase,b,a,r1,r0,tools) for phase,(_,a,b,r0,r1,tools)
@@ -386,22 +474,34 @@ def traverse(start,end,lift,result,*,initial=False,resolution=.02,threshold=1e-7
                             proofs.excludes(source,tool,relative,max(old.gap,radius+1e-7))):
                         continue
                     row = probe(part,tool,phase,t,panel,kind,threshold,
-                                overlap_only=not reference and only_overlap)
+                                overlap_only=not reference and only_overlap,
+                                distance_index=distance_index,
+                                known_minimum=not reference and old is not None and old.gap==0.,
+                                source_shape=source if half else None,
+                                decision_refine=(upper_bounds is not None and not angle and half>0
+                                    and old is not None and old.gap==0.
+                                    and upper_bounds.forces_refinement(source,tool,relative,radius)))
                     if row is None:
                         continue
-                    if not reference and not half and row.common is None and len(distances)<512:
-                        distances[key] = row.gap,row.points
-                if not nearest:
-                    record(best,row)
-                elif old is None or severity(row)>severity(old):
-                    best[""] = row
-                if row.common is not None:
-                    if on_overlap is not None:
-                        on_overlap(row)
-                    blocked.add((i,j))
-                    result.rows = finished+tuple(best.values())
-                    continue
-                if not half or row.gap>radius+1e-7 or radius==0:
+                    if row is not _REFINE_NO_WITNESS:
+                        if not reference and not half and row.common is None and row.points and len(distances)<512:
+                            distances[key] = row.gap,row.points
+                        if upper_bounds is not None and not angle and row.common is None and row.points:
+                            upper_bounds.remember(source,tool,relative,row.points)
+                # A decision-only bound cannot affect numeric observations,
+                # contact records, or blocked pairs; only retain refinement.
+                if row is not _REFINE_NO_WITNESS:
+                    if not nearest:
+                        record(best,row)
+                    elif old is None or severity(row)>severity(old):
+                        best[""] = row
+                    if row.common is not None:
+                        if on_overlap is not None:
+                            on_overlap(row)
+                        blocked.add((i,j))
+                        result.rows = finished+tuple(best.values())
+                        continue
+                if not half or (row is not _REFINE_NO_WITNESS and row.gap>radius+1e-7) or radius==0:
                     continue
                 if not angle and any(
                         bbox[k+3]+abs(delta[k])*half <= boxes[j][k]

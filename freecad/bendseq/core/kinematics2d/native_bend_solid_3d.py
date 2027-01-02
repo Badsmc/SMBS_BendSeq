@@ -1,8 +1,10 @@
 """D6.3 / D6.3.2: real FreeCAD Part solid for SheetMetal bend zones and full multi-bend sheets.
 
 Consumes authoritative FoldState + BendZone; does not introduce new bend
-angles, K-factors, or transformations. The solid is a polygonal approximation
-of the existing finite-radius section, extruded along the actual bend line.
+angles, K-factors, or transformations. The solid uses actual circular arcs
+and straight tangent segments of the existing finite-radius section,
+extruded along the actual bend line. Degenerate cases retain the former
+validated polygonal construction.
 
 No FreeCAD import until build is invoked. No document objects are created.
 """
@@ -17,6 +19,10 @@ from .native_geometry_build_metrics import (
     measure_native_geometry_region,
     record_native_geometry_cache_event,
 )
+
+
+# Part of native evidence/cache identity; not the B-Code format version.
+NATIVE_BEND_ZONE_MODEL = "analytic_arc_v1_with_degenerate_fallback"
 
 
 class NativeBendSolidError(ValueError):
@@ -107,6 +113,53 @@ class NativeBendSolid:
     physical_certified: bool = False
 
 
+def _analytic_zone_face(zone, angle, side, tf, App, Part):
+    """Actual circular arcs of the authoritative BendZone section formula.
+    
+    Each side consists of the same straight tangents and one exact circle
+    arc. The old 64-segment construction remains the fallback for flat,
+    zero-radius, numerically degenerate or unsupported cases. This is a
+    geometry experiment, not a change to trajectory sample density.
+    """
+    from math import radians,cos
+    phi=radians(abs(angle))
+    if not isfinite(phi) or phi<=0. or zone.inner_radius_mm<=0.:
+        return None
+    # Native arc construction must have a well-resolved sagitta. At the
+    # near-flat limit the existing polygon remains the exact old fallback.
+    if zone.inner_radius_mm*(1.-cos(phi/2.))<=1e-7:return None
+    ox,oy=zone.origin_xy;lx,ly=zone.left_xy
+    def point(p):
+        return App.Vector(*tf.point((ox+lx*side*p[0],oy+ly*side*p[0],p[1])))
+    profile=zone.section_profile(angle,segments=2)
+    inner=tuple(point(p) for p in profile["inner"])
+    outer=tuple(point(p) for p in profile["outer"])
+    if len(inner)!=5 or len(outer)!=5:return None
+    edges=[]
+    def line(a,b):
+        if (b-a).Length>1e-8:edges.append(Part.makeLine(a,b))
+    try:
+        line(inner[0],inner[1])
+        edges.append(Part.Arc(inner[1],inner[2],inner[3]).toShape())
+        line(inner[3],inner[4]);line(inner[4],outer[4])
+        line(outer[4],outer[3])
+        edges.append(Part.Arc(outer[3],outer[2],outer[1]).toShape())
+        line(outer[1],outer[0]);line(outer[0],inner[0])
+        wire=Part.Wire(edges)
+        if not wire.isClosed() or not wire.isValid():return None
+        face=Part.Face(wire)
+        if face.isNull() or not face.isValid() or not isfinite(float(face.Area)) or face.Area<=0:return None
+        # Independently validate the intended analytic annular-sector area
+        # plus straight tangent rectangles, not the former chord area.
+        rest=(zone.bend_allowance_mm-zone.neutral_radius_mm*phi)/2.
+        expected=(zone.outer_radius_mm**2-zone.inner_radius_mm**2)*phi/2.+2.*rest*zone.thickness_mm
+        if not isfinite(expected) or expected<=0 or abs(face.Area-expected)>max(1e-6,1e-8*expected):
+            return None
+        return face
+    except (ValueError,TypeError,AttributeError,RuntimeError,OverflowError):
+        return None
+
+
 def build_bend_zone_solid(state: FoldState, bend_id: str, *,
                           segments=64) -> NativeBendSolid:
     """Build one true closed FreeCAD Part.Shape for a FoldState bend zone.
@@ -123,7 +176,6 @@ def build_bend_zone_solid(state: FoldState, bend_id: str, *,
         raise NativeBendSolidError("missing_or_mismatched_bend_zone")
     if abs(float(state.angles[bend_id])) > abs(float(bend.angle_deg))+1e-8:
         raise NativeBendSolidError("angle_outside_target")
-    outline = zone_outline(zone, state.angles[bend_id], segments=segments)
     try:
         import FreeCAD as App
         import Part
@@ -142,21 +194,36 @@ def build_bend_zone_solid(state: FoldState, bend_id: str, *,
     if not isfinite(length) or length < 1e-6:
         raise NativeBendSolidError("invalid_bend_axis")
 
-    points=[]
-    for s,z in outline:
-        x = ox + lx*side*s
-        y = oy + ly*side*s
-        p = tf.point((x,y,z))
-        points.append(App.Vector(*p))
+    extrusion=App.Vector(v1[0]-v0[0],v1[1]-v0[1],v1[2]-v0[2])
+    facets=0
+    def qualified(body):
+        return (not body.isNull() and body.isValid() and body.isClosed()
+                and len(body.Solids)==1 and isfinite(float(body.Volume))
+                and float(body.Volume)>0)
     try:
-        wire=Part.makePolygon(points+[points[0]])
-        face=Part.Face(wire)
-        extrusion=App.Vector(v1[0]-v0[0],v1[1]-v0[1],v1[2]-v0[2])
-        solid=face.extrude(extrusion)
-        if (solid.isNull() or not solid.isValid() or not solid.isClosed()
-                or len(solid.Solids)!=1 or not isfinite(float(solid.Volume))
-                or float(solid.Volume)<=0):
-            raise NativeBendSolidError("invalid_or_open_part_solid")
+        face=_analytic_zone_face(zone,state.angles[bend_id],side,tf,App,Part)
+        solid=None
+        if face is not None:
+            try:
+                trial=face.extrude(extrusion)
+                if qualified(trial) and abs(float(trial.Volume)-float(face.Area)*length)<=max(1e-4,float(face.Area)*length*1e-6):
+                    solid=trial
+            except (ValueError,TypeError,AttributeError,RuntimeError,OverflowError):
+                solid=None
+        if solid is None:
+            outline=zone_outline(zone,state.angles[bend_id],segments=segments)
+            points=[]
+            for ss,z in outline:
+                x=ox+lx*side*ss
+                y=oy+ly*side*ss
+                p=tf.point((x,y,z))
+                points.append(App.Vector(*p))
+            wire=Part.makePolygon(points+[points[0]])
+            face=Part.Face(wire)
+            solid=face.extrude(extrusion)
+            facets=len(outline)
+            if not qualified(solid):
+                raise NativeBendSolidError("invalid_or_open_part_solid")
     except NativeBendSolidError:
         raise
     except Exception as exc:
@@ -167,7 +234,7 @@ def build_bend_zone_solid(state: FoldState, bend_id: str, *,
         raise NativeBendSolidError("inconsistent_extrusion_volume")
     return NativeBendSolid(
         bend_id, float(state.angles[bend_id]), solid,
-        float(solid.Volume), length, area, len(outline),
+        float(solid.Volume), length, area, facets,
     )
 
 

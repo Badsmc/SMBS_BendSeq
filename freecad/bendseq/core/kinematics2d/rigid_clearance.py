@@ -151,3 +151,122 @@ class RigidPairs:
                 self.memo[key] = result
         self.skipped += int(result)
         return result
+
+
+def _real_rigid(transform):
+    """Require finite proper, near-orthonormal transforms before a proof.
+
+    A general affine matrix could be accepted by OCC with different topology
+    handling. Such a matrix must never enter this rigid proof path. The
+    tolerance here is tighter than the native geometry path.
+    """
+    from .panel_kinematics import RigidTransform
+    from .workpiece_placement_3d import PlacementTransform3D
+    if type(transform) not in (RigidTransform,PlacementTransform3D):
+        return False
+    r,t = transform.rotation,transform.translation
+    if len(r)!=3 or len(t)!=3 or any(len(row)!=3 for row in r):
+        return False
+    if not all(isfinite(x) for row in (*r,t) for x in row):
+        return False
+    # Avoid cancellation if two sequential OCC placements each travel
+    # unrealistically far in opposite directions, even if they compose near
+    # zero. These inputs are outside the machine-scale proof domain.
+    if max(map(abs,t))>1e7:
+        return False
+    if any(abs(_dot(r[i],r[j])-(1. if i==j else 0.))>1e-12
+           for i in range(3) for j in range(3)):
+        return False
+    determinant = _dot(r[0],(r[1][1]*r[2][2]-r[1][2]*r[2][1],
+                            r[1][2]*r[2][0]-r[1][0]*r[2][2],
+                            r[1][0]*r[2][1]-r[1][1]*r[2][0]))
+    return abs(determinant-1.)<=1e-12
+
+
+class FormingPanelProofs:
+    """Only exclude rigid *panel* volume overlaps at a sampled forming pose.
+
+    The source is the very prism used to build the observer's machine solid,
+    and the tool is the native loaded CAD before its pure ram translation.
+    A projection proves separation of the full solids, not merely their
+    surfaces. Never use a formed bend zone, a mesh, or a distance estimate.
+    The exact CAD evaluator remains the fallback for every inconclusive pair.
+    """
+    def __init__(self):
+        self.pairs = RigidPairs()
+        self.self_pairs = RigidPairs()
+        self.pose = None
+        self.transforms = {}
+
+    def at(self,state,placement,component,prisms):
+        from .panel_kinematics import RigidTransform
+        source = prisms.get(component)
+        # Bends are deforming bodies, not rigid source panels.
+        if source is None or component in state.bends:
+            return None,None
+        tf = state.transforms.get(component)
+        composed = self.transforms.get(component)
+        if composed is None:
+            if not _real_rigid(tf) or not _real_rigid(placement):
+                return None,None
+            composed = tf.then(RigidTransform(placement.rotation,placement.translation))
+            if not _real_rigid(composed):
+                return None,None
+            self.transforms[component] = composed
+        return source,composed
+
+    def reset_pose(self,state,placement):
+        # The FoldState is mutable. Its exact panel transforms plus the exact
+        # placement identify its pose; do not cache its identity alone.
+        pose = tuple(state.transforms.items()),placement
+        if pose!=self.pose:
+            self.pose = pose
+            self.transforms.clear()
+
+    def excludes(self,state,placement,component,prisms,kind,tool,ram_z):
+        from .panel_kinematics import RigidTransform
+        try:
+            self.reset_pose(state,placement)
+            source,tf = self.at(state,placement,component,prisms)
+            if source is None or kind not in ("punch","die","clamps"):
+                return False
+            from .native_tool_loader import LoadedTool
+            if type(tool) is not LoadedTool:
+                return False
+            if kind in ("punch","clamps"):
+                if tool.kind!="PUNCH" or not all(isfinite(z) and abs(z)<=1e7 for z in (ram_z,tool.ram_z_mm)):
+                    return False
+                x,y,z = tf.translation
+                # Identical relative translation to set_punch_ram_z; keep the
+                # immutable base tool's envelope instead of rebuilding it.
+                tf = RigidTransform(tf.rotation,(x,y,z-(ram_z-tool.ram_z_mm)))
+            elif tool.kind!="DIE":
+                return False
+            return self.pairs.excludes(source,tool.machine_shape,tf,1e-7)
+        except (AttributeError,ImportError,RuntimeError,ValueError,TypeError,OverflowError,KeyError):
+            return False
+
+    def excludes_self(self,state,placement,left,right,prisms):
+        """Strict separation of two immutable source panels only.
+
+        Both panels receive the identical later machine placement, so their
+        relative coordinate transform is sufficient for a volume proof.
+        Validate both transforms and the common machine placement.
+        """
+        from .panel_kinematics import RigidTransform
+        from .workpiece_placement_3d import PlacementTransform3D
+        try:
+            if left in state.bends or right in state.bends or left==right:
+                return False
+            a,b = prisms.get(left),prisms.get(right)
+            tf_a,tf_b = state.transforms.get(left),state.transforms.get(right)
+            if (a is None or b is None or not _real_rigid(tf_a) or
+                    not _real_rigid(tf_b) or not _real_rigid(placement)):
+                return False
+            inverse = PlacementTransform3D(tf_b.rotation,tf_b.translation).inverse()
+            relative = tf_a.then(RigidTransform(inverse.rotation,inverse.translation))
+            if not _real_rigid(relative):
+                return False
+            return self.self_pairs.excludes(a,b,relative,1e-7)
+        except (AttributeError,ImportError,RuntimeError,ValueError,TypeError,OverflowError,KeyError):
+            return False

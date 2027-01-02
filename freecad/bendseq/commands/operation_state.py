@@ -45,6 +45,35 @@ def source_key(panel):
             getattr(getattr(session, "unfold_data", None), "thickness_mm", None))
 
 
+def _open_collision_sources(fallback,revisions,assets):
+    """An open tool/frame/gauge editor can differ from its disk fingerprint.
+
+    CNC native loaders may use such a live document. Do not retain or restore
+    review proof under the disk-only key until the editor is closed. Unrelated
+    documents (including the selected workpiece) remain eligible.
+    """
+    from pathlib import Path
+    files = [file for setup in (fallback,*(row for _,row in revisions))
+             for profile in setup[0] if profile is not None for file in profile[3]]
+    files.extend(assets)
+    try:
+        paths = {Path(path).expanduser().resolve() for path,_ in files
+                 if Path(path).suffix.lower()=='.fcstd'}
+        if not paths:
+            return False
+        import FreeCAD as App
+    except ImportError:
+        # No native document can be open in a headless non-FreeCAD test.
+        return False
+    except (ValueError,OSError,RuntimeError,TypeError):
+        return True
+    try:
+        return any(doc.FileName and Path(doc.FileName).expanduser().resolve() in paths
+                   for doc in App.listDocuments().values())
+    except (AttributeError,RuntimeError,ValueError,OSError,TypeError):
+        return True  # A native document identity could not be established.
+
+
 def cnc_keys(panel, cycle, operations, tools, overlap):
     # Compare immutable inputs by value. Keep the generation local to this
     # session. A change to a previous target/order invalidates the suffix.
@@ -56,6 +85,11 @@ def cnc_keys(panel, cycle, operations, tools, overlap):
     fallback, revisions = tooling_revision(panel.tool_library, panel.tooling_setup, tools, content=True)
     by_op = dict(revisions)
     mode,_,assets = trajectory_identity(panel, content=True)
+    if _open_collision_sources(fallback,revisions,assets):
+        # Avoid old native shape templates as well as previous result replay.
+        from ..core.kinematics2d.native_tool_loader import clear_native_tool_cache
+        clear_native_tool_cache()
+        return {}
     # Lift is part of the link key, not of a forming cycle.
     base = (source_key(panel), signature(panel.session), overlap, (mode,assets), shortfall_limits(), _frozen(panel._virtual_clamps()),
             _frozen(panel.backgauge_model), _frozen(cycle.config), panel.execution_mode, bool(getattr(cycle,"animate_workpiece_transfer",False)),

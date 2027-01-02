@@ -395,15 +395,33 @@ def mesh_review_mixin(QtCore, QtGui, QtWidgets, show_workspace_controls,
                 reused = {}
                 replay = {} if reference else matching(self,keys,lift)
                 observer = PressReview(self,mode,lift,default_overlap,reuse=replay,reference=reference)
-            report = yield from mesh_steps(
-                self.session, cycle,
-                tuple(step.operation_id for step in operations),
-                budget_seconds=default_budget,
-                min_overlap_mm3=default_overlap,
-                progress=progress, on_collision=capture_collision,
-                operation_tools=tools, virtual_clamps=self._virtual_clamps(), reviewed_rows=reused,
-                mode=mode, observer=observer,
-            )
+            report = None
+            parallel_spent = 0.
+            if observer is not None and not reference and not observer.reuse:
+                from .parallel_cnc_review import review_steps
+                attempt_started=perf_counter()
+                report = yield from review_steps(
+                    self,self.session,cycle,tuple(step.operation_id for step in operations),
+                    tools,self._virtual_clamps(),observer,budget=default_budget,threshold=default_overlap,
+                    cancelled=job.cancelled.is_set,progress=progress,capture=capture_collision,
+                )
+                parallel_spent=perf_counter()-attempt_started
+            if report is None:
+                # A failed/ineligible snapshot never contributes findings.
+                # Preserve the original total time budget on serial fallback.
+                remaining = max(0.,default_budget-parallel_spent)
+                report = yield from mesh_steps(
+                    self.session, cycle,
+                    tuple(step.operation_id for step in operations),
+                    budget_seconds=remaining,
+                    min_overlap_mm3=default_overlap,
+                    progress=progress, on_collision=capture_collision,
+                    operation_tools=tools, virtual_clamps=self._virtual_clamps(), reviewed_rows=reused,
+                    # capture_collision only retains the passed shapes for the
+                    # final viewer; it never mutates them during the check.
+                    mode=mode, observer=observer, observer_callback_readonly=True,
+                )
+                report["elapsed_seconds"]+=parallel_spent
             yield None  # Deliver any cancellation queued during the last CAD call.
             # Geometry or stock may be edited externally while a job runs.
             verify_source(self)

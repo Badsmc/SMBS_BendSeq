@@ -58,7 +58,7 @@ from freecad.bendseq.core.kinematics2d.ram_cycle_geometry import ram_cycle_posit
 from freecad.bendseq.core.kinematics2d.tooling_25d import DEFAULT_INITIAL_PUNCH_CLEARANCE_MM
 from freecad.bendseq.core.kinematics2d.native_bend_solid_3d import (
     build_multi_bend_sheet_solid, build_multi_bend_sheet_components,
-    is_rigid_transform_matrix,
+    is_rigid_transform_matrix, NATIVE_BEND_ZONE_MODEL,
 )
 from freecad.bendseq.core.kinematics2d.component_collision_oracle import (
     screen_machine_component_overlap, record_component_shadow_probe,
@@ -717,7 +717,7 @@ class AdaptiveTrajectoryValidator3D:
         wp_geom_sig = _panel_build_geometry_signature(self.panel_build)
         first_zone = self.fold_state.ordered_bends[0].bend_zone
         panel_prism_identity = (
-            id(self.panel_build), wp_geom_sig,
+            id(self.panel_build), wp_geom_sig, NATIVE_BEND_ZONE_MODEL,
             float(first_zone.thickness_mm) if first_zone is not None else None,
             tuple((id(f), id(p)) for p, f in zip(
                 getattr(self.panel_build, "panels", ()),

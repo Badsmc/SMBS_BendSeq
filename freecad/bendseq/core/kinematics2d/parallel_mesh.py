@@ -20,7 +20,7 @@ import sys
 
 
 _MAX_PACKET = 8 * 1024 * 1024
-_MAX_WORKERS = 2
+from .worker_budget import MAX_WORKERS as _MAX_WORKERS, automatic_workers
 _MIN_WORK = 12000
 _LOCAL = local()
 _HEADER = struct.Struct("!I")
@@ -126,7 +126,7 @@ def _reap(processes, executor=None):
 
 
 class NumericMeshPool:
-    """At most two lazily spawned interpreters per screen job, reaped on close."""
+    """Bounded adaptive interpreters per screen job, reaped on close."""
 
     def __init__(self):
         self._processes = []
@@ -136,6 +136,8 @@ class NumericMeshPool:
         self.parallel_scans = 0
         self.serial_fallbacks = 0
         self.worker_pids = set()
+        self._capacity_at = -float("inf")
+        self._capacity_limit = 1
 
     def run(self, work, cancelled):
         previous = active_pool()
@@ -145,18 +147,20 @@ class NumericMeshPool:
         finally:
             _LOCAL.pool = previous
 
-    def _start(self):
+    def _start(self, count=None):
         if self._disabled:
             return False
+        if count is None:
+            count=self._capacity(_MAX_WORKERS)
         if self._processes:
-            return True
+            return len(self._processes) >= count
         executable = _python_executable()
-        if (os.cpu_count() or 1) < 2 or executable is None:
+        if count < 2 or executable is None:
             self._disabled = True
             return False
         processes = []
         try:
-            for _ in range(_MAX_WORKERS):
+            for _ in range(count):
                 processes.append(subprocess.Popen(
                     [executable, "-E", "-S", "-u", "-m",
                      "freecad.bendseq.core.kinematics2d.parallel_mesh"],
@@ -236,26 +240,50 @@ class NumericMeshPool:
             if tool_triangles > 30000:
                 return None
             stack.extend(node.children)
-        batches = [[], []]
-        loads = [0, 0]
-        for component in sorted(groups, key=weights.get, reverse=True):
-            lane = 0 if loads[0] <= loads[1] else 1
-            batches[lane].extend(groups[component])
-            loads[lane] += weights[component]
-        if min(loads) < total / 5:
-            return None  # Severely imbalanced work will not benefit.
-        return self._dispatch(batches,deadline,check)
+        count = self._capacity(min(len(groups),max(2,total//_MIN_WORK)))
+        if count < 2:
+            return None
+        while count >= 2:
+            batches = [[] for _ in range(count)]
+            loads = [0] * count
+            for component in sorted(groups,key=weights.get,reverse=True):
+                lane=min(range(count),key=loads.__getitem__)
+                batches[lane].extend(groups[component])
+                loads[lane]+=weights[component]
+            if min(loads) >= total/(count*2.5):
+                return self._dispatch(batches,deadline,check)
+            count-=1
+        return None  # Severely imbalanced even with two lanes.
 
     def box_pairs(self,boxes,first,stop,cancelled):
-        """Two detached half-batches. Return None on any incomplete scan."""
+        """Detached indexed batches. Return None on any incomplete scan."""
         from .mesh_sequence_screen import MeshBudgetExpired
         if self._disabled or stop-first<2 or (stop-first)*(len(boxes)-first)<_MIN_WORK:
             return None
         def check():
             if cancelled():
                 raise MeshBudgetExpired
-        mid = (first+stop)//2
-        batches = [("boxes",boxes,a,b) for a,b in ((first,mid),(mid,stop))]
+        count = self._capacity(min(stop-first,max(2,(stop-first)*(len(boxes)-first)//_MIN_WORK)))
+        if count < 2:
+            return None
+        # Index i visits len(boxes)-i-1 pairs; balance this triangular
+        # workload instead of assigning the same number of rows.
+        def work(end):
+            n=end-first
+            return n*(2*len(boxes)-first-end-1)//2
+        total=work(stop)
+        bounds=[first]
+        for lane in range(1,count):
+            low,high=bounds[-1]+1,stop-(count-lane)
+            while low<high:
+                mid=(low+high)//2
+                if work(mid)*count<total*lane:
+                    low=mid+1
+                else:
+                    high=mid
+            bounds.append(low)
+        bounds.append(stop)
+        batches = [("boxes", boxes, a, b) for a,b in zip(bounds,bounds[1:])]
         try:
             rows = self._dispatch(batches,perf_counter()+10.,check)
         except MeshBudgetExpired:
@@ -264,9 +292,24 @@ class NumericMeshPool:
             return None
         return tuple(row for _,row in sorted(rows))
 
+    def _capacity(self, tasks):
+        now=perf_counter()
+        if now-self._capacity_at>=1.:
+            self._capacity_limit=automatic_workers(_MAX_WORKERS,cap=_MAX_WORKERS)
+            self._capacity_at=now
+            if self._capacity_limit<2 and self._processes:
+                # A machine that no longer has room for workers should not
+                # keep its idle pool resident through the rest of the job.
+                self.close()
+        count=min(tasks,self._capacity_limit)
+        # Do not grow an existing pool or silently omit a batch.
+        if self._processes:
+            count = min(count, len(self._processes))
+        return count
+
     def _dispatch(self,batches,deadline,check):
         from .mesh_sequence_screen import MeshBudgetExpired
-        if not self._start():
+        if not self._start(len(batches)):
             self.serial_fallbacks += 1
             return None
         try:

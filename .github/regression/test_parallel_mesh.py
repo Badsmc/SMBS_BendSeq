@@ -50,7 +50,8 @@ class ParallelTests(TestCase):
         expected = scan(data, trees)
         pool = parallel.NumericMeshPool()
         self.addCleanup(pool.close)
-        with patch.object(pool, "_start", return_value=False) as start:
+        with patch.object(pool, "_capacity", return_value=2), \
+                patch.object(pool, "_start", return_value=False) as start:
             self.assertEqual(pool.run(lambda stop: scan(data, trees, stop=stop), lambda: False), expected)
             start.assert_not_called()
             with patch.object(parallel, "_MIN_WORK", 1):
@@ -69,7 +70,7 @@ class ParallelTests(TestCase):
                 self.assertEqual(pool.run(lambda stop: scan(data, trees, stroke, exclusions, stop), lambda:False), expected)
         if not pool.parallel_scans:
             self.skipTest("matching standalone Python workers unavailable; serial parity verified")
-        self.assertEqual(len(pool.worker_pids), 2)
+        self.assertTrue(2 <= len(pool.worker_pids) <= parallel._MAX_WORKERS)
         self.assertNotIn(os.getpid(), pool.worker_pids)
         self.assertGreaterEqual(pool.parallel_scans, 2)
 
@@ -120,7 +121,7 @@ class ParallelTests(TestCase):
     def test_repeated_pool_close_releases_all_pipes(self):
         # Exercise real subprocess handles, including both idle and active
         # exchanges. No hidden worker should survive reopening a screen.
-        if not parallel._python_executable() or (os.cpu_count() or 1) < 2:
+        if not parallel._python_executable() or parallel.automatic_workers(2) < 2:
             self.skipTest("standalone Python workers unavailable")
         retired = []
         started = []

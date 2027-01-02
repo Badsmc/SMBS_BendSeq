@@ -496,7 +496,12 @@ def _length_options(tool_id, virtual_length_mm, section_spans_xm, section_offset
             raise ValueError(
                 f"VIRTUAL_TOOL_CONSTRUCTION_FAILED: Invalid virtual_length_mm={virtual_length_mm!r} for {tool_id}"
             )
-        v_len_key = round(float(virtual_length_mm), 6)
+        # Geometry is extruded at the exact requested length, not at a
+        # six-decimal rounded value. Aliasing two distinct lengths here made
+        # the native solid depend on which operation populated the cache
+        # first (continuous vs detached replay). Use the same binary float
+        # as the native construction; no dimensional rounding is introduced.
+        v_len_key = float(virtual_length_mm)
     return is_virtual, section_spans_xm, resolved_mode, v_len_key
 
 

@@ -243,18 +243,20 @@ class _PairCache:
         self.cleared.move_to_end(key)
         while len(self.cleared)>8192:self.cleared.popitem(last=False)
 
-    def pair(self,a,b,ka,kb,name,pose,frame_contact,hinta=None,hintb=None):
+    def pair(self,a,b,ka,kb,name,pose,frame_contact,hinta=None,hintb=None,source_validity=None):
         ra,rb=self.metadata(ka,a,hinta),self.metadata(kb,b,hintb)
         ba,bb=ra[0],rb[0]
         if ba is not None and bb is not None and separated(ba,bb,1e-7):
             self.counts["aabb"]+=1
             return None
-        for row,shape in ((ra,a),(rb,b)):
+        for row,shape,key in ((ra,a,ka),(rb,b,kb)):
             if row[3] is None:
                 # The builder validated this exact object in machine space.
-                # A copy, new angle or imported tool needs its own check.
+                # Other shapes retain exact validity checking unless the private
+                # builder supplies a strictly proven immutable rigid source.
                 row[3]=((True,"valid") if shape is not None and shape is self.validated_zone
-                        else check_solid_validity(shape))
+                        else ((source_validity(key[1],shape) if source_validity is not None else None)
+                              or check_solid_validity(shape)))
             if not row[3][0]:
                 return Finding("GEOMETRY_UNVERIFIED",pose.phase,pose.angle_deg,name,pose=pose)
         if slab_proof(ra[4],rb[4],frame_contact=frame_contact):
@@ -465,7 +467,7 @@ def _screen_steps(session,steps,index,profile,layout,*,graph=None,step_deg=5.,
                 if key in cache.cleared:
                     cache.counts["reused"]+=1
                     return None
-                finding=cache.pair(a,b,ka,kb,name+" / "+other,pose,frame_contact,hint(name),hint(other))
+                finding=cache.pair(a,b,ka,kb,name+" / "+other,pose,frame_contact,hint(name),hint(other),g.collision_validity)
                 if finding is None:cache.remember(key)
                 return finding
             # A user-imported or generated tool must fit the actual clamp

@@ -8,6 +8,21 @@ from ..core.kinematics2d.native_bend_solid_3d import (
 from ..core.kinematics2d.panel_kinematics import hinge_transform, RigidTransform
 
 from .kinematics import placement, Pose
+from ..core.kinematics2d.native_collision_3d import check_solid_validity
+from math import isfinite
+
+
+def _proper_motion(tf):
+    """Strict finite, orientation-preserving rigid motion; fail closed."""
+    try:
+        r,t=tf.rotation,tf.translation
+        if not all(isfinite(x) and abs(x)<=1e7 for x in t):return False
+        if not all(isfinite(x) for row in r for x in row):return False
+        if any(abs(sum(r[i][k]*r[j][k] for k in range(3))-(i==j))>1e-12
+               for i in range(3) for j in range(3)):return False
+        det=sum(r[0][i]*(r[1][(i+1)%3]*r[2][(i+2)%3]-r[1][(i+2)%3]*r[2][(i+1)%3]) for i in range(3))
+        return abs(det-1.)<=1e-12
+    except Exception:return False
 from .collision_bounds import bounds,oriented
 
 
@@ -106,6 +121,8 @@ class Geometry:
         self.validated_zone=None
         self._collision_machine={}
         self._neutral_bounds={}
+        self._collision_sources={}
+        self._source_checks={}
 
     def _sheet_at(self,pose):
         import FreeCAD as App
@@ -139,7 +156,9 @@ class Geometry:
                 previous=self._collision_machine.get(name)
                 if previous is not None and previous[0]==value:return previous[1]
             result=_apply_rigid_transform(shape,tf,App) if value else shape
-            if collision:self._collision_machine[name]=(value,result)
+            if collision:
+                self._collision_machine[name]=(value,result)
+                self._collision_sources[name]=(result,shape,(tf,) if value else ())
             return result
         return tuple((name,transformed(name,shape)) for name,shape in self.machine_cache)
 
@@ -169,14 +188,26 @@ class Geometry:
                 solid=_apply_rigid_transform(self.panel_cache[name],tf,App)
                 shape=_apply_rigid_transform(solid,self.pose_transform,App)
             current[name]=(tf,shape)
+            self._collision_sources[name]=(shape,self.panel_cache[name],(tf,self.pose_transform))
         for bend in self.state.ordered_bends:
             name="bend_zone:"+bend.bend_id
             stamp=(self.state.angles[bend.bend_id],self.state.transforms[bend.fixed_panel])
             previous=self._collision_parts.get(name)
             if previous is not None and previous[0]==stamp:shape=previous[1]
-            elif initial:shape=built[name]
+            elif initial:
+                shape=built[name]
+                self._collision_sources.pop(name,None)
             elif bend.bend_id!=self.bid:
                 shape=_passive_zone(self.state,bend,32,self.zone_cache,App,self.pose_transform).shape
+                # _passive_zone obtains this exact cached source copy, then
+                # applies the combined native pose. The source remains private.
+                key=(bend.bend_zone,bend.bend_id,bool(bend.moving_left),
+                     float(stamp[0]),RigidTransform(),32)
+                local=self.zone_cache.get(key)
+                place=RigidTransform(self.pose_transform.rotation,self.pose_transform.translation)
+                if local is not None:
+                    self._collision_sources[name]=(shape,local.shape,(stamp[1].then(place),))
+                else:self._collision_sources.pop(name,None)
             else:
                 # Build directly in machine coordinates. The native builder
                 # checks this exact solid for validity, closure and volume.
@@ -184,6 +215,7 @@ class Geometry:
                 tf=self.state.transforms[bend.fixed_panel].then(place)
                 shape=_zone_in_frame(self.state,bend,tf,32).shape
                 self.validated_zone=shape
+                self._collision_sources.pop(name,None)
             current[name]=(stamp,shape)
         self._collision_parts=current
         return tuple((name,shape) for name,(_,shape) in current.items())
@@ -197,6 +229,30 @@ class Geometry:
             while len(self.zone_cache)>max(16,2*len(self.state.bends)):
                 self.zone_cache.pop(next(iter(self.zone_cache)))
         return self._collision_sheet[1],self._machine_at(pose,collision=True)
+
+    def collision_validity(self,name,shape):
+        """Reuse a checked immutable source only for its own rigid copies.
+
+        No proof for arbitrary/missing geometry, active arcs, non-rigid
+        transforms, or failing/unsupported native shapes. In all those
+        cases the pair checker performs its original full validity check.
+        """
+        row=self._collision_sources.get(name)
+        if row is None or row[0] is not shape:return None
+        _,source,motions=row
+        if source is shape or not all(_proper_motion(tf) for tf in motions):return None
+        try:
+            cached=self._source_checks.get(name)
+            if cached is None or cached[0] is not source:
+                cached=(source,check_solid_validity(source))
+                self._source_checks[name]=cached
+            if not cached[1][0]:return None
+            # Keep checks of the actual placed object for closure, existence
+            # and volume, even though a proper isometry preserves them.
+            volume=float(shape.Volume)
+            if shape.isNull() or not shape.isClosed() or not isfinite(volume) or volume<=0:return None
+            return True,"valid"
+        except Exception:return None
 
     def collision_box(self,name,pose):
         # Local native bounds are exact supersets of the whole body,
